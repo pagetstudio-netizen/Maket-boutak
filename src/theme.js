@@ -1,10 +1,10 @@
 export const colors = {
   green: '#B9F36A',
   black: '#19352B',
-  white: '#FFFCF5',
-  surface: '#F3F0E7',
+  white: '#FFFFFF',
+  surface: '#F4F5F7',
   muted: '#718078',
-  canvas: '#F8F6EF',
+  canvas: '#F7F9FB',
   line: '#E6E2D7',
   forest: '#19352B',
   softGreen: '#EAF4D9',
