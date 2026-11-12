@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, FlatList, Pressable, ScrollView, Switch, StyleSheet } from 'react-native';
+import { View, Text, FlatList, Pressable, ScrollView, Switch, Alert, Share, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors } from '../theme';
@@ -26,18 +26,14 @@ export function OrdersScreen({ navigation }) {
     </Pressable>)} /> : <Empty icon="receipt-outline" t="Aucune commande pour le moment." />}</Top>;
 }
 
-const notifs = [['pricetag-outline', 'Promotions de la semaine', "Jusqu'à -30% sur la mode et les pagnes."], ['shield-checkmark-outline', 'Vendeurs certifiés', 'De nouveaux vendeurs ont rejoint TEKO.'], ['bicycle-outline', 'Livraison', 'Vos commandes apparaîtront ici (démo).']];
 export function NotificationsScreen() {
-  return <ScrollView style={{ backgroundColor: colors.white }} contentContainerStyle={{ padding: 16, gap: 10 }}>{notifs.map(([ic, t, d]) => (
-    <View key={t} style={[s.card, { flexDirection: 'row', gap: 12, alignItems: 'center' }]}><Ionicons name={ic} size={26} color={colors.black} /><View style={{ flex: 1 }}><Text style={{ fontWeight: '700' }}>{t}</Text><Text style={{ color: colors.muted }}>{d}</Text></View></View>))}</ScrollView>;
-}
-
-const faq = [['Comment passer commande ?', 'Ajoutez des produits au panier puis suivez les étapes de commande.'], ['Quels paiements ?', 'T-Money, Flooz et paiement à la livraison (simulation dans cette version).'], ['Comment devenir vendeur certifié ?', 'Depuis la boutique, utilisez « Demander la certification » (démo).']];
-export function SupportScreen() {
-  const [o, setO] = useState(null);
-  return <ScrollView style={{ backgroundColor: colors.white }} contentContainerStyle={{ padding: 16 }}>{faq.map(([q, a], i) => (
-    <Pressable key={q} onPress={() => setO(o === i ? null : i)} style={s.card}><View style={s.r}><Text style={{ fontWeight: '700', flex: 1 }}>{q}</Text><Ionicons name={o === i ? 'chevron-up' : 'chevron-down'} size={18} /></View>{o === i && <Text style={{ color: colors.muted, marginTop: 8 }}>{a}</Text>}</Pressable>))}
-    <Text style={{ color: colors.muted, textAlign: 'center', marginTop: 16 }}>Contact (fictif) : support@teko.example</Text></ScrollView>;
+  const { notifs } = useCart();
+  return <ScrollView style={{ backgroundColor: colors.white }} contentContainerStyle={{ padding: 16, gap: 10 }}>
+    {notifs.map((n) => (
+      <View key={n.id} style={[s.card, { flexDirection: 'row', gap: 12, alignItems: 'center' }]}><Ionicons name={n.icon} size={26} color={colors.black} />
+        <View style={{ flex: 1 }}><Text style={{ fontWeight: '700' }}>{n.t}</Text><Text style={{ color: colors.muted }}>{n.m}</Text></View></View>))}
+    <Text style={{ color: colors.muted, fontSize: 12, textAlign: 'center', marginTop: 8 }}>Notifications dans l'application. Les notifications push réelles demandent un build de développement (indisponible dans Expo Go).</Text>
+  </ScrollView>;
 }
 
 export function SettingsScreen() {
@@ -50,18 +46,31 @@ export function SettingsScreen() {
 }
 
 export function ProfileScreen({ navigation }) {
-  const { user, logout } = useCart();
-  const nav = (n, p) => () => navigation.navigate(n, p);
+  const { user, logout, orders, favs } = useCart();
+  const go = (n, p) => () => navigation.navigate(n, p);
+  const info = (t, m) => () => Alert.alert(t, m);
   return <Top t="Mon profil"><ScrollView contentContainerStyle={{ padding: 16 }}>
     <View style={s.head}><View style={s.av}><Ionicons name="person" size={32} color={colors.black} /></View>
-      <View><Text style={{ color: colors.white, fontSize: 18, fontWeight: '800' }}>{user ? user.name : 'Invité'}</Text><Text style={{ color: colors.green }}>{user ? `${user.role} • ${user.phone}` : 'Non connecté'}</Text></View></View>
-    {!user && <Btn t="Se connecter" onPress={nav('Login')} style={{ marginVertical: 12 }} />}
-    <Row icon="notifications-outline" t="Notifications" onPress={nav('Notifications')} />
-    {user?.role === 'Vendeur' && <Row icon="storefront-outline" t="Espace vendeur" onPress={nav('Vendeur')} />}
-    {user?.role === 'Livreur' && <Row icon="bicycle-outline" t="Espace livreur" onPress={nav('Livreur')} />}
-    <Row icon="help-circle-outline" t="Assistance" onPress={nav('Support')} />
-    <Row icon="settings-outline" t="Paramètres" onPress={nav('Settings')} />
-    {user && <Row icon="log-out-outline" t="Déconnexion" onPress={() => { logout(); navigation.reset({ index: 0, routes: [{ name: 'Role' }] }); }} />}
+      <View><Text style={{ color: colors.white, fontSize: 18, fontWeight: '800' }}>{user ? user.name : 'Invité'}</Text><Text style={{ color: colors.green }}>{user ? `${user.role} • ${user.phone || user.email}` : 'Non connecté'}</Text></View></View>
+    <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
+      {[['Commandes', orders.length, 'receipt-outline'], ['Favoris', favs.length, 'heart-outline']].map(([l, n, ic]) => (
+        <View key={l} style={[s.card, { flex: 1, alignItems: 'center', marginBottom: 0 }]}><Ionicons name={ic} size={20} /><Text style={{ fontWeight: '800', fontSize: 18 }}>{n}</Text><Text style={{ color: colors.muted, fontSize: 12 }}>{l}</Text></View>))}
+    </View>
+    {!user && <View style={{ gap: 10, marginVertical: 12 }}><Btn t="Se connecter" icon="log-in-outline" onPress={go('Login')} /><Btn light t="Créer un compte" icon="person-add-outline" onPress={go('Register')} /></View>}
+    <Row icon="receipt-outline" t="Mes commandes" onPress={go('Client', { screen: 'Commandes' })} />
+    <Row icon="heart-outline" t="Mes favoris" onPress={go('Client', { screen: 'Favoris' })} />
+    <Row icon="navigate-outline" t="Suivre une livraison" onPress={go('Tracking')} />
+    <Row icon="ribbon-outline" t="Certification vendeur" onPress={go('Certification')} />
+    {user?.role === 'Vendeur' && <Row icon="storefront-outline" t="Espace vendeur" onPress={go('Vendeur')} />}
+    {user?.role === 'Livreur' && <Row icon="bicycle-outline" t="Espace livreur" onPress={go('Livreur')} />}
+    <Row icon="logo-whatsapp" t="Contact et WhatsApp" onPress={go('Contact')} />
+    <Row icon="help-circle-outline" t="Assistance" onPress={go('Support')} />
+    <Row icon="notifications-outline" t="Notifications" onPress={go('Notifications')} />
+    <Row icon="settings-outline" t="Paramètres" onPress={go('Settings')} />
+    <Row icon="share-social-outline" t="Inviter des amis" onPress={go('Invite')} />
+    <Row icon="document-text-outline" t="Conditions d'utilisation" onPress={info("Conditions d'utilisation", 'Version de démonstration : les conditions définitives seront publiées avec la version de production.')} />
+    <Row icon="information-circle-outline" t="À propos de TEKO" onPress={info('TEKO', 'Marketplace multi-vendeurs du Togo. Version 0.3.0 (démonstration).')} />
+    {user && <Row icon="log-out-outline" t="Déconnexion" onPress={() => { logout(); navigation.reset({ index: 0, routes: [{ name: 'Client' }] }); }} />}
   </ScrollView></Top>;
 }
 const s = StyleSheet.create({

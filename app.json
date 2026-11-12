@@ -1,3 +1,25 @@
-{ "expo": { "name": "TEKO", "slug": "teko", "version": "0.1.0", "orientation": "portrait",
-  "userInterfaceStyle": "light", "ios": { "bundleIdentifier": "tg.teko.app" },
-  "android": { "package": "tg.teko.app" } } }
+{
+  "expo": {
+    "name": "TEKO",
+    "slug": "teko",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "icon": "./assets/icon.png",
+    "ios": {
+      "bundleIdentifier": "tg.teko.app"
+    },
+    "android": {
+      "package": "tg.teko.app",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icon.png",
+        "backgroundColor": "#21FF79"
+      }
+    },
+    "extra": {
+      "eas": {
+        "projectId": "2fc666b8-bcd5-464c-b690-04fdcf8e3802"
+      }
+    }
+  }
+}

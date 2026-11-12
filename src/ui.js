@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { View, Text, Image, Pressable, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
-import { colors } from './theme';
+import { colors, accent } from './theme';
 import { fcfa } from './demo';
 import { useCart } from './cart';
 
@@ -21,7 +21,7 @@ export const Btn = ({ t, onPress, light, icon, style }) => (
 );
 export const Rating = ({ r }) => (
   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
-    <Ionicons name="star" size={13} color="#F5B301" /><Text style={{ fontSize: 12 }}>{r.toFixed(1)}</Text>
+    <Ionicons name="star" size={13} color="#F5B301" /><Text numberOfLines={1} style={{ fontSize: 12, fontWeight: '600', minWidth: 30 }}>{r.toFixed(1).replace('.', ',')}</Text>
   </View>
 );
 export const CertBadge = () => (
@@ -42,7 +42,9 @@ export function PCard({ p, w }) {
   return (
     <Pressable style={[u.card, w ? { width: w } : { flex: 1 }]} onPress={() => nav.navigate('Product', { id: p.id })}>
       <View>
-        <Img uri={p.image} icon={p.icon} n={+p.id} style={u.img} />
+        <Img uri={p.image} icon={p.icon} n={parseInt(p.id, 10) || 1} style={u.img} />
+        {p.sponsored && <View style={u.ad}><Text style={{ fontSize: 10, fontWeight: '800' }}>Sponsorisé</Text></View>}
+        {p.promo > 0 && <View style={u.promo}><Text style={u.promoT}>-{p.promo}%</Text></View>}
         <Pressable style={u.heart} onPress={() => toggleFav(p.id)} accessibilityLabel="Favori">
           <Ionicons name={f ? 'heart' : 'heart-outline'} size={18} color={f ? '#E11D48' : colors.black} />
         </Pressable>
@@ -50,7 +52,7 @@ export function PCard({ p, w }) {
       <Text numberOfLines={1} style={{ fontWeight: '700', marginTop: 8 }}>{p.name}</Text>
       <Rating r={p.rating} />
       <View style={u.pr}>
-        <Text style={{ fontWeight: '800', fontSize: 12 }}>{fcfa(p.price)}</Text>
+        <View><Text style={{ fontWeight: '800', fontSize: 12 }}>{fcfa(p.price)}</Text>{p.promo > 0 && <Text style={u.old}>{fcfa(p.oldPrice)}</Text>}</View>
         <Pressable style={u.add} onPress={() => add(p)} accessibilityLabel="Ajouter au panier"><Ionicons name="add" size={18} color={colors.black} /></Pressable>
       </View>
     </Pressable>
@@ -61,7 +63,10 @@ const u = StyleSheet.create({
   light: { backgroundColor: colors.green }, btnT: { color: colors.green, fontWeight: '700', fontSize: 15 },
   cert: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: colors.green, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 3, alignSelf: 'flex-start' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 15, borderBottomWidth: 1, borderColor: colors.surface },
-  card: { backgroundColor: colors.surface, borderRadius: 18, padding: 10, marginBottom: 12 },
+  card: { backgroundColor: colors.white, borderRadius: 18, padding: 10, marginBottom: 12, borderWidth: 1, borderColor: '#EEF0F3', elevation: 2, shadowColor: '#000', shadowOpacity: 0.06, shadowRadius: 8, shadowOffset: { width: 0, height: 3 } },
+  promo: { position: 'absolute', left: 6, top: 6, backgroundColor: accent.coral, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 3 }, promoT: { color: colors.white, fontSize: 11, fontWeight: '800' },
+  ad: { position: 'absolute', left: 6, bottom: 6, backgroundColor: accent.gold, borderRadius: 8, paddingHorizontal: 7, paddingVertical: 2, zIndex: 2 },
+  old: { color: colors.muted, fontSize: 11, textDecorationLine: 'line-through' },
   img: { height: 110, borderRadius: 14, overflow: 'hidden' },
   heart: { position: 'absolute', right: 6, top: 6, width: 30, height: 30, borderRadius: 15, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center' },
   pr: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 },

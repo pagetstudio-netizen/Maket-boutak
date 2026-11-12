@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, TextInput, Pressable, ScrollView, StyleSheet } from 'react-native';
+import { View, Text, TextInput, Pressable, ScrollView, Modal, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme';
 import { fcfa } from '../demo';
@@ -11,9 +11,17 @@ const deliveries = [['std', 'Standard (24-48 h)', 1500], ['exp', 'Express (même
 const pays = [['tmoney', 'T-Money', 'phone-portrait-outline'], ['flooz', 'Flooz', 'phone-portrait-outline'], ['cash', 'Paiement à la livraison', 'cash-outline']];
 
 export default function CheckoutScreen({ navigation }) {
-  const { items, total, placeOrder } = useCart();
+  const { items, total, placeOrder, sv } = useCart();
   const [addr, setAddr] = useState(''); const [d, setD] = useState('std'); const [pay, setPay] = useState('tmoney'); const [num, setNum] = useState(''); const [err, setErr] = useState(''); const [done, setDone] = useState(null);
   const fee = deliveries.find((x) => x[0] === d)[2];
+  const [code, setCode] = useState(null); const [inp, setInp] = useState(''); const [show, setShow] = useState(true); const [cerr, setCerr] = useState('');
+  const baseOf = (c) => items.filter((i) => !c.seller || i.p.seller === c.seller).reduce((a, i) => a + i.p.price * i.q, 0);
+  const discount = code ? Math.round(baseOf(code) * code.pct / 100) : 0;
+  const applyCode = () => {
+    const c = sv.codes.find((x) => x.code === inp.trim().toUpperCase());
+    if (!c) return setCerr('Code invalide.'); if (!baseOf(c)) return setCerr("Ce code ne s'applique pas à votre panier.");
+    setCode(c); setShow(false); setCerr('');
+  };
   if (done) return (
     <View style={s.ok}><Ionicons name="checkmark-circle" size={84} color={colors.green} /><Text style={s.t}>Commande confirmée (démo)</Text>
       <Text style={{ color: colors.muted, textAlign: 'center' }}>N° {done.id} • {fcfa(done.total)}{'\n'}Aucun paiement réel n'a été effectué.</Text>
@@ -24,7 +32,7 @@ export default function CheckoutScreen({ navigation }) {
   const submit = () => {
     if (!addr.trim()) return setErr('Indiquez votre adresse de livraison.');
     if (pay !== 'cash' && num.trim().length < 8) return setErr('Indiquez un numéro Mobile Money valide (démo).');
-    setDone(placeOrder({ address: addr.trim(), pay, fee }));
+    setDone(placeOrder({ address: addr.trim(), pay, fee, discount }));
   };
   const Opt = ({ on, t, r, ic, onPress }) => (
     <Pressable onPress={onPress} style={[s.o, on && { borderColor: colors.black, borderWidth: 2 }]}>
@@ -38,17 +46,32 @@ export default function CheckoutScreen({ navigation }) {
       <View style={s.f}><Ionicons name="location-outline" size={20} color={colors.muted} /><TextInput style={{ flex: 1 }} placeholder="Quartier, rue, repère (ex. Bè-Kpota, Lomé)" value={addr} onChangeText={setAddr} /></View>
       <Text style={s.h}>Livraison</Text>
       {deliveries.map(([k, t, p]) => <Opt key={k} on={d === k} t={t} r={fcfa(p)} onPress={() => setD(k)} />)}
+      <Pressable style={s.o} onPress={() => setShow(true)}><Ionicons name="pricetag-outline" size={20} /><Text style={{ flex: 1, fontWeight: '600' }}>{code ? `Code ${code.code} appliqué` : 'Ajouter un code de réduction (optionnel)'}</Text><Ionicons name="chevron-forward" size={18} /></Pressable>
       <Text style={s.h}>Paiement</Text>
       {pays.map(([k, t, ic]) => <Opt key={k} on={pay === k} t={t} ic={ic} onPress={() => setPay(k)} />)}
       {pay !== 'cash' && <View style={s.f}><Ionicons name="call-outline" size={20} color={colors.muted} /><TextInput style={{ flex: 1 }} placeholder={`Numéro ${pay === 'tmoney' ? 'T-Money' : 'Flooz'}`} keyboardType="phone-pad" value={num} onChangeText={setNum} /></View>}
       <View style={s.sum}>
         <View style={s.r}><Text>Articles</Text><Text>{fcfa(total)}</Text></View>
         <View style={s.r}><Text>Livraison</Text><Text>{fcfa(fee)}</Text></View>
-        <View style={s.r}><Text style={{ fontWeight: '800' }}>Total</Text><Text style={{ fontWeight: '900', fontSize: 18 }}>{fcfa(total + fee)}</Text></View>
+        {discount > 0 && <View style={s.r}><Text style={{ color: '#0BBE55', fontWeight: '700' }}>Réduction {code.code} (-{code.pct}%)</Text><Text style={{ color: '#0BBE55', fontWeight: '700' }}>-{fcfa(discount)}</Text></View>}
+        <View style={s.r}><Text style={{ fontWeight: '800' }}>Total</Text><Text style={{ fontWeight: '900', fontSize: 18 }}>{fcfa(total - discount + fee)}</Text></View>
       </View>
       {!!err && <Text style={{ color: '#E11D48' }}>{err}</Text>}
       <Btn t="Confirmer la commande (démo)" icon="shield-checkmark-outline" onPress={submit} />
       <Text style={{ color: colors.muted, fontSize: 12, textAlign: 'center' }}>Simulation : aucun argent ne sera débité.</Text>
+      <Modal visible={show} transparent animationType="fade" onRequestClose={() => setShow(false)}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'center', padding: 24 }}>
+          <View style={{ backgroundColor: colors.white, borderRadius: 24, padding: 20, gap: 10 }}>
+            <Ionicons name="pricetag" size={36} color={colors.green} style={{ alignSelf: 'center', backgroundColor: colors.black, padding: 12, borderRadius: 30 }} />
+            <Text style={{ fontSize: 20, fontWeight: '800', textAlign: 'center' }}>Un code de réduction ?</Text>
+            <Text style={{ color: colors.muted, textAlign: 'center' }}>C'est optionnel. Essayez TEKO10 pour -10%.</Text>
+            <View style={s.f}><TextInput style={{ flex: 1 }} autoCapitalize="characters" placeholder="Votre code" value={inp} onChangeText={setInp} /></View>
+            {!!cerr && <Text style={{ color: '#E11D48' }}>{cerr}</Text>}
+            <Btn t="Appliquer" onPress={applyCode} />
+            <Pressable onPress={() => setShow(false)}><Text style={{ textAlign: 'center', fontWeight: '700', paddingVertical: 6 }}>Passer</Text></Pressable>
+          </View>
+        </View>
+      </Modal>
     </ScrollView>
   );
 }

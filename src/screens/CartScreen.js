@@ -21,7 +21,7 @@ export default function CartScreen({ navigation }) {
           <FlatList data={items} keyExtractor={(i) => i.p.id} contentContainerStyle={{ padding: 16 }}
             renderItem={({ item: { p, q } }) => (
               <View style={s.item}>
-                <Img uri={p.image} icon={p.icon} n={+p.id} size={24} style={s.ico} />
+                <Img uri={p.image} icon={p.icon} n={parseInt(p.id, 10) || 1} size={24} style={s.ico} />
                 <View style={{ flex: 1, gap: 4 }}>
                   <Text style={{ fontWeight: '700' }} numberOfLines={1}>{p.name}</Text><Text style={{ color: colors.muted }}>{fcfa(p.price)}</Text>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}><Q ic="remove" d={-1} id={p.id} /><Text style={{ fontWeight: '700' }}>{q}</Text><Q ic="add" d={1} id={p.id} /></View>

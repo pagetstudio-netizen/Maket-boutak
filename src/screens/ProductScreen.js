@@ -17,12 +17,13 @@ export default function ProductScreen({ route, navigation }) {
     <SafeAreaView edges={['bottom']} style={{ flex: 1, backgroundColor: colors.white }}>
       <ScrollView>
         <FlatList horizontal pagingEnabled showsHorizontalScrollIndicator={false} data={p.gallery} keyExtractor={(_, i) => String(i)}
-          renderItem={({ item, index }) => <Img uri={item || p.image} icon={p.icon} n={+p.id + index} size={90} style={{ width, height: 280 }} />} />
+          renderItem={({ item, index }) => <Img uri={item || p.image} icon={p.icon} n={(parseInt(p.id, 10) || 1) + index} size={90} style={{ width, height: 280 }} />} />
         <View style={{ padding: 16 }}>
           <View style={s.r}><Text style={s.name}>{p.name}</Text>
             <Pressable onPress={() => toggleFav(p.id)} style={s.fav}><Ionicons name={f ? 'heart' : 'heart-outline'} size={22} color={f ? '#E11D48' : colors.black} /></Pressable></View>
           <Rating r={p.rating} />
           <Text style={s.price}>{fcfa(p.price)}</Text>
+          {p.promo > 0 && <Text style={{ color: '#FF5C8A', fontWeight: '700', marginBottom: 8 }}>{fcfa(p.oldPrice)} barré, soit -{p.promo}%</Text>}
           <Text style={{ color: colors.muted, lineHeight: 21 }}>{p.desc}</Text>
           <Text style={s.h}>Caractéristiques</Text>
           {p.specs.map(([k, v]) => <View key={k} style={s.spec}><Text style={{ color: colors.muted }}>{k}</Text><Text style={{ fontWeight: '600' }}>{v}</Text></View>)}

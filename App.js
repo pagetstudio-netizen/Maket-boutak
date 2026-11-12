@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { View, Text, Animated } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
@@ -15,10 +16,13 @@ import CourierScreen from './src/screens/CourierScreen';
 import CategoryScreen from './src/screens/CategoryScreen';
 import ProductScreen from './src/screens/ProductScreen';
 import SellerProfileScreen from './src/screens/SellerProfileScreen';
-import CertificationScreen from './src/screens/CertificationScreen';
+import { SellerKyc, SellerShop, SellerProducts, SellerProductForm, SellerAds, SellerCodes, SellerCert, SellerReviews } from './src/screens/SellerScreens';
 import CheckoutScreen from './src/screens/CheckoutScreen';
 import { LoginScreen, RegisterScreen, ForgotScreen } from './src/screens/AuthScreens';
-import { FavoritesScreen, OrdersScreen, NotificationsScreen, SupportScreen, SettingsScreen, ProfileScreen } from './src/screens/InfoScreens';
+import SupportScreen from './src/screens/SupportScreen';
+import InviteScreen from './src/screens/InviteScreen';
+import ContactScreen from './src/screens/ContactScreen';
+import { FavoritesScreen, OrdersScreen, NotificationsScreen, SettingsScreen, ProfileScreen } from './src/screens/InfoScreens';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -42,27 +46,53 @@ function ClientTabs() {
 }
 
 const T = (title) => ({ title });
+const NH = { headerShown: false };
+
+// Écran de démarrage animé : la marketplace s'affiche ensuite directement.
+function Splash({ onDone }) {
+  const a = useRef(new Animated.Value(0)).current;
+  useEffect(() => { Animated.timing(a, { toValue: 1, duration: 900, useNativeDriver: true }).start(); const id = setTimeout(onDone, 1900); return () => clearTimeout(id); }, []);
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.black, alignItems: 'center', justifyContent: 'center' }}>
+      <Animated.View style={{ alignItems: 'center', opacity: a, transform: [{ scale: a.interpolate({ inputRange: [0, 1], outputRange: [0.8, 1] }) }] }}>
+        <Text style={{ color: colors.green, fontSize: 64, fontWeight: '900', letterSpacing: 3 }}>TEKO</Text>
+        <Text style={{ color: colors.white, marginTop: 8 }}>La marketplace du Togo</Text>
+      </Animated.View>
+    </View>
+  );
+}
 export default function App() {
+  const [ready, setReady] = useState(false);
+  if (!ready) return <><StatusBar style="light" /><Splash onDone={() => setReady(true)} /></>;
   return (
     <CartProvider>
       <NavigationContainer>
         <StatusBar style="auto" />
-        <Stack.Navigator>
+        <Stack.Navigator initialRouteName="Client">
           <Stack.Screen name="Role" component={RoleScreen} options={{ headerShown: false }} />
-          <Stack.Screen name="Login" component={LoginScreen} options={T('Connexion')} />
-          <Stack.Screen name="Register" component={RegisterScreen} options={T('Inscription')} />
-          <Stack.Screen name="Forgot" component={ForgotScreen} options={T('Mot de passe')} />
+          <Stack.Screen name="Login" component={LoginScreen} options={NH} />
+          <Stack.Screen name="Register" component={RegisterScreen} options={NH} />
+          <Stack.Screen name="Forgot" component={ForgotScreen} options={NH} />
           <Stack.Screen name="Client" component={ClientTabs} options={{ headerShown: false }} />
           <Stack.Screen name="Category" component={CategoryScreen} options={T('Produits')} />
           <Stack.Screen name="Product" component={ProductScreen} options={T('Détail du produit')} />
           <Stack.Screen name="SellerProfile" component={SellerProfileScreen} options={T('Boutique')} />
-          <Stack.Screen name="Certification" component={CertificationScreen} options={T('Certification')} />
+          <Stack.Screen name="Certification" component={SellerCert} options={T('Certification')} />
           <Stack.Screen name="Checkout" component={CheckoutScreen} options={T('Commande')} />
           <Stack.Screen name="Tracking" component={TrackingScreen} options={T('Suivi de livraison')} />
           <Stack.Screen name="Notifications" component={NotificationsScreen} options={T('Notifications')} />
           <Stack.Screen name="Support" component={SupportScreen} options={T('Assistance')} />
           <Stack.Screen name="Settings" component={SettingsScreen} options={T('Paramètres')} />
-          <Stack.Screen name="Vendeur" component={SellerScreen} options={T('Ma boutique')} />
+          <Stack.Screen name="Invite" component={InviteScreen} options={T('Inviter des amis')} />
+          <Stack.Screen name="Contact" component={ContactScreen} options={T('Contact')} />
+          <Stack.Screen name="Vendeur" component={SellerScreen} options={T('Espace vendeur')} />
+          <Stack.Screen name="SellerKyc" component={SellerKyc} options={T('Vérification KYC')} />
+          <Stack.Screen name="SellerShop" component={SellerShop} options={T('Ma boutique')} />
+          <Stack.Screen name="SellerProducts" component={SellerProducts} options={T('Mes produits')} />
+          <Stack.Screen name="SellerProductForm" component={SellerProductForm} options={T('Nouveau produit')} />
+          <Stack.Screen name="SellerAds" component={SellerAds} options={T('TEKO Ads')} />
+          <Stack.Screen name="SellerCodes" component={SellerCodes} options={T('Codes de réduction')} />
+          <Stack.Screen name="SellerReviews" component={SellerReviews} options={T('Avis clients')} />
           <Stack.Screen name="Livreur" component={CourierScreen} options={T('Espace livreur')} />
         </Stack.Navigator>
       </NavigationContainer>
