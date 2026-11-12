@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, TextInput, FlatList, ScrollView, Pressable, Image, StyleSheet, useWindowDimensions } from 'react-native';
+import { View, Text, TextInput, FlatList, ScrollView, Pressable, Image, StyleSheet, useWindowDimensions, Modal } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, catTint } from '../theme';
@@ -13,8 +13,23 @@ export default function HomeScreen({ navigation }) {
   const { width } = useWindowDimensions();
   const [q, setQ] = useState('');
   const [page, setPage] = useState(0);
+  const [menuOpen, setMenuOpen] = useState(false);
   const bw = width - 32;
   const go = (p) => navigation.navigate('Category', p);
+  const goRoot = (screen, params) => {
+    setMenuOpen(false);
+    navigation.getParent()?.navigate(screen, params);
+  };
+  const goToAccount = () => user ? navigation.navigate('Profil') : goRoot('Login');
+  const menuItems = [
+    ['grid-outline', 'Explorer les catégories', () => { setMenuOpen(false); go({}); }],
+    ['options-outline', 'Filtres de produits', () => { setMenuOpen(false); go({ q, filter: true }); }],
+    ['heart-outline', 'Mes favoris', () => { setMenuOpen(false); navigation.navigate('Favoris'); }],
+    ['receipt-outline', 'Mes commandes', () => { setMenuOpen(false); navigation.navigate('Commandes'); }],
+    ['cart-outline', 'Mon panier', () => { setMenuOpen(false); navigation.navigate('Panier'); }],
+    ['share-social-outline', 'Inviter des amis', () => goRoot('Invite')],
+    ['help-circle-outline', 'Assistance', () => goRoot('Support')],
+  ];
   const H = ({ t, onPress }) => (
     <View style={s.hr}><View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><View style={s.bar} /><Text style={s.h2}>{t}</Text></View>{onPress && <Pressable style={s.more} onPress={onPress}><Text style={{ fontWeight: '700', fontSize: 12 }}>Voir tout</Text></Pressable>}</View>
   );
@@ -22,14 +37,41 @@ export default function HomeScreen({ navigation }) {
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: '#F7F9FB' }}>
       <ScrollView contentContainerStyle={{ padding: 16 }} showsVerticalScrollIndicator={false}>
         <View style={s.top}>
-          <View><Text style={{ color: colors.muted }}>Bonjour{user ? `, ${user.name}` : ''}</Text><Text style={s.logo}>TEKO</Text></View>
-          <Pressable style={s.bell} onPress={() => navigation.navigate('Notifications')}><Ionicons name="notifications-outline" size={22} color={colors.green} /></Pressable>
+          <Pressable style={s.menuButton} onPress={() => setMenuOpen(true)} accessibilityRole="button" accessibilityLabel="Ouvrir le menu">
+            <Ionicons name="menu-outline" size={28} color={colors.black} />
+          </Pressable>
+          <View style={s.search}>
+            <Ionicons name="search" size={20} color={colors.muted} />
+            <TextInput style={s.searchInput} value={q} onChangeText={setQ} placeholder="Rechercher un produit ou une boutique" placeholderTextColor={colors.muted} returnKeyType="search" onSubmitEditing={() => go({ q })} />
+          </View>
+          <Pressable style={s.avatar} onPress={goToAccount} accessibilityRole="button" accessibilityLabel={user ? 'Ouvrir mon compte' : 'Se connecter'}>
+            <Text style={s.avatarEmoji}>🧑🏽</Text>
+          </Pressable>
         </View>
-        <View style={s.search}>
-          <Ionicons name="search" size={20} color={colors.muted} />
-          <TextInput style={{ flex: 1 }} value={q} onChangeText={setQ} placeholder="Rechercher un produit ou une boutique" returnKeyType="search" onSubmitEditing={() => go({ q })} />
-          <Pressable onPress={() => go({ q, filter: true })} accessibilityLabel="Filtres"><Ionicons name="options-outline" size={20} color={colors.black} /></Pressable>
-        </View>
+        <Modal visible={menuOpen} transparent animationType="fade" onRequestClose={() => setMenuOpen(false)}>
+          <View style={s.menuOverlay}>
+            <Pressable style={StyleSheet.absoluteFillObject} onPress={() => setMenuOpen(false)} accessibilityLabel="Fermer le menu" />
+            <View style={s.menuPanel}>
+              <View style={s.menuHeading}>
+                <Text style={s.menuTitle}>Menu</Text>
+                <Pressable onPress={() => setMenuOpen(false)} accessibilityLabel="Fermer le menu">
+                  <Ionicons name="close" size={26} color={colors.black} />
+                </Pressable>
+              </View>
+              {menuItems.map(([icon, label, onPress]) => (
+                <Pressable key={label} style={s.menuItem} onPress={onPress} accessibilityRole="button">
+                  <Ionicons name={icon} size={21} color={colors.black} />
+                  <Text style={s.menuLabel}>{label}</Text>
+                  <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+                </Pressable>
+              ))}
+              <Pressable style={s.menuAccount} onPress={goToAccount} accessibilityRole="button">
+                <Ionicons name="person-circle-outline" size={22} color={colors.black} />
+                <Text style={s.menuLabel}>{user ? 'Mon compte' : 'Se connecter'}</Text>
+              </Pressable>
+            </View>
+          </View>
+        </Modal>
         <FlatList data={ads} horizontal pagingEnabled showsHorizontalScrollIndicator={false} keyExtractor={(_, i) => String(i)} style={{ marginTop: 16 }}
           onMomentumScrollEnd={(e) => setPage(Math.round(e.nativeEvent.contentOffset.x / bw))}
           renderItem={({ item }) => (
@@ -60,9 +102,19 @@ const s = StyleSheet.create({
   tile: { width: 68, height: 68, borderRadius: 34, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' }, ic: { width: 42, height: 42 },
   bar: { width: 5, height: 20, borderRadius: 3, backgroundColor: colors.green }, more: { backgroundColor: '#E8FFF0', paddingHorizontal: 12, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
-  top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
-  logo: { fontSize: 28, fontWeight: '900' }, bell: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.black, alignItems: 'center', justifyContent: 'center' },
-  search: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.white, borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 14, paddingHorizontal: 12, height: 48 },
+  top: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 12 },
+  menuButton: { width: 40, height: 44, alignItems: 'center', justifyContent: 'center' },
+  search: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#F1F3F5', borderRadius: 26, paddingHorizontal: 16, height: 48 },
+  searchInput: { flex: 1, minWidth: 0, paddingVertical: 0, color: colors.black, fontSize: 15 },
+  avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#E8FFF0', alignItems: 'center', justifyContent: 'center' },
+  avatarEmoji: { fontSize: 26, lineHeight: 32 },
+  menuOverlay: { flex: 1, flexDirection: 'row', backgroundColor: 'rgba(0,0,0,0.45)' },
+  menuPanel: { width: '82%', maxWidth: 320, backgroundColor: colors.white, paddingHorizontal: 20, paddingTop: 48 },
+  menuHeading: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
+  menuTitle: { fontSize: 22, fontWeight: '800', color: colors.black },
+  menuItem: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 52, borderBottomWidth: 1, borderBottomColor: '#EEF0F3' },
+  menuLabel: { flex: 1, fontSize: 15, fontWeight: '600', color: colors.black },
+  menuAccount: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 52, marginTop: 12, paddingHorizontal: 12, backgroundColor: '#E8FFF0', borderRadius: 14 },
   dots: { flexDirection: 'row', justifyContent: 'center', gap: 6, marginTop: 10 }, dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#D1D5DB' },
   hr: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 22, marginBottom: 12 }, h2: { fontSize: 18, fontWeight: '800' },
   cat: { width: 60, height: 60, borderRadius: 30, backgroundColor: colors.black, alignItems: 'center', justifyContent: 'center' },
