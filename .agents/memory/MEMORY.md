@@ -1,0 +1,1 @@
+- [Foreground GPS capture](foreground-gps-capture.md) — the user confirmed the checkout GPS capture detects a position.
