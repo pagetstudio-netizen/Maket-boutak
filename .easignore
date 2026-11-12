@@ -9,7 +9,7 @@ npm-debug.log*
 .DS_Store
 
 # Replit and local tool caches (not required by the Expo build)
-/.cache/
+/.cache
 
 # Temporary directories created inside the project root
 /tmp/
