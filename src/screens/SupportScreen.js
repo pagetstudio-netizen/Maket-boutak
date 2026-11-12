@@ -15,7 +15,7 @@ const faq = [
   ['Paiement', 'Mon paiement Mobile Money a échoué, que faire ?', "Vérifiez le numéro saisi (8 chiffres minimum), votre solde et votre réseau, puis réessayez. Si le montant a été débité sans confirmation, contactez le support avec le numéro de commande."],
   ['Paiement', 'Le paiement à la livraison est-il possible partout ?', "La disponibilité du paiement à la livraison peut dépendre de la zone et du vendeur."],
   ['Livraison', 'Quels sont les frais et délais de livraison ?', "La livraison standard coûte 1 500 FCFA (24 à 48 h) et la livraison express 2 500 FCFA (le jour même). Les tarifs peuvent varier selon la zone."],
-  ['Livraison', 'Comment suivre ma livraison ?', "Ouvrez Profil > Suivre une livraison, ou touchez une commande pour consulter son statut et son trajet."],
+  ['Livraison', 'Comment suivre ma livraison ?', "Ouvrez Profil > Suivre une livraison ou touchez une commande. La carte affiche la position GPS lorsque le livreur active le partage dans son espace."],
   ['Livraison', "Que faire si je suis absent à la livraison ?", "Le livreur essaie de vous joindre. Gardez votre téléphone allumé et indiquez un repère précis dans l'adresse (quartier, rue, bâtiment proche) pour faciliter la remise du colis."],
   ['Compte', 'Comment créer un compte ?', "Profil > Créer un compte : choisissez votre rôle (Client, Vendeur ou Livreur), puis saisissez votre nom, votre numéro de téléphone et un mot de passe de 6 caractères minimum."],
   ['Compte', "J'ai oublié mon mot de passe", "Sur l'écran de connexion, touchez « Mot de passe oublié ? », entrez votre numéro puis choisissez un nouveau mot de passe."],

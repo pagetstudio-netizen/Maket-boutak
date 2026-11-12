@@ -28,11 +28,25 @@ export default function ProductScreen({ route, navigation }) {
           <Text style={s.h}>Caractéristiques</Text>
           {p.specs.map(([k, v]) => <View key={k} style={s.spec}><Text style={{ color: colors.muted }}>{k}</Text><Text style={{ fontWeight: '600' }}>{v}</Text></View>)}
           <Text style={s.h}>Vendeur</Text>
-          <Pressable style={s.seller} onPress={() => navigation.navigate('SellerProfile', { id: sel.id })}>
-            <View style={s.av}><Ionicons name="storefront-outline" size={22} color={colors.green} /></View>
-            <View style={{ flex: 1, gap: 3 }}><Text style={{ fontWeight: '700' }}>{sel.name}</Text><Text style={{ color: colors.muted, fontSize: 12 }}>{sel.city}</Text>{sel.cert && <CertBadge />}</View>
-            <Ionicons name="chevron-forward" size={18} color={colors.muted} />
-          </Pressable>
+          <View style={s.sellerCard}>
+            <View style={s.sellerInfo}>
+              <View style={s.av}><Ionicons name="storefront-outline" size={22} color={colors.green} /></View>
+              <View style={s.sellerCopy}>
+                <Text numberOfLines={1} style={s.sellerName}>{sel.name}</Text>
+                <Text style={s.sellerCity}>{sel.city}</Text>
+                <View style={s.sellerRating}><Rating r={sel.rating} /></View>
+                {sel.cert && <CertBadge />}
+              </View>
+            </View>
+            <Pressable
+              style={s.sellerButton}
+              onPress={() => navigation.navigate('SellerProfile', { id: sel.id })}
+              accessibilityRole="button"
+              accessibilityLabel={`Voir le détail de la boutique ${sel.name}`}>
+              <Text style={s.sellerButtonText}>Voir le détail de la boutique</Text>
+              <Ionicons name="arrow-forward" size={18} color={colors.green} />
+            </Pressable>
+          </View>
           <Text style={s.h}>Avis clients</Text>
           {p.reviews.map(([n, r, t]) => <View key={n} style={s.rev}><View style={s.r}><Text style={{ fontWeight: '700' }}>{n}</Text><Rating r={r} /></View><Text style={{ color: colors.muted }}>{t}</Text></View>)}
         </View>
@@ -49,7 +63,14 @@ const s = StyleSheet.create({
   fav: { width: 44, height: 44, borderRadius: 16, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, alignItems: 'center', justifyContent: 'center' },
   price: { fontSize: 26, fontWeight: '900', color: colors.forest, marginVertical: 10 }, h: { fontSize: 18, fontWeight: '800', color: colors.forest, marginTop: 23, marginBottom: 10 },
   spec: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 10, borderBottomWidth: 1, borderColor: colors.line },
-  seller: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.white, borderColor: colors.line, borderWidth: 1, borderRadius: 18, padding: 13 },
+  sellerCard: { gap: 14, backgroundColor: colors.white, borderColor: colors.line, borderWidth: 1, borderRadius: 18, padding: 14 },
+  sellerInfo: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  sellerCopy: { flex: 1, minWidth: 0, gap: 5 },
+  sellerName: { color: colors.forest, fontSize: 14, fontWeight: '800' },
+  sellerCity: { color: colors.muted, fontSize: 12 },
+  sellerRating: { alignSelf: 'flex-start' },
+  sellerButton: { minHeight: 46, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingHorizontal: 14, borderRadius: 14, backgroundColor: colors.forest },
+  sellerButtonText: { color: colors.white, fontSize: 13, fontWeight: '800' },
   av: { width: 48, height: 48, borderRadius: 16, backgroundColor: colors.forest, alignItems: 'center', justifyContent: 'center' },
   rev: { backgroundColor: colors.white, borderColor: colors.line, borderWidth: 1, borderRadius: 16, padding: 13, marginBottom: 8, gap: 4 },
   bar: { flexDirection: 'row', gap: 12, padding: 16, backgroundColor: colors.canvas, borderTopWidth: 1, borderColor: colors.line },

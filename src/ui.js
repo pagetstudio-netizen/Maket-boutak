@@ -34,8 +34,11 @@ export const Rating = ({ r }) => (
     <Ionicons name="star" size={13} color="#F5B301" /><Text numberOfLines={1} style={{ fontSize: 12, fontWeight: '600', minWidth: 30 }}>{r.toFixed(1).replace('.', ',')}</Text>
   </View>
 );
-export const CertBadge = () => (
-  <View style={u.cert}><Ionicons name="shield-checkmark" size={12} color={colors.black} /><Text style={{ fontSize: 11, fontWeight: '700' }}>Vendeur certifié</Text></View>
+export const CertBadge = ({ large = false }) => (
+  <View style={[u.cert, large && u.certLarge]}>
+    <Ionicons name="shield-checkmark" size={large ? 19 : 16} color={colors.white} />
+    <Text style={[u.certText, large && u.certTextLarge]}>Boutique certifiée</Text>
+  </View>
 );
 export function Row({ icon, t, onPress, right }) {
   return (
@@ -79,7 +82,10 @@ export function PCard({ p, w }) {
 const u = StyleSheet.create({
   btn: { flexDirection: 'row', gap: 8, height: 52, borderRadius: 16, backgroundColor: colors.forest, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 18, shadowColor: '#19352B', shadowOpacity: 0.15, shadowRadius: 9, shadowOffset: { width: 0, height: 4 }, elevation: 2 },
   light: { backgroundColor: colors.green }, btnT: { color: colors.green, fontWeight: '700', fontSize: 15 },
-  cert: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: colors.green, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 4, alignSelf: 'flex-start' },
+  cert: { minHeight: 30, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#1D4ED8', borderColor: '#93C5FD', borderWidth: 1, borderRadius: 16, paddingHorizontal: 10, paddingVertical: 5, alignSelf: 'flex-start' },
+  certLarge: { minHeight: 36, gap: 8, paddingHorizontal: 13, paddingVertical: 7, alignSelf: 'center' },
+  certText: { color: colors.white, fontSize: 11, fontWeight: '800' },
+  certTextLarge: { fontSize: 13 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 16, borderBottomWidth: 1, borderColor: colors.line },
   card: { backgroundColor: colors.white, borderRadius: 20, padding: 10, marginBottom: 12, borderWidth: 1, borderColor: colors.line, elevation: 2, shadowColor: '#294B3D', shadowOpacity: 0.07, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } },
   promo: { position: 'absolute', left: 6, top: 6, backgroundColor: accent.coral, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 3 }, promoT: { color: colors.white, fontSize: 11, fontWeight: '800' },

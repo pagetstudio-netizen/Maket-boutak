@@ -1,9 +1,11 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Linking, Alert, Pressable, Share } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme';
 import { useCart } from '../cart';
 import { Btn } from '../ui';
+import TrackingMap from '../components/TrackingMap';
+import { getTrackingSession } from '../trackingApi';
 
 const steps = [
   'Commande confirmée',
@@ -27,6 +29,22 @@ export default function TrackingScreen({ route, navigation }) {
   const order = orders.find((item) => item.id === route?.params?.orderId) || orders[0];
   const coordinates = order?.deliveryCoordinates;
   const currentStep = order ? (statusIndex[order.status?.toLowerCase()] ?? 0) : -1;
+  const [live, setLive] = useState(null);
+
+  useEffect(() => {
+    const token = order?.trackingToken;
+    if (!token) {
+      setLive(null);
+      return undefined;
+    }
+    let mounted = true;
+    const refresh = () => getTrackingSession(token)
+      .then((data) => { if (mounted) setLive(data); })
+      .catch(() => { if (mounted) setLive({ unavailable: true }); });
+    refresh();
+    const timer = setInterval(refresh, 4000);
+    return () => { mounted = false; clearInterval(timer); };
+  }, [order?.trackingToken]);
 
   const openMap = async () => {
     const query = coordinates
@@ -105,6 +123,39 @@ export default function TrackingScreen({ route, navigation }) {
           </View>
 
           <View style={s.card}>
+            <View style={s.mapHeading}>
+              <Text style={s.sectionTitle}>Position du livreur</Text>
+              <View style={s.livePill}>
+                <View style={[s.liveDot, live?.courierOnline && s.liveDotOn]} />
+                <Text style={s.liveText}>
+                  {live?.courierOnline ? 'En direct' : live?.courierLocation ? 'Dernier point' : 'En attente'}
+                </Text>
+              </View>
+            </View>
+            {order.trackingToken ? (
+              <View style={s.mapFrame}><TrackingMap customerToken={order.trackingToken} /></View>
+            ) : (
+              <View style={s.mapPlaceholder}>
+                <Ionicons name="map-outline" size={32} color={colors.muted} />
+                <Text style={s.note}>La carte s’affichera quand le suivi sera prêt.</Text>
+              </View>
+            )}
+            <Text style={s.note}>
+              La carte affiche le point de livraison et la dernière position partagée. Le trajet routier n’est pas tracé.
+            </Text>
+            {order.courierToken && (
+              <Pressable
+                style={s.shareButton}
+                onPress={() => Share.share({ message: `Code de partage GPS pour la commande ${order.id} : ${order.courierToken}. Dans TEKO, ouvrez l’espace livreur et saisissez ce code.` })}
+                accessibilityRole="button">
+                <Ionicons name="share-social-outline" size={19} color={colors.forest} />
+                <Text style={s.mapButtonText}>Partager le code au livreur</Text>
+              </Pressable>
+            )}
+            {live?.unavailable && <Text style={s.error}>Connexion au suivi indisponible. Réessayez dans un instant.</Text>}
+          </View>
+
+          <View style={s.card}>
             <Text style={s.sectionTitle}>Étapes de livraison</Text>
             {steps.map((label, index) => {
               const done = index < currentStep;
@@ -122,7 +173,7 @@ export default function TrackingScreen({ route, navigation }) {
               );
             })}
             <Text style={s.updateNote}>
-              Le suivi en temps réel du livreur n’est pas encore connecté. Les étapes s’actualiseront quand les mises à jour de livraison seront disponibles.
+              La position GPS est actualisée séparément des étapes de commande.
             </Text>
           </View>
         </>
@@ -148,6 +199,14 @@ const s = StyleSheet.create({
   mapButton: { minHeight: 46, flexDirection: 'row', alignItems: 'center', gap: 9, borderRadius: 14, backgroundColor: colors.softGreen, paddingHorizontal: 12 },
   actions: { gap: 8 },
   shareButton: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9, borderRadius: 14, backgroundColor: colors.surface, paddingHorizontal: 12 },
+  mapHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  livePill: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.surface, borderRadius: 20, paddingHorizontal: 10, paddingVertical: 6 },
+  liveDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.muted },
+  liveDotOn: { backgroundColor: '#18A66A' },
+  liveText: { color: colors.forest, fontSize: 12, fontWeight: '800' },
+  mapFrame: { height: 290, borderRadius: 16, overflow: 'hidden', backgroundColor: colors.surface },
+  mapPlaceholder: { height: 190, borderRadius: 16, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center', gap: 8, padding: 20 },
+  error: { color: '#B42332', fontSize: 12, lineHeight: 17 },
   mapButtonText: { color: colors.forest, flex: 1, fontSize: 14, fontWeight: '700' },
   step: { flexDirection: 'row', alignItems: 'stretch', minHeight: 38, gap: 12 },
   rail: { width: 22, alignItems: 'center' },

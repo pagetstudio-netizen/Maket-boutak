@@ -1,1 +1,2 @@
 - [Foreground GPS capture](foreground-gps-capture.md) — the user confirmed the checkout GPS capture detects a position.
+- [Order tracking map](order-tracking-map.md) — user chose live courier markers only, without calculating or drawing road routes.

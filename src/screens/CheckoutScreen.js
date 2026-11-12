@@ -1,20 +1,22 @@
 import React, { useState } from 'react';
-import { View, Text, TextInput, Pressable, ScrollView, Modal, StyleSheet } from 'react-native';
+import { View, Text, TextInput, Pressable, ScrollView, Modal, StyleSheet, Share } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Location from 'expo-location';
 import { colors } from '../theme';
 import { fcfa } from '../demo';
 import { useCart } from '../cart';
 import { Btn } from '../ui';
+import { createTrackingSession } from '../trackingApi';
 
 // PARCOURS FICTIF : aucun paiement réel, aucun débit Mobile Money.
 const deliveries = [['std', 'Standard (24-48 h)', 1500], ['exp', 'Express (même jour)', 2500]];
 const pays = [['tmoney', 'T-Money', 'phone-portrait-outline'], ['flooz', 'Flooz', 'phone-portrait-outline'], ['cash', 'Paiement à la livraison', 'cash-outline']];
 
 export default function CheckoutScreen({ navigation }) {
-  const { items, total, placeOrder, sv } = useCart();
+  const { items, total, placeOrder, updateOrder, sv } = useCart();
   const [addr, setAddr] = useState(''); const [d, setD] = useState('std'); const [pay, setPay] = useState('tmoney'); const [num, setNum] = useState(''); const [err, setErr] = useState(''); const [done, setDone] = useState(null);
   const [deliveryCoordinates, setDeliveryCoordinates] = useState(null); const [locating, setLocating] = useState(false); const [locationMessage, setLocationMessage] = useState('');
+  const [submitting, setSubmitting] = useState(false); const [trackingError, setTrackingError] = useState('');
   const fee = deliveries.find((x) => x[0] === d)[2];
   const [code, setCode] = useState(null); const [inp, setInp] = useState(''); const [show, setShow] = useState(true); const [cerr, setCerr] = useState('');
   const baseOf = (c) => items.filter((i) => !c.seller || i.p.seller === c.seller).reduce((a, i) => a + i.p.price * i.q, 0);
@@ -27,14 +29,33 @@ export default function CheckoutScreen({ navigation }) {
   if (done) return (
       <View style={s.ok}><Ionicons name="checkmark-circle" size={84} color={colors.green} /><Text style={s.t}>Commande confirmée</Text>
       <Text style={{ color: colors.muted, textAlign: 'center' }}>N° {done.id} • {fcfa(done.total)}</Text>
+      {done.courierToken ? <>
+        <Text style={s.shareIntro}>Transmettez ce code à votre livreur pour activer le partage de sa position.</Text>
+        <Text selectable style={s.courierCode}>{done.courierToken}</Text>
+        <Btn light t="Partager le code au livreur" icon="share-social-outline" onPress={() => Share.share({ message: `Pour partager votre position avec la commande ${done.id}, ouvrez l’espace livreur dans TEKO et saisissez ce code : ${done.courierToken}` })} />
+      </> : <Text style={s.locationMessage}>{trackingError || 'Le suivi de position pourra être activé dès que le service sera disponible.'}</Text>}
       <Btn t="Suivre la livraison" icon="bicycle-outline" onPress={() => navigation.replace('Tracking', { orderId: done.id })} />
       <Btn light t="Retour à l'accueil" onPress={() => navigation.reset({ index: 0, routes: [{ name: 'Client' }] })} /></View>
   );
   if (!items.length) return <View style={s.ok}><Text>Votre panier est vide.</Text></View>;
-  const submit = () => {
+  const submit = async () => {
+    if (submitting) return;
     if (!addr.trim()) return setErr('Indiquez votre adresse de livraison.');
     if (pay !== 'cash' && num.trim().length < 8) return setErr('Indiquez un numéro Mobile Money valide.');
-    setDone(placeOrder({ address: addr.trim(), deliveryCoordinates, pay, fee, discount }));
+    setErr('');
+    setSubmitting(true);
+    const order = placeOrder({ address: addr.trim(), deliveryCoordinates, pay, fee, discount });
+    try {
+      const session = await createTrackingSession({ orderId: order.id, address: order.address, destination: deliveryCoordinates });
+      const tokens = { trackingToken: session.customerToken, courierToken: session.courierToken };
+      updateOrder(order.id, tokens);
+      setDone({ ...order, ...tokens });
+    } catch {
+      setTrackingError('Le service de suivi est indisponible pour le moment. Votre commande est bien confirmée.');
+      setDone(order);
+    } finally {
+      setSubmitting(false);
+    }
   };
   const useCurrentLocation = async () => {
     if (locating) return;
@@ -74,7 +95,7 @@ export default function CheckoutScreen({ navigation }) {
   return (
     <ScrollView style={{ backgroundColor: colors.white }} contentContainerStyle={{ padding: 16, gap: 10 }} keyboardShouldPersistTaps="handled">
       <Text style={s.h}>Adresse de livraison</Text>
-      <View style={s.f}><Ionicons name="location-outline" size={20} color={colors.muted} /><TextInput style={{ flex: 1 }} placeholder="Quartier, rue, repère (ex. Bè-Kpota, Lomé)" value={addr} onChangeText={setAddr} /></View>
+      <View style={s.f}><Ionicons name="location-outline" size={20} color={colors.muted} /><TextInput style={{ flex: 1 }} placeholder="Quartier, rue, repère (ex. Bè-Kpota, Lomé)" value={addr} onChangeText={(value) => { setAddr(value); if (value !== addr) setDeliveryCoordinates(null); }} /></View>
       <Pressable style={s.locateButton} onPress={useCurrentLocation} disabled={locating} accessibilityRole="button">
         {locating ? <Text style={{ color: colors.forest, fontWeight: '700' }}>Localisation en cours…</Text> : <><Ionicons name="locate-outline" size={19} color={colors.forest} /><Text style={s.locateText}>Utiliser ma position actuelle</Text></>}
       </Pressable>
@@ -92,7 +113,7 @@ export default function CheckoutScreen({ navigation }) {
         <View style={s.r}><Text style={{ fontWeight: '800' }}>Total</Text><Text style={{ fontWeight: '900', fontSize: 18 }}>{fcfa(total - discount + fee)}</Text></View>
       </View>
       {!!err && <Text style={{ color: '#E11D48' }}>{err}</Text>}
-      <Btn t="Confirmer la commande" icon="shield-checkmark-outline" onPress={submit} />
+      <Btn t={submitting ? 'Préparation du suivi…' : 'Confirmer la commande'} icon="shield-checkmark-outline" style={{ opacity: submitting ? 0.6 : 1 }} onPress={submit} />
       <Modal visible={show} transparent animationType="fade" onRequestClose={() => setShow(false)}>
         <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'center', padding: 24 }}>
           <View style={{ backgroundColor: colors.white, borderRadius: 24, padding: 20, gap: 10 }}>
@@ -114,6 +135,8 @@ const s = StyleSheet.create({
   locateButton: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: colors.softGreen, borderRadius: 14, paddingHorizontal: 12 },
   locateText: { color: colors.forest, fontWeight: '700', fontSize: 14 },
   locationMessage: { color: colors.muted, fontSize: 12, lineHeight: 17, marginTop: -4 },
+  shareIntro: { color: colors.muted, textAlign: 'center', lineHeight: 19 },
+  courierCode: { color: colors.forest, fontSize: 17, fontWeight: '900', letterSpacing: 1, backgroundColor: colors.softGreen, borderRadius: 14, paddingHorizontal: 15, paddingVertical: 12 },
   o: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.surface, borderRadius: 14, padding: 14, borderWidth: 2, borderColor: 'transparent' },
   sum: { backgroundColor: colors.surface, borderRadius: 14, padding: 14, gap: 8, marginTop: 8 }, r: { flexDirection: 'row', justifyContent: 'space-between' },
   ok: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 14, padding: 24, backgroundColor: colors.white }, t: { fontSize: 22, fontWeight: '800' },

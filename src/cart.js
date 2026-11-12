@@ -67,7 +67,8 @@ export function CartProvider({ children }) {
     const o = { id: `TK${1000 + orders.length + 1}`, date: new Date().toLocaleDateString('fr-FR'), items, total: total - (info.discount || 0) + info.fee, status: 'Confirmée', ...info };
     setOrders((l) => [o, ...l]); setItems([]); return o;
   };
-  const value = { items, favs, orders, user, add, setQty, remove, toggleFav, total, count, login, loginGoogle, register, resetPass, logout, placeOrder, sv, notifs, notify, submitKyc, saveShop, addProduct, deleteProduct, subscribeCert, cancelCert, promote, stopAd, addCode, removeCode };
+  const updateOrder = (id, patch) => setOrders((l) => l.map((o) => o.id === id ? { ...o, ...patch } : o));
+  const value = { items, favs, orders, user, add, setQty, remove, toggleFav, total, count, login, loginGoogle, register, resetPass, logout, placeOrder, updateOrder, sv, notifs, notify, submitKyc, saveShop, addProduct, deleteProduct, subscribeCert, cancelCert, promote, stopAd, addCode, removeCode };
   return (
     <Ctx.Provider value={value}>
       <View style={{ flex: 1 }}>

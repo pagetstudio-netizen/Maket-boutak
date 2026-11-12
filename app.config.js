@@ -1,0 +1,12 @@
+const port = process.env.TRACKING_API_PORT || '3001';
+const domain = process.env.REPLIT_DEV_DOMAIN;
+const trackingApiUrl = process.env.EXPO_PUBLIC_TRACKING_API_URL
+  || (domain ? `https://${domain}:${port}` : '');
+
+module.exports = ({ config }) => ({
+  ...config,
+  extra: {
+    ...config.extra,
+    trackingApiUrl,
+  },
+});
