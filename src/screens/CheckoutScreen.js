@@ -17,6 +17,7 @@ export default function CheckoutScreen({ navigation }) {
   const [addr, setAddr] = useState(''); const [d, setD] = useState('std'); const [pay, setPay] = useState('tmoney'); const [num, setNum] = useState(''); const [err, setErr] = useState(''); const [done, setDone] = useState(null);
   const [deliveryCoordinates, setDeliveryCoordinates] = useState(null); const [locating, setLocating] = useState(false); const [locationMessage, setLocationMessage] = useState('');
   const [submitting, setSubmitting] = useState(false); const [trackingError, setTrackingError] = useState('');
+  const [confirmVisible, setConfirmVisible] = useState(false);
   const fee = deliveries.find((x) => x[0] === d)[2];
   const [code, setCode] = useState(null); const [inp, setInp] = useState(''); const [show, setShow] = useState(true); const [cerr, setCerr] = useState('');
   const baseOf = (c) => items.filter((i) => !c.seller || i.p.seller === c.seller).reduce((a, i) => a + i.p.price * i.q, 0);
@@ -27,7 +28,7 @@ export default function CheckoutScreen({ navigation }) {
     setCode(c); setShow(false); setCerr('');
   };
   if (done) return (
-      <View style={s.ok}><Ionicons name="checkmark-circle" size={84} color={colors.green} /><Text style={s.t}>Commande confirmée</Text>
+      <View style={s.ok}><Ionicons name="checkmark-circle" size={84} color={colors.green} /><Text style={s.t}>Commande enregistrée</Text>
       <Text style={{ color: colors.muted, textAlign: 'center' }}>N° {done.id} • {fcfa(done.total)}</Text>
       {done.courierToken ? <>
         <Text style={s.shareIntro}>Transmettez ce code à votre livreur pour activer le partage de sa position.</Text>
@@ -43,6 +44,11 @@ export default function CheckoutScreen({ navigation }) {
     if (!addr.trim()) return setErr('Indiquez votre adresse de livraison.');
     if (pay !== 'cash' && num.trim().length < 8) return setErr('Indiquez un numéro Mobile Money valide.');
     setErr('');
+    setConfirmVisible(true);
+  };
+  const confirmOrder = async () => {
+    if (submitting) return;
+    setConfirmVisible(false);
     setSubmitting(true);
     const order = placeOrder({ address: addr.trim(), deliveryCoordinates, pay, fee, discount });
     try {
@@ -51,7 +57,7 @@ export default function CheckoutScreen({ navigation }) {
       updateOrder(order.id, tokens);
       setDone({ ...order, ...tokens });
     } catch {
-      setTrackingError('Le service de suivi est indisponible pour le moment. Votre commande est bien confirmée.');
+      setTrackingError('Le service de suivi est indisponible pour le moment. Votre commande est bien enregistrée.');
       setDone(order);
     } finally {
       setSubmitting(false);
@@ -114,6 +120,41 @@ export default function CheckoutScreen({ navigation }) {
       </View>
       {!!err && <Text style={{ color: '#E11D48' }}>{err}</Text>}
       <Btn t={submitting ? 'Préparation du suivi…' : 'Confirmer la commande'} icon="shield-checkmark-outline" style={{ opacity: submitting ? 0.6 : 1 }} onPress={submit} />
+      <Modal visible={confirmVisible} transparent animationType="fade" onRequestClose={() => setConfirmVisible(false)}>
+        <View style={s.modalBackdrop}>
+          <View style={s.confirmModal}>
+            <View style={s.confirmIcon}><Ionicons name="shield-checkmark" size={28} color={colors.green} /></View>
+            <Text style={s.confirmTitle}>Confirmer votre achat ?</Text>
+            <Text style={s.confirmIntro}>Vérifiez les articles, le montant et le moyen de paiement avant de continuer.</Text>
+            <View style={s.confirmSummary}>
+              {items.slice(0, 3).map((item, index) => (
+                <View key={`${item.p.id || item.p.name}-${index}`} style={s.confirmRow}>
+                  <Text numberOfLines={1} style={s.confirmProduct}>{item.p.name}</Text>
+                  <Text style={s.confirmQty}>× {item.q}</Text>
+                </View>
+              ))}
+              {items.length > 3 && <Text style={s.confirmExtra}>+ {items.length - 3} autre(s) article(s)</Text>}
+              <View style={s.confirmDivider} />
+              <View style={s.confirmRow}><Text>Livraison</Text><Text>{fcfa(fee)}</Text></View>
+              {discount > 0 && <View style={s.confirmRow}><Text>Réduction</Text><Text>-{fcfa(discount)}</Text></View>}
+              <View style={s.confirmRow}><Text style={s.confirmTotalLabel}>Total</Text><Text style={s.confirmTotal}>{fcfa(total - discount + fee)}</Text></View>
+              <Text style={s.confirmMethod}>Moyen choisi : {pays.find((option) => option[0] === pay)?.[1]}</Text>
+            </View>
+            <View style={s.protectionBox}>
+              <Ionicons name="information-circle-outline" size={21} color={colors.forest} />
+              <Text style={s.protectionText}>Si vous ne recevez pas votre colis, ne confirmez pas sa réception. Contactez l’assistance pour demander un remboursement ; la demande sera examinée.</Text>
+            </View>
+            <Text style={s.paymentNotice}>Le paiement réel n’est pas encore traité dans l’application. Cette confirmation enregistre uniquement la commande : aucun montant ne sera prélevé ici.</Text>
+            <Btn t={submitting ? 'Préparation…' : 'Confirmer la commande'} icon="checkmark-circle-outline" onPress={confirmOrder} />
+            <Pressable onPress={() => { setConfirmVisible(false); navigation.navigate('Support'); }} accessibilityRole="button">
+              <Text style={s.supportLink}>Ouvrir l’assistance</Text>
+            </Pressable>
+            <Pressable onPress={() => setConfirmVisible(false)} accessibilityRole="button">
+              <Text style={s.cancelConfirm}>Modifier ma commande</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
       <Modal visible={show} transparent animationType="fade" onRequestClose={() => setShow(false)}>
         <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'center', padding: 24 }}>
           <View style={{ backgroundColor: colors.white, borderRadius: 24, padding: 20, gap: 10 }}>
@@ -139,5 +180,22 @@ const s = StyleSheet.create({
   courierCode: { color: colors.forest, fontSize: 17, fontWeight: '900', letterSpacing: 1, backgroundColor: colors.softGreen, borderRadius: 14, paddingHorizontal: 15, paddingVertical: 12 },
   o: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.surface, borderRadius: 14, padding: 14, borderWidth: 2, borderColor: 'transparent' },
   sum: { backgroundColor: colors.surface, borderRadius: 14, padding: 14, gap: 8, marginTop: 8 }, r: { flexDirection: 'row', justifyContent: 'space-between' },
+  modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.58)', justifyContent: 'center', padding: 18 },
+  confirmModal: { backgroundColor: colors.white, borderRadius: 24, padding: 20, gap: 12, maxHeight: '92%' },
+  confirmIcon: { alignSelf: 'center', backgroundColor: colors.black, width: 54, height: 54, borderRadius: 27, alignItems: 'center', justifyContent: 'center' },
+  confirmTitle: { fontSize: 21, fontWeight: '900', textAlign: 'center' },
+  confirmIntro: { color: colors.muted, textAlign: 'center', lineHeight: 19 },
+  confirmSummary: { backgroundColor: colors.surface, borderRadius: 16, padding: 14, gap: 8 },
+  confirmRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
+  confirmProduct: { flex: 1, fontWeight: '600' }, confirmQty: { color: colors.muted, fontWeight: '700' },
+  confirmExtra: { color: colors.muted, fontSize: 12 },
+  confirmDivider: { height: 1, backgroundColor: '#DDE1E6', marginVertical: 2 },
+  confirmTotalLabel: { fontWeight: '900' }, confirmTotal: { fontSize: 17, fontWeight: '900' },
+  confirmMethod: { color: colors.muted, fontSize: 12, marginTop: 2 },
+  protectionBox: { flexDirection: 'row', gap: 8, alignItems: 'flex-start', backgroundColor: colors.softGreen, borderRadius: 14, padding: 12 },
+  protectionText: { flex: 1, color: colors.forest, fontSize: 12, lineHeight: 17, fontWeight: '600' },
+  paymentNotice: { color: colors.muted, fontSize: 11, lineHeight: 16, textAlign: 'center' },
+  supportLink: { textAlign: 'center', color: colors.forest, fontWeight: '800', paddingVertical: 4 },
+  cancelConfirm: { textAlign: 'center', fontWeight: '700', paddingVertical: 4 },
   ok: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 14, padding: 24, backgroundColor: colors.white }, t: { fontSize: 22, fontWeight: '800' },
 });
