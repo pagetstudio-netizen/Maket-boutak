@@ -36,9 +36,7 @@ export default function HomeScreen({ navigation }) {
             <Pressable onPress={() => go({ cat: item.cat })}><Image source={item.img} style={{ width: bw, height: bw * 0.407, borderRadius: 20 }} /></Pressable>
           )} />
         <View style={s.dots}>{ads.map((_, i) => <View key={i} style={[s.dot, i === page && { backgroundColor: colors.black, width: 18 }]} />)}</View>
-        <View style={{ marginTop: 22, marginBottom: 12 }}>
-          <Text style={{ fontSize: 16, fontWeight: '800' }}>Catégories</Text>
-        </View>
+        <H t="Catégories" />
         <ScrollView horizontal showsHorizontalScrollIndicator={false}>
           {categories.map((c) => (
             <Pressable key={c.name} style={{ alignItems: 'center', width: 92 }} onPress={() => go({ cat: c.name })}>
