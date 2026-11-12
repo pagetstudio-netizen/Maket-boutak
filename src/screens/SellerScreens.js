@@ -30,14 +30,13 @@ export function SellerKyc({ navigation }) {
   if (sv.kyc !== 'none') return (
     <Wrap><Ionicons name={sv.kyc === 'validated' ? 'shield-checkmark' : 'time-outline'} size={80} color={sv.kyc === 'validated' ? colors.green : accent.orange} />
       <Text style={s.t}>{sv.kyc === 'validated' ? 'Identité validée' : 'Vérification en cours…'}</Text>
-      <Note t={sv.kyc === 'validated' ? 'Simulation : vous pouvez maintenant créer votre boutique.' : 'Simulation : la validation arrive dans quelques secondes.'} />
+      <Note t={sv.kyc === 'validated' ? 'Votre identité est validée. Vous pouvez maintenant créer votre boutique.' : 'Votre dossier est en cours de vérification.'} />
       {sv.kyc === 'validated' && <Btn t="Créer ma boutique" icon="storefront-outline" onPress={() => navigation.replace('SellerShop')} />}</Wrap>
   );
-  const Up = ({ k, t }) => <Btn light={!!f[k]} icon={f[k] ? 'checkmark' : 'camera-outline'} t={f[k] ? `${t} ajouté (fictif)` : `Ajouter : ${t}`} onPress={() => setF({ ...f, [k]: true })} />;
+  const Up = ({ k, t }) => <Btn light={!!f[k]} icon={f[k] ? 'checkmark' : 'camera-outline'} t={f[k] ? `${t} ajouté` : `Ajouter : ${t}`} onPress={() => setF({ ...f, [k]: true })} />;
   const ok = name.trim() && num.trim().length >= 5 && f.recto && f.verso && f.selfie;
   return (
     <Page>
-      <Note t="Vérification d'identité fictive : aucune pièce n'est transmise ni contrôlée." />
       <In label="Nom complet" value={name} onChangeText={setName} />
       <Text style={s.lab}>Type de pièce</Text>
       <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>{['CNI', 'Passeport', "Carte d'électeur"].map((x) => <Chip key={x} t={x} on={type === x} onPress={() => setType(x)} />)}</View>
@@ -127,10 +126,9 @@ export function SellerAds({ navigation }) {
       <View style={s.hero}><Ionicons name="megaphone" size={34} color={colors.green} /><Text style={{ color: colors.white, fontSize: 20, fontWeight: '800' }}>TEKO Ads</Text><Text style={{ color: colors.muted, textAlign: 'center' }}>Mettez vos produits en avant sur l'accueil.</Text></View>
       {mine.length === 0 ? <Note t="Publiez d'abord un produit pour le promouvoir." /> : <>
         <Text style={s.lab}>Produit à promouvoir</Text><View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>{mine.map((p) => <Chip key={p.id} t={p.name} on={pid === p.id} onPress={() => setPid(p.id)} />)}</View>
-        <Text style={s.lab}>Durée (tarifs de démonstration)</Text><View style={{ flexDirection: 'row', gap: 8 }}>{plans.map(([t, pr], i) => <Chip key={t} t={`${t} • ${fcfa(pr)}`} on={plan === i} onPress={() => setPlan(i)} />)}</View>
+        <Text style={s.lab}>Durée</Text><View style={{ flexDirection: 'row', gap: 8 }}>{plans.map(([t, pr], i) => <Chip key={t} t={`${t} • ${fcfa(pr)}`} on={plan === i} onPress={() => setPlan(i)} />)}</View>
         <Pay m={m} setM={setM} n={n} setN={setN} />
-        <Btn t={`Payer ${fcfa(plans[plan][1])} (démo)`} icon="rocket-outline" style={{ opacity: pid && n.length >= 8 ? 1 : 0.4 }} onPress={() => pid && n.length >= 8 && promote(pid, plans[plan][2], plans[plan][1])} />
-        <Note t="Simulation : aucun argent n'est débité." /></>}
+        <Btn t={`Payer ${fcfa(plans[plan][1])}`} icon="rocket-outline" style={{ opacity: pid && n.length >= 8 ? 1 : 0.4 }} onPress={() => pid && n.length >= 8 && promote(pid, plans[plan][2], plans[plan][1])} /></>}
       {sv.ads.length > 0 && <Text style={s.lab}>Campagnes actives</Text>}
       {sv.ads.map((a) => <View key={a.id} style={s.card}><Ionicons name="megaphone-outline" size={22} /><View style={{ flex: 1 }}><Text style={{ fontWeight: '700' }}>{a.name}</Text><Text style={{ color: colors.muted }}>{a.days} jours • {fcfa(a.price)}</Text></View><Pressable onPress={() => confirmAction({ title: 'Arrêter cette publicité ?', message: `La campagne « ${a.name} » sera retirée des publicités actives.`, confirmLabel: 'Arrêter', onConfirm: () => stopAd(a.id) })} accessibilityRole="button" accessibilityLabel={`Arrêter la publicité ${a.name}`}><Text style={{ fontWeight: '700', color: '#E11D48' }}>Arrêter</Text></Pressable></View>)}
     </Page>
@@ -166,8 +164,7 @@ export function SellerCert() {
         <Text style={s.lab}>Conditions requises</Text>
         {checks.map(([t, ok]) => <View key={t} style={s.card}><Ionicons name={ok ? 'checkmark-circle' : 'ellipse-outline'} size={24} color={ok ? '#0BBE55' : colors.muted} /><Text style={{ flex: 1 }}>{t}</Text></View>)}
         <Pay m={m} setM={setM} n={n} setN={setN} />
-        <Btn t="Payer 5 000 FCFA (démo)" icon="card-outline" style={{ opacity: ready && n.length >= 8 ? 1 : 0.4 }} onPress={() => ready && n.length >= 8 && subscribeCert()} />
-        <Note t="Simulation : aucun paiement réel et aucune vérification réelle." /></>}
+        <Btn t="Payer 5 000 FCFA" icon="card-outline" style={{ opacity: ready && n.length >= 8 ? 1 : 0.4 }} onPress={() => ready && n.length >= 8 && subscribeCert()} /></>}
     </Page>
   );
 }

@@ -32,10 +32,9 @@ export default function TrackingScreen() {
         {box.w > 0 && <>{pts.slice(1).map((p, i) => <Seg key={i} a={pts[i]} b={p} />)}
           <Pin p={pts[0]} ic="storefront" bg={colors.white} /><Pin p={pts[pts.length - 1]} ic="home" bg={colors.white} /><Pin p={pos} ic="bicycle" bg={colors.green} /></>}
       </View>
-      <Text style={s.note}>Simulation GPS (démo) : position fictive, aucune géolocalisation réelle.</Text>
       <View style={s.info}>
         <View style={s.av}><Ionicons name="person" size={22} color={colors.green} /></View>
-        <View style={{ flex: 1 }}><Text style={{ fontWeight: '800' }}>Koffi (livreur fictif)</Text><Text style={{ color: colors.muted }}>{t >= 1 ? 'Colis livré' : `Arrivée estimée : ${Math.max(1, Math.ceil((1 - t) * 12))} min`}</Text></View>
+        <View style={{ flex: 1 }}><Text style={{ fontWeight: '800' }}>Koffi • Livreur</Text><Text style={{ color: colors.muted }}>{t >= 1 ? 'Colis livré' : `Arrivée estimée : ${Math.max(1, Math.ceil((1 - t) * 12))} min`}</Text></View>
         <Text style={{ fontWeight: '900', fontSize: 16 }}>{Math.round(t * 100)} %</Text>
       </View>
       {steps.map((x, i) => (
@@ -44,14 +43,13 @@ export default function TrackingScreen() {
           <Text style={{ fontWeight: i === cur ? '800' : '400' }}>{x}</Text>
         </View>
       ))}
-      <Btn light t="Relancer la simulation" icon="refresh" onPress={() => setT(0)} style={{ marginTop: 12 }} />
+      <Btn light t="Recommencer le suivi" icon="refresh" onPress={() => setT(0)} style={{ marginTop: 12 }} />
     </ScrollView>
   );
 }
 const s = StyleSheet.create({
   map: { height: 280, borderRadius: 20, backgroundColor: colors.black, overflow: 'hidden' }, gl: { position: 'absolute', backgroundColor: '#1F2937' },
   pin: { position: 'absolute', width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: colors.black },
-  note: { color: colors.muted, fontSize: 12, textAlign: 'center', marginVertical: 8 },
   info: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.surface, borderRadius: 16, padding: 12, marginBottom: 12 },
   av: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.black, alignItems: 'center', justifyContent: 'center' },
   step: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 9 },

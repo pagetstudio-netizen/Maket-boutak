@@ -68,7 +68,6 @@ function GoogleButton({ navigation }) {
         <Pressable style={g.back} onPress={() => setOpen(false)}>
           <View style={g.sheet}>
             <Text style={{ fontSize: 18, fontWeight: '800' }}>Choisir un compte</Text>
-            <Text style={{ color: colors.muted, fontSize: 12, marginBottom: 8 }}>Simulation : aucune connexion Google réelle.</Text>
             {accounts.map(([n, e]) => (
               <Pressable key={e} style={g.acc} onPress={() => pick(n, e)}>
                 <View style={g.av}><Text style={{ color: colors.green, fontWeight: '800' }}>{n[0]}</Text></View>
@@ -92,7 +91,7 @@ export function LoginScreen({ navigation }) {
   const { login } = useCart();
   const [phone, setPhone] = useState(''); const [pass, setPass] = useState(''); const [err, setErr] = useState('');
   return (
-    <Wrap title="Connexion" sub="Compte démo : 90000000 / demo123">
+    <Wrap title="Connexion" sub="Connectez-vous à votre compte TEKO.">
       <Field icon="call-outline" placeholder="Numéro de téléphone" keyboardType="phone-pad" value={phone} onChangeText={setPhone} />
       <Field icon="lock-closed-outline" placeholder="Mot de passe" secureTextEntry value={pass} onChangeText={setPass} />
       {!!err && <Text style={s.e}>{err}</Text>}
@@ -148,7 +147,7 @@ export function ForgotScreen({ navigation }) {
   const { resetPass } = useCart();
   const [phone, setPhone] = useState(''); const [pass, setPass] = useState(''); const [msg, setMsg] = useState('');
   return (
-    <Wrap title="Mot de passe oublié" sub="Démonstration : aucun SMS n'est envoyé. Le mot de passe est modifié localement.">
+    <Wrap title="Mot de passe oublié" sub="Saisissez votre numéro et choisissez un nouveau mot de passe.">
       <Field icon="call-outline" placeholder="Numéro de téléphone" keyboardType="phone-pad" value={phone} onChangeText={setPhone} />
       <Field icon="lock-closed-outline" placeholder="Nouveau mot de passe (6 caractères min.)" secureTextEntry value={pass} onChangeText={setPass} />
       {!!msg && <Text style={s.e}>{msg}</Text>}

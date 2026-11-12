@@ -23,15 +23,15 @@ export default function CheckoutScreen({ navigation }) {
     setCode(c); setShow(false); setCerr('');
   };
   if (done) return (
-    <View style={s.ok}><Ionicons name="checkmark-circle" size={84} color={colors.green} /><Text style={s.t}>Commande confirmée (démo)</Text>
-      <Text style={{ color: colors.muted, textAlign: 'center' }}>N° {done.id} • {fcfa(done.total)}{'\n'}Aucun paiement réel n'a été effectué.</Text>
+      <View style={s.ok}><Ionicons name="checkmark-circle" size={84} color={colors.green} /><Text style={s.t}>Commande confirmée</Text>
+      <Text style={{ color: colors.muted, textAlign: 'center' }}>N° {done.id} • {fcfa(done.total)}</Text>
       <Btn t="Suivre la livraison" icon="bicycle-outline" onPress={() => navigation.replace('Tracking')} />
       <Btn light t="Retour à l'accueil" onPress={() => navigation.reset({ index: 0, routes: [{ name: 'Client' }] })} /></View>
   );
   if (!items.length) return <View style={s.ok}><Text>Votre panier est vide.</Text></View>;
   const submit = () => {
     if (!addr.trim()) return setErr('Indiquez votre adresse de livraison.');
-    if (pay !== 'cash' && num.trim().length < 8) return setErr('Indiquez un numéro Mobile Money valide (démo).');
+    if (pay !== 'cash' && num.trim().length < 8) return setErr('Indiquez un numéro Mobile Money valide.');
     setDone(placeOrder({ address: addr.trim(), pay, fee, discount }));
   };
   const Opt = ({ on, t, r, ic, onPress }) => (
@@ -57,8 +57,7 @@ export default function CheckoutScreen({ navigation }) {
         <View style={s.r}><Text style={{ fontWeight: '800' }}>Total</Text><Text style={{ fontWeight: '900', fontSize: 18 }}>{fcfa(total - discount + fee)}</Text></View>
       </View>
       {!!err && <Text style={{ color: '#E11D48' }}>{err}</Text>}
-      <Btn t="Confirmer la commande (démo)" icon="shield-checkmark-outline" onPress={submit} />
-      <Text style={{ color: colors.muted, fontSize: 12, textAlign: 'center' }}>Simulation : aucun argent ne sera débité.</Text>
+      <Btn t="Confirmer la commande" icon="shield-checkmark-outline" onPress={submit} />
       <Modal visible={show} transparent animationType="fade" onRequestClose={() => setShow(false)}>
         <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'center', padding: 24 }}>
           <View style={{ backgroundColor: colors.white, borderRadius: 24, padding: 20, gap: 10 }}>

@@ -11,7 +11,7 @@ export function CartProvider({ children }) {
   const [favs, setFavs] = useState([]);
   const [orders, setOrders] = useState([]);
   const [user, setUser] = useState(null);
-  const [users, setUsers] = useState([{ name: 'Compte démo', phone: '90000000', pass: 'demo123', role: 'Client' }]);
+  const [users, setUsers] = useState([{ name: 'Client TEKO', phone: '90000000', pass: 'demo123', role: 'Client' }]);
   const [, bump] = useState(0);
   const [toast, setToast] = useState(null);
   const [notifs, setNotifs] = useState([
@@ -25,8 +25,8 @@ export function CartProvider({ children }) {
     setNotifs((l) => [{ id: String(Date.now() + Math.random()), icon, t, m }, ...l]); setToast({ t, m, icon }); setTimeout(() => setToast(null), 3500);
   };
   const submitKyc = () => {
-    updSv({ kyc: 'pending' }); notify('KYC envoyé', 'Dossier en cours de vérification (simulation).', 'time-outline');
-    setTimeout(() => { updSv({ kyc: 'validated' }); notify('KYC validé', 'Identité validée (simulation). Vous pouvez créer votre boutique.', 'shield-checkmark-outline'); }, 4000);
+    updSv({ kyc: 'pending' }); notify('KYC envoyé', 'Dossier en cours de vérification.', 'time-outline');
+    setTimeout(() => { updSv({ kyc: 'validated' }); notify('KYC validé', 'Identité validée. Vous pouvez créer votre boutique.', 'shield-checkmark-outline'); }, 4000);
   };
   const saveShop = (shop) => {
     updSv({ shop });
@@ -38,13 +38,13 @@ export function CartProvider({ children }) {
   const deleteProduct = (id) => { const i = products.findIndex((x) => x.id === id); if (i >= 0) products.splice(i, 1); bump((n) => n + 1); };
   const subscribeCert = () => {
     updSv({ cert: new Date(Date.now() + 30 * 864e5).toLocaleDateString('fr-FR') }); const s = sellers.find((x) => x.id === 'me'); if (s) s.cert = true;
-    notify('Certification activée', 'Abonnement de 5 000 FCFA/mois (simulation).', 'ribbon-outline');
+    notify('Certification activée', 'Abonnement de 5 000 FCFA/mois.', 'ribbon-outline');
   };
   const cancelCert = () => { updSv({ cert: null }); const s = sellers.find((x) => x.id === 'me'); if (s) s.cert = false; bump((n) => n + 1); };
   const promote = (id, days, price) => {
     const p = products.find((x) => x.id === id); if (!p) return; p.sponsored = true;
     updSv({ ads: [...sv.ads.filter((a) => a.id !== id), { id, name: p.name, days, price }] }); bump((n) => n + 1);
-    notify('TEKO Ads lancée', `${p.name} pendant ${days} jours (simulation).`, 'megaphone-outline');
+    notify('TEKO Ads lancée', `${p.name} pendant ${days} jours.`, 'megaphone-outline');
   };
   const stopAd = (id) => { const p = products.find((x) => x.id === id); if (p) p.sponsored = false; updSv({ ads: sv.ads.filter((a) => a.id !== id) }); bump((n) => n + 1); };
   const addCode = (c) => updSv({ codes: [...sv.codes, c] });
@@ -64,7 +64,7 @@ export function CartProvider({ children }) {
   };
   const logout = () => setUser(null);
   const placeOrder = (info) => {
-    const o = { id: `TK${1000 + orders.length + 1}`, date: new Date().toLocaleDateString('fr-FR'), items, total: total - (info.discount || 0) + info.fee, status: 'Confirmée (démo)', ...info };
+    const o = { id: `TK${1000 + orders.length + 1}`, date: new Date().toLocaleDateString('fr-FR'), items, total: total - (info.discount || 0) + info.fee, status: 'Confirmée', ...info };
     setOrders((l) => [o, ...l]); setItems([]); return o;
   };
   const value = { items, favs, orders, user, add, setQty, remove, toggleFav, total, count, login, loginGoogle, register, resetPass, logout, placeOrder, sv, notifs, notify, submitKyc, saveShop, addProduct, deleteProduct, subscribeCert, cancelCert, promote, stopAd, addCode, removeCode };

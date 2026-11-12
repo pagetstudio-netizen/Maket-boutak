@@ -83,7 +83,7 @@ export function SettingsScreen() {
     <Row icon="notifications-outline" t="Notifications" right={<Switch value={n} onValueChange={setN} trackColor={{ true: colors.black }} thumbColor={n ? colors.green : '#ccc'} />} />
     <Row icon="pricetag-outline" t="Offres promotionnelles" right={<Switch value={p} onValueChange={setP} trackColor={{ true: colors.black }} thumbColor={p ? colors.green : '#ccc'} />} />
     <Row icon="language-outline" t="Langue" right={<Text>Français</Text>} />
-    <Row icon="information-circle-outline" t="Version" right={<Text>0.2.0 (démo)</Text>} /></View>;
+    <Row icon="information-circle-outline" t="Version" right={<Text>0.2.0</Text>} /></View>;
 }
 
 export function ProfileScreen({ navigation }) {
@@ -98,19 +98,15 @@ export function ProfileScreen({ navigation }) {
         <View key={l} style={[s.card, { flex: 1, alignItems: 'center', marginBottom: 0 }]}><Ionicons name={ic} size={20} /><Text style={{ fontWeight: '800', fontSize: 18 }}>{n}</Text><Text style={{ color: colors.muted, fontSize: 12 }}>{l}</Text></View>))}
     </View>
     {!user && <View style={{ gap: 10, marginVertical: 12 }}><Btn t="Se connecter" icon="log-in-outline" onPress={go('Login')} /><Btn light t="Créer un compte" icon="person-add-outline" onPress={go('Register')} /></View>}
-    <Row icon="receipt-outline" t="Mes commandes" onPress={go('Client', { screen: 'Commandes' })} />
-    <Row icon="heart-outline" t="Mes favoris" onPress={go('Client', { screen: 'Favoris' })} />
     <Row icon="navigate-outline" t="Suivre une livraison" onPress={go('Tracking')} />
-    <Row icon="ribbon-outline" t="Certification vendeur" onPress={go('Certification')} />
     {user?.role === 'Vendeur' && <Row icon="storefront-outline" t="Espace vendeur" onPress={go('Vendeur')} />}
     {user?.role === 'Livreur' && <Row icon="bicycle-outline" t="Espace livreur" onPress={go('Livreur')} />}
     <Row icon="logo-whatsapp" t="Contact et WhatsApp" onPress={go('Contact')} />
     <Row icon="help-circle-outline" t="Assistance" onPress={go('Support')} />
-    <Row icon="notifications-outline" t="Notifications" onPress={go('Notifications')} />
     <Row icon="settings-outline" t="Paramètres" onPress={go('Settings')} />
     <Row icon="share-social-outline" t="Inviter des amis" onPress={go('Invite')} />
-    <Row icon="document-text-outline" t="Conditions d'utilisation" onPress={info("Conditions d'utilisation", 'Version de démonstration : les conditions définitives seront publiées avec la version de production.')} />
-    <Row icon="information-circle-outline" t="À propos de TEKO" onPress={info('TEKO', 'Marketplace multi-vendeurs du Togo. Version 0.3.0 (démonstration).')} />
+    <Row icon="document-text-outline" t="Conditions d'utilisation" onPress={info("Conditions d'utilisation", 'Les règles d’utilisation de TEKO s’appliquent à l’ensemble des commandes.')} />
+    <Row icon="information-circle-outline" t="À propos de TEKO" onPress={info('TEKO', 'Marketplace multi-vendeurs du Togo.')} />
     {user && <Row icon="log-out-outline" t="Déconnexion" onPress={() => { logout(); navigation.reset({ index: 0, routes: [{ name: 'Client' }] }); }} />}
   </ScrollView></Top>;
 }

@@ -20,7 +20,7 @@ export default function RoleScreen({ navigation }) {
         <View style={{ flex: 1 }} />
         <Pressable onPress={() => navigation.navigate('Login')}><Text style={{ color: colors.green, fontWeight: '700', marginBottom: 12 }}>J'ai déjà un compte : se connecter</Text></Pressable>
         <Pressable onPress={() => navigation.navigate('Register')}><Text style={{ color: colors.white, marginBottom: 12 }}>Créer un compte avec un rôle</Text></Pressable>
-        <Text style={s.label}>Ou découvrir en démo en tant que</Text>
+        <Text style={s.label}>Découvrir TEKO en tant que</Text>
         {roles.map((r) => (
           <Pressable key={r.key} style={s.card} onPress={() => navigation.navigate(r.key)}>
             <View style={s.iconBox}><Ionicons name={r.icon} size={24} color={colors.black} /></View>

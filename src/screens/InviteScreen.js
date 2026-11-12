@@ -6,13 +6,13 @@ import { useCart } from '../cart';
 import { Btn } from '../ui';
 
 // Parrainage de DÉMONSTRATION : le code est généré localement, aucune récompense réelle n'est créditée.
-const steps = [['share-social-outline', 'Partagez votre code', 'Envoyez-le à vos amis par WhatsApp ou SMS.'], ['person-add-outline', 'Vos amis s\'inscrivent', 'Ils saisissent votre code à la création du compte.'], ['gift-outline', 'Vous gagnez ensemble', 'Une réduction sera offerte aux deux après la première commande (démo).']];
+const steps = [['share-social-outline', 'Partagez votre code', 'Envoyez-le à vos amis par WhatsApp ou SMS.'], ['person-add-outline', 'Vos amis s\'inscrivent', 'Ils saisissent votre code à la création du compte.'], ['gift-outline', 'Vous gagnez ensemble', 'Une réduction sera offerte aux deux après la première commande.']];
 
 export default function InviteScreen() {
   const { user } = useCart();
   const base = (user?.name || 'AMI').replace(/[^A-Za-z]/g, '').toUpperCase().slice(0, 5) || 'AMI';
   const code = `TEKO-${base}${(user?.phone || '26').slice(-2)}`;
-  const msg = `Rejoins-moi sur TEKO, la marketplace du Togo ! Utilise mon code ${code} à l'inscription.`;
+  const msg = `Rejoins-moi sur Tekomarket, l’application togolaise qui rapproche clients, vendeurs et livreurs ! Découvre des produits près de chez toi, commande en quelques gestes ou crée ta boutique en ligne pour présenter tes articles à de nouveaux clients. Avec Tekomarket, le commerce local avance ensemble. Inscris-toi avec mon code de parrainage : ${code}. À très vite sur Tekomarket !`;
   const wa = () => Linking.openURL(`https://wa.me/?text=${encodeURIComponent(msg)}`).catch(() => Alert.alert('WhatsApp indisponible', 'Utilisez le bouton Partager.'));
   return (
     <ScrollView style={{ backgroundColor: colors.white }} contentContainerStyle={{ padding: 16, gap: 14 }}>
@@ -25,17 +25,16 @@ export default function InviteScreen() {
         <Text selectable style={s.code}>{code}</Text>
         <Text style={{ color: colors.muted, fontSize: 12 }}>Maintenez le doigt sur le code pour le copier</Text>
       </View>
-      <Btn light icon="logo-whatsapp" t="Inviter via WhatsApp" onPress={wa} />
+      <Btn light icon="logo-whatsapp" t="Partager via WhatsApp" onPress={wa} />
       <Btn icon="share-social-outline" t="Partager mon code" onPress={() => Share.share({ message: msg })} />
       <View style={{ flexDirection: 'row', gap: 10 }}>
-        {[['Amis invités', '0'], ['Gains (démo)', '0 FCFA']].map(([l, v]) => <View key={l} style={s.stat}><Text style={{ fontSize: 20, fontWeight: '900' }}>{v}</Text><Text style={{ color: colors.muted, fontSize: 12 }}>{l}</Text></View>)}
+        {[['Amis invités', '0'], ['Gains', '0 FCFA']].map(([l, v]) => <View key={l} style={s.stat}><Text style={{ fontSize: 20, fontWeight: '900' }}>{v}</Text><Text style={{ color: colors.muted, fontSize: 12 }}>{l}</Text></View>)}
       </View>
       <Text style={s.h}>Comment ça marche ?</Text>
       {steps.map(([ic, a, b], i) => (
         <View key={a} style={s.step}><View style={s.n}><Ionicons name={ic} size={20} color={colors.green} /></View>
           <View style={{ flex: 1 }}><Text style={{ fontWeight: '700' }}>{i + 1}. {a}</Text><Text style={{ color: colors.muted }}>{b}</Text></View></View>
       ))}
-      <Text style={{ color: colors.muted, fontSize: 12, textAlign: 'center' }}>Version de démonstration : aucune récompense réelle n'est attribuée.</Text>
     </ScrollView>
   );
 }

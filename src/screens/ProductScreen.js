@@ -33,7 +33,7 @@ export default function ProductScreen({ route, navigation }) {
             <View style={{ flex: 1, gap: 3 }}><Text style={{ fontWeight: '700' }}>{sel.name}</Text><Text style={{ color: colors.muted, fontSize: 12 }}>{sel.city}</Text>{sel.cert && <CertBadge />}</View>
             <Ionicons name="chevron-forward" size={18} color={colors.muted} />
           </Pressable>
-          <Text style={s.h}>Avis clients (fictifs)</Text>
+          <Text style={s.h}>Avis clients</Text>
           {p.reviews.map(([n, r, t]) => <View key={n} style={s.rev}><View style={s.r}><Text style={{ fontWeight: '700' }}>{n}</Text><Rating r={r} /></View><Text style={{ color: colors.muted }}>{t}</Text></View>)}
         </View>
       </ScrollView>
