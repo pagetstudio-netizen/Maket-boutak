@@ -39,7 +39,7 @@ export default function InviteScreen() {
   );
 }
 const s = StyleSheet.create({
-  img: { width: '100%', aspectRatio: 1080 / 560, borderRadius: 20 }, t: { fontSize: 26, fontWeight: '900' }, h: { fontSize: 18, fontWeight: '800', marginTop: 6 },
+  img: { width: '68%', alignSelf: 'center', aspectRatio: 1080 / 560, borderRadius: 20 }, t: { fontSize: 26, fontWeight: '900' }, h: { fontSize: 18, fontWeight: '800', marginTop: 6 },
   codeBox: { backgroundColor: colors.black, borderRadius: 18, padding: 18, alignItems: 'center', gap: 6, borderWidth: 2, borderColor: colors.green, borderStyle: 'dashed' },
   code: { color: colors.green, fontSize: 30, fontWeight: '900', letterSpacing: 3 },
   stat: { flex: 1, backgroundColor: colors.surface, borderRadius: 16, padding: 14, alignItems: 'center' },

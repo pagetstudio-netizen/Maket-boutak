@@ -126,7 +126,7 @@ export function RegisterScreen({ navigation }) {
   return (
     <Wrap title={stepT[step][0]} sub={stepT[step][1]}>
       <View style={{ flexDirection: 'row', gap: 6 }}>{[0, 1, 2, 3].map((i) => <View key={i} style={{ flex: 1, height: 5, borderRadius: 3, backgroundColor: i <= step ? colors.black : '#E5E7EB' }} />)}</View>
-      <Image source={stepImg[step]} style={{ width: '100%', aspectRatio: 1080 / 500, borderRadius: 18 }} />
+      <Image source={stepImg[step]} style={{ width: '68%', alignSelf: 'center', aspectRatio: 1080 / 500, borderRadius: 18 }} />
       {step === 0 && roles.map(([r, ic, d]) => (
         <Pressable key={r} onPress={() => setRole(r)} style={[s.rc, role === r && { backgroundColor: colors.black }]}>
           <View style={[s.ri, role === r && { backgroundColor: colors.green }]}><Ionicons name={ic} size={22} color={colors.black} /></View>
