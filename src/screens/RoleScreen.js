@@ -7,7 +7,6 @@ import { colors } from '../theme';
 const roles = [
   { key: 'Client', icon: 'bag-handle-outline', sub: 'Découvrez et commandez près de chez vous' },
   { key: 'Vendeur', icon: 'storefront-outline', sub: 'Ouvrez votre boutique et vendez en ligne' },
-  { key: 'Livreur', icon: 'bicycle-outline', sub: 'Acceptez des missions et gagnez des revenus' },
 ];
 
 // En étape 2, ce choix suivra la connexion/inscription Supabase.
@@ -16,7 +15,7 @@ export default function RoleScreen({ navigation }) {
     <SafeAreaView style={s.root}>
       <View style={s.pad}>
         <Text style={s.logo}>TEKO</Text>
-        <Text style={s.tag}>La marketplace du Togo.{'\n'}Achetez, vendez, livrez.</Text>
+        <Text style={s.tag}>La marketplace du Togo.{'\n'}Achetez et vendez en ligne.</Text>
         <View style={{ flex: 1 }} />
         <Pressable onPress={() => navigation.navigate('Login')}><Text style={{ color: colors.green, fontWeight: '700', marginBottom: 12 }}>J'ai déjà un compte : se connecter</Text></Pressable>
         <Pressable onPress={() => navigation.navigate('Register')}><Text style={{ color: colors.white, marginBottom: 12 }}>Créer un compte avec un rôle</Text></Pressable>

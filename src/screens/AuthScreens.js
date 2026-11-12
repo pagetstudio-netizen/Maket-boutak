@@ -105,7 +105,7 @@ export function LoginScreen({ navigation }) {
 }
 
 const stepT = [['Qui êtes-vous ?', 'Choisissez votre rôle sur TEKO.'], ['Vos informations', 'Pour créer votre profil.'], ['Sécurisez votre compte', 'Choisissez un mot de passe.'], ['Bienvenue sur TEKO !', 'Votre compte est prêt.']];
-const roles = [['Client', 'bag-handle-outline', 'Acheter et suivre mes livraisons'], ['Vendeur', 'storefront-outline', 'Vendre mes produits en ligne'], ['Livreur', 'bicycle-outline', 'Livrer et gagner des revenus']];
+const roles = [['Client', 'bag-handle-outline', 'Acheter et suivre mes livraisons'], ['Vendeur', 'storefront-outline', 'Vendre mes produits en ligne']];
 
 export function RegisterScreen({ navigation }) {
   const { register } = useCart();
@@ -131,7 +131,7 @@ export function RegisterScreen({ navigation }) {
           <Ionicons name={role === r ? 'radio-button-on' : 'radio-button-off'} size={22} color={role === r ? colors.green : colors.muted} /></Pressable>))}
       {step === 1 && <><Field icon="person-outline" placeholder="Nom complet" value={name} onChangeText={setName} /><Field icon="call-outline" placeholder="Numéro de téléphone" keyboardType="phone-pad" value={phone} onChangeText={setPhone} /></>}
       {step === 2 && <><Field icon="lock-closed-outline" placeholder="Mot de passe" secureTextEntry value={pass} onChangeText={setPass} /><Strength pass={pass} /><Field icon="lock-closed-outline" placeholder="Confirmer le mot de passe" secureTextEntry value={pass2} onChangeText={setPass2} /></>}
-      {step === 3 && <Text style={{ textAlign: 'center', color: colors.muted, lineHeight: 21 }}>{role === 'Vendeur' ? 'Prochaine étape : soumettre votre vérification KYC puis créer votre boutique.' : role === 'Livreur' ? 'Vous pouvez maintenant accéder à votre espace livreur.' : 'Découvrez les produits des vendeurs togolais.'}</Text>}
+      {step === 3 && <Text style={{ textAlign: 'center', color: colors.muted, lineHeight: 21 }}>{role === 'Vendeur' ? 'Prochaine étape : soumettre votre vérification KYC puis créer votre boutique.' : 'Découvrez les produits des vendeurs togolais.'}</Text>}
       {!!err && <Text style={s.e}>{err}</Text>}
       {step < 3 ? (
         <View style={{ flexDirection: 'row', gap: 10 }}>
