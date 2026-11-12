@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, TextInput, Pressable, ScrollView, Modal, Image, StyleSheet } from 'react-native';
+import { View, Text, TextInput, Pressable, ScrollView, Modal, Image, StyleSheet, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -111,6 +111,8 @@ const roles = [['Client', 'bag-handle-outline', 'Acheter et suivre mes livraison
 
 export function RegisterScreen({ navigation }) {
   const { register } = useCart();
+  const { width } = useWindowDimensions();
+  const imageWidth = Math.min(width - 40, 500) * 0.68;
   const [step, setStep] = useState(0); const [role, setRole] = useState('Client'); const [name, setName] = useState(''); const [phone, setPhone] = useState('');
   const [pass, setPass] = useState(''); const [pass2, setPass2] = useState(''); const [err, setErr] = useState('');
   const next = () => {
@@ -126,7 +128,7 @@ export function RegisterScreen({ navigation }) {
   return (
     <Wrap title={stepT[step][0]} sub={stepT[step][1]}>
       <View style={{ flexDirection: 'row', gap: 6 }}>{[0, 1, 2, 3].map((i) => <View key={i} style={{ flex: 1, height: 5, borderRadius: 3, backgroundColor: i <= step ? colors.black : '#E5E7EB' }} />)}</View>
-      <Image source={stepImg[step]} style={{ width: '68%', alignSelf: 'center', aspectRatio: 1080 / 500, borderRadius: 18 }} />
+      <Image source={stepImg[step]} resizeMode="contain" style={{ width: imageWidth, height: imageWidth * 500 / 1080, alignSelf: 'center', borderRadius: 18 }} />
       {step === 0 && roles.map(([r, ic, d]) => (
         <Pressable key={r} onPress={() => setRole(r)} style={[s.rc, role === r && { backgroundColor: colors.black }]}>
           <View style={[s.ri, role === r && { backgroundColor: colors.green }]}><Ionicons name={ic} size={22} color={colors.black} /></View>
