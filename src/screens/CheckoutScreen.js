@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { View, Text, TextInput, Pressable, ScrollView, Modal, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import * as Location from 'expo-location';
 import { colors } from '../theme';
 import { fcfa } from '../demo';
 import { useCart } from '../cart';
@@ -13,6 +14,7 @@ const pays = [['tmoney', 'T-Money', 'phone-portrait-outline'], ['flooz', 'Flooz'
 export default function CheckoutScreen({ navigation }) {
   const { items, total, placeOrder, sv } = useCart();
   const [addr, setAddr] = useState(''); const [d, setD] = useState('std'); const [pay, setPay] = useState('tmoney'); const [num, setNum] = useState(''); const [err, setErr] = useState(''); const [done, setDone] = useState(null);
+  const [deliveryCoordinates, setDeliveryCoordinates] = useState(null); const [locating, setLocating] = useState(false); const [locationMessage, setLocationMessage] = useState('');
   const fee = deliveries.find((x) => x[0] === d)[2];
   const [code, setCode] = useState(null); const [inp, setInp] = useState(''); const [show, setShow] = useState(true); const [cerr, setCerr] = useState('');
   const baseOf = (c) => items.filter((i) => !c.seller || i.p.seller === c.seller).reduce((a, i) => a + i.p.price * i.q, 0);
@@ -25,14 +27,43 @@ export default function CheckoutScreen({ navigation }) {
   if (done) return (
       <View style={s.ok}><Ionicons name="checkmark-circle" size={84} color={colors.green} /><Text style={s.t}>Commande confirmée</Text>
       <Text style={{ color: colors.muted, textAlign: 'center' }}>N° {done.id} • {fcfa(done.total)}</Text>
-      <Btn t="Suivre la livraison" icon="bicycle-outline" onPress={() => navigation.replace('Tracking')} />
+      <Btn t="Suivre la livraison" icon="bicycle-outline" onPress={() => navigation.replace('Tracking', { orderId: done.id })} />
       <Btn light t="Retour à l'accueil" onPress={() => navigation.reset({ index: 0, routes: [{ name: 'Client' }] })} /></View>
   );
   if (!items.length) return <View style={s.ok}><Text>Votre panier est vide.</Text></View>;
   const submit = () => {
     if (!addr.trim()) return setErr('Indiquez votre adresse de livraison.');
     if (pay !== 'cash' && num.trim().length < 8) return setErr('Indiquez un numéro Mobile Money valide.');
-    setDone(placeOrder({ address: addr.trim(), pay, fee, discount }));
+    setDone(placeOrder({ address: addr.trim(), deliveryCoordinates, pay, fee, discount }));
+  };
+  const useCurrentLocation = async () => {
+    if (locating) return;
+    setLocating(true);
+    setLocationMessage('');
+    try {
+      const permission = await Location.requestForegroundPermissionsAsync();
+      if (permission.status !== 'granted') {
+        setLocationMessage('Autorisez la localisation dans les réglages de votre appareil ou saisissez votre adresse manuellement.');
+        return;
+      }
+      const position = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+      const coordinates = { latitude: position.coords.latitude, longitude: position.coords.longitude };
+      setDeliveryCoordinates(coordinates);
+      let readableAddress = '';
+      try {
+        const [place] = await Location.reverseGeocodeAsync(coordinates);
+        readableAddress = [place?.name, place?.street, place?.district, place?.city]
+          .filter(Boolean)
+          .filter((part, index, parts) => parts.indexOf(part) === index)
+          .join(', ');
+      } catch {}
+      setAddr(readableAddress || `GPS ${coordinates.latitude.toFixed(5)}, ${coordinates.longitude.toFixed(5)}`);
+      setLocationMessage('Position GPS ajoutée. Vérifiez l’adresse avant de confirmer.');
+    } catch {
+      setLocationMessage('Position indisponible. Vérifiez que le GPS est activé ou saisissez votre adresse manuellement.');
+    } finally {
+      setLocating(false);
+    }
   };
   const Opt = ({ on, t, r, ic, onPress }) => (
     <Pressable onPress={onPress} style={[s.o, on && { borderColor: colors.black, borderWidth: 2 }]}>
@@ -44,6 +75,10 @@ export default function CheckoutScreen({ navigation }) {
     <ScrollView style={{ backgroundColor: colors.white }} contentContainerStyle={{ padding: 16, gap: 10 }} keyboardShouldPersistTaps="handled">
       <Text style={s.h}>Adresse de livraison</Text>
       <View style={s.f}><Ionicons name="location-outline" size={20} color={colors.muted} /><TextInput style={{ flex: 1 }} placeholder="Quartier, rue, repère (ex. Bè-Kpota, Lomé)" value={addr} onChangeText={setAddr} /></View>
+      <Pressable style={s.locateButton} onPress={useCurrentLocation} disabled={locating} accessibilityRole="button">
+        {locating ? <Text style={{ color: colors.forest, fontWeight: '700' }}>Localisation en cours…</Text> : <><Ionicons name="locate-outline" size={19} color={colors.forest} /><Text style={s.locateText}>Utiliser ma position actuelle</Text></>}
+      </Pressable>
+      {!!locationMessage && <Text style={s.locationMessage}>{locationMessage}</Text>}
       <Text style={s.h}>Livraison</Text>
       {deliveries.map(([k, t, p]) => <Opt key={k} on={d === k} t={t} r={fcfa(p)} onPress={() => setD(k)} />)}
       <Pressable style={s.o} onPress={() => setShow(true)}><Ionicons name="pricetag-outline" size={20} /><Text style={{ flex: 1, fontWeight: '600' }}>{code ? `Code ${code.code} appliqué` : 'Ajouter un code de réduction (optionnel)'}</Text><Ionicons name="chevron-forward" size={18} /></Pressable>
@@ -76,6 +111,9 @@ export default function CheckoutScreen({ navigation }) {
 }
 const s = StyleSheet.create({
   h: { fontSize: 17, fontWeight: '800', marginTop: 10 }, f: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.surface, borderRadius: 14, height: 52, paddingHorizontal: 14 },
+  locateButton: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: colors.softGreen, borderRadius: 14, paddingHorizontal: 12 },
+  locateText: { color: colors.forest, fontWeight: '700', fontSize: 14 },
+  locationMessage: { color: colors.muted, fontSize: 12, lineHeight: 17, marginTop: -4 },
   o: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.surface, borderRadius: 14, padding: 14, borderWidth: 2, borderColor: 'transparent' },
   sum: { backgroundColor: colors.surface, borderRadius: 14, padding: 14, gap: 8, marginTop: 8 }, r: { flexDirection: 'row', justifyContent: 'space-between' },
   ok: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 14, padding: 24, backgroundColor: colors.white }, t: { fontSize: 22, fontWeight: '800' },

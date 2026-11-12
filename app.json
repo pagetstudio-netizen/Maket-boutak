@@ -16,6 +16,14 @@
         "backgroundColor": "#21FF79"
       }
     },
+    "plugins": [
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "TEKO utilise votre position pour préciser l’adresse de livraison de votre commande."
+        }
+      ]
+    ],
     "extra": {
       "eas": {
         "projectId": "2fc666b8-bcd5-464c-b690-04fdcf8e3802"

@@ -1,57 +1,163 @@
-import React, { useEffect, useState } from 'react';
-import { View, Text, ScrollView, StyleSheet } from 'react-native';
+import React from 'react';
+import { View, Text, ScrollView, StyleSheet, Linking, Alert, Pressable, Share } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme';
+import { useCart } from '../cart';
 import { Btn } from '../ui';
 
-// SIMULATION GPS : trajet et position du livreur FICTIFS (aucune géolocalisation réelle).
-const steps = ['Commande confirmée', 'Préparation par le vendeur', 'Prise en charge par le livreur', 'En route', 'Livrée'];
-const route = [[0.12, 0.82], [0.12, 0.5], [0.5, 0.5], [0.5, 0.2], [0.86, 0.2]];
-const DURATION = 40; // secondes de simulation
+const steps = [
+  'Commande confirmée',
+  'Préparation par le vendeur',
+  'Remise au livreur',
+  'En route',
+  'Livrée',
+];
 
-export default function TrackingScreen() {
-  const [t, setT] = useState(0); const [box, setBox] = useState({ w: 0, h: 0 });
-  useEffect(() => { const id = setInterval(() => setT((v) => Math.min(1, v + 1 / DURATION)), 1000); return () => clearInterval(id); }, []);
-  const pts = route.map(([x, y]) => [x * box.w, y * box.h]);
-  const lens = pts.slice(1).map((p, i) => Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1]));
-  const total = lens.reduce((a, b) => a + b, 0) || 1;
-  let d = t * total, k = 0; while (k < lens.length - 1 && d > lens[k]) { d -= lens[k]; k++; }
-  const f = lens[k] ? d / lens[k] : 0;
-  const pos = pts.length > 1 ? [pts[k][0] + (pts[k + 1][0] - pts[k][0]) * f, pts[k][1] + (pts[k + 1][1] - pts[k][1]) * f] : [0, 0];
-  const cur = t < 0.1 ? 1 : t < 0.2 ? 2 : t < 1 ? 3 : 4;
-  const Seg = ({ a, b }) => {
-    const len = Math.hypot(b[0] - a[0], b[1] - a[1]); const ang = Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI;
-    return <View style={{ position: 'absolute', left: (a[0] + b[0]) / 2 - len / 2, top: (a[1] + b[1]) / 2 - 2, width: len, height: 4, borderRadius: 2, backgroundColor: colors.green, transform: [{ rotate: `${ang}deg` }] }} />;
+const statusIndex = {
+  confirmée: 0,
+  'en préparation': 1,
+  préparée: 2,
+  'prise en charge': 2,
+  'en route': 3,
+  livrée: 4,
+};
+
+export default function TrackingScreen({ route, navigation }) {
+  const { orders } = useCart();
+  const order = orders.find((item) => item.id === route?.params?.orderId) || orders[0];
+  const coordinates = order?.deliveryCoordinates;
+  const currentStep = order ? (statusIndex[order.status?.toLowerCase()] ?? 0) : -1;
+
+  const openMap = async () => {
+    const query = coordinates
+      ? `${coordinates.latitude},${coordinates.longitude}`
+      : order?.address;
+    if (!query) return;
+    const url = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+    try {
+      await Linking.openURL(url);
+    } catch {
+      Alert.alert('Carte indisponible', 'Vous pouvez rechercher cette adresse dans votre application de cartes.');
+    }
   };
-  const Pin = ({ p, ic, bg }) => <View style={[s.pin, { left: p[0] - 18, top: p[1] - 18, backgroundColor: bg }]}><Ionicons name={ic} size={18} color={colors.black} /></View>;
+
+  const shareAddress = async () => {
+    const query = coordinates
+      ? `${coordinates.latitude},${coordinates.longitude}`
+      : order?.address;
+    if (!query) return;
+    const mapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+    try {
+      await Share.share({ message: `Adresse de livraison de la commande ${order.id} : ${order.address || query}\n${mapUrl}` });
+    } catch {
+      Alert.alert('Partage indisponible', 'Vous pouvez ouvrir l’adresse dans votre application de cartes.');
+    }
+  };
+
   return (
-    <ScrollView style={{ backgroundColor: colors.white }} contentContainerStyle={{ padding: 16 }}>
-      <View style={s.map} onLayout={(e) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
-        {[0.25, 0.5, 0.75].map((v) => <View key={v} style={[s.gl, { top: `${v * 100}%`, left: 0, right: 0, height: 1 }]} />)}
-        {[0.25, 0.5, 0.75].map((v) => <View key={'c' + v} style={[s.gl, { left: `${v * 100}%`, top: 0, bottom: 0, width: 1 }]} />)}
-        {box.w > 0 && <>{pts.slice(1).map((p, i) => <Seg key={i} a={pts[i]} b={p} />)}
-          <Pin p={pts[0]} ic="storefront" bg={colors.white} /><Pin p={pts[pts.length - 1]} ic="home" bg={colors.white} /><Pin p={pos} ic="bicycle" bg={colors.green} /></>}
-      </View>
-      <View style={s.info}>
-        <View style={s.av}><Ionicons name="person" size={22} color={colors.green} /></View>
-        <View style={{ flex: 1 }}><Text style={{ fontWeight: '800' }}>Koffi • Livreur</Text><Text style={{ color: colors.muted }}>{t >= 1 ? 'Colis livré' : `Arrivée estimée : ${Math.max(1, Math.ceil((1 - t) * 12))} min`}</Text></View>
-        <Text style={{ fontWeight: '900', fontSize: 16 }}>{Math.round(t * 100)} %</Text>
-      </View>
-      {steps.map((x, i) => (
-        <View key={x} style={s.step}>
-          <View style={[s.dot, i <= cur && { backgroundColor: colors.green }]}><Ionicons name={i <= cur ? 'checkmark' : 'ellipse-outline'} size={16} color={colors.black} /></View>
-          <Text style={{ fontWeight: i === cur ? '800' : '400' }}>{x}</Text>
+    <ScrollView style={s.root} contentContainerStyle={s.page}>
+      {!order ? (
+        <View style={s.empty}>
+          <View style={s.emptyIcon}><Ionicons name="location-outline" size={32} color={colors.green} /></View>
+          <Text style={s.title}>Aucune commande à suivre</Text>
+          <Text style={s.note}>Vos commandes confirmées apparaîtront ici.</Text>
+          <Btn t="Voir mes commandes" icon="receipt-outline" onPress={() => navigation.navigate('Client', { screen: 'Commandes' })} />
         </View>
-      ))}
-      <Btn light t="Recommencer le suivi" icon="refresh" onPress={() => setT(0)} style={{ marginTop: 12 }} />
+      ) : (
+        <>
+          <View style={s.orderCard}>
+            <View style={s.status}>
+              <Ionicons name="checkmark-circle" size={17} color={colors.forest} />
+              <Text style={s.statusText}>{order.status || 'Commande reçue'}</Text>
+            </View>
+            <Text style={s.title}>Commande {order.id}</Text>
+            <Text style={s.note}>Passée le {order.date}</Text>
+          </View>
+
+          <View style={s.card}>
+            <View style={s.sectionHeading}>
+              <View style={s.pin}><Ionicons name="location" size={19} color={colors.forest} /></View>
+              <View style={{ flex: 1 }}>
+                <Text style={s.sectionTitle}>Point de livraison</Text>
+                <Text style={s.address}>{order.address || 'Adresse non renseignée'}</Text>
+              </View>
+            </View>
+            {coordinates ? (
+              <Text style={s.coordinates}>
+                GPS {coordinates.latitude.toFixed(5)}, {coordinates.longitude.toFixed(5)}
+              </Text>
+            ) : (
+              <Text style={s.note}>Aucune coordonnée GPS n’a été enregistrée pour cette commande.</Text>
+            )}
+            {!!order.address && (
+              <View style={s.actions}>
+                <Pressable style={s.mapButton} onPress={openMap} accessibilityRole="button">
+                  <Ionicons name="map-outline" size={19} color={colors.forest} />
+                  <Text style={s.mapButtonText}>Ouvrir dans Maps</Text>
+                  <Ionicons name="open-outline" size={17} color={colors.muted} />
+                </Pressable>
+                <Pressable style={s.shareButton} onPress={shareAddress} accessibilityRole="button">
+                  <Ionicons name="share-social-outline" size={19} color={colors.forest} />
+                  <Text style={s.mapButtonText}>Partager le point</Text>
+                </Pressable>
+              </View>
+            )}
+          </View>
+
+          <View style={s.card}>
+            <Text style={s.sectionTitle}>Étapes de livraison</Text>
+            {steps.map((label, index) => {
+              const done = index < currentStep;
+              const active = index === currentStep;
+              return (
+                <View key={label} style={s.step}>
+                  <View style={s.rail}>
+                    <View style={[s.dot, (done || active) && s.dotActive]}>
+                      {done ? <Ionicons name="checkmark" size={13} color={colors.forest} /> : null}
+                    </View>
+                    {index < steps.length - 1 && <View style={[s.connector, done && s.connectorActive]} />}
+                  </View>
+                  <Text style={[s.stepText, active && s.stepTextActive]}>{label}</Text>
+                </View>
+              );
+            })}
+            <Text style={s.updateNote}>
+              Le suivi en temps réel du livreur n’est pas encore connecté. Les étapes s’actualiseront quand les mises à jour de livraison seront disponibles.
+            </Text>
+          </View>
+        </>
+      )}
     </ScrollView>
   );
 }
+
 const s = StyleSheet.create({
-  map: { height: 280, borderRadius: 20, backgroundColor: colors.black, overflow: 'hidden' }, gl: { position: 'absolute', backgroundColor: '#1F2937' },
-  pin: { position: 'absolute', width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: colors.black },
-  info: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.surface, borderRadius: 16, padding: 12, marginBottom: 12 },
-  av: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.black, alignItems: 'center', justifyContent: 'center' },
-  step: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 9 },
-  dot: { width: 28, height: 28, borderRadius: 14, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
+  root: { flex: 1, backgroundColor: colors.canvas },
+  page: { padding: 16, gap: 14, flexGrow: 1 },
+  card: { backgroundColor: colors.white, borderRadius: 20, borderWidth: 1, borderColor: colors.line, padding: 16, gap: 14 },
+  orderCard: { backgroundColor: colors.forest, borderRadius: 20, padding: 18, gap: 8 },
+  status: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.green, borderRadius: 20, paddingHorizontal: 10, paddingVertical: 6 },
+  statusText: { color: colors.forest, fontSize: 12, fontWeight: '800' },
+  title: { color: colors.forest, fontSize: 21, fontWeight: '900' },
+  note: { color: colors.muted, fontSize: 13, lineHeight: 19 },
+  sectionHeading: { flexDirection: 'row', alignItems: 'center', gap: 11 },
+  pin: { width: 42, height: 42, borderRadius: 14, backgroundColor: colors.softGreen, alignItems: 'center', justifyContent: 'center' },
+  sectionTitle: { color: colors.forest, fontSize: 16, fontWeight: '800' },
+  address: { color: colors.black, fontSize: 14, lineHeight: 20, marginTop: 3 },
+  coordinates: { color: colors.muted, fontSize: 12, fontVariant: ['tabular-nums'] },
+  mapButton: { minHeight: 46, flexDirection: 'row', alignItems: 'center', gap: 9, borderRadius: 14, backgroundColor: colors.softGreen, paddingHorizontal: 12 },
+  actions: { gap: 8 },
+  shareButton: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9, borderRadius: 14, backgroundColor: colors.surface, paddingHorizontal: 12 },
+  mapButtonText: { color: colors.forest, flex: 1, fontSize: 14, fontWeight: '700' },
+  step: { flexDirection: 'row', alignItems: 'stretch', minHeight: 38, gap: 12 },
+  rail: { width: 22, alignItems: 'center' },
+  dot: { width: 20, height: 20, borderRadius: 10, backgroundColor: colors.surface, borderWidth: 2, borderColor: colors.line, alignItems: 'center', justifyContent: 'center', zIndex: 1 },
+  dotActive: { backgroundColor: colors.green, borderColor: colors.green },
+  connector: { position: 'absolute', top: 19, bottom: -1, width: 2, backgroundColor: colors.line },
+  connectorActive: { backgroundColor: colors.green },
+  stepText: { color: colors.muted, fontSize: 14, paddingTop: 1 },
+  stepTextActive: { color: colors.forest, fontWeight: '800' },
+  updateNote: { backgroundColor: colors.surface, borderRadius: 14, color: colors.muted, fontSize: 12, lineHeight: 18, padding: 12, marginTop: 2 },
+  empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24 },
+  emptyIcon: { width: 72, height: 72, borderRadius: 24, backgroundColor: colors.forest, alignItems: 'center', justifyContent: 'center' },
 });

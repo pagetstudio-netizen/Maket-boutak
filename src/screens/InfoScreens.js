@@ -60,7 +60,7 @@ export function FavoritesScreen({ navigation }) {
 export function OrdersScreen({ navigation }) {
   const { orders } = useCart();
   return <Top t="Mes commandes">{orders.length ? <FlatList data={orders} keyExtractor={(o) => o.id} contentContainerStyle={{ padding: 16 }} renderItem={({ item: o }) => (
-    <Pressable style={s.card} onPress={() => navigation.navigate('Tracking')}>
+    <Pressable style={s.card} onPress={() => navigation.navigate('Tracking', { orderId: o.id })}>
       <View style={s.r}><Text style={{ fontWeight: '800' }}>{o.id}</Text><Text style={{ color: colors.muted }}>{o.date}</Text></View>
       <Text style={{ color: colors.muted }}>{o.items.length} article(s) • {fcfa(o.total)}</Text>
       <View style={s.r}><Text style={{ fontWeight: '700' }}>{o.status}</Text><Text style={{ fontWeight: '700' }}>Suivre</Text></View>
