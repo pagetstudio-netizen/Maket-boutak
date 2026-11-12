@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, Image, ScrollView, Share, Linking, Alert, StyleSheet, useWindowDimensions } from 'react-native';
+import { View, Text, ScrollView, Share, Linking, Alert, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme';
 import { useCart } from '../cart';
@@ -10,17 +10,16 @@ const steps = [['share-social-outline', 'Partagez votre code', 'Envoyez-le à vo
 
 export default function InviteScreen() {
   const { user } = useCart();
-  const { width } = useWindowDimensions();
-  const imageWidth = Math.min(width - 32, 500) * 0.68;
   const base = (user?.name || 'AMI').replace(/[^A-Za-z]/g, '').toUpperCase().slice(0, 5) || 'AMI';
   const code = `TEKO-${base}${(user?.phone || '26').slice(-2)}`;
   const msg = `Rejoins-moi sur TEKO, la marketplace du Togo ! Utilise mon code ${code} à l'inscription.`;
   const wa = () => Linking.openURL(`https://wa.me/?text=${encodeURIComponent(msg)}`).catch(() => Alert.alert('WhatsApp indisponible', 'Utilisez le bouton Partager.'));
   return (
     <ScrollView style={{ backgroundColor: colors.white }} contentContainerStyle={{ padding: 16, gap: 14 }}>
-      <Image source={require('../../assets/invite.png')} resizeMode="contain" style={[s.img, { width: imageWidth, height: imageWidth * 560 / 1080 }]} />
-      <Text style={s.t}>Invitez vos amis</Text>
-      <Text style={{ color: colors.muted, lineHeight: 21 }}>Partagez votre code promo personnel et profitez d'avantages avec vos amis.{!user ? ' Connectez-vous pour obtenir votre propre code.' : ''}</Text>
+      <View style={s.intro}>
+        <Text style={s.t}>Invitez vos amis</Text>
+        <Text style={s.introText}>Partagez votre code promo personnel et profitez d'avantages avec vos amis.{!user ? ' Connectez-vous pour obtenir votre propre code.' : ''}</Text>
+      </View>
       <View style={s.codeBox}>
         <Text style={{ color: colors.muted }}>Votre code promo</Text>
         <Text selectable style={s.code}>{code}</Text>
@@ -41,7 +40,9 @@ export default function InviteScreen() {
   );
 }
 const s = StyleSheet.create({
-  img: { alignSelf: 'center', borderRadius: 20 }, t: { fontSize: 26, fontWeight: '900' }, h: { fontSize: 18, fontWeight: '800', marginTop: 6 },
+  intro: { backgroundColor: '#F2FFF7', borderColor: '#D7F4E2', borderWidth: 1, borderRadius: 18, padding: 16, gap: 8 },
+  t: { fontSize: 22, fontWeight: '900', color: colors.black }, introText: { color: colors.muted, lineHeight: 21 },
+  h: { fontSize: 18, fontWeight: '800', marginTop: 6 },
   codeBox: { backgroundColor: colors.black, borderRadius: 18, padding: 18, alignItems: 'center', gap: 6, borderWidth: 2, borderColor: colors.green, borderStyle: 'dashed' },
   code: { color: colors.green, fontSize: 30, fontWeight: '900', letterSpacing: 3 },
   stat: { flex: 1, backgroundColor: colors.surface, borderRadius: 16, padding: 14, alignItems: 'center' },

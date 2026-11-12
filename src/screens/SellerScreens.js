@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
-import { View, Text, TextInput, Pressable, ScrollView, Alert, StyleSheet } from 'react-native';
+import { View, Text, TextInput, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, accent } from '../theme';
 import { categories, products, fcfa } from '../demo';
 import { useCart } from '../cart';
-import { Btn, Img } from '../ui';
+import { Btn, Img, confirmAction } from '../ui';
 
 // ESPACE VENDEUR : KYC, certification et publicités sont des SIMULATIONS (aucun paiement ni vérification réels).
 const In = ({ label, ...p }) => (
@@ -73,7 +73,7 @@ export function SellerShop({ navigation }) {
 export function SellerProducts({ navigation }) {
   const { sv, deleteProduct } = useCart(); const mine = products.filter((p) => p.seller === 'me');
   if (!sv.shop) return <Gate nav={navigation} icon="storefront-outline" t="Créez d'abord votre boutique" d="Il faut une boutique pour publier des produits." to="SellerShop" />;
-  const del = (p) => Alert.alert('Supprimer ce produit ?', p.name, [{ text: 'Annuler', style: 'cancel' }, { text: 'Supprimer', style: 'destructive', onPress: () => deleteProduct(p.id) }]);
+  const del = (p) => confirmAction({ title: 'Supprimer ce produit ?', message: p.name, confirmLabel: 'Supprimer', onConfirm: () => deleteProduct(p.id) });
   return (
     <Page>
       <Btn icon="add-circle-outline" t="Ajouter un produit" onPress={() => navigation.navigate('SellerProductForm')} />
@@ -132,7 +132,7 @@ export function SellerAds({ navigation }) {
         <Btn t={`Payer ${fcfa(plans[plan][1])} (démo)`} icon="rocket-outline" style={{ opacity: pid && n.length >= 8 ? 1 : 0.4 }} onPress={() => pid && n.length >= 8 && promote(pid, plans[plan][2], plans[plan][1])} />
         <Note t="Simulation : aucun argent n'est débité." /></>}
       {sv.ads.length > 0 && <Text style={s.lab}>Campagnes actives</Text>}
-      {sv.ads.map((a) => <View key={a.id} style={s.card}><Ionicons name="megaphone-outline" size={22} /><View style={{ flex: 1 }}><Text style={{ fontWeight: '700' }}>{a.name}</Text><Text style={{ color: colors.muted }}>{a.days} jours • {fcfa(a.price)}</Text></View><Pressable onPress={() => stopAd(a.id)}><Text style={{ fontWeight: '700', color: '#E11D48' }}>Arrêter</Text></Pressable></View>)}
+      {sv.ads.map((a) => <View key={a.id} style={s.card}><Ionicons name="megaphone-outline" size={22} /><View style={{ flex: 1 }}><Text style={{ fontWeight: '700' }}>{a.name}</Text><Text style={{ color: colors.muted }}>{a.days} jours • {fcfa(a.price)}</Text></View><Pressable onPress={() => confirmAction({ title: 'Arrêter cette publicité ?', message: `La campagne « ${a.name} » sera retirée des publicités actives.`, confirmLabel: 'Arrêter', onConfirm: () => stopAd(a.id) })} accessibilityRole="button" accessibilityLabel={`Arrêter la publicité ${a.name}`}><Text style={{ fontWeight: '700', color: '#E11D48' }}>Arrêter</Text></Pressable></View>)}
     </Page>
   );
 }

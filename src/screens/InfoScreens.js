@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, FlatList, Pressable, ScrollView, Switch, Alert, Share, StyleSheet } from 'react-native';
+import { View, Text, TextInput, FlatList, Pressable, ScrollView, Switch, Alert, Share, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors } from '../theme';
@@ -10,10 +10,51 @@ import { PCard, Row, Btn } from '../ui';
 const Empty = ({ icon, t }) => <View style={s.c}><Ionicons name={icon} size={60} color={colors.muted} /><Text style={{ color: colors.muted, marginTop: 10 }}>{t}</Text></View>;
 const Top = ({ t, children }) => <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.white }}><Text style={s.h1}>{t}</Text>{children}</SafeAreaView>;
 
-export function FavoritesScreen() {
+export function FavoritesScreen({ navigation }) {
   const { favs } = useCart();
+  const [query, setQuery] = useState('');
   const list = products.filter((p) => favs.includes(p.id));
-  return <Top t="Mes favoris">{list.length ? <FlatList data={list} numColumns={2} keyExtractor={(p) => p.id} contentContainerStyle={{ padding: 16 }} columnWrapperStyle={{ gap: 12 }} renderItem={({ item }) => <PCard p={item} />} /> : <Empty icon="heart-outline" t="Aucun favori pour le moment." />}</Top>;
+  const filtered = list.filter((p) => p.name.toLowerCase().includes(query.trim().toLowerCase()));
+  return (
+    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: '#F7F9FB' }}>
+      <View style={s.favHeader}>
+        <View><Text style={s.favEyebrow}>VOTRE SÉLECTION</Text><Text style={s.favTitle}>Mes favoris</Text></View>
+        <View style={s.favCount}><Ionicons name="heart" size={15} color={colors.green} /><Text style={s.favCountText}>{list.length}</Text></View>
+      </View>
+      <Text style={s.favSubtitle}>Retrouvez facilement les produits que vous aimez.</Text>
+      <View style={s.favSearch}>
+        <Ionicons name="search" size={19} color={colors.muted} />
+        <TextInput
+          style={s.favSearchInput}
+          value={query}
+          onChangeText={setQuery}
+          placeholder="Rechercher dans mes favoris"
+          placeholderTextColor={colors.muted}
+          returnKeyType="search"
+          accessibilityLabel="Rechercher dans mes favoris"
+        />
+        {!!query && <Pressable onPress={() => setQuery('')} accessibilityRole="button" accessibilityLabel="Effacer la recherche"><Ionicons name="close-circle" size={20} color={colors.muted} /></Pressable>}
+      </View>
+      {list.length === 0 || filtered.length === 0 ? (
+        <View style={s.favEmpty}>
+          <View style={s.favEmptyIcon}><Ionicons name={list.length ? 'search-outline' : 'heart-outline'} size={34} color={colors.green} /></View>
+          <Text style={s.favEmptyTitle}>{list.length ? 'Aucun résultat' : 'Pas encore de favoris'}</Text>
+          <Text style={s.favEmptyText}>{list.length ? 'Essayez un autre nom de produit.' : 'Touchez le cœur sur un produit pour le retrouver ici.'}</Text>
+          {!list.length && <Btn t="Découvrir les produits" icon="arrow-forward" onPress={() => navigation.navigate('Category', {})} />}
+        </View>
+      ) : (
+        <FlatList
+          data={filtered}
+          numColumns={2}
+          keyExtractor={(p) => p.id}
+          contentContainerStyle={s.favList}
+          columnWrapperStyle={s.favColumns}
+          showsVerticalScrollIndicator={false}
+          renderItem={({ item }) => <PCard p={item} />}
+        />
+      )}
+    </SafeAreaView>
+  );
 }
 
 export function OrdersScreen({ navigation }) {
@@ -75,6 +116,20 @@ export function ProfileScreen({ navigation }) {
 }
 const s = StyleSheet.create({
   c: { flex: 1, alignItems: 'center', justifyContent: 'center' }, h1: { fontSize: 24, fontWeight: '800', padding: 16 },
+  favHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 18, paddingTop: 12 },
+  favEyebrow: { color: colors.muted, fontSize: 10, fontWeight: '800', letterSpacing: 1.1 },
+  favTitle: { color: colors.black, fontSize: 27, fontWeight: '900', marginTop: 3 },
+  favCount: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.black, borderRadius: 18, paddingHorizontal: 12, paddingVertical: 8 },
+  favCountText: { color: colors.white, fontSize: 13, fontWeight: '800' },
+  favSubtitle: { color: colors.muted, fontSize: 13, paddingHorizontal: 18, marginTop: 5, marginBottom: 14 },
+  favSearch: { height: 46, marginHorizontal: 16, marginBottom: 8, paddingHorizontal: 14, gap: 10, flexDirection: 'row', alignItems: 'center', backgroundColor: colors.white, borderColor: '#E8EBEF', borderWidth: 1, borderRadius: 24 },
+  favSearchInput: { flex: 1, minWidth: 0, paddingVertical: 0, color: colors.black, fontSize: 14 },
+  favList: { padding: 16, paddingTop: 10, paddingBottom: 24 },
+  favColumns: { gap: 12 },
+  favEmpty: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 28, paddingBottom: 24 },
+  favEmptyIcon: { width: 72, height: 72, borderRadius: 36, backgroundColor: colors.black, alignItems: 'center', justifyContent: 'center', marginBottom: 15 },
+  favEmptyTitle: { fontSize: 19, fontWeight: '800', color: colors.black },
+  favEmptyText: { color: colors.muted, textAlign: 'center', lineHeight: 20, marginTop: 7, marginBottom: 16 },
   card: { backgroundColor: colors.surface, borderRadius: 16, padding: 14, marginBottom: 10, gap: 6 }, r: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   head: { flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: colors.black, borderRadius: 20, padding: 18 },
   av: { width: 60, height: 60, borderRadius: 30, backgroundColor: colors.green, alignItems: 'center', justifyContent: 'center' },

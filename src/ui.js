@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, Image, Pressable, StyleSheet } from 'react-native';
+import { View, Text, Image, Pressable, StyleSheet, Alert, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { colors, accent } from './theme';
@@ -19,6 +19,16 @@ export const Btn = ({ t, onPress, light, icon, style }) => (
     <Text style={[u.btnT, light && { color: colors.black }]}>{t}</Text>
   </Pressable>
 );
+export function confirmAction({ title, message, confirmLabel = 'Confirmer', onConfirm }) {
+  if (Platform.OS === 'web') {
+    if (typeof window !== 'undefined' && window.confirm(`${title}\n\n${message}`)) onConfirm();
+    return;
+  }
+  Alert.alert(title, message, [
+    { text: 'Annuler', style: 'cancel' },
+    { text: confirmLabel, style: 'destructive', onPress: onConfirm },
+  ]);
+}
 export const Rating = ({ r }) => (
   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
     <Ionicons name="star" size={13} color="#F5B301" /><Text numberOfLines={1} style={{ fontSize: 12, fontWeight: '600', minWidth: 30 }}>{r.toFixed(1).replace('.', ',')}</Text>
@@ -45,7 +55,15 @@ export function PCard({ p, w }) {
         <Img uri={p.image} icon={p.icon} n={parseInt(p.id, 10) || 1} style={u.img} />
         {p.sponsored && <View style={u.ad}><Text style={{ fontSize: 10, fontWeight: '800' }}>Sponsorisé</Text></View>}
         {p.promo > 0 && <View style={u.promo}><Text style={u.promoT}>-{p.promo}%</Text></View>}
-        <Pressable style={u.heart} onPress={() => toggleFav(p.id)} accessibilityLabel="Favori">
+        <Pressable
+          style={u.heart}
+          onPress={(event) => {
+            event.stopPropagation();
+            if (f) confirmAction({ title: 'Retirer des favoris ?', message: p.name, confirmLabel: 'Retirer', onConfirm: () => toggleFav(p.id) });
+            else toggleFav(p.id);
+          }}
+          accessibilityRole="button"
+          accessibilityLabel={f ? 'Retirer des favoris' : 'Ajouter aux favoris'}>
           <Ionicons name={f ? 'heart' : 'heart-outline'} size={18} color={f ? '#E11D48' : colors.black} />
         </Pressable>
       </View>

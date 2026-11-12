@@ -16,6 +16,7 @@ export default function HomeScreen({ navigation }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const bw = width - 32;
   const go = (p) => navigation.navigate('Category', p);
+  const submitSearch = () => go({ q: q.trim() });
   const goRoot = (screen, params) => {
     setMenuOpen(false);
     navigation.getParent()?.navigate(screen, params);
@@ -35,14 +36,17 @@ export default function HomeScreen({ navigation }) {
   );
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: '#F7F9FB' }}>
-      <ScrollView contentContainerStyle={{ padding: 16 }} showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={{ padding: 16 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
         <View style={s.top}>
           <Pressable style={s.menuButton} onPress={() => setMenuOpen(true)} accessibilityRole="button" accessibilityLabel="Ouvrir le menu">
             <Ionicons name="menu-outline" size={28} color={colors.black} />
           </Pressable>
           <View style={s.search}>
-            <Ionicons name="search" size={20} color={colors.muted} />
-            <TextInput style={s.searchInput} value={q} onChangeText={setQ} placeholder="Rechercher un produit ou une boutique" placeholderTextColor={colors.muted} returnKeyType="search" onSubmitEditing={() => go({ q })} />
+            <Pressable onPress={submitSearch} accessibilityRole="button" accessibilityLabel="Lancer la recherche">
+              <Ionicons name="search" size={20} color={colors.muted} />
+            </Pressable>
+            <TextInput style={s.searchInput} value={q} onChangeText={setQ} placeholder="Rechercher un produit" placeholderTextColor={colors.muted} returnKeyType="search" onSubmitEditing={submitSearch} accessibilityLabel="Rechercher un produit" />
+            {!!q && <Pressable onPress={() => setQ('')} accessibilityRole="button" accessibilityLabel="Effacer la recherche"><Ionicons name="close-circle" size={19} color={colors.muted} /></Pressable>}
           </View>
           <Pressable style={s.avatar} onPress={goToAccount} accessibilityRole="button" accessibilityLabel={user ? 'Ouvrir mon compte' : 'Se connecter'}>
             <Text style={s.avatarEmoji}>🧑🏽</Text>
