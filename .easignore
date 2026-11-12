@@ -1,0 +1,19 @@
+node_modules/
+.expo/
+.env
+.env.*
+!.env.example
+dist/
+web-build/
+npm-debug.log*
+.DS_Store
+
+# Replit and local tool caches (not required by the Expo build)
+/.cache/
+
+# Temporary directories created inside the project root
+/tmp/
+/temp/
+/.tmp/
+/eas-tmp/
+/.eas-tmp/
