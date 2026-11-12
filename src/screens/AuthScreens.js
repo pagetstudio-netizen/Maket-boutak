@@ -21,7 +21,7 @@ const Field = ({ icon, secureTextEntry, ...p }) => {
 const Wrap = ({ title, sub, children }) => {
   const nav = useNavigation(); const ins = useSafeAreaInsets();
   return (
-    <View style={{ flex: 1, backgroundColor: colors.black }}>
+    <View style={{ flex: 1, backgroundColor: colors.forest }}>
       <StatusBar style="light" />
       <View style={[h.hero, { paddingTop: ins.top + 12 }]}>
         <Pressable onPress={() => nav.goBack()} style={h.back}><Ionicons name="arrow-back" size={22} color={colors.white} /></Pressable>
@@ -34,9 +34,9 @@ const Wrap = ({ title, sub, children }) => {
   );
 };
 const h = StyleSheet.create({
-  hero: { alignItems: 'center', paddingBottom: 28 }, logo: { color: colors.green, fontSize: 44, fontWeight: '900', letterSpacing: 2 },
-  back: { position: 'absolute', left: 16, top: 52, width: 40, height: 40, borderRadius: 20, backgroundColor: '#1F2937', alignItems: 'center', justifyContent: 'center', zIndex: 2 },
-  sheet: { backgroundColor: colors.white, borderTopLeftRadius: 28, borderTopRightRadius: 28 },
+  hero: { alignItems: 'center', paddingBottom: 30 }, logo: { color: colors.green, fontSize: 46, fontWeight: '900', letterSpacing: 2.4 },
+  back: { position: 'absolute', left: 16, top: 52, width: 42, height: 42, borderRadius: 15, backgroundColor: '#294B3D', alignItems: 'center', justifyContent: 'center', zIndex: 2 },
+  sheet: { backgroundColor: colors.canvas, borderTopLeftRadius: 30, borderTopRightRadius: 30 },
 });
 const home = (nav, role) => nav.reset({ index: 0, routes: [{ name: role }] });
 
@@ -82,7 +82,7 @@ function GoogleButton({ navigation }) {
   );
 }
 const g = StyleSheet.create({
-  btn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, height: 52, borderRadius: 14, borderWidth: 1.5, borderColor: colors.black, backgroundColor: colors.white },
+  btn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, height: 52, borderRadius: 16, borderWidth: 1.5, borderColor: colors.line, backgroundColor: colors.white },
   back: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' }, sheet: { backgroundColor: colors.white, padding: 20, borderTopLeftRadius: 24, borderTopRightRadius: 24 },
   acc: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, borderBottomWidth: 1, borderColor: colors.surface }, av: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.black, alignItems: 'center', justifyContent: 'center' },
 });
@@ -156,8 +156,8 @@ export function ForgotScreen({ navigation }) {
   );
 }
 const s = StyleSheet.create({
-  rc: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.surface, borderRadius: 16, padding: 12 }, ri: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#E5E7EB', alignItems: 'center', justifyContent: 'center' },
-  t: { fontSize: 28, fontWeight: '900' }, f: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.surface, borderRadius: 14, height: 52, paddingHorizontal: 14 },
+  rc: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 17, padding: 12 }, ri: { width: 44, height: 44, borderRadius: 15, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
+  t: { fontSize: 29, fontWeight: '900', color: colors.forest }, f: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.white, borderColor: colors.line, borderWidth: 1, borderRadius: 15, height: 54, paddingHorizontal: 14 },
   e: { color: '#E11D48' }, l: { textAlign: 'center', fontWeight: '700', paddingVertical: 6 },
   role: { flex: 1, height: 70, borderRadius: 14, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center', gap: 4 },
 });

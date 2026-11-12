@@ -36,14 +36,14 @@ export default function RoleScreen({ navigation }) {
   );
 }
 const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.black },
-  pad: { flex: 1, padding: 24, paddingTop: 48 },
-  logo: { color: colors.green, fontSize: 56, fontWeight: '900', letterSpacing: 2 },
-  tag: { color: colors.white, fontSize: 18, lineHeight: 26, marginTop: 8 },
+  root: { flex: 1, backgroundColor: colors.forest },
+  pad: { flex: 1, padding: 24, paddingTop: 52 },
+  logo: { color: colors.green, fontSize: 58, fontWeight: '900', letterSpacing: 2.4 },
+  tag: { color: '#E4E9DB', fontSize: 19, lineHeight: 28, marginTop: 8 },
   label: { color: colors.muted, marginBottom: 12 },
   card: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16, marginBottom: 12,
-    borderRadius: 18, borderWidth: 1.5, borderColor: colors.green },
-  iconBox: { backgroundColor: colors.green, padding: 12, borderRadius: 14 },
+    borderRadius: 19, borderWidth: 1, borderColor: '#476154', backgroundColor: '#234437' },
+  iconBox: { backgroundColor: colors.green, padding: 12, borderRadius: 15 },
   title: { color: colors.white, fontSize: 18, fontWeight: '700' },
   sub: { color: colors.muted, fontSize: 13 },
 });

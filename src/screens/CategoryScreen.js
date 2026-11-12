@@ -21,8 +21,8 @@ export default function CategoryScreen({ route, navigation }) {
   const nF = (cat ? 1 : 0) + (certOnly ? 1 : 0) + (top ? 1 : 0) + (pr !== 'all' ? 1 : 0);
   const reset = () => { setCat(null); setCertOnly(false); setTop(false); setPr('all'); };
   return (
-    <View style={{ flex: 1, backgroundColor: colors.white }}>
-      <View style={{ padding: 16, paddingBottom: 4 }}>
+      <View style={{ flex: 1, backgroundColor: colors.canvas }}>
+       <View style={{ padding: 16, paddingBottom: 4 }}>
         <View style={s.search}><Ionicons name="search" size={20} color={colors.muted} /><TextInput style={{ flex: 1 }} value={q} onChangeText={setQ} placeholder="Rechercher" />
           <Pressable onPress={() => setShowF(!showF)} accessibilityLabel="Filtres"><Ionicons name="options-outline" size={22} color={colors.black} />{nF > 0 && <View style={s.badge}><Text style={{ fontSize: 10, fontWeight: '800' }}>{nF}</Text></View>}</Pressable></View>
         {showF && (
@@ -47,8 +47,8 @@ export default function CategoryScreen({ route, navigation }) {
   );
 }
 const s = StyleSheet.create({
-  search: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.surface, borderRadius: 14, paddingHorizontal: 12, height: 46 },
-  chip: { paddingHorizontal: 14, height: 36, borderRadius: 18, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center', marginRight: 8 }, on: { backgroundColor: colors.black },
-  panel: { backgroundColor: colors.surface, borderRadius: 16, padding: 12, marginTop: 10 }, lab: { fontWeight: '800', marginVertical: 8 }, wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  search: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.white, borderColor: colors.line, borderWidth: 1, borderRadius: 16, paddingHorizontal: 13, height: 48 },
+  chip: { paddingHorizontal: 14, height: 36, borderRadius: 13, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, alignItems: 'center', justifyContent: 'center', marginRight: 8 }, on: { backgroundColor: colors.forest, borderColor: colors.forest },
+  panel: { backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 18, padding: 14, marginTop: 10 }, lab: { fontWeight: '800', color: colors.forest, marginVertical: 8 }, wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   badge: { position: 'absolute', top: -6, right: -8, width: 16, height: 16, borderRadius: 8, backgroundColor: colors.green, alignItems: 'center', justifyContent: 'center' },
 });

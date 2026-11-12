@@ -14,7 +14,7 @@ export default function ProductScreen({ route, navigation }) {
   const { width } = useWindowDimensions();
   const f = favs.includes(p.id);
   return (
-    <SafeAreaView edges={['bottom']} style={{ flex: 1, backgroundColor: colors.white }}>
+    <SafeAreaView edges={['bottom']} style={{ flex: 1, backgroundColor: colors.canvas }}>
       <ScrollView>
         <FlatList horizontal pagingEnabled showsHorizontalScrollIndicator={false} data={p.gallery} keyExtractor={(_, i) => String(i)}
           renderItem={({ item, index }) => <Img uri={item || p.image} icon={p.icon} n={(parseInt(p.id, 10) || 1) + index} size={90} style={{ width, height: 280 }} />} />
@@ -45,12 +45,12 @@ export default function ProductScreen({ route, navigation }) {
   );
 }
 const s = StyleSheet.create({
-  r: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }, name: { fontSize: 22, fontWeight: '800', flex: 1 },
-  fav: { width: 42, height: 42, borderRadius: 21, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
-  price: { fontSize: 24, fontWeight: '900', marginVertical: 10 }, h: { fontSize: 17, fontWeight: '800', marginTop: 22, marginBottom: 10 },
-  spec: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 9, borderBottomWidth: 1, borderColor: colors.surface },
-  seller: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.surface, borderRadius: 16, padding: 12 },
-  av: { width: 48, height: 48, borderRadius: 24, backgroundColor: colors.black, alignItems: 'center', justifyContent: 'center' },
-  rev: { backgroundColor: colors.surface, borderRadius: 14, padding: 12, marginBottom: 8, gap: 4 },
-  bar: { flexDirection: 'row', gap: 12, padding: 16, borderTopWidth: 1, borderColor: colors.surface },
+  r: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }, name: { fontSize: 23, fontWeight: '800', flex: 1, color: colors.forest },
+  fav: { width: 44, height: 44, borderRadius: 16, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, alignItems: 'center', justifyContent: 'center' },
+  price: { fontSize: 26, fontWeight: '900', color: colors.forest, marginVertical: 10 }, h: { fontSize: 18, fontWeight: '800', color: colors.forest, marginTop: 23, marginBottom: 10 },
+  spec: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 10, borderBottomWidth: 1, borderColor: colors.line },
+  seller: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.white, borderColor: colors.line, borderWidth: 1, borderRadius: 18, padding: 13 },
+  av: { width: 48, height: 48, borderRadius: 16, backgroundColor: colors.forest, alignItems: 'center', justifyContent: 'center' },
+  rev: { backgroundColor: colors.white, borderColor: colors.line, borderWidth: 1, borderRadius: 16, padding: 13, marginBottom: 8, gap: 4 },
+  bar: { flexDirection: 'row', gap: 12, padding: 16, backgroundColor: colors.canvas, borderTopWidth: 1, borderColor: colors.line },
 });

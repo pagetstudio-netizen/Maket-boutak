@@ -14,7 +14,7 @@ const In = ({ label, ...p }) => (
 const Chip = ({ t, on, onPress, dot }) => (
   <Pressable onPress={onPress} style={[s.chip, on && s.on]}>{dot && <View style={[s.dot, { backgroundColor: dot }]} />}<Text style={{ fontWeight: '600', color: on ? colors.green : colors.black }}>{t}</Text></Pressable>
 );
-const Page = ({ children }) => <ScrollView style={{ backgroundColor: colors.white }} contentContainerStyle={{ padding: 16, gap: 12 }} keyboardShouldPersistTaps="handled">{children}</ScrollView>;
+const Page = ({ children }) => <ScrollView style={{ backgroundColor: colors.canvas }} contentContainerStyle={{ padding: 16, gap: 13 }} keyboardShouldPersistTaps="handled">{children}</ScrollView>;
 const Note = ({ t }) => <Text style={{ color: colors.muted, fontSize: 12, textAlign: 'center', lineHeight: 18 }}>{t}</Text>;
 const Wrap = ({ children }) => <View style={s.c}>{children}</View>;
 const Gate = ({ icon, t, d, to, nav }) => <Wrap><Ionicons name={icon} size={64} color={colors.muted} /><Text style={s.t}>{t}</Text><Note t={d} /><Btn t="Continuer" onPress={() => nav.navigate(to)} /></Wrap>;
@@ -177,10 +177,10 @@ export function SellerReviews() {
   );
 }
 const s = StyleSheet.create({
-  c: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 14, backgroundColor: colors.white }, t: { fontSize: 22, fontWeight: '800', textAlign: 'center' },
-  lab: { fontWeight: '800', fontSize: 14 }, in: { backgroundColor: colors.surface, borderRadius: 14, height: 50, paddingHorizontal: 14 },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, height: 38, borderRadius: 19, backgroundColor: colors.surface }, on: { backgroundColor: colors.black }, dot: { width: 12, height: 12, borderRadius: 6 },
-  card: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.surface, borderRadius: 16, padding: 12 }, th: { width: 52, height: 52, borderRadius: 12, overflow: 'hidden' },
-  logo: { width: 96, height: 96, borderRadius: 48, alignItems: 'center', justifyContent: 'center' }, sw: { width: 48, height: 48, borderRadius: 24, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' }, col: { width: 34, height: 34, borderRadius: 17 },
-  q: { width: 38, height: 38, borderRadius: 19, backgroundColor: colors.green, alignItems: 'center', justifyContent: 'center' }, hero: { backgroundColor: colors.black, borderRadius: 20, padding: 20, alignItems: 'center', gap: 6 },
+  c: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 14, backgroundColor: colors.canvas }, t: { fontSize: 23, fontWeight: '800', textAlign: 'center', color: colors.forest },
+  lab: { fontWeight: '800', fontSize: 14, color: colors.forest }, in: { backgroundColor: colors.white, borderColor: colors.line, borderWidth: 1, borderRadius: 15, height: 52, paddingHorizontal: 14 },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, height: 39, borderRadius: 14, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line }, on: { backgroundColor: colors.forest, borderColor: colors.forest }, dot: { width: 12, height: 12, borderRadius: 6 },
+  card: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 18, padding: 13 }, th: { width: 54, height: 54, borderRadius: 14, overflow: 'hidden' },
+  logo: { width: 96, height: 96, borderRadius: 28, alignItems: 'center', justifyContent: 'center' }, sw: { width: 48, height: 48, borderRadius: 15, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, alignItems: 'center', justifyContent: 'center' }, col: { width: 34, height: 34, borderRadius: 12 },
+  q: { width: 38, height: 38, borderRadius: 14, backgroundColor: colors.green, alignItems: 'center', justifyContent: 'center' }, hero: { backgroundColor: colors.forest, borderRadius: 22, padding: 22, alignItems: 'center', gap: 7 },
 });

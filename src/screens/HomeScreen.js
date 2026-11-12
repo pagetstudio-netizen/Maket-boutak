@@ -35,7 +35,7 @@ export default function HomeScreen({ navigation }) {
     <View style={s.hr}><View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><View style={s.bar} /><Text style={s.h2}>{t}</Text></View>{onPress && <Pressable style={s.more} onPress={onPress}><Text style={{ fontWeight: '700', fontSize: 12 }}>Voir tout</Text></Pressable>}</View>
   );
   return (
-    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: '#F7F9FB' }}>
+    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.canvas }}>
       <ScrollView contentContainerStyle={{ padding: 16 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
         <View style={s.top}>
           <Pressable style={s.menuButton} onPress={() => setMenuOpen(true)} accessibilityRole="button" accessibilityLabel="Ouvrir le menu">
@@ -103,24 +103,24 @@ export default function HomeScreen({ navigation }) {
   );
 }
 const s = StyleSheet.create({
-  tile: { width: 68, height: 68, borderRadius: 34, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' }, ic: { width: 42, height: 42 },
-  bar: { width: 5, height: 20, borderRadius: 3, backgroundColor: colors.green }, more: { backgroundColor: '#E8FFF0', paddingHorizontal: 12, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  tile: { width: 70, height: 70, borderRadius: 24, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.line }, ic: { width: 42, height: 42 },
+  bar: { width: 5, height: 21, borderRadius: 3, backgroundColor: colors.green }, more: { backgroundColor: colors.softGreen, paddingHorizontal: 12, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
-  top: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 12 },
+  top: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 10 },
   menuButton: { width: 40, height: 44, alignItems: 'center', justifyContent: 'center' },
-  search: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#F1F3F5', borderRadius: 26, paddingHorizontal: 16, height: 48 },
+  search: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.white, borderRadius: 16, paddingHorizontal: 14, height: 48, borderWidth: 1, borderColor: colors.line },
   searchInput: { flex: 1, minWidth: 0, paddingVertical: 0, color: colors.black, fontSize: 15 },
-  avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#E8FFF0', alignItems: 'center', justifyContent: 'center' },
+  avatar: { width: 44, height: 44, borderRadius: 16, backgroundColor: colors.softGreen, alignItems: 'center', justifyContent: 'center' },
   avatarEmoji: { fontSize: 26, lineHeight: 32 },
   menuOverlay: { flex: 1, flexDirection: 'row', backgroundColor: 'rgba(0,0,0,0.45)' },
-  menuPanel: { width: '82%', maxWidth: 320, backgroundColor: colors.white, paddingHorizontal: 20, paddingTop: 48 },
+  menuPanel: { width: '82%', maxWidth: 320, backgroundColor: colors.canvas, paddingHorizontal: 20, paddingTop: 48, borderTopRightRadius: 26, borderBottomRightRadius: 26 },
   menuHeading: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
   menuTitle: { fontSize: 22, fontWeight: '800', color: colors.black },
   menuItem: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 52, borderBottomWidth: 1, borderBottomColor: '#EEF0F3' },
   menuLabel: { flex: 1, fontSize: 15, fontWeight: '600', color: colors.black },
-  menuAccount: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 52, marginTop: 12, paddingHorizontal: 12, backgroundColor: '#E8FFF0', borderRadius: 14 },
-  dots: { flexDirection: 'row', justifyContent: 'center', gap: 6, marginTop: 10 }, dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#D1D5DB' },
-  hr: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 22, marginBottom: 12 }, h2: { fontSize: 18, fontWeight: '800' },
+  menuAccount: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 52, marginTop: 12, paddingHorizontal: 12, backgroundColor: colors.softGreen, borderRadius: 14 },
+  dots: { flexDirection: 'row', justifyContent: 'center', gap: 6, marginTop: 10 }, dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#D7D4CA' },
+  hr: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 24, marginBottom: 13 }, h2: { fontSize: 19, fontWeight: '800', color: colors.forest },
   cat: { width: 60, height: 60, borderRadius: 30, backgroundColor: colors.black, alignItems: 'center', justifyContent: 'center' },
   seller: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.surface, borderRadius: 16, padding: 12, marginBottom: 10 },
   av: { width: 48, height: 48, borderRadius: 24, backgroundColor: colors.black, alignItems: 'center', justifyContent: 'center' },

@@ -1,7 +1,17 @@
-export const colors = { green: '#21FF79', black: '#000000', white: '#FFFFFF', surface: '#F4F5F7', muted: '#6B7280' };
+export const colors = {
+  green: '#B9F36A',
+  black: '#19352B',
+  white: '#FFFCF5',
+  surface: '#F3F0E7',
+  muted: '#718078',
+  canvas: '#F8F6EF',
+  line: '#E6E2D7',
+  forest: '#19352B',
+  softGreen: '#EAF4D9',
+};
 export const shadowless = { borderRadius: 18 };
 
 // Couleurs d'accent (en plus du vert, noir et blanc) : badges, promotions, fonds pastel.
-export const accent = { gold: '#FFC400', coral: '#FF5C8A', blue: '#3B82F6', violet: '#8B5CF6', orange: '#FF8A3D' };
-export const tints = ['#E8FFF0', '#FFF6DB', '#FFE8EF', '#E6F0FF', '#F0EAFF', '#FFEBDD'];
-export const catTint = { Mode: '#F0EAFF', Pagnes: '#FFEBDD', Électronique: '#E6F0FF', Alimentation: '#E8FFF0', Beauté: '#FFE8EF', Maison: '#FFF6DB' };
+export const accent = { gold: '#F2BD53', coral: '#E87967', blue: '#7DABB4', violet: '#A899C8', orange: '#E9955D' };
+export const tints = ['#EAF4D9', '#F8EBCB', '#F9E3DC', '#E2EEF0', '#EEE8F3', '#F8E8D8'];
+export const catTint = { Mode: '#EEE8F3', Pagnes: '#F8E8D8', Électronique: '#E2EEF0', Alimentation: '#EAF4D9', Beauté: '#F9E3DC', Maison: '#F8EBCB' };

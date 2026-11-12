@@ -6,7 +6,7 @@ import { colors, accent } from './theme';
 import { fcfa } from './demo';
 import { useCart } from './cart';
 
-const tints = ['#000000', '#0B1F13', '#111827'];
+const tints = ['#19352B', '#294B3D', '#385C4C'];
 // Image avec remplacement automatique (icône) si l'URL est absente ou ne charge pas.
 export function Img({ uri, icon = 'image-outline', style, size = 44, n = 0 }) {
   const [bad, setBad] = useState(false);
@@ -77,16 +77,16 @@ export function PCard({ p, w }) {
   );
 }
 const u = StyleSheet.create({
-  btn: { flexDirection: 'row', gap: 8, height: 50, borderRadius: 14, backgroundColor: colors.black, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
+  btn: { flexDirection: 'row', gap: 8, height: 52, borderRadius: 16, backgroundColor: colors.forest, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 18, shadowColor: '#19352B', shadowOpacity: 0.15, shadowRadius: 9, shadowOffset: { width: 0, height: 4 }, elevation: 2 },
   light: { backgroundColor: colors.green }, btnT: { color: colors.green, fontWeight: '700', fontSize: 15 },
-  cert: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: colors.green, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 3, alignSelf: 'flex-start' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 15, borderBottomWidth: 1, borderColor: colors.surface },
-  card: { backgroundColor: colors.white, borderRadius: 18, padding: 10, marginBottom: 12, borderWidth: 1, borderColor: '#EEF0F3', elevation: 2, shadowColor: '#000', shadowOpacity: 0.06, shadowRadius: 8, shadowOffset: { width: 0, height: 3 } },
+  cert: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: colors.green, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 4, alignSelf: 'flex-start' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 16, borderBottomWidth: 1, borderColor: colors.line },
+  card: { backgroundColor: colors.white, borderRadius: 20, padding: 10, marginBottom: 12, borderWidth: 1, borderColor: colors.line, elevation: 2, shadowColor: '#294B3D', shadowOpacity: 0.07, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } },
   promo: { position: 'absolute', left: 6, top: 6, backgroundColor: accent.coral, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 3 }, promoT: { color: colors.white, fontSize: 11, fontWeight: '800' },
   ad: { position: 'absolute', left: 6, bottom: 6, backgroundColor: accent.gold, borderRadius: 8, paddingHorizontal: 7, paddingVertical: 2, zIndex: 2 },
   old: { color: colors.muted, fontSize: 11, textDecorationLine: 'line-through' },
-  img: { height: 110, borderRadius: 14, overflow: 'hidden' },
-  heart: { position: 'absolute', right: 6, top: 6, width: 30, height: 30, borderRadius: 15, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center' },
+  img: { height: 124, borderRadius: 15, overflow: 'hidden' },
+  heart: { position: 'absolute', right: 7, top: 7, width: 34, height: 34, borderRadius: 17, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center', elevation: 2 },
   pr: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 },
-  add: { width: 30, height: 30, borderRadius: 15, backgroundColor: colors.green, alignItems: 'center', justifyContent: 'center' },
+  add: { width: 34, height: 34, borderRadius: 17, backgroundColor: colors.green, alignItems: 'center', justifyContent: 'center' },
 });
