@@ -2,31 +2,44 @@ import React from 'react';
 import { View, Text, ScrollView, Pressable, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, tints } from '../theme';
-import { products, fcfa } from '../demo';
+import { fcfa } from '../demo';
 import { useCart } from '../cart';
+import { SellerNotice } from './SellerShared';
 
 // Tableau de bord vendeur (données locales : produits, commandes passées dans cette session).
-const kyc = { unavailable: ['Vérification après Supabase', '#6B7280'], verified: ['KYC vérifié', '#0BBE55'] };
-const tiles = [['Boutique', 'storefront-outline', 'SellerShop'], ['Produits', 'cube-outline', 'SellerProducts'], ['TEKO Ads', 'megaphone-outline', 'SellerAds'],
-  ['Codes promo', 'pricetag-outline', 'SellerCodes'], ['Certification', 'ribbon-outline', 'Certification'], ['Avis', 'star-outline', 'SellerReviews'],
-  ['Mon profil', 'person-outline', 'ProfileEdit'], ['Paramètres', 'settings-outline', 'Settings']];
+const kyc = { unavailable: ['Identité non vérifiée', '#8A6418'], verified: ['Identité vérifiée', '#0BBE55'] };
+const tiles = [['Boutique', 'storefront-outline', 'SellerShop'], ['Produits', 'cube-outline', 'SellerProducts'],
+  ['Codes promo', 'pricetag-outline', 'SellerCodes'], ['Paramètres', 'settings-outline', 'Settings'],
+  ['TEKO Ads', 'megaphone-outline', 'SellerAds'], ['Certification', 'ribbon-outline', 'Certification'],
+  ['Avis', 'star-outline', 'SellerReviews'], ['Mon profil', 'person-outline', 'ProfileEdit']];
 
 export default function SellerScreen({ navigation }) {
   const { user, sv, orders, hasVerifiedKyc } = useCart(); const shop = sv.shop;
-  const mine = products.filter((p) => p.seller === 'me');
+  const mine = sv.products || [];
   const sold = orders.flatMap((o) => o.items.filter((i) => i.p.seller === 'me').map((i) => ({ ...i, o })));
-  const steps = [['Vérifier mon identité (KYC)', hasVerifiedKyc, 'SellerKyc'], ['Créer ma boutique', !!shop, 'SellerShop'], ['Publier un produit', mine.length > 0, 'SellerProductForm'], ['Devenir vendeur certifié', !!sv.cert, 'Certification']];
+  const steps = [
+    ['Consulter la vérification d’identité', hasVerifiedKyc, 'SellerKyc'],
+    ['Préparer ma boutique', !!shop, 'SellerShop'],
+    ['Préparer un produit', mine.length > 0, 'SellerProducts'],
+    ['Créer un code de réduction', (sv.sellerCodes || []).length > 0, 'SellerCodes'],
+  ];
   const done = steps.filter((x) => x[1]).length; const k = kyc[hasVerifiedKyc ? 'verified' : 'unavailable'];
   const stats = [['Produits', mine.length, 'cube-outline'], ['Ventes', sold.length, 'receipt-outline'], ['Revenus', fcfa(sold.reduce((a, i) => a + i.p.price * i.q, 0)), 'cash-outline'], ['Pubs actives', sv.ads.length, 'megaphone-outline']];
   return (
     <ScrollView style={{ backgroundColor: '#F7F9FB' }} contentContainerStyle={{ padding: 16, gap: 14 }}>
       <View style={s.hero}>
-        <View style={[s.logo, { backgroundColor: shop?.logo.color || colors.green }]}><Ionicons name={shop?.logo.icon || 'storefront'} size={34} color={colors.black} /></View>
+        <View style={[s.logo, { backgroundColor: shop?.logo?.color || colors.green }]}><Ionicons name={shop?.logo?.icon || 'storefront'} size={34} color={colors.black} /></View>
         <View style={{ flex: 1 }}><Text style={s.h}>{shop ? shop.name : `Bienvenue${user ? `, ${user.name}` : ''}`}</Text>
           <View style={{ flexDirection: 'row', gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
             <View style={[s.pill, { backgroundColor: k[1] }]}><Text style={s.pt}>{k[0]}</Text></View>
+            {shop && <View style={[s.pill, { backgroundColor: '#4B5F54' }]}><Text style={s.pt}>Brouillon local</Text></View>}
             {sv.cert && <View style={[s.pill, { backgroundColor: colors.green }]}><Text style={[s.pt, { color: colors.black }]}>Certifié</Text></View>}</View></View>
       </View>
+      {!hasVerifiedKyc && (
+        <SellerNotice title="Vérification réelle nécessaire avant publication" tone="warning">
+          La soumission sécurisée des pièces d’identité n’est pas encore disponible. Vous pouvez préparer des brouillons; ils restent privés et ne sont pas synchronisés.
+        </SellerNotice>
+      )}
       <View style={s.card}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><Text style={s.t}>Démarrage de votre boutique</Text><Text style={{ fontWeight: '800' }}>{done}/4</Text></View>
         <View style={s.bar}><View style={[s.fill, { width: `${done * 25}%` }]} /></View>

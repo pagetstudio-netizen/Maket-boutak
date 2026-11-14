@@ -20,7 +20,15 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "TEKO utilise votre position pour préciser une adresse de livraison ou la partager avec le client pendant une livraison active."
+          "locationWhenInUsePermission": "TEKO utilise votre position, uniquement après autorisation, pour préciser l’adresse de livraison ou de votre boutique et la partager avec le client pendant une livraison active."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "TEKO utilise vos photos pour ajouter des images à vos produits.",
+          "cameraPermission": false,
+          "microphonePermission": false
         }
       ]
     ],

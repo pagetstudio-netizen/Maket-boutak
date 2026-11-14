@@ -96,7 +96,11 @@ export default function App() {
           <Stack.Screen name="SellerKyc" component={SellerKyc} options={T('Vérification KYC')} />
           <Stack.Screen name="SellerShop" component={SellerShop} options={T('Ma boutique')} />
           <Stack.Screen name="SellerProducts" component={SellerProducts} options={T('Mes produits')} />
-          <Stack.Screen name="SellerProductForm" component={SellerProductForm} options={T('Nouveau produit')} />
+          <Stack.Screen
+            name="SellerProductForm"
+            component={SellerProductForm}
+            options={({ route }) => T(route.params?.productId ? 'Modifier le produit' : 'Nouveau produit')}
+          />
           <Stack.Screen name="SellerAds" component={SellerAds} options={T('TEKO Ads')} />
           <Stack.Screen name="SellerCodes" component={SellerCodes} options={T('Codes de réduction')} />
           <Stack.Screen name="SellerReviews" component={SellerReviews} options={T('Avis clients')} />

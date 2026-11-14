@@ -365,7 +365,9 @@ export function RegisterScreen({ navigation }) {
         <Btn
           t={role === 'Vendeur' ? 'Commencer ma vérification' : 'Accéder à TEKO'}
           icon="arrow-forward"
-          onPress={() => home(navigation, role)}
+          onPress={() => role === 'Vendeur'
+            ? navigation.reset({ index: 0, routes: [{ name: 'SellerKyc' }] })
+            : home(navigation, role)}
         />
       )}
       {step === 0 && <><Divider /><GoogleButton navigation={navigation} /></>}
