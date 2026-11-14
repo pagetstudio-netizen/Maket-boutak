@@ -12,21 +12,36 @@ export function CartProvider({ children }) {
   const [orders, setOrders] = useState([]);
   const [user, setUser] = useState(null);
   const [users, setUsers] = useState([{ name: 'Client TEKO', phone: '90000000', pass: 'demo123', role: 'Client' }]);
+  const [settings, setSettings] = useState({ notifications: true, promotions: true });
   const [, bump] = useState(0);
   const [toast, setToast] = useState(null);
   const [notifs, setNotifs] = useState([
-    { id: 'n1', icon: 'pricetag-outline', t: 'Promotions de la semaine', m: "Jusqu'à -30% sur la mode et les pagnes." },
+    { id: 'n1', icon: 'pricetag-outline', t: 'Promotions de la semaine', m: "Jusqu'à -30% sur la mode et les pagnes.", category: 'promotion' },
     { id: 'n2', icon: 'shield-checkmark-outline', t: 'Vendeurs certifiés', m: 'De nouveaux vendeurs ont rejoint TEKO.' }]);
   // Espace vendeur : tout est LOCAL et fictif (KYC, certification, publicités, paiements).
   const [sv, setSv] = useState({ kyc: 'none', shop: null, cert: null, ads: [], codes: [{ code: 'TEKO10', pct: 10, seller: null }] });
   const updSv = (p) => setSv((s) => ({ ...s, ...p }));
   // Notification DANS l'application (les vraies notifications push exigent un build de développement).
-  const notify = (t, m, icon = 'notifications-outline') => {
+  const notify = (t, m, icon = 'notifications-outline', category = 'general') => {
+    if (!settings.notifications || (category === 'promotion' && !settings.promotions)) return;
     setNotifs((l) => [{ id: String(Date.now() + Math.random()), icon, t, m }, ...l]); setToast({ t, m, icon }); setTimeout(() => setToast(null), 3500);
   };
-  const submitKyc = () => {
-    updSv({ kyc: 'pending' }); notify('KYC envoyé', 'Dossier en cours de vérification.', 'time-outline');
-    setTimeout(() => { updSv({ kyc: 'validated' }); notify('KYC validé', 'Identité validée. Vous pouvez créer votre boutique.', 'shield-checkmark-outline'); }, 4000);
+  const updateSettings = (patch) => {
+    setSettings((current) => ({ ...current, ...patch }));
+    if (patch.promotions === false) setNotifs((list) => list.filter((notification) => notification.category !== 'promotion'));
+  };
+  const updateProfile = (patch) => {
+    if (!user) return false;
+    const updated = { ...user, ...patch };
+    setUsers((list) => list.map((account) => (
+      account === user
+      || (user.phone && account.phone === user.phone)
+      || (user.email && account.email === user.email)
+        ? updated
+        : account
+    )));
+    setUser(updated);
+    return true;
   };
   const saveShop = (shop) => {
     updSv({ shop });
@@ -68,7 +83,7 @@ export function CartProvider({ children }) {
     setOrders((l) => [o, ...l]); setItems([]); return o;
   };
   const updateOrder = (id, patch) => setOrders((l) => l.map((o) => o.id === id ? { ...o, ...patch } : o));
-  const value = { items, favs, orders, user, add, setQty, remove, toggleFav, total, count, login, loginGoogle, register, resetPass, logout, placeOrder, updateOrder, sv, notifs, notify, submitKyc, saveShop, addProduct, deleteProduct, subscribeCert, cancelCert, promote, stopAd, addCode, removeCode };
+  const value = { items, favs, orders, user, add, setQty, remove, toggleFav, total, count, login, loginGoogle, register, resetPass, logout, updateProfile, settings, updateSettings, placeOrder, updateOrder, sv, notifs, notify, saveShop, addProduct, deleteProduct, subscribeCert, cancelCert, promote, stopAd, addCode, removeCode };
   return (
     <Ctx.Provider value={value}>
       <View style={{ flex: 1 }}>

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { View, Text, Image, Pressable, StyleSheet, Alert, Platform } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialIcons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { colors, accent } from './theme';
 import { fcfa } from './demo';
@@ -36,7 +36,7 @@ export const Rating = ({ r }) => (
 );
 export const CertBadge = ({ large = false }) => (
   <View style={[u.cert, large && u.certLarge]}>
-    <Ionicons name="shield-checkmark" size={large ? 19 : 16} color={colors.white} />
+    <MaterialIcons name="verified" size={large ? 24 : 19} color="#2563EB" />
     <Text style={[u.certText, large && u.certTextLarge]}>Boutique certifiée</Text>
   </View>
 );
@@ -82,10 +82,10 @@ export function PCard({ p, w }) {
 const u = StyleSheet.create({
   btn: { flexDirection: 'row', gap: 8, height: 52, borderRadius: 16, backgroundColor: colors.forest, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 18, shadowColor: '#19352B', shadowOpacity: 0.15, shadowRadius: 9, shadowOffset: { width: 0, height: 4 }, elevation: 2 },
   light: { backgroundColor: colors.green }, btnT: { color: colors.green, fontWeight: '700', fontSize: 15 },
-  cert: { minHeight: 30, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#1D4ED8', borderColor: '#93C5FD', borderWidth: 1, borderRadius: 16, paddingHorizontal: 10, paddingVertical: 5, alignSelf: 'flex-start' },
-  certLarge: { minHeight: 36, gap: 8, paddingHorizontal: 13, paddingVertical: 7, alignSelf: 'center' },
-  certText: { color: colors.white, fontSize: 11, fontWeight: '800' },
-  certTextLarge: { fontSize: 13 },
+  cert: { minHeight: 32, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#EFF6FF', borderColor: '#BFDBFE', borderWidth: 1, borderRadius: 16, paddingHorizontal: 10, paddingVertical: 5, alignSelf: 'flex-start' },
+  certLarge: { minHeight: 42, gap: 9, paddingHorizontal: 15, paddingVertical: 8, alignSelf: 'center' },
+  certText: { color: '#1D4ED8', fontSize: 11, fontWeight: '800' },
+  certTextLarge: { fontSize: 14 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 16, borderBottomWidth: 1, borderColor: colors.line },
   card: { backgroundColor: colors.white, borderRadius: 20, padding: 10, marginBottom: 12, borderWidth: 1, borderColor: colors.line, elevation: 2, shadowColor: '#294B3D', shadowOpacity: 0.07, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } },
   promo: { position: 'absolute', left: 6, top: 6, backgroundColor: accent.coral, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 3 }, promoT: { color: colors.white, fontSize: 11, fontWeight: '800' },

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { View, Text, TextInput, Pressable, ScrollView, StyleSheet } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialIcons } from '@expo/vector-icons';
 import { colors, accent } from '../theme';
 import { categories, products, fcfa } from '../demo';
 import { useCart } from '../cart';
@@ -25,26 +25,21 @@ const Pay = ({ m, setM, n, setN }) => (
 );
 
 export function SellerKyc({ navigation }) {
-  const { user, sv, submitKyc } = useCart();
-  const [name, setName] = useState(user?.name || ''); const [type, setType] = useState('CNI'); const [num, setNum] = useState(''); const [f, setF] = useState({});
-  if (sv.kyc !== 'none') return (
-    <Wrap><Ionicons name={sv.kyc === 'validated' ? 'shield-checkmark' : 'time-outline'} size={80} color={sv.kyc === 'validated' ? colors.green : accent.orange} />
-      <Text style={s.t}>{sv.kyc === 'validated' ? 'Identité validée' : 'Vérification en cours…'}</Text>
-      <Note t={sv.kyc === 'validated' ? 'Votre identité est validée. Vous pouvez maintenant créer votre boutique.' : 'Votre dossier est en cours de vérification.'} />
-      {sv.kyc === 'validated' && <Btn t="Créer ma boutique" icon="storefront-outline" onPress={() => navigation.replace('SellerShop')} />}</Wrap>
-  );
-  const Up = ({ k, t }) => <Btn light={!!f[k]} icon={f[k] ? 'checkmark' : 'camera-outline'} t={f[k] ? `${t} ajouté` : `Ajouter : ${t}`} onPress={() => setF({ ...f, [k]: true })} />;
-  const ok = name.trim() && num.trim().length >= 5 && f.recto && f.verso && f.selfie;
-  return (
-    <Page>
-      <In label="Nom complet" value={name} onChangeText={setName} />
-      <Text style={s.lab}>Type de pièce</Text>
-      <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>{['CNI', 'Passeport', "Carte d'électeur"].map((x) => <Chip key={x} t={x} on={type === x} onPress={() => setType(x)} />)}</View>
-      <In label="Numéro de la pièce" value={num} onChangeText={setNum} />
-      <Up k="recto" t="recto" /><Up k="verso" t="verso" /><Up k="selfie" t="selfie" />
-      <Btn t="Soumettre ma vérification" icon="shield-checkmark-outline" onPress={() => ok && submitKyc()} style={{ opacity: ok ? 1 : 0.4 }} />
-    </Page>
-  );
+  const { sv } = useCart();
+  const verified = sv.kyc === 'validated';
+  return <Wrap>
+    <Ionicons name={verified ? 'shield-checkmark' : 'shield-outline'} size={72} color={verified ? colors.green : accent.orange} />
+    <Text style={s.t}>{verified ? 'Identité vérifiée' : 'Vérification d’identité'}</Text>
+    <Note t={verified
+      ? 'Votre identité a déjà été vérifiée.'
+      : 'La vérification réelle des documents sera disponible après la connexion sécurisée de Supabase.'} />
+    {!verified && <View style={{ backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 16, padding: 14 }}>
+      <Text style={{ color: colors.forest, fontWeight: '800', marginBottom: 5 }}>Vos documents restent privés</Text>
+      <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 18 }}>N’envoyez pas de pièce d’identité dans cette version. Aucune vérification ne sera déclarée réussie avant la mise en place d’un parcours sécurisé.</Text>
+    </View>}
+    {verified && <Btn t="Créer ma boutique" icon="storefront-outline" onPress={() => navigation.replace('SellerShop')} />}
+    {!verified && <Btn light t="Retour à mon espace vendeur" icon="arrow-back" onPress={() => navigation.navigate('Vendeur')} />}
+  </Wrap>;
 }
 
 const logoIcons = ['storefront', 'shirt', 'phone-portrait', 'restaurant', 'flower', 'home'];
@@ -157,9 +152,9 @@ export function SellerCert() {
   const ready = checks.every((c) => c[1]);
   return (
     <Page>
-      <View style={s.hero}><Ionicons name="shield-checkmark" size={38} color={colors.green} /><Text style={{ color: colors.white, fontSize: 20, fontWeight: '800' }}>Vendeur certifié</Text><Text style={{ color: colors.green, fontSize: 22, fontWeight: '900' }}>5 000 FCFA / mois</Text></View>
+      <View style={s.hero}><MaterialIcons name="verified" size={44} color="#60A5FA" /><Text style={{ color: colors.white, fontSize: 20, fontWeight: '800' }}>Vendeur certifié</Text><Text style={{ color: colors.green, fontSize: 22, fontWeight: '900' }}>5 000 FCFA / mois</Text></View>
       {sv.cert ? <>
-        <View style={[s.card, { backgroundColor: '#E8FFF0' }]}><Ionicons name="checkmark-circle" size={26} color="#0BBE55" /><View style={{ flex: 1 }}><Text style={{ fontWeight: '800' }}>Certification active</Text><Text style={{ color: colors.muted }}>Prochain renouvellement : {sv.cert}</Text></View></View>
+        <View style={[s.card, { backgroundColor: '#EFF6FF', borderColor: '#BFDBFE' }]}><MaterialIcons name="verified" size={28} color="#2563EB" /><View style={{ flex: 1 }}><Text style={{ fontWeight: '800', color: '#1D4ED8' }}>Certification active</Text><Text style={{ color: colors.muted }}>Prochain renouvellement : {sv.cert}</Text></View></View>
         <Btn light t="Résilier l'abonnement" icon="close-circle-outline" onPress={cancelCert} /></> : <>
         <Text style={s.lab}>Conditions requises</Text>
         {checks.map(([t, ok]) => <View key={t} style={s.card}><Ionicons name={ok ? 'checkmark-circle' : 'ellipse-outline'} size={24} color={ok ? '#0BBE55' : colors.muted} /><Text style={{ flex: 1 }}>{t}</Text></View>)}

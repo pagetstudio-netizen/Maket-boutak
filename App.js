@@ -22,7 +22,7 @@ import { LoginScreen, RegisterScreen, ForgotScreen } from './src/screens/AuthScr
 import SupportScreen from './src/screens/SupportScreen';
 import InviteScreen from './src/screens/InviteScreen';
 import ContactScreen from './src/screens/ContactScreen';
-import { FavoritesScreen, OrdersScreen, NotificationsScreen, SettingsScreen, ProfileScreen } from './src/screens/InfoScreens';
+import { FavoritesScreen, OrdersScreen, NotificationsScreen, SettingsScreen, ProfileEditScreen, LegalInfoScreen, ProfileScreen } from './src/screens/InfoScreens';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -83,6 +83,8 @@ export default function App() {
           <Stack.Screen name="Notifications" component={NotificationsScreen} options={T('Notifications')} />
           <Stack.Screen name="Support" component={SupportScreen} options={T('Assistance')} />
           <Stack.Screen name="Settings" component={SettingsScreen} options={T('Paramètres')} />
+          <Stack.Screen name="ProfileEdit" component={ProfileEditScreen} options={T('Modifier mon profil')} />
+          <Stack.Screen name="LegalInfo" component={LegalInfoScreen} options={({ route }) => T(route.params?.type === 'terms' ? 'Conditions d’utilisation' : 'À propos de TEKO')} />
           <Stack.Screen name="Invite" component={InviteScreen} options={T('Inviter des amis')} />
           <Stack.Screen name="Contact" component={ContactScreen} options={T('Contact')} />
           <Stack.Screen name="Vendeur" component={SellerScreen} options={T('Espace vendeur')} />
