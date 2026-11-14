@@ -1,21 +1,22 @@
 import React from 'react';
 import { View, Text, ScrollView, Pressable, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, accent, tints } from '../theme';
+import { colors, tints } from '../theme';
 import { products, fcfa } from '../demo';
 import { useCart } from '../cart';
 
 // Tableau de bord vendeur (données locales : produits, commandes passées dans cette session).
-const kyc = { none: ['KYC requis', '#6B7280'], pending: ['KYC en cours', accent.orange], validated: ['KYC validé', '#0BBE55'] };
+const kyc = { unavailable: ['Vérification après Supabase', '#6B7280'], verified: ['KYC vérifié', '#0BBE55'] };
 const tiles = [['Boutique', 'storefront-outline', 'SellerShop'], ['Produits', 'cube-outline', 'SellerProducts'], ['TEKO Ads', 'megaphone-outline', 'SellerAds'],
-  ['Codes promo', 'pricetag-outline', 'SellerCodes'], ['Certification', 'ribbon-outline', 'Certification'], ['Avis', 'star-outline', 'SellerReviews']];
+  ['Codes promo', 'pricetag-outline', 'SellerCodes'], ['Certification', 'ribbon-outline', 'Certification'], ['Avis', 'star-outline', 'SellerReviews'],
+  ['Mon profil', 'person-outline', 'ProfileEdit'], ['Paramètres', 'settings-outline', 'Settings']];
 
 export default function SellerScreen({ navigation }) {
-  const { user, sv, orders } = useCart(); const shop = sv.shop;
+  const { user, sv, orders, hasVerifiedKyc } = useCart(); const shop = sv.shop;
   const mine = products.filter((p) => p.seller === 'me');
   const sold = orders.flatMap((o) => o.items.filter((i) => i.p.seller === 'me').map((i) => ({ ...i, o })));
-  const steps = [['Vérifier mon identité (KYC)', sv.kyc === 'validated', 'SellerKyc'], ['Créer ma boutique', !!shop, 'SellerShop'], ['Publier un produit', mine.length > 0, 'SellerProductForm'], ['Devenir vendeur certifié', !!sv.cert, 'Certification']];
-  const done = steps.filter((x) => x[1]).length; const k = kyc[sv.kyc];
+  const steps = [['Vérifier mon identité (KYC)', hasVerifiedKyc, 'SellerKyc'], ['Créer ma boutique', !!shop, 'SellerShop'], ['Publier un produit', mine.length > 0, 'SellerProductForm'], ['Devenir vendeur certifié', !!sv.cert, 'Certification']];
+  const done = steps.filter((x) => x[1]).length; const k = kyc[hasVerifiedKyc ? 'verified' : 'unavailable'];
   const stats = [['Produits', mine.length, 'cube-outline'], ['Ventes', sold.length, 'receipt-outline'], ['Revenus', fcfa(sold.reduce((a, i) => a + i.p.price * i.q, 0)), 'cash-outline'], ['Pubs actives', sv.ads.length, 'megaphone-outline']];
   return (
     <ScrollView style={{ backgroundColor: '#F7F9FB' }} contentContainerStyle={{ padding: 16, gap: 14 }}>

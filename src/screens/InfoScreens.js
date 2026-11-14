@@ -148,13 +148,20 @@ export function ProfileEditScreen({ navigation }) {
   const [avatarIcon, setAvatarIcon] = useState(user?.avatar?.icon || 'person');
   const [avatarColor, setAvatarColor] = useState(user?.avatar?.color || colors.green);
   const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
+  const updateField = (setter, value) => { setter(value); setError(''); setSuccess(''); };
 
   const save = () => {
     setError('');
+    setSuccess('');
     if (!name.trim()) return setError('Saisissez votre nom complet.');
     if (phone.replace(/\D/g, '').length < 8) return setError('Saisissez un numéro de téléphone valide.');
     if (email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return setError('Vérifiez le format de votre adresse e-mail.');
-    if (updateProfile({ name: name.trim(), phone: phone.trim(), email: email.trim(), avatar: { icon: avatarIcon, color: avatarColor } })) navigation.goBack();
+    if (updateProfile({ name: name.trim(), phone: phone.trim(), email: email.trim(), avatar: { icon: avatarIcon, color: avatarColor } })) {
+      setSuccess('Profil mis à jour pour cette session.');
+    } else {
+      setError('Ce numéro ou cette adresse e-mail est déjà associé à un autre compte.');
+    }
   };
 
   if (!user) return <ScrollView style={{ flex: 1, backgroundColor: colors.canvas }} contentContainerStyle={s.editPage}>
@@ -169,27 +176,28 @@ export function ProfileEditScreen({ navigation }) {
     </View>
     <Text style={s.section}>Avatar</Text>
     <View style={s.choiceGroup}>
-      {avatarChoices.map(([icon, label]) => <Pressable key={icon} onPress={() => setAvatarIcon(icon)} style={[s.avatarChoice, avatarIcon === icon && s.avatarChoiceSelected]} accessibilityRole="button" accessibilityLabel={`Choisir l’avatar ${label}`}>
+      {avatarChoices.map(([icon, label]) => <Pressable key={icon} onPress={() => updateField(setAvatarIcon, icon)} style={[s.avatarChoice, avatarIcon === icon && s.avatarChoiceSelected]} accessibilityRole="button" accessibilityLabel={`Choisir l’avatar ${label}`}>
         <Ionicons name={icon} size={23} color={avatarIcon === icon ? colors.forest : colors.muted} />
         <Text style={s.avatarLabel}>{label}</Text>
       </Pressable>)}
     </View>
     <Text style={s.settingTitle}>Couleur de l’avatar</Text>
     <View style={s.colorChoices}>
-      {avatarColors.map((color) => <Pressable key={color} onPress={() => setAvatarColor(color)} style={[s.colorChoice, { backgroundColor: color }, avatarColor === color && s.colorChoiceSelected]} accessibilityRole="button" accessibilityLabel={`Choisir la couleur ${color}`} />)}
+       {avatarColors.map((color) => <Pressable key={color} onPress={() => updateField(setAvatarColor, color)} style={[s.colorChoice, { backgroundColor: color }, avatarColor === color && s.colorChoiceSelected]} accessibilityRole="button" accessibilityLabel={`Choisir la couleur ${color}`} />)}
     </View>
     <Text style={s.section}>Informations personnelles</Text>
     <View style={s.formGroup}>
       <Text style={s.fieldLabel}>Nom complet</Text>
-      <TextInput style={s.formInput} value={name} onChangeText={setName} placeholder="Votre nom" placeholderTextColor={colors.muted} autoCapitalize="words" />
+      <TextInput style={s.formInput} value={name} onChangeText={(value) => updateField(setName, value)} placeholder="Votre nom" placeholderTextColor={colors.muted} autoCapitalize="words" />
       <Text style={s.fieldLabel}>Téléphone</Text>
-      <TextInput style={s.formInput} value={phone} onChangeText={setPhone} placeholder="Numéro de téléphone" placeholderTextColor={colors.muted} keyboardType="phone-pad" />
+      <TextInput style={s.formInput} value={phone} onChangeText={(value) => updateField(setPhone, value)} placeholder="Numéro de téléphone" placeholderTextColor={colors.muted} keyboardType="phone-pad" />
       <Text style={s.fieldLabel}>Adresse e-mail (facultatif)</Text>
-      <TextInput style={s.formInput} value={email} onChangeText={setEmail} placeholder="nom@exemple.com" placeholderTextColor={colors.muted} keyboardType="email-address" autoCapitalize="none" />
+      <TextInput style={s.formInput} value={email} onChangeText={(value) => updateField(setEmail, value)} placeholder="nom@exemple.com" placeholderTextColor={colors.muted} keyboardType="email-address" autoCapitalize="none" />
     </View>
     {!!error && <Text style={s.formError} accessibilityRole="alert">{error}</Text>}
+    {!!success && <View style={s.successNotice}><Ionicons name="checkmark-circle" size={20} color="#087443" /><Text style={s.successNoticeText}>{success}</Text></View>}
     <View style={s.localNotice}><Ionicons name="information-circle-outline" size={19} color={colors.forest} /><Text style={s.localNoticeText}>Ces changements sont disponibles dans cette session et ne sont pas encore synchronisés en ligne.</Text></View>
-    <Btn t="Enregistrer les modifications" icon="checkmark" onPress={save} />
+    {success ? <Btn light t="Terminer" icon="arrow-back" onPress={() => navigation.goBack()} /> : <Btn t="Enregistrer les modifications" icon="checkmark" onPress={save} />}
   </ScrollView>;
 }
 
@@ -258,6 +266,8 @@ const s = StyleSheet.create({
   settingDivider: { height: 1, backgroundColor: colors.line, marginLeft: 49 },
   localNotice: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, backgroundColor: colors.softGreen, borderRadius: 14, padding: 13, marginTop: 4, marginBottom: 14 },
   localNoticeText: { flex: 1, color: colors.forest, fontSize: 12, lineHeight: 18 },
+  successNotice: { flexDirection: 'row', alignItems: 'center', gap: 9, backgroundColor: '#E8FFF0', borderWidth: 1, borderColor: '#86EFAC', borderRadius: 14, padding: 13 },
+  successNoticeText: { flex: 1, color: '#087443', fontSize: 13, fontWeight: '700', lineHeight: 18 },
   editPage: { padding: 16, paddingBottom: 32, gap: 12 },
   profilePreview: { flexDirection: 'row', alignItems: 'center', gap: 13, padding: 15, borderRadius: 18, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
   choiceGroup: { flexDirection: 'row', gap: 8 },

@@ -19,7 +19,9 @@ export function CartProvider({ children }) {
     { id: 'n1', icon: 'pricetag-outline', t: 'Promotions de la semaine', m: "Jusqu'à -30% sur la mode et les pagnes.", category: 'promotion' },
     { id: 'n2', icon: 'shield-checkmark-outline', t: 'Vendeurs certifiés', m: 'De nouveaux vendeurs ont rejoint TEKO.' }]);
   // Espace vendeur : tout est LOCAL et fictif (KYC, certification, publicités, paiements).
-  const [sv, setSv] = useState({ kyc: 'none', shop: null, cert: null, ads: [], codes: [{ code: 'TEKO10', pct: 10, seller: null }] });
+  const [sv, setSv] = useState({ shop: null, cert: null, ads: [], codes: [{ code: 'TEKO10', pct: 10, seller: null }] });
+  // Aucun service de vérification sécurisé n'est connecté : l'état local ne peut jamais valider un KYC.
+  const hasVerifiedKyc = false;
   const updSv = (p) => setSv((s) => ({ ...s, ...p }));
   // Notification DANS l'application (les vraies notifications push exigent un build de développement).
   const notify = (t, m, icon = 'notifications-outline', category = 'general') => {
@@ -32,6 +34,12 @@ export function CartProvider({ children }) {
   };
   const updateProfile = (patch) => {
     if (!user) return false;
+    const phone = patch.phone?.trim();
+    const email = patch.email?.trim().toLowerCase();
+    const duplicate = users.some((account) => account !== user
+      && ((phone && account.phone === phone)
+        || (email && account.email?.trim().toLowerCase() === email)));
+    if (duplicate) return false;
     const updated = { ...user, ...patch };
     setUsers((list) => list.map((account) => (
       account === user
@@ -83,7 +91,7 @@ export function CartProvider({ children }) {
     setOrders((l) => [o, ...l]); setItems([]); return o;
   };
   const updateOrder = (id, patch) => setOrders((l) => l.map((o) => o.id === id ? { ...o, ...patch } : o));
-  const value = { items, favs, orders, user, add, setQty, remove, toggleFav, total, count, login, loginGoogle, register, resetPass, logout, updateProfile, settings, updateSettings, placeOrder, updateOrder, sv, notifs, notify, saveShop, addProduct, deleteProduct, subscribeCert, cancelCert, promote, stopAd, addCode, removeCode };
+  const value = { items, favs, orders, user, add, setQty, remove, toggleFav, total, count, login, loginGoogle, register, resetPass, logout, updateProfile, settings, updateSettings, placeOrder, updateOrder, sv, hasVerifiedKyc, notifs, notify, saveShop, addProduct, deleteProduct, subscribeCert, cancelCert, promote, stopAd, addCode, removeCode };
   return (
     <Ctx.Provider value={value}>
       <View style={{ flex: 1 }}>

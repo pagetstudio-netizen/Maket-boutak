@@ -25,8 +25,8 @@ const Pay = ({ m, setM, n, setN }) => (
 );
 
 export function SellerKyc({ navigation }) {
-  const { sv } = useCart();
-  const verified = sv.kyc === 'validated';
+  const { hasVerifiedKyc } = useCart();
+  const verified = hasVerifiedKyc;
   return <Wrap>
     <Ionicons name={verified ? 'shield-checkmark' : 'shield-outline'} size={72} color={verified ? colors.green : accent.orange} />
     <Text style={s.t}>{verified ? 'Identité vérifiée' : 'Vérification d’identité'}</Text>
@@ -45,11 +45,11 @@ export function SellerKyc({ navigation }) {
 const logoIcons = ['storefront', 'shirt', 'phone-portrait', 'restaurant', 'flower', 'home'];
 const logoColors = [colors.green, accent.gold, accent.coral, accent.blue, accent.violet, accent.orange];
 export function SellerShop({ navigation }) {
-  const { sv, saveShop } = useCart(); const sh = sv.shop;
+  const { sv, saveShop, hasVerifiedKyc } = useCart(); const sh = sv.shop;
   const [name, setName] = useState(sh?.name || ''); const [desc, setDesc] = useState(sh?.desc || ''); const [city, setCity] = useState(sh?.city || '');
   const [icon, setIcon] = useState(sh?.logo.icon || 'storefront'); const [col, setCol] = useState(sh?.logo.color || colors.green);
   const [soc, setSoc] = useState(sh?.social || { facebook: '', instagram: '', tiktok: '', whatsapp: '' });
-  if (sv.kyc !== 'validated') return <Gate nav={navigation} icon="shield-outline" t="Validez votre KYC d'abord" d="La création de la boutique demande une identité validée." to="SellerKyc" />;
+  if (!hasVerifiedKyc) return <Gate nav={navigation} icon="shield-outline" t="Vérification sécurisée requise" d="La création de la boutique sera possible après la vérification réelle de votre identité." to="SellerKyc" />;
   return (
     <Page>
       <View style={{ alignItems: 'center', gap: 8 }}><View style={[s.logo, { backgroundColor: col }]}><Ionicons name={icon} size={44} color={colors.black} /></View><Text style={{ fontWeight: '800', fontSize: 18 }}>{name || 'Ma boutique'}</Text></View>
@@ -146,9 +146,9 @@ export function SellerCodes() {
 }
 
 export function SellerCert() {
-  const { sv, subscribeCert, cancelCert } = useCart(); const [m, setM] = useState('T-Money'); const [n, setN] = useState('');
+  const { sv, subscribeCert, cancelCert, hasVerifiedKyc } = useCart(); const [m, setM] = useState('T-Money'); const [n, setN] = useState('');
   const soc = sv.shop && Object.values(sv.shop.social).some((v) => v.trim());
-  const checks = [['Identité validée (KYC)', sv.kyc === 'validated'], ['Boutique créée', !!sv.shop], ['Au moins un réseau social renseigné', !!soc]];
+  const checks = [['Identité vérifiée par un service sécurisé', hasVerifiedKyc], ['Boutique créée', !!sv.shop], ['Au moins un réseau social renseigné', !!soc]];
   const ready = checks.every((c) => c[1]);
   return (
     <Page>
