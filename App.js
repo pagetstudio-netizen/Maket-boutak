@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, Animated } from 'react-native';
+import { View, Text, Image, Animated } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
@@ -53,10 +53,15 @@ function Splash({ onDone }) {
   const a = useRef(new Animated.Value(0)).current;
   useEffect(() => { Animated.timing(a, { toValue: 1, duration: 900, useNativeDriver: true }).start(); const id = setTimeout(onDone, 1900); return () => clearTimeout(id); }, []);
   return (
-    <View style={{ flex: 1, backgroundColor: colors.black, alignItems: 'center', justifyContent: 'center' }}>
+    <View style={{ flex: 1, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center' }}>
       <Animated.View style={{ alignItems: 'center', opacity: a, transform: [{ scale: a.interpolate({ inputRange: [0, 1], outputRange: [0.8, 1] }) }] }}>
-        <Text style={{ color: colors.green, fontSize: 64, fontWeight: '900', letterSpacing: 3 }}>TEKO</Text>
-        <Text style={{ color: colors.white, marginTop: 8 }}>La marketplace du Togo</Text>
+        <Image
+          source={require('./assets/teko-logo.png')}
+          style={{ width: 300, height: 150 }}
+          resizeMode="contain"
+          accessibilityLabel="Logo TEKO"
+        />
+        <Text style={{ color: colors.forest, marginTop: 8 }}>La marketplace du Togo</Text>
       </Animated.View>
     </View>
   );

@@ -1,0 +1,395 @@
+@font-face {
+  font-family: "TEKO-Ionicons";
+  src: url("/__mockup/fonts/TEKO-Ionicons.ttf") format("truetype");
+  font-style: normal;
+  font-weight: normal;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  min-height: 100%;
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: #f7f9fb;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+.teko-screen {
+  height: 100dvh;
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: #19352b;
+}
+
+.teko-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  font-family: "TEKO-Ionicons", sans-serif;
+  font-weight: normal;
+  line-height: 1;
+}
+
+.teko-hero {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 36px 20px 30px;
+  color: #fff;
+}
+
+.teko-logo {
+  color: #b9f36a;
+  font-size: 46px;
+  font-weight: 900;
+  letter-spacing: 2.4px;
+  line-height: 1.05;
+}
+
+.teko-tagline {
+  margin-top: 5px;
+  font-size: 14px;
+}
+
+.teko-back {
+  position: absolute;
+  top: 52px;
+  left: 16px;
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 15px;
+  background: #294b3d;
+  cursor: pointer;
+}
+
+.teko-sheet {
+  flex: 1;
+  overflow-y: auto;
+  border-radius: 30px 30px 0 0;
+  background: #f7f9fb;
+  -webkit-overflow-scrolling: touch;
+}
+
+.teko-content {
+  width: 100%;
+  max-width: 520px;
+  margin: 0 auto;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.teko-content h1,
+.teko-complete h1 {
+  margin: 0;
+  color: #19352b;
+  font-size: 29px;
+  font-weight: 900;
+  line-height: 1.15;
+}
+
+.teko-subtitle,
+.teko-complete-copy {
+  margin: 0 0 8px;
+  color: #718078;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.teko-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.teko-field {
+  width: 100%;
+  min-height: 54px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px;
+  border: 1px solid #e6e2d7;
+  border-radius: 15px;
+  background: #fff;
+}
+
+.teko-field input {
+  min-width: 0;
+  flex: 1;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #19352b;
+  font: inherit;
+  font-size: 15px;
+}
+
+.teko-field input::placeholder {
+  color: #718078;
+  opacity: 1;
+}
+
+.teko-icon-button {
+  display: inline-grid;
+  place-items: center;
+  padding: 3px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.teko-button {
+  width: 100%;
+  min-height: 52px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 16px;
+  background: #19352b;
+  box-shadow: 0 4px 9px rgba(25, 53, 43, 0.15);
+  color: #b9f36a;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.teko-button.is-light {
+  background: #b9f36a;
+  color: #19352b;
+}
+
+.teko-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 4px 0;
+  color: #718078;
+}
+
+.teko-divider span {
+  height: 1px;
+  flex: 1;
+  background: #e5e7eb;
+}
+
+.teko-google {
+  min-height: 52px;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border: 1.5px solid #e6e2d7;
+  border-radius: 16px;
+  background: #fff;
+  color: #19352b;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.teko-link,
+.teko-cancel {
+  border: 0;
+  background: transparent;
+  color: #19352b;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.teko-link {
+  min-height: 30px;
+}
+
+.teko-error {
+  margin: 0;
+  color: #e11d48;
+  font-size: 14px;
+}
+
+.teko-progress {
+  display: flex;
+  gap: 6px;
+}
+
+.teko-progress span,
+.teko-strength-bars span {
+  height: 5px;
+  flex: 1;
+  border-radius: 3px;
+  background: #e5e7eb;
+}
+
+.teko-progress span.active {
+  background: #19352b;
+}
+
+.teko-role-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.teko-role {
+  min-height: 70px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid #e6e2d7;
+  border-radius: 17px;
+  background: #fff;
+  color: #19352b;
+  text-align: left;
+  cursor: pointer;
+}
+
+.teko-role.selected {
+  border-color: #19352b;
+  background: #19352b;
+  color: #fff;
+}
+
+.teko-role-icon,
+.teko-avatar {
+  width: 44px;
+  height: 44px;
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  border-radius: 15px;
+  background: #f4f5f7;
+  color: #19352b;
+}
+
+.teko-role.selected .teko-role-icon,
+.teko-avatar {
+  background: #b9f36a;
+}
+
+.teko-role-copy,
+.teko-account-copy {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.teko-role-copy small,
+.teko-account-copy small {
+  color: #718078;
+  font-size: 12px;
+}
+
+.teko-role.selected .teko-role-copy small {
+  color: #d0d8d2;
+}
+
+.teko-button-row {
+  display: flex;
+  gap: 10px;
+}
+
+.teko-strength {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.teko-strength-bars {
+  display: flex;
+  flex: 1;
+  gap: 6px;
+}
+
+.teko-strength-bars .strength-1 { background: #e11d48; }
+.teko-strength-bars .strength-2 { background: #f59e0b; }
+.teko-strength-bars .strength-3 { background: #b9f36a; }
+.teko-strength small { min-width: 44px; color: #718078; font-size: 12px; }
+
+.teko-modal-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: flex-end;
+  background: rgba(0, 0, 0, 0.5);
+}
+
+.teko-modal-sheet {
+  width: 100%;
+  padding: 20px;
+  border-radius: 24px 24px 0 0;
+  background: #fff;
+}
+
+.teko-modal-sheet h2 {
+  margin: 0 0 8px;
+  color: #19352b;
+  font-size: 18px;
+}
+
+.teko-account {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  border: 0;
+  border-bottom: 1px solid #f4f5f7;
+  background: #fff;
+  text-align: left;
+  cursor: pointer;
+}
+
+.teko-avatar {
+  border-radius: 50%;
+  font-weight: 800;
+}
+
+.teko-cancel {
+  width: 100%;
+  min-height: 44px;
+  margin-top: 8px;
+}
+
+.teko-complete {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px;
+  background: #f7f9fb;
+  text-align: center;
+}
+
+.teko-complete p {
+  max-width: 300px;
+  margin: 0;
+  color: #718078;
+  line-height: 1.5;
+}
