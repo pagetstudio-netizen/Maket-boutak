@@ -1,13 +1,15 @@
 import React from 'react';
 import { ScrollView, Text, TextInput, View, Pressable, StyleSheet } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme';
 
 const links = [
   ['dashboard', 'Accueil', 'Vendeur', 'grid-outline'],
+  ['transactions', 'Commandes', 'SellerTransactions', 'receipt-outline'],
+  ['wallet', 'Solde', 'SellerWallet', 'wallet-outline'],
   ['shop', 'Boutique', 'SellerShop', 'storefront-outline'],
-  ['products', 'Produits', 'SellerProducts', 'cube-outline'],
-  ['codes', 'Réductions', 'SellerCodes', 'pricetag-outline'],
+  ['more', 'Menu', 'SellerTools', 'menu-outline'],
 ];
 
 export function SellerMenu({ navigation, active }) {
@@ -25,7 +27,7 @@ export function SellerMenu({ navigation, active }) {
             accessibilityState={{ selected }}
             accessibilityLabel={label}
           >
-            <Ionicons name={icon} size={18} color={selected ? colors.green : colors.forest} />
+            <Ionicons name={icon} size={20} color={selected ? colors.green : colors.muted} />
             <Text numberOfLines={1} style={[s.menuLabel, selected && s.menuLabelActive]}>{label}</Text>
           </Pressable>
         );
@@ -34,16 +36,21 @@ export function SellerMenu({ navigation, active }) {
   );
 }
 
-export function SellerPage({ children, navigation, active }) {
+export function SellerPage({ children, navigation, active, showMenu = true }) {
   return (
-    <ScrollView
-      style={{ backgroundColor: colors.canvas }}
-      contentContainerStyle={s.page}
-      keyboardShouldPersistTaps="handled"
+    <SafeAreaView
+      edges={active === 'dashboard' ? ['top', 'bottom'] : ['bottom']}
+      style={s.pageRoot}
     >
-      <SellerMenu navigation={navigation} active={active} />
-      {children}
-    </ScrollView>
+      <ScrollView
+        style={{ backgroundColor: colors.canvas }}
+        contentContainerStyle={s.page}
+        keyboardShouldPersistTaps="handled"
+      >
+        {children}
+      </ScrollView>
+      {showMenu && <SellerMenu navigation={navigation} active={active} />}
+    </SafeAreaView>
   );
 }
 
@@ -84,29 +91,38 @@ export function SellerSectionTitle({ children }) {
 }
 
 const s = StyleSheet.create({
-  page: { padding: 16, gap: 13, paddingBottom: 28 },
+  pageRoot: { flex: 1, backgroundColor: colors.canvas },
+  page: { padding: 16, gap: 13, paddingBottom: 24, flexGrow: 1 },
   menu: {
     flexDirection: 'row',
-    gap: 5,
-    padding: 6,
-    borderRadius: 17,
+    gap: 2,
+    paddingHorizontal: 6,
+    paddingTop: 7,
+    paddingBottom: 4,
+    borderTopLeftRadius: 18,
+    borderTopRightRadius: 18,
     backgroundColor: colors.white,
-    borderWidth: 1,
+    borderTopWidth: 1,
     borderColor: colors.line,
+    shadowColor: colors.black,
+    shadowOffset: { width: 0, height: -3 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 8,
   },
   menuItem: {
     flex: 1,
     minWidth: 0,
-    minHeight: 56,
+    minHeight: 53,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 4,
+    gap: 3,
     paddingHorizontal: 3,
-    borderRadius: 12,
+    borderRadius: 13,
   },
-  menuItemActive: { backgroundColor: colors.forest },
-  menuLabel: { color: colors.forest, fontSize: 10, fontWeight: '700' },
-  menuLabelActive: { color: colors.white },
+  menuItemActive: { backgroundColor: colors.softGreen },
+  menuLabel: { color: colors.muted, fontSize: 9, fontWeight: '700' },
+  menuLabelActive: { color: colors.forest },
   field: { gap: 6 },
   fieldLabel: { color: colors.forest, fontSize: 13, fontWeight: '800' },
   input: {

@@ -17,6 +17,7 @@ import CategoryScreen from './src/screens/CategoryScreen';
 import ProductScreen from './src/screens/ProductScreen';
 import SellerProfileScreen from './src/screens/SellerProfileScreen';
 import { SellerKyc, SellerShop, SellerProducts, SellerProductForm, SellerAds, SellerCodes, SellerCert, SellerReviews } from './src/screens/SellerScreens';
+import { SellerReports, SellerTools, SellerTransactions, SellerWallet } from './src/screens/SellerFinanceScreens';
 import CheckoutScreen from './src/screens/CheckoutScreen';
 import { LoginScreen, RegisterScreen, ForgotScreen } from './src/screens/AuthScreens';
 import SupportScreen from './src/screens/SupportScreen';
@@ -92,7 +93,7 @@ export default function App() {
           <Stack.Screen name="LegalInfo" component={LegalInfoScreen} options={({ route }) => T(route.params?.type === 'terms' ? 'Conditions d’utilisation' : 'À propos de TEKO')} />
           <Stack.Screen name="Invite" component={InviteScreen} options={T('Inviter des amis')} />
           <Stack.Screen name="Contact" component={ContactScreen} options={T('Contact')} />
-          <Stack.Screen name="Vendeur" component={SellerScreen} options={T('Espace vendeur')} />
+          <Stack.Screen name="Vendeur" component={SellerScreen} options={{ headerShown: false }} />
           <Stack.Screen name="SellerKyc" component={SellerKyc} options={T('Vérification KYC')} />
           <Stack.Screen name="SellerShop" component={SellerShop} options={T('Ma boutique')} />
           <Stack.Screen name="SellerProducts" component={SellerProducts} options={T('Mes produits')} />
@@ -104,6 +105,10 @@ export default function App() {
           <Stack.Screen name="SellerAds" component={SellerAds} options={T('TEKO Ads')} />
           <Stack.Screen name="SellerCodes" component={SellerCodes} options={T('Codes de réduction')} />
           <Stack.Screen name="SellerReviews" component={SellerReviews} options={T('Avis clients')} />
+          <Stack.Screen name="SellerTransactions" component={SellerTransactions} options={T('Commandes & transactions')} />
+          <Stack.Screen name="SellerWallet" component={SellerWallet} options={T('Solde vendeur')} />
+          <Stack.Screen name="SellerReports" component={SellerReports} options={T('Rapport mensuel')} />
+          <Stack.Screen name="SellerTools" component={SellerTools} options={T('Menu vendeur')} />
           <Stack.Screen name="Livreur" component={CourierScreen} options={T('Espace livreur')} />
         </Stack.Navigator>
       </NavigationContainer>

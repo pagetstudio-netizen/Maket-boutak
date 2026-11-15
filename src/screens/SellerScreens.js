@@ -19,7 +19,7 @@ const In = ({ label, ...p }) => (
 const Chip = ({ t, on, onPress, dot }) => (
   <Pressable onPress={onPress} style={[s.chip, on && s.on]}>{dot && <View style={[s.dot, { backgroundColor: dot }]} />}<Text style={{ fontWeight: '600', color: on ? colors.green : colors.black }}>{t}</Text></Pressable>
 );
-const Page = ({ children, navigation }) => <SellerPage navigation={navigation}>{children}</SellerPage>;
+const Page = ({ children, navigation }) => <SellerPage navigation={navigation} active="more">{children}</SellerPage>;
 const Note = ({ t }) => <Text style={{ color: colors.muted, fontSize: 12, textAlign: 'center', lineHeight: 18 }}>{t}</Text>;
 const Wrap = ({ children }) => <View style={s.c}>{children}</View>;
 const Pay = ({ m, setM, n, setN }) => (

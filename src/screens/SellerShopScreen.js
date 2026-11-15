@@ -96,7 +96,7 @@ export function SellerShop({ navigation }) {
   };
 
   return (
-    <SellerPage navigation={navigation} active="shop">
+    <SellerPage navigation={navigation} active="shop" showMenu={false}>
       <SellerNotice
         title={hasVerifiedKyc ? 'Boutique en brouillon local' : 'Vérification d’identité en attente'}
         tone={hasVerifiedKyc ? 'info' : 'warning'}

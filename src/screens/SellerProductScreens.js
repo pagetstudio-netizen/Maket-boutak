@@ -25,7 +25,7 @@ export function SellerProducts({ navigation }) {
   });
 
   return (
-    <SellerPage navigation={navigation} active="products">
+    <SellerPage navigation={navigation} active="more">
       <SellerNotice title="Catalogue vendeur">
         Les produits créés ici restent des brouillons locaux et ne sont pas visibles par les clients.
       </SellerNotice>
@@ -192,7 +192,7 @@ export function SellerProductForm({ navigation, route }) {
 
   if (!sv.shop) {
     return (
-      <SellerPage navigation={navigation} active="products">
+      <SellerPage navigation={navigation} active="products" showMenu={false}>
         <SellerNotice title="Boutique requise" tone="warning">
           Enregistrez votre boutique avant d’ajouter des produits.
         </SellerNotice>
@@ -202,7 +202,7 @@ export function SellerProductForm({ navigation, route }) {
   }
 
   return (
-    <SellerPage navigation={navigation} active="products">
+    <SellerPage navigation={navigation} active="products" showMenu={false}>
       <SellerNotice title={existing ? 'Modifier le brouillon' : 'Nouveau brouillon'}>
         Le produit restera privé dans votre espace et ne sera pas ajouté à la marketplace client.
       </SellerNotice>

@@ -80,7 +80,7 @@ export function SellerCodes({ navigation }) {
 
   if (!sv.shop) {
     return (
-      <SellerPage navigation={navigation} active="codes">
+      <SellerPage navigation={navigation} active="more">
         <SellerNotice title="Boutique requise" tone="warning">
           Créez votre boutique avant de préparer un code de réduction.
         </SellerNotice>
@@ -90,7 +90,7 @@ export function SellerCodes({ navigation }) {
   }
 
   return (
-    <SellerPage navigation={navigation} active="codes">
+    <SellerPage navigation={navigation} active="more">
       <SellerNotice title="Codes en brouillon">
         Ces codes sont enregistrés localement pour préparer votre catalogue. Ils ne sont pas appliqués au panier ni au paiement client.
       </SellerNotice>

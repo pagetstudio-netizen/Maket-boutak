@@ -1,10 +1,11 @@
 import React from 'react';
-import { View, Text, ScrollView, Pressable, StyleSheet } from 'react-native';
+import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, tints } from '../theme';
 import { fcfa } from '../demo';
 import { useCart } from '../cart';
-import { SellerNotice } from './SellerShared';
+import { SellerNotice, SellerPage } from './SellerShared';
+import { getSellerOrders } from './SellerFinanceScreens';
 
 // Tableau de bord vendeur (données locales : produits, commandes passées dans cette session).
 const kyc = { unavailable: ['Identité non vérifiée', '#8A6418'], verified: ['Identité vérifiée', '#0BBE55'] };
@@ -14,9 +15,11 @@ const tiles = [['Boutique', 'storefront-outline', 'SellerShop'], ['Produits', 'c
   ['Avis', 'star-outline', 'SellerReviews'], ['Mon profil', 'person-outline', 'ProfileEdit']];
 
 export default function SellerScreen({ navigation }) {
-  const { user, sv, orders, hasVerifiedKyc } = useCart(); const shop = sv.shop;
+  const { user, sv, orders, hasVerifiedKyc } = useCart();
+  const shop = sv.shop;
   const mine = sv.products || [];
-  const sold = orders.flatMap((o) => o.items.filter((i) => i.p.seller === 'me').map((i) => ({ ...i, o })));
+  const sellerOrders = getSellerOrders(orders);
+  const orderVolume = sellerOrders.reduce((sum, order) => sum + order.sellerAmount, 0);
   const steps = [
     ['Consulter la vérification d’identité', hasVerifiedKyc, 'SellerKyc'],
     ['Préparer ma boutique', !!shop, 'SellerShop'],
@@ -24,9 +27,14 @@ export default function SellerScreen({ navigation }) {
     ['Créer un code de réduction', (sv.sellerCodes || []).length > 0, 'SellerCodes'],
   ];
   const done = steps.filter((x) => x[1]).length; const k = kyc[hasVerifiedKyc ? 'verified' : 'unavailable'];
-  const stats = [['Produits', mine.length, 'cube-outline'], ['Ventes', sold.length, 'receipt-outline'], ['Revenus', fcfa(sold.reduce((a, i) => a + i.p.price * i.q, 0)), 'cash-outline'], ['Pubs actives', sv.ads.length, 'megaphone-outline']];
+  const stats = [
+    ['Produits', mine.length, 'cube-outline'],
+    ['Commandes', sellerOrders.length, 'receipt-outline'],
+    ['Volume commandes', fcfa(orderVolume), 'stats-chart-outline'],
+    ['Pubs actives', sv.ads.length, 'megaphone-outline'],
+  ];
   return (
-    <ScrollView style={{ backgroundColor: '#F7F9FB' }} contentContainerStyle={{ padding: 16, gap: 14 }}>
+    <SellerPage navigation={navigation} active="dashboard">
       <View style={s.hero}>
         <View style={[s.logo, { backgroundColor: shop?.logo?.color || colors.green }]}><Ionicons name={shop?.logo?.icon || 'storefront'} size={34} color={colors.black} /></View>
         <View style={{ flex: 1 }}><Text style={s.h}>{shop ? shop.name : `Bienvenue${user ? `, ${user.name}` : ''}`}</Text>
@@ -40,6 +48,9 @@ export default function SellerScreen({ navigation }) {
           La soumission sécurisée des pièces d’identité n’est pas encore disponible. Vous pouvez préparer des brouillons; ils restent privés et ne sont pas synchronisés.
         </SellerNotice>
       )}
+      <SellerNotice title="Les paiements ne sont pas encore connectés" tone="warning">
+        Le volume affiché correspond aux commandes enregistrées, pas à des revenus encaissés. Les soldes et retraits restent indisponibles.
+      </SellerNotice>
       <View style={s.card}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><Text style={s.t}>Démarrage de votre boutique</Text><Text style={{ fontWeight: '800' }}>{done}/4</Text></View>
         <View style={s.bar}><View style={[s.fill, { width: `${done * 25}%` }]} /></View>
@@ -48,13 +59,40 @@ export default function SellerScreen({ navigation }) {
             <Text style={{ flex: 1, textDecorationLine: ok ? 'line-through' : 'none', color: ok ? colors.muted : colors.black }}>{t}</Text><Ionicons name="chevron-forward" size={18} color={colors.muted} /></Pressable>))}
       </View>
       <View style={s.grid}>{stats.map(([l, v, ic]) => <View key={l} style={s.stat}><Ionicons name={ic} size={20} color={colors.green} /><Text style={s.sv} numberOfLines={1}>{v}</Text><Text style={{ color: colors.muted, fontSize: 12 }}>{l}</Text></View>)}</View>
-      <Text style={s.t}>Gérer</Text>
+      <View style={s.sectionHeader}>
+        <Text style={s.t}>Actions rapides</Text>
+        <Pressable onPress={() => navigation.navigate('SellerReports')} accessibilityRole="button">
+          <Text style={s.link}>Rapport mensuel</Text>
+        </Pressable>
+      </View>
+      <View style={s.grid}>{[
+        ['Commandes', 'receipt-outline', 'SellerTransactions'],
+        ['Solde', 'wallet-outline', 'SellerWallet'],
+        ['Rapport', 'document-text-outline', 'SellerReports'],
+        ['Boutique', 'storefront-outline', 'SellerShop'],
+        ['Produits', 'cube-outline', 'SellerProducts'],
+        ['Tous les outils', 'menu-outline', 'SellerTools'],
+      ].map(([l, ic, to], i) => (
+        <Pressable key={l} style={s.tile} onPress={() => navigation.navigate(to)}><View style={[s.ti, { backgroundColor: tints[i % tints.length] }]}><Ionicons name={ic} size={26} color={colors.black} /></View><Text style={{ fontWeight: '700', fontSize: 12, textAlign: 'center' }}>{l}</Text></Pressable>))}</View>
+      <Text style={s.t}>Raccourcis boutique</Text>
       <View style={s.grid}>{tiles.map(([l, ic, to], i) => (
         <Pressable key={l} style={s.tile} onPress={() => navigation.navigate(to)}><View style={[s.ti, { backgroundColor: tints[i % tints.length] }]}><Ionicons name={ic} size={26} color={colors.black} /></View><Text style={{ fontWeight: '700', fontSize: 12 }}>{l}</Text></Pressable>))}</View>
-      <Text style={s.t}>Commandes récentes</Text>
-      {sold.length === 0 ? <Text style={{ color: colors.muted }}>Aucune commande sur vos produits pour le moment.</Text> : sold.slice(0, 4).map((i, n) => (
-        <View key={n} style={s.step}><Ionicons name="receipt-outline" size={22} /><View style={{ flex: 1 }}><Text style={{ fontWeight: '700' }}>{i.p.name} × {i.q}</Text><Text style={{ color: colors.muted }}>{i.o.id} • {i.o.date}</Text></View><Text style={{ fontWeight: '800' }}>{fcfa(i.p.price * i.q)}</Text></View>))}
-    </ScrollView>
+      <View style={s.sectionHeader}>
+        <Text style={s.t}>Commandes récentes</Text>
+        <Pressable onPress={() => navigation.navigate('SellerTransactions')} accessibilityRole="button">
+          <Text style={s.link}>Tout voir</Text>
+        </Pressable>
+      </View>
+      {sellerOrders.length === 0
+        ? <Text style={{ color: colors.muted, lineHeight: 18 }}>Aucune commande contenant vos produits pour le moment. Les produits en brouillon ne sont pas encore visibles par les clients.</Text>
+        : sellerOrders.slice(0, 4).map((order) => (
+          <View key={order.id} style={s.step}>
+            <Ionicons name="receipt-outline" size={22} color={colors.forest} />
+            <View style={{ flex: 1 }}><Text numberOfLines={1} style={{ fontWeight: '700' }}>{order.sellerItems.map((item) => item.p.name).join(', ')}</Text><Text style={{ color: colors.muted }}>{order.id} • {order.date || 'Date inconnue'}</Text></View>
+            <Text style={{ fontWeight: '800' }}>{fcfa(order.sellerAmount)}</Text>
+          </View>
+        ))}
+    </SellerPage>
   );
 }
 const s = StyleSheet.create({
@@ -64,4 +102,6 @@ const s = StyleSheet.create({
   bar: { height: 8, borderRadius: 4, backgroundColor: colors.surface }, fill: { height: 8, borderRadius: 4, backgroundColor: colors.green }, step: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 }, stat: { width: '48%', backgroundColor: colors.black, borderRadius: 16, padding: 14, gap: 4 }, sv: { color: colors.white, fontSize: 17, fontWeight: '800' },
   tile: { width: '31%', backgroundColor: colors.white, borderRadius: 16, padding: 12, alignItems: 'center', gap: 8, borderWidth: 1, borderColor: '#EEF0F3' }, ti: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
+  sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  link: { color: colors.forest, fontSize: 12, fontWeight: '800' },
 });

@@ -137,7 +137,7 @@ export function CartProvider({ children }) {
   };
   const logout = () => setUser(null);
   const placeOrder = (info) => {
-    const o = { id: `TK${1000 + orders.length + 1}`, date: new Date().toLocaleDateString('fr-FR'), items, total: total - (info.discount || 0) + info.fee, status: 'Confirmée', ...info };
+    const o = { id: `TK${1000 + orders.length + 1}`, date: new Date().toLocaleDateString('fr-FR'), createdAt: new Date().toISOString(), items, total: total - (info.discount || 0) + info.fee, status: 'Confirmée', ...info };
     setOrders((l) => [o, ...l]); setItems([]); return o;
   };
   const updateOrder = (id, patch) => setOrders((l) => l.map((o) => o.id === id ? { ...o, ...patch } : o));
