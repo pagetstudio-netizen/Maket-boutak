@@ -33,7 +33,7 @@ export default function SupportScreen({ navigation }) {
   const list = faq.filter(([c, qu, a]) => (topic === 'Tout' || c === topic) && (qu + a).toLowerCase().includes(q.toLowerCase()));
   return (
     <ScrollView style={{ backgroundColor: colors.white }} contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
-      <View style={s.hero}><Ionicons name="help-buoy-outline" size={36} color={colors.green} /><Text style={s.ht}>Comment pouvons-nous vous aider ?</Text></View>
+      <View style={s.hero}><Ionicons name="headset-outline" size={36} color={colors.green} /><Text style={s.ht}>Comment pouvons-nous vous aider ?</Text></View>
       <View style={s.search}><Ionicons name="search" size={20} color={colors.muted} /><TextInput style={{ flex: 1 }} placeholder="Rechercher dans l'aide" value={q} onChangeText={setQ} /></View>
       <FlatList horizontal showsHorizontalScrollIndicator={false} data={topics} keyExtractor={(x) => x[0]} style={{ marginVertical: 12 }}
         renderItem={({ item: [t, ic] }) => (

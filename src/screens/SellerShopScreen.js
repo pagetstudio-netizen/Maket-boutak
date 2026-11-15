@@ -98,12 +98,12 @@ export function SellerShop({ navigation }) {
   return (
     <SellerPage navigation={navigation} active="shop" showMenu={false}>
       <SellerNotice
-        title={hasVerifiedKyc ? 'Boutique en brouillon local' : 'Vérification d’identité en attente'}
-        tone={hasVerifiedKyc ? 'info' : 'warning'}
+        title={hasVerifiedKyc ? 'Boutique en brouillon local' : 'Création possible sans KYC'}
+        tone="info"
       >
         {hasVerifiedKyc
           ? 'Vos changements restent sur cet appareil pendant la session et ne sont pas encore synchronisés.'
-          : 'Vous pouvez préparer la boutique. Elle restera en brouillon et ne sera pas visible par les clients tant que la vérification réelle et la synchronisation ne seront pas disponibles.'}
+          : 'Le KYC ne bloque pas la création de cette boutique de test. Elle reste un brouillon local, privé et non synchronisé; la vérification d’identité reste accessible séparément.'}
       </SellerNotice>
 
       <View style={s.preview}>

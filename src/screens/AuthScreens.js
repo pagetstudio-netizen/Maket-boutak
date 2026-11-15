@@ -9,6 +9,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -17,18 +18,23 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { colors } from '../theme';
 import { useCart } from '../cart';
-import { Btn } from '../ui';
+
+const authBlack = '#000000';
+const authGreen = '#13E875';
+
+const useCompactAuth = () => useWindowDimensions().height < 780;
 
 // Authentification locale : aucun SMS n'est envoyé et rien n'est stocké en ligne.
 const Field = ({ icon, secureTextEntry, onFocus, onBlur, ...props }) => {
   const [hide, setHide] = useState(!!secureTextEntry);
   const [focused, setFocused] = useState(false);
+  const compact = useCompactAuth();
   return (
-    <View style={[s.f, focused && s.fFocused]}>
+    <View style={[s.f, compact && s.fCompact, focused && s.fFocused]}>
       <Ionicons name={icon} size={19} color={colors.muted} />
       <TextInput
         {...props}
-        style={s.input}
+        style={[s.input, compact && s.inputCompact]}
         accessibilityLabel={props.accessibilityLabel || props.placeholder}
         placeholderTextColor={colors.muted}
         secureTextEntry={secureTextEntry ? hide : false}
@@ -51,49 +57,66 @@ const Field = ({ icon, secureTextEntry, onFocus, onBlur, ...props }) => {
   );
 };
 
-const Wrap = ({ title, sub, children, eyebrow }) => {
+const AuthButton = ({ t, onPress, light, icon, style }) => (
+  <AuthButtonContent t={t} onPress={onPress} light={light} icon={icon} style={style} />
+);
+
+const AuthButtonContent = ({ t, onPress, light, icon, style }) => {
+  const compact = useCompactAuth();
+  return (
+    <Pressable
+      onPress={onPress}
+      style={[s.authButton, compact && s.authButtonCompact, light && s.authButtonLight, style]}
+      accessibilityRole="button"
+    >
+      {icon && <Ionicons name={icon} size={18} color={light ? authBlack : authGreen} />}
+      <Text style={[s.authButtonText, light && s.authButtonLightText]}>{t}</Text>
+    </Pressable>
+  );
+};
+
+const Wrap = ({ title, sub, children, eyebrow, subtitleStyle, contentStyle }) => {
   const nav = useNavigation();
   const insets = useSafeAreaInsets();
+  const compact = useCompactAuth();
   return (
     <View style={h.screen}>
       <StatusBar style="light" />
-      <View style={[h.hero, { paddingTop: Math.max(24, insets.top + 8) }]}>
+      <View style={[h.hero, compact && h.heroCompact, { paddingTop: Math.max(compact ? 20 : 24, insets.top + 8) }]}>
         <Pressable
           onPress={() => nav.goBack()}
-          style={[h.back, { top: Math.max(27, insets.top + 6) }]}
+          style={[h.back, { top: Math.max(68, insets.top + 8) }]}
           accessibilityRole="button"
           accessibilityLabel="Retour"
           hitSlop={8}
         >
           <Ionicons name="arrow-back" size={20} color={colors.white} />
         </Pressable>
-        <View style={h.logoPanel}>
-          <Image
-            source={require('../../assets/teko-logo.png')}
-            style={h.logoImage}
-            resizeMode="contain"
-            accessibilityLabel="Logo TEKO"
-          />
-        </View>
-        <Text style={h.tagline}>La marketplace du Togo</Text>
-        <Text style={h.caption}>ACHETER · VENDRE · GRANDIR</Text>
+        <Image
+          source={require('../../assets/teko-auth-logo.png')}
+          style={[h.logoImage, compact && h.logoImageCompact]}
+          resizeMode="contain"
+          accessibilityLabel="Logo TEKO"
+        />
+        <Text style={[h.tagline, compact && h.taglineCompact]}>La marketplace du Togo</Text>
       </View>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView
           style={h.sheet}
-          contentContainerStyle={[h.content, { paddingBottom: Math.max(18, insets.bottom + 12) }]}
+          contentContainerStyle={[
+            h.content,
+            compact && h.compactContent,
+            { paddingBottom: compact ? Math.max(12, insets.bottom + 8) : Math.max(18, insets.bottom + 12) },
+            contentStyle,
+          ]}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
           showsVerticalScrollIndicator={false}
         >
-          <Text style={h.eyebrow}>{eyebrow}</Text>
+          {!!eyebrow && <Text style={h.eyebrow}>{eyebrow}</Text>}
           <Text style={s.t}>{title}</Text>
-          <Text style={h.subtitle}>{sub}</Text>
+          {!!sub && <Text style={[h.subtitle, subtitleStyle]}>{sub}</Text>}
           {children}
-          <View style={h.footer}>
-            <View style={h.footerDot} />
-            <Text style={h.footerText}>Connexion locale · aucun SMS n’est envoyé.</Text>
-          </View>
         </ScrollView>
       </KeyboardAvoidingView>
     </View>
@@ -102,13 +125,16 @@ const Wrap = ({ title, sub, children, eyebrow }) => {
 
 const home = (nav, role) => nav.reset({ index: 0, routes: [{ name: role }] });
 
-const Divider = () => (
-  <View style={s.divider}>
-    <View style={s.rule} />
-    <Text style={{ color: colors.muted, fontSize: 12 }}>ou</Text>
-    <View style={s.rule} />
-  </View>
-);
+const Divider = ({ style }) => {
+  const compact = useCompactAuth();
+  return (
+    <View style={[s.divider, compact && s.dividerCompact, style]}>
+      <View style={s.rule} />
+      <Text style={{ color: colors.muted, fontSize: 12 }}>ou</Text>
+      <View style={s.rule} />
+    </View>
+  );
+};
 
 const Strength = ({ pass }) => {
   const n = Number(pass.length >= 6) + Number(pass.length >= 9) + Number(/[0-9]/.test(pass) && /[A-Za-z]/.test(pass));
@@ -126,12 +152,13 @@ const accounts = [['Kossi Mensah', 'kossi.mensah@gmail.com'], ['Afi Koffi', 'afi
 function GoogleButton({ navigation }) {
   const { loginGoogle } = useCart();
   const insets = useSafeAreaInsets();
+  const compact = useCompactAuth();
   const [open, setOpen] = useState(false);
   const pick = (name, email) => { setOpen(false); home(navigation, loginGoogle({ name, email }).role); };
   return (
     <>
       <Pressable
-        style={g.btn}
+        style={[g.btn, compact && g.btnCompact]}
         onPress={() => setOpen(true)}
         accessibilityRole="button"
         accessibilityLabel="Continuer avec Google, choix local"
@@ -166,8 +193,9 @@ function GoogleButton({ navigation }) {
   );
 }
 const g = StyleSheet.create({
-  btn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, minHeight: 49, borderRadius: 13, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white },
-  btnText: { color: colors.black, fontWeight: '700', fontSize: 13 },
+  btn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, minHeight: 66, borderRadius: 15, borderWidth: 1.5, borderColor: authBlack, backgroundColor: colors.white },
+  btnCompact: { minHeight: 54 },
+  btnText: { color: authBlack, fontWeight: '800', fontSize: 16 },
   backdrop: { flex: 1, backgroundColor: 'rgba(12,26,20,0.48)', justifyContent: 'flex-end' },
   sheet: { backgroundColor: colors.canvas, paddingHorizontal: 22, paddingTop: 12, paddingBottom: 24, borderTopLeftRadius: 23, borderTopRightRadius: 23 },
   grip: { width: 38, height: 4, borderRadius: 9, backgroundColor: '#D3D9D0', alignSelf: 'center', marginBottom: 18 },
@@ -184,6 +212,7 @@ const g = StyleSheet.create({
 
 export function LoginScreen({ navigation }) {
   const { login } = useCart();
+  const compact = useCompactAuth();
   const [phone, setPhone] = useState('');
   const [pass, setPass] = useState('');
   const [err, setErr] = useState('');
@@ -192,7 +221,8 @@ export function LoginScreen({ navigation }) {
     user ? home(navigation, user.role) : setErr('Numéro ou mot de passe incorrect.');
   };
   return (
-    <Wrap title="Connexion" sub="Connectez-vous à votre compte TEKO." eyebrow="RAVI DE VOUS REVOIR">
+    <Wrap title="Connexion">
+      <View style={[s.loginSpacer, compact && s.loginSpacerCompact]} />
       <Field
         icon="call-outline"
         placeholder="Numéro de téléphone"
@@ -215,16 +245,20 @@ export function LoginScreen({ navigation }) {
         onSubmitEditing={submit}
       />
       {!!err && <Text style={s.error} accessibilityRole="alert">{err}</Text>}
-      <Btn t="Se connecter" onPress={submit} />
-      <Divider />
+      <AuthButton t="Se connecter" onPress={submit} style={s.loginSubmit} />
+      <Divider style={compact ? s.loginDividerCompact : s.loginDivider} />
       <GoogleButton navigation={navigation} />
-      <Pressable onPress={() => navigation.navigate('Forgot')} accessibilityRole="button">
+      <Pressable
+        style={[s.loginForgot, compact && s.loginForgotCompact]}
+        onPress={() => navigation.navigate('Forgot')}
+        accessibilityRole="button"
+      >
         <Text style={s.link}>Mot de passe oublié ?</Text>
       </Pressable>
-      <View style={s.signupPrompt}>
-        <Text style={s.signupText}>Vous découvrez TEKO ?</Text>
+      <View style={[s.signupPrompt, compact && s.signupPromptCompact]}>
+        <Text style={s.signupText}>Pas de compte ?</Text>
         <Pressable onPress={() => navigation.navigate('Register')} accessibilityRole="button">
-          <Text style={s.signupLink}>Créer un compte</Text>
+          <Text style={s.signupLink}>S’inscrire</Text>
         </Pressable>
       </View>
     </Wrap>
@@ -244,6 +278,7 @@ const roles = [
 
 export function RegisterScreen({ navigation }) {
   const { register } = useCart();
+  const compact = useCompactAuth();
   const [step, setStep] = useState(0);
   const [role, setRole] = useState('Client');
   const [name, setName] = useState('');
@@ -258,6 +293,10 @@ export function RegisterScreen({ navigation }) {
       if (pass.length < 6) return setErr('Mot de passe : 6 caractères minimum.');
       if (pass !== pass2) return setErr('Les mots de passe ne correspondent pas.');
       if (!register({ name: name.trim(), phone: phone.trim(), pass, role })) return setErr('Ce numéro est déjà utilisé.');
+      if (role === 'Vendeur') {
+        navigation.reset({ index: 0, routes: [{ name: 'Vendeur' }] });
+        return;
+      }
     }
     setStep(step + 1);
   };
@@ -265,26 +304,25 @@ export function RegisterScreen({ navigation }) {
     <Wrap
       title={stepT[step][0]}
       sub={stepT[step][1]}
-      eyebrow={step === 3 ? 'C’EST PARTI' : `CRÉATION DE COMPTE · 0${step + 1}`}
+      subtitleStyle={step === 0 ? h.roleSubtitle : h.registerSubtitle}
     >
-      <View style={s.progressLabel}>
-        <Text style={s.progressText}>Votre inscription</Text>
-        <Text style={s.progressCount}>{step + 1} / 4</Text>
-      </View>
-      <View style={s.progress} accessibilityLabel={`Étape ${step + 1} sur 4`}>
+      <View
+        style={[s.progress, compact && s.progressCompact, step === 0 && s.roleProgress]}
+        accessibilityLabel={`Étape ${step + 1} sur 4`}
+      >
         {[0, 1, 2, 3].map((index) => <View key={index} style={[s.progressBar, index <= step && s.progressActive]} />)}
       </View>
       {step === 0 && (
-        <View style={s.roleList}>
+        <View style={[s.roleList, compact && s.roleListCompact]}>
           {roles.map(([value, icon, description]) => (
             <Pressable
               key={value}
               onPress={() => setRole(value)}
-              style={[s.role, role === value && s.roleSelected]}
+              style={[s.role, compact && s.roleCompact, role === value && s.roleSelected]}
               accessibilityRole="radio"
               accessibilityState={{ selected: role === value }}
             >
-              <View style={[s.roleIcon, role === value && s.roleIconSelected]}>
+              <View style={[s.roleIcon, compact && s.roleIconCompact, role === value && s.roleIconSelected]}>
                 <Ionicons name={icon} size={21} color={colors.black} />
               </View>
               <View style={{ flex: 1 }}>
@@ -294,7 +332,7 @@ export function RegisterScreen({ navigation }) {
               <Ionicons
                 name={role === value ? 'radio-button-on' : 'radio-button-off'}
                 size={21}
-                color={role === value ? colors.green : colors.muted}
+                color={role === value ? authGreen : colors.muted}
               />
             </Pressable>
           ))}
@@ -348,26 +386,20 @@ export function RegisterScreen({ navigation }) {
       {step === 3 && (
         <View style={s.welcome}>
           <View style={s.welcomeCheck}><Ionicons name="checkmark" size={25} color={colors.forest} /></View>
-          <Text style={s.welcomeText}>
-            {role === 'Vendeur'
-              ? 'Prochaine étape : soumettre votre vérification KYC puis créer votre boutique.'
-              : 'Découvrez les produits des vendeurs togolais.'}
-          </Text>
+          <Text style={s.welcomeText}>Découvrez les produits des vendeurs togolais.</Text>
         </View>
       )}
       {!!err && <Text style={s.error} accessibilityRole="alert">{err}</Text>}
       {step < 3 ? (
-        <View style={s.buttonRow}>
-          {step > 0 && <Btn light t="Retour" onPress={() => { setErr(''); setStep(step - 1); }} style={{ flex: 1 }} />}
-          <Btn t={step === 2 ? 'Créer mon compte' : 'Continuer'} onPress={next} style={{ flex: 1 }} />
+        <View style={[s.buttonRow, compact && s.buttonRowCompact]}>
+          {step > 0 && <AuthButton light t="Retour" onPress={() => { setErr(''); setStep(step - 1); }} style={{ flex: 1 }} />}
+          <AuthButton t={step === 2 ? 'Créer mon compte' : 'Continuer'} onPress={next} style={{ flex: 1 }} />
         </View>
       ) : (
-        <Btn
-          t={role === 'Vendeur' ? 'Commencer ma vérification' : 'Accéder à TEKO'}
+        <AuthButton
+          t="Accéder à TEKO"
           icon="arrow-forward"
-          onPress={() => role === 'Vendeur'
-            ? navigation.reset({ index: 0, routes: [{ name: 'SellerKyc' }] })
-            : home(navigation, role)}
+          onPress={() => home(navigation, role)}
         />
       )}
       {step === 0 && <><Divider /><GoogleButton navigation={navigation} /></>}
@@ -387,7 +419,7 @@ export function ForgotScreen({ navigation }) {
   return (
     <Wrap
       title="Mot de passe oublié"
-      sub="Saisissez votre numéro et choisissez un nouveau mot de passe."
+      sub="Saisissez votre numéro et choisissez un mot de passe d’au moins 6 caractères."
       eyebrow="RÉCUPÉRATION DU COMPTE"
     >
       <Field
@@ -401,7 +433,7 @@ export function ForgotScreen({ navigation }) {
       />
       <Field
         icon="lock-closed-outline"
-        placeholder="Nouveau mot de passe (6 caractères min.)"
+        placeholder="Nouveau mot de passe"
         secureTextEntry
         autoComplete="new-password"
         textContentType="newPassword"
@@ -410,7 +442,7 @@ export function ForgotScreen({ navigation }) {
         onSubmitEditing={submit}
       />
       {!!msg && <Text style={s.error} accessibilityRole="alert">{msg}</Text>}
-      <Btn t="Réinitialiser" onPress={submit} />
+      <AuthButton t="Réinitialiser" onPress={submit} />
       <Pressable onPress={() => navigation.goBack()} accessibilityRole="button">
         <Text style={s.link}>Retour à la connexion</Text>
       </Pressable>
@@ -419,53 +451,73 @@ export function ForgotScreen({ navigation }) {
 }
 
 const h = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.forest },
-  hero: { minHeight: 205, alignItems: 'center', paddingBottom: 22 },
-  back: { position: 'absolute', left: 18, width: 40, height: 40, borderRadius: 13, borderWidth: 1, borderColor: 'rgba(255,255,255,0.13)', backgroundColor: 'rgba(255,255,255,0.08)', alignItems: 'center', justifyContent: 'center', zIndex: 2 },
-  logoPanel: { width: 230, height: 106, marginTop: 2, padding: 8, alignItems: 'center', justifyContent: 'center', borderRadius: 18, backgroundColor: colors.white },
-  logoImage: { width: '100%', height: '100%' },
-  tagline: { color: 'rgba(255,255,255,0.85)', fontSize: 13, marginTop: 7 },
-  caption: { color: '#A5B6AB', fontSize: 9, fontWeight: '700', letterSpacing: 1.7, marginTop: 24 },
-  sheet: { flex: 1, borderTopLeftRadius: 25, borderTopRightRadius: 25, backgroundColor: colors.canvas },
-  content: { width: '100%', maxWidth: 520, alignSelf: 'center', paddingHorizontal: 22, paddingTop: 24, paddingBottom: 18, gap: 11 },
+  screen: { flex: 1, backgroundColor: authBlack },
+  hero: { minHeight: 200, alignItems: 'center', paddingBottom: 12 },
+  heroCompact: { minHeight: 180, paddingBottom: 8 },
+  back: { position: 'absolute', left: 18, width: 42, height: 42, borderRadius: 21, borderWidth: 1, borderColor: '#26323B', backgroundColor: '#17232D', alignItems: 'center', justifyContent: 'center', zIndex: 2 },
+  logoImage: { width: 185, height: 104, marginTop: 15 },
+  logoImageCompact: { width: 160, height: 90, marginTop: 10 },
+  tagline: { color: colors.white, fontSize: 13, fontWeight: '500', marginTop: 8 },
+  taglineCompact: { marginTop: 6, fontSize: 12 },
+  sheet: { flex: 1, borderTopLeftRadius: 25, borderTopRightRadius: 25, backgroundColor: colors.white },
+  content: { width: '100%', maxWidth: 520, alignSelf: 'center', paddingHorizontal: 26, paddingTop: 28, paddingBottom: 22, gap: 12 },
+  compactContent: { paddingHorizontal: 18, paddingTop: 18, gap: 10 },
   eyebrow: { color: colors.muted, fontSize: 9, fontWeight: '800', letterSpacing: 1.5, lineHeight: 13 },
-  subtitle: { marginTop: -3, marginBottom: 5, color: colors.muted, fontSize: 13, lineHeight: 20 },
-  footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, paddingTop: 8, paddingBottom: 4 },
-  footerDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#8FAE83' },
-  footerText: { color: '#869188', fontSize: 10 },
+  subtitle: { marginTop: -3, marginBottom: 5, color: '#737780', fontSize: 16, fontWeight: '600', lineHeight: 23 },
+  registerSubtitle: { marginTop: 21 },
+  roleSubtitle: { marginTop: 0, marginBottom: 0 },
 });
 
 const s = StyleSheet.create({
-  t: { margin: 0, color: colors.forest, fontSize: 27, fontWeight: '900', letterSpacing: -0.8, lineHeight: 32 },
-  f: { width: '100%', minHeight: 53, flexDirection: 'row', alignItems: 'center', gap: 11, paddingHorizontal: 14, borderWidth: 1, borderColor: '#E1E6DD', borderRadius: 13, backgroundColor: colors.white },
-  fFocused: { borderColor: '#688B70', shadowColor: colors.forest, shadowOpacity: 0.08, shadowRadius: 5, shadowOffset: { width: 0, height: 2 } },
-  input: { flex: 1, minWidth: 0, height: 48, padding: 0, color: colors.black, fontSize: 14 },
-  divider: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  rule: { height: 1, flex: 1, backgroundColor: '#E1E6DD' },
-  link: { minHeight: 29, paddingVertical: 5, textAlign: 'center', color: '#294B3D', fontSize: 12, fontWeight: '700' },
-  signupPrompt: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingVertical: 8 },
-  signupText: { color: colors.muted, fontSize: 12 },
-  signupLink: { color: colors.forest, fontSize: 12, fontWeight: '800' },
+  t: { margin: 0, color: authBlack, fontSize: 32, fontWeight: '900', letterSpacing: -0.8, lineHeight: 38 },
+  f: { width: '100%', minHeight: 68, flexDirection: 'row', alignItems: 'center', gap: 11, paddingHorizontal: 16, borderWidth: 1, borderColor: '#F2F3F5', borderRadius: 16, backgroundColor: '#F2F3F5' },
+  fCompact: { minHeight: 60, paddingHorizontal: 13, gap: 9 },
+  fFocused: { borderColor: authGreen, shadowColor: authBlack, shadowOpacity: 0.05, shadowRadius: 4, shadowOffset: { width: 0, height: 2 } },
+  input: { flex: 1, minWidth: 0, height: 58, padding: 0, color: authBlack, fontSize: 16 },
+  inputCompact: { height: 52, fontSize: 15 },
+  authButton: { minHeight: 66, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 16, borderRadius: 16, backgroundColor: authBlack },
+  authButtonCompact: { minHeight: 58 },
+  authButtonLight: { backgroundColor: authGreen },
+  authButtonText: { flexShrink: 1, color: authGreen, textAlign: 'center', fontSize: 17, fontWeight: '800' },
+  authButtonLightText: { color: authBlack },
+  loginSpacer: { height: 16 },
+  loginSpacerCompact: { height: 4 },
+  divider: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 10, marginBottom: 10 },
+  dividerCompact: { marginTop: 4, marginBottom: 4 },
+  loginSubmit: { marginTop: 4 },
+  loginDivider: { marginTop: 13, marginBottom: 17 },
+  loginDividerCompact: { marginTop: 5, marginBottom: 6 },
+  loginForgot: { marginTop: 5 },
+  loginForgotCompact: { marginTop: 0 },
+  rule: { height: 1, flex: 1, backgroundColor: '#E2E3E6' },
+  link: { minHeight: 36, paddingVertical: 7, textAlign: 'center', color: authBlack, fontSize: 15, fontWeight: '800' },
+  signupPrompt: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingVertical: 12 },
+  signupPromptCompact: { paddingVertical: 8 },
+  signupText: { color: authBlack, fontSize: 15, fontWeight: '700' },
+  signupLink: { color: authBlack, fontSize: 15, fontWeight: '900' },
   error: { margin: 0, padding: 9, borderRadius: 9, color: '#9B3539', backgroundColor: '#F8E9E6', fontSize: 12, lineHeight: 17 },
   strength: { flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: -4 },
   strengthBar: { height: 4, flex: 1, borderRadius: 8 },
   strengthText: { minWidth: 42, color: colors.muted, fontSize: 10 },
-  progressLabel: { flexDirection: 'row', justifyContent: 'space-between' },
-  progressText: { color: colors.muted, fontSize: 11 },
-  progressCount: { color: '#294B3D', fontSize: 11, fontWeight: '700' },
-  progress: { flexDirection: 'row', gap: 5, marginTop: -5, marginBottom: 5 },
-  progressBar: { height: 4, flex: 1, borderRadius: 8, backgroundColor: '#E1E6DD' },
-  progressActive: { backgroundColor: '#294B3D' },
-  roleList: { gap: 9 },
-  role: { minHeight: 68, flexDirection: 'row', alignItems: 'center', gap: 11, padding: 10, borderWidth: 1, borderColor: '#E1E6DD', borderRadius: 14, backgroundColor: colors.white },
-  roleSelected: { borderColor: '#294B3D', backgroundColor: colors.forest },
-  roleIcon: { width: 41, height: 41, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: '#F0F3EC' },
-  roleIconSelected: { backgroundColor: colors.green },
-  roleName: { color: colors.black, fontSize: 14, fontWeight: '800' },
+  progress: { flexDirection: 'row', gap: 5, marginTop: 11, marginBottom: -1 },
+  progressCompact: { marginTop: 6, marginBottom: 0 },
+  roleProgress: { marginTop: 6, marginBottom: 0 },
+  progressBar: { height: 4, flex: 1, borderRadius: 8, backgroundColor: '#E2E3E6' },
+  progressActive: { backgroundColor: authBlack },
+  roleList: { gap: 11, marginTop: 3 },
+  roleListCompact: { gap: 7, marginTop: 0 },
+  role: { minHeight: 78, flexDirection: 'row', alignItems: 'center', gap: 12, padding: 13, borderWidth: 1, borderColor: '#E5E6E8', borderRadius: 16, backgroundColor: '#F8F8F9' },
+  roleCompact: { minHeight: 64, gap: 9, padding: 10 },
+  roleSelected: { borderColor: authBlack, backgroundColor: authBlack },
+  roleIcon: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: '#E9EAEC' },
+  roleIconCompact: { width: 40, height: 40, borderRadius: 12 },
+  roleIconSelected: { backgroundColor: authGreen },
+  roleName: { color: authBlack, fontSize: 16, fontWeight: '800' },
   roleTextSelected: { color: colors.white },
-  roleDescription: { color: colors.muted, fontSize: 11, marginTop: 3 },
+  roleDescription: { color: '#737780', fontSize: 12, marginTop: 4 },
   roleDescriptionSelected: { color: '#CBD7CE' },
-  buttonRow: { flexDirection: 'row', gap: 9 },
+  buttonRow: { flexDirection: 'row', gap: 12, marginTop: 4 },
+  buttonRowCompact: { gap: 8, marginTop: 0 },
   welcome: { flexDirection: 'column', alignItems: 'center', gap: 11, padding: 17, textAlign: 'center' },
   welcomeCheck: { width: 56, height: 56, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#D6E5C7', borderRadius: 18, backgroundColor: '#EAF2E1' },
   welcomeText: { maxWidth: 300, color: colors.muted, textAlign: 'center', fontSize: 13, lineHeight: 20 },

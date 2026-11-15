@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors, tints } from '../theme';
 import { fcfa } from '../demo';
 import { useCart } from '../cart';
+import { Btn } from '../ui';
 import { SellerNotice, SellerPage } from './SellerShared';
 import { getSellerOrders } from './SellerFinanceScreens';
 
@@ -44,9 +45,17 @@ export default function SellerScreen({ navigation }) {
             {sv.cert && <View style={[s.pill, { backgroundColor: colors.green }]}><Text style={[s.pt, { color: colors.black }]}>Certifié</Text></View>}</View></View>
       </View>
       {!hasVerifiedKyc && (
-        <SellerNotice title="Vérification réelle nécessaire avant publication" tone="warning">
-          La soumission sécurisée des pièces d’identité n’est pas encore disponible. Vous pouvez préparer des brouillons; ils restent privés et ne sont pas synchronisés.
+        <SellerNotice title="Le KYC n’est pas requis pour créer une boutique de test" tone="info">
+          La vérification d’identité reste disponible séparément. Les boutiques créées ici restent des brouillons locaux, privés et non synchronisés.
         </SellerNotice>
+      )}
+      {!shop && (
+        <Btn
+          light
+          t="Créer ma boutique pour tester"
+          icon="storefront-outline"
+          onPress={() => navigation.navigate('SellerShop')}
+        />
       )}
       <SellerNotice title="Les paiements ne sont pas encore connectés" tone="warning">
         Le volume affiché correspond aux commandes enregistrées, pas à des revenus encaissés. Les soldes et retraits restent indisponibles.

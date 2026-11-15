@@ -53,7 +53,7 @@ export default function ProductScreen({ route, navigation }) {
       </ScrollView>
       <View style={s.bar}>
         <Btn light t="Ajouter" icon="cart-outline" style={{ flex: 1 }} onPress={() => { add(p); navigation.navigate('Client', { screen: 'Panier' }); }} />
-        <Btn t="Acheter" icon="flash-outline" style={{ flex: 1 }} onPress={() => { add(p); navigation.navigate('Checkout'); }} />
+        <Btn t="Acheter" icon="cash-outline" style={{ flex: 1 }} onPress={() => { add(p); navigation.navigate('Checkout'); }} />
       </View>
     </SafeAreaView>
   );
