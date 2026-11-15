@@ -34,11 +34,6 @@ export function FavoritesScreen({ navigation }) {
   const filtered = list.filter((p) => p.name.toLowerCase().includes(query.trim().toLowerCase()));
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.canvas }}>
-      <View style={s.favHeader}>
-        <View><Text style={s.favEyebrow}>VOTRE SÉLECTION</Text><Text style={s.favTitle}>Mes favoris</Text></View>
-        <View style={s.favCount}><Ionicons name="heart" size={15} color={colors.green} /><Text style={s.favCountText}>{list.length}</Text></View>
-      </View>
-      <Text style={s.favSubtitle}>Retrouvez facilement les produits que vous aimez.</Text>
       <View style={s.favSearch}>
         <Ionicons name="search" size={19} color={colors.muted} />
         <TextInput
@@ -317,13 +312,7 @@ export function LegalInfoScreen({ route, navigation }) {
 }
 const s = StyleSheet.create({
   c: { flex: 1, alignItems: 'center', justifyContent: 'center' }, h1: { fontSize: 24, fontWeight: '800', padding: 16 },
-  favHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 18, paddingTop: 12 },
-  favEyebrow: { color: colors.muted, fontSize: 10, fontWeight: '800', letterSpacing: 1.1 },
-  favTitle: { color: colors.forest, fontSize: 29, fontWeight: '900', marginTop: 4 },
-  favCount: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.forest, borderRadius: 16, paddingHorizontal: 13, paddingVertical: 9 },
-  favCountText: { color: colors.white, fontSize: 13, fontWeight: '800' },
-  favSubtitle: { color: colors.muted, fontSize: 13, paddingHorizontal: 18, marginTop: 5, marginBottom: 14 },
-  favSearch: { height: 48, marginHorizontal: 16, marginBottom: 8, paddingHorizontal: 14, gap: 10, flexDirection: 'row', alignItems: 'center', backgroundColor: colors.white, borderColor: colors.line, borderWidth: 1, borderRadius: 16 },
+  favSearch: { height: 48, marginHorizontal: 16, marginTop: 12, marginBottom: 8, paddingHorizontal: 14, gap: 10, flexDirection: 'row', alignItems: 'center', backgroundColor: colors.white, borderColor: colors.line, borderWidth: 1, borderRadius: 16 },
   favSearchInput: { flex: 1, minWidth: 0, paddingVertical: 0, color: colors.black, fontSize: 14 },
   favList: { padding: 16, paddingTop: 10, paddingBottom: 24 },
   favColumns: { gap: 12 },
