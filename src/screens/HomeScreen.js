@@ -25,7 +25,7 @@ export default function HomeScreen({ navigation }) {
   const menuItems = [
     ['grid-outline', 'Explorer les catégories', () => { setMenuOpen(false); go({}); }],
     ['options-outline', 'Filtres de produits', () => { setMenuOpen(false); go({ q, filter: true }); }],
-    ['heart-outline', 'Mes favoris', () => { setMenuOpen(false); navigation.navigate('Favoris'); }],
+    ['heart-outline', 'Mes favoris', () => goRoot('Favoris')],
     ['receipt-outline', 'Mes commandes', () => { setMenuOpen(false); navigation.navigate('Commandes'); }],
     ['cart-outline', 'Mon panier', () => { setMenuOpen(false); navigation.navigate('Panier'); }],
     ['share-social-outline', 'Inviter des amis', () => goRoot('Invite')],

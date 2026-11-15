@@ -27,7 +27,7 @@ import { FavoritesScreen, OrdersScreen, NotificationsScreen, SettingsScreen, Pro
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
-const icons = { Accueil: 'home-outline', Favoris: 'heart-outline', Panier: 'cart-outline', Commandes: 'receipt-outline', Profil: 'person-outline' };
+const icons = { Accueil: 'home-outline', Panier: 'cart-outline', Commandes: 'receipt-outline', Profil: 'person-outline' };
 
 function ClientTabs() {
   const { count } = useCart();
@@ -38,7 +38,6 @@ function ClientTabs() {
       tabBarIcon: ({ color, size }) => <Ionicons name={icons[route.name]} size={size} color={color} />,
     })}>
       <Tab.Screen name="Accueil" component={HomeScreen} />
-      <Tab.Screen name="Favoris" component={FavoritesScreen} />
       <Tab.Screen name="Panier" component={CartScreen} options={{ tabBarBadge: count || undefined, tabBarBadgeStyle: { backgroundColor: colors.green, color: colors.black } }} />
       <Tab.Screen name="Commandes" component={OrdersScreen} />
       <Tab.Screen name="Profil" component={ProfileScreen} />
@@ -80,6 +79,7 @@ export default function App() {
           <Stack.Screen name="Register" component={RegisterScreen} options={NH} />
           <Stack.Screen name="Forgot" component={ForgotScreen} options={NH} />
           <Stack.Screen name="Client" component={ClientTabs} options={{ headerShown: false }} />
+          <Stack.Screen name="Favoris" component={FavoritesScreen} options={T('Mes favoris')} />
           <Stack.Screen name="Category" component={CategoryScreen} options={T('Produits')} />
           <Stack.Screen name="Product" component={ProductScreen} options={T('Détail du produit')} />
           <Stack.Screen name="SellerProfile" component={SellerProfileScreen} options={T('Boutique')} />
