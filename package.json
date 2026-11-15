@@ -12,7 +12,8 @@
     "tracking": "node server/tracking-api.js",
     "android": "expo start --android",
     "ios": "expo start --ios",
-    "doctor": "expo-doctor"
+    "doctor": "expo-doctor",
+    "test:seller-navigation": "node --test tests/seller-navigation.test.mjs"
   },
   "dependencies": {
     "@expo/metro-runtime": "~57.0.0",

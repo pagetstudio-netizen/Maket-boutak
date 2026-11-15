@@ -168,7 +168,7 @@ export function SellerTransactions({ navigation }) {
         <Text style={s.pageSubtitle}>Les commandes sont listées séparément des paiements réellement encaissés.</Text>
       </View>
       <SellerNotice title="Aucun paiement réel n’est encore connecté" tone="warning">
-        Ces lignes décrivent les commandes de vos produits pendant cette session. Elles ne prouvent pas qu’un paiement a été reçu.
+        Cette liste récapitule les commandes associées à vos produits. Elle ne confirme pas qu’un paiement a été reçu.
       </SellerNotice>
       <SellerNotice title="Envoi manuel">
         Le numéro WhatsApp du client n’est pas enregistré ici. Vérifiez le destinataire dans l’application de partage avant l’envoi.
@@ -197,7 +197,7 @@ export function SellerTransactions({ navigation }) {
         ))
         : <EmptyState
           title="Aucune commande vendeur"
-          detail="Les commandes contenant vos produits apparaîtront ici. Les brouillons ne sont pas encore publiés dans la marketplace."
+          detail="Les commandes associées à vos produits apparaîtront ici."
         />}
       {!!shareFeedback && <Text accessibilityLiveRegion="polite" style={s.shareFeedback}>{shareFeedback}</Text>}
       <Btn light t="Voir mon solde" icon="wallet-outline" onPress={() => navigation.navigate('SellerWallet')} />
@@ -273,7 +273,7 @@ function csvCell(value) {
 
 function makeCsv(orders, label) {
   const rows = [
-    ['Rapport provisoire des commandes TEKO', label],
+    ['Rapport des commandes TEKO', label],
     ['Information', 'Paiements réels non connectés : ce fichier ne constitue pas un relevé de revenus encaissés.'],
     ['Date', 'Commande', 'Produit', 'Quantité', 'Prix unitaire FCFA', 'Montant produits FCFA', 'État commande', 'Paiement réel'],
   ];
@@ -335,7 +335,7 @@ export function SellerReports({ navigation }) {
         if (!(await Sharing.isAvailableAsync())) throw new Error('Le partage de fichiers est indisponible sur cet appareil.');
         await Sharing.shareAsync(uri, { mimeType: 'text/csv', dialogTitle: `Rapport TEKO — ${label}` });
       }
-      setMessage('Rapport provisoire exporté. Il contient uniquement les commandes de cette session.');
+      setMessage(`Rapport des commandes exporté pour ${label}.`);
     } catch (error) {
       setMessage(error?.message || 'Le rapport n’a pas pu être exporté. Réessayez.');
     } finally {
@@ -348,10 +348,10 @@ export function SellerReports({ navigation }) {
       <View style={s.pageHeader}>
         <Text style={s.eyebrow}>ACTIVITÉ DE LA BOUTIQUE</Text>
         <Text style={s.pageTitle}>Rapport mensuel</Text>
-        <Text style={s.pageSubtitle}>Export des commandes enregistrées pendant la session.</Text>
+        <Text style={s.pageSubtitle}>Export des commandes enregistrées pour ce mois.</Text>
       </View>
-      <SellerNotice title="Rapport provisoire uniquement" tone="warning">
-        Les données restent en mémoire et disparaissent lorsque l’application est fermée. Ce rapport ne confirme aucun paiement ni revenu encaissé.
+      <SellerNotice title="À propos du rapport" tone="warning">
+        Ce rapport récapitule les commandes enregistrées. Il ne confirme pas l’encaissement des paiements.
       </SellerNotice>
       <View style={s.monthPicker}>
         <Pressable onPress={() => moveMonth(-1)} style={s.monthArrow} accessibilityRole="button" accessibilityLabel="Mois précédent">

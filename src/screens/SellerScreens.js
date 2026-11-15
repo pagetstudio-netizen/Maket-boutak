@@ -39,11 +39,11 @@ export function SellerKyc({ navigation }) {
        : 'La soumission et la vérification sécurisées des documents ne sont pas encore disponibles.'} />
     {!verified && <View style={{ backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 16, padding: 14 }}>
       <Text style={{ color: colors.forest, fontWeight: '800', marginBottom: 5 }}>Vos documents restent privés</Text>
-      <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 18 }}>La vérification d’identité reste disponible séparément. Vous pouvez créer une boutique de test sans envoyer de document ici.</Text>
+      <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 18 }}>Vous pouvez créer votre boutique sans envoyer de document ici. La vérification d’identité reste accessible séparément.</Text>
     </View>}
     {verified && <Btn t="Créer ma boutique" icon="storefront-outline" onPress={() => navigation.replace('SellerShop')} />}
     {!verified && <>
-      <Btn t="Créer une boutique de test sans KYC" icon="storefront-outline" onPress={() => navigation.navigate('SellerShop')} />
+      <Btn t="Créer ma boutique" icon="storefront-outline" onPress={() => navigation.navigate('SellerShop')} />
       <Btn light t="Retour à mon espace vendeur" icon="arrow-back" onPress={() => navigation.navigate('Vendeur')} />
     </>}
   </Wrap>;

@@ -4,14 +4,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme';
 
-const links = [
-  ['dashboard', 'Accueil', 'Vendeur', 'grid-outline'],
-  ['transactions', 'Commandes', 'SellerTransactions', 'receipt-outline'],
-  ['wallet', 'Solde', 'SellerWallet', 'wallet-outline'],
-  ['shop', 'Boutique', 'SellerShop', 'storefront-outline'],
-  ['more', 'Menu', 'SellerTools', 'menu-outline'],
-];
-
 const drawerLinks = [
   ['grid-outline', 'Tableau de bord', 'Vendeur'],
   ['receipt-outline', 'Commandes & transactions', 'SellerTransactions'],
@@ -28,31 +20,7 @@ const drawerLinks = [
   ['apps-outline', 'Tous les outils', 'SellerTools'],
 ];
 
-export function SellerMenu({ navigation, active }) {
-  if (!navigation) return null;
-  return (
-    <View style={s.menu} accessibilityLabel="Navigation vendeur">
-      {links.map(([key, label, route, icon]) => {
-        const selected = active === key;
-        return (
-          <Pressable
-            key={key}
-            onPress={() => navigation.navigate(route)}
-            style={[s.menuItem, selected && s.menuItemActive]}
-            accessibilityRole="button"
-            accessibilityState={{ selected }}
-            accessibilityLabel={label}
-          >
-            <Ionicons name={icon} size={20} color={selected ? colors.green : colors.muted} />
-            <Text numberOfLines={1} style={[s.menuLabel, selected && s.menuLabelActive]}>{label}</Text>
-          </Pressable>
-        );
-      })}
-    </View>
-  );
-}
-
-export function SellerPage({ children, navigation, active, showMenu = true }) {
+export function SellerPage({ children, navigation, active, user, shop }) {
   const { width } = useWindowDimensions();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const drawerX = useRef(new Animated.Value(-340)).current;
@@ -94,12 +62,15 @@ export function SellerPage({ children, navigation, active, showMenu = true }) {
           >
             <Ionicons name="menu-outline" size={26} color={colors.white} />
           </Pressable>
-          <View style={s.dashboardMark}><Ionicons name="storefront" size={22} color={colors.black} /></View>
-          <View style={s.dashboardHeaderCopy}>
-            <Text style={s.dashboardEyebrow}>ESPACE VENDEUR</Text>
-            <Text style={s.dashboardHeaderTitle} numberOfLines={1}>Gérez votre boutique</Text>
+          <View style={[s.dashboardAvatar, { backgroundColor: shop?.logo?.color || colors.green }]}>
+            <Ionicons name={shop?.logo?.icon || (user ? 'person-outline' : 'storefront')} size={20} color={colors.black} />
           </View>
-          <View style={s.dashboardHeaderDot} />
+          <View style={s.dashboardHeaderCopy}>
+            <Text style={s.dashboardEyebrow}>TEKO · VENDEUR</Text>
+            <Text style={s.dashboardHeaderTitle} numberOfLines={1}>
+              {user?.name ? `Bonjour, ${user.name.trim().split(/\s+/)[0]}` : 'Espace vendeur'}
+            </Text>
+          </View>
         </View>
       )}
       <ScrollView
@@ -109,7 +80,6 @@ export function SellerPage({ children, navigation, active, showMenu = true }) {
       >
         {children}
       </ScrollView>
-      {showMenu && !isDashboard && <SellerMenu navigation={navigation} active={active} />}
       {isDashboard && (
         <Modal
           visible={drawerOpen}
@@ -203,13 +173,12 @@ export function SellerSectionTitle({ children }) {
 const s = StyleSheet.create({
   pageRoot: { flex: 1, backgroundColor: colors.canvas },
   page: { padding: 16, gap: 13, paddingBottom: 24, flexGrow: 1 },
-  dashboardHeader: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 15, paddingVertical: 11, backgroundColor: colors.forest },
+  dashboardHeader: { flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 15, paddingVertical: 10, backgroundColor: colors.forest },
   dashboardMenuButton: { width: 44, height: 44, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: '#29483B', borderWidth: 1, borderColor: '#496257' },
-  dashboardMark: { width: 40, height: 40, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.green },
+  dashboardAvatar: { width: 38, height: 38, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
   dashboardHeaderCopy: { flex: 1, minWidth: 0, gap: 2 },
-  dashboardEyebrow: { color: '#D8E6DC', fontSize: 9, fontWeight: '900', letterSpacing: 1.1 },
+  dashboardEyebrow: { color: '#D8E6DC', fontSize: 9, fontWeight: '900', letterSpacing: 0.8 },
   dashboardHeaderTitle: { color: colors.white, fontSize: 14, fontWeight: '800' },
-  dashboardHeaderDot: { width: 9, height: 9, borderRadius: 5, backgroundColor: colors.green },
   drawerOverlay: { flex: 1, flexDirection: 'row', backgroundColor: 'rgba(0,0,0,0.48)' },
   drawerPanel: { maxWidth: 320, height: '100%', paddingTop: 48, paddingHorizontal: 18, paddingBottom: 18, backgroundColor: colors.canvas, borderTopRightRadius: 24, borderBottomRightRadius: 24, elevation: 18, shadowColor: colors.black, shadowOffset: { width: 4, height: 0 }, shadowOpacity: 0.2, shadowRadius: 14 },
   drawerHeading: { flexDirection: 'row', alignItems: 'center', gap: 11, padding: 14, marginBottom: 23, backgroundColor: colors.forest, borderRadius: 18 },
@@ -222,36 +191,6 @@ const s = StyleSheet.create({
   drawerItem: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 49, paddingHorizontal: 11, borderBottomWidth: 1, borderBottomColor: colors.line },
   drawerItemFeatured: { backgroundColor: colors.softGreen, borderRadius: 13, borderBottomWidth: 0, marginBottom: 6 },
   drawerItemLabel: { flex: 1, color: colors.black, fontSize: 13, fontWeight: '700' },
-  menu: {
-    flexDirection: 'row',
-    gap: 2,
-    paddingHorizontal: 6,
-    paddingTop: 7,
-    paddingBottom: 4,
-    borderTopLeftRadius: 18,
-    borderTopRightRadius: 18,
-    backgroundColor: colors.white,
-    borderTopWidth: 1,
-    borderColor: colors.line,
-    shadowColor: colors.black,
-    shadowOffset: { width: 0, height: -3 },
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
-    elevation: 8,
-  },
-  menuItem: {
-    flex: 1,
-    minWidth: 0,
-    minHeight: 53,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 3,
-    paddingHorizontal: 3,
-    borderRadius: 13,
-  },
-  menuItemActive: { backgroundColor: colors.softGreen },
-  menuLabel: { color: colors.muted, fontSize: 9, fontWeight: '700' },
-  menuLabelActive: { color: colors.forest },
   field: { gap: 6 },
   fieldLabel: { color: colors.forest, fontSize: 13, fontWeight: '800' },
   input: {

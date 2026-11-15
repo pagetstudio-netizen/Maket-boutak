@@ -52,7 +52,7 @@ export function SellerCodes({ navigation }) {
     if (scope === 'products' && !selectedProducts.length) return setError('Choisissez au moins un produit.');
     const existingCodes = [...sellerCodes, ...(sv.codes || [])];
     if (existingCodes.some((item) => item.id !== editingId && item.code === normalizedCode)) {
-      return setError('Ce code existe déjà dans vos brouillons.');
+      return setError('Ce code existe déjà.');
     }
 
     const coupon = {
@@ -91,8 +91,8 @@ export function SellerCodes({ navigation }) {
 
   return (
     <SellerPage navigation={navigation} active="more">
-      <SellerNotice title="Codes en brouillon">
-        Ces codes sont enregistrés localement pour préparer votre catalogue. Ils ne sont pas appliqués au panier ni au paiement client.
+      <SellerNotice title="Codes de réduction">
+        Les codes enregistrés ici ne sont pas encore appliqués au panier ni au paiement client.
       </SellerNotice>
 
       <SellerSectionTitle>{editingId ? 'Modifier le code' : 'Créer un code'}</SellerSectionTitle>
@@ -151,7 +151,7 @@ export function SellerCodes({ navigation }) {
         <View style={s.productSelector}>
           <Text style={s.label}>Sélectionnez les produits *</Text>
           {products.length === 0 ? (
-            <Text style={s.helper}>Ajoutez d’abord des produits brouillons pour choisir leur portée.</Text>
+            <Text style={s.helper}>Ajoutez d’abord des produits à votre catalogue pour choisir leur portée.</Text>
           ) : products.map((product) => {
             const selected = selectedProducts.includes(product.id);
             return (
@@ -177,7 +177,7 @@ export function SellerCodes({ navigation }) {
 
       {!!error && <Text style={s.error} accessibilityRole="alert">{error}</Text>}
       <Btn
-        t={editingId ? 'Enregistrer les modifications' : 'Enregistrer le brouillon'}
+        t={editingId ? 'Enregistrer les modifications' : 'Enregistrer le code'}
         icon="save-outline"
         onPress={save}
       />
@@ -205,7 +205,7 @@ export function SellerCodes({ navigation }) {
             <View style={s.couponCopy}>
               <Text style={s.couponCode}>{coupon.code}</Text>
               <Text style={s.couponMeta}>{description} · {coverage}</Text>
-              <Text style={s.draft}>Brouillon · non appliqué aux commandes</Text>
+              <Text style={s.draft}>Non appliqué au panier ni au paiement</Text>
             </View>
             <Pressable
               onPress={() => edit(coupon)}

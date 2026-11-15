@@ -18,8 +18,8 @@ export function SellerProducts({ navigation }) {
   const { sv, deleteProduct } = useCart();
   const products = sv.products || [];
   const remove = (product) => confirmAction({
-    title: 'Supprimer ce brouillon ?',
-    message: `${product.name} sera retiré de votre catalogue local.`,
+    title: 'Supprimer ce produit ?',
+    message: `${product.name} sera retiré de votre liste de produits.`,
     confirmLabel: 'Supprimer',
     onConfirm: () => deleteProduct(product.id),
   });
@@ -27,7 +27,7 @@ export function SellerProducts({ navigation }) {
   return (
     <SellerPage navigation={navigation} active="more">
       <SellerNotice title="Catalogue vendeur">
-        Les produits créés ici restent des brouillons locaux et ne sont pas visibles par les clients.
+        Les produits enregistrés ici ne sont pas encore visibles par les clients.
       </SellerNotice>
       {!sv.shop ? (
         <View style={s.empty}>
@@ -43,7 +43,7 @@ export function SellerProducts({ navigation }) {
             icon="add-circle-outline"
             onPress={() => navigation.push('SellerProductForm')}
           />
-          <SellerSectionTitle>Mes brouillons · {products.length}</SellerSectionTitle>
+          <SellerSectionTitle>Mes produits · {products.length}</SellerSectionTitle>
           {products.length === 0 ? (
             <View style={s.empty}>
               <Ionicons name="cube-outline" size={42} color={colors.muted} />
@@ -61,7 +61,7 @@ export function SellerProducts({ navigation }) {
               <View style={s.productCopy}>
                 <Text style={s.productName} numberOfLines={1}>{product.name}</Text>
                 <Text style={s.productMeta} numberOfLines={1}>{product.category || product.cat} · {fcfa(product.price)}</Text>
-                <Text style={s.productMeta}>Stock : {product.stock ?? product.qty ?? 0} · Brouillon</Text>
+                <Text style={s.productMeta}>Stock : {product.stock ?? product.qty ?? 0} · Non publié</Text>
               </View>
               <Pressable
                 onPress={() => navigation.push('SellerProductForm', { productId: product.id })}
@@ -192,7 +192,7 @@ export function SellerProductForm({ navigation, route }) {
 
   if (!sv.shop) {
     return (
-      <SellerPage navigation={navigation} active="products" showMenu={false}>
+      <SellerPage navigation={navigation} active="products">
         <SellerNotice title="Boutique requise" tone="warning">
           Enregistrez votre boutique avant d’ajouter des produits.
         </SellerNotice>
@@ -202,9 +202,9 @@ export function SellerProductForm({ navigation, route }) {
   }
 
   return (
-    <SellerPage navigation={navigation} active="products" showMenu={false}>
-      <SellerNotice title={existing ? 'Modifier le brouillon' : 'Nouveau brouillon'}>
-        Le produit restera privé dans votre espace et ne sera pas ajouté à la marketplace client.
+    <SellerPage navigation={navigation} active="products">
+      <SellerNotice title={existing ? 'Modifier le produit' : 'Nouveau produit'}>
+        Ce produit est enregistré dans votre espace vendeur et n’apparaît pas encore dans la marketplace client.
       </SellerNotice>
       <SellerField
         label="Nom du produit *"
@@ -257,7 +257,7 @@ export function SellerProductForm({ navigation, route }) {
       </View>
 
       <SellerSectionTitle>Photos du produit · {images.length}/{MAX_IMAGES}</SellerSectionTitle>
-      <Text style={s.helper}>Importez une à cinq photos depuis votre appareil. Les images sont conservées localement pendant cette session.</Text>
+      <Text style={s.helper}>Choisissez une à cinq photos depuis votre appareil.</Text>
       <Btn
         light
         t={images.length >= MAX_IMAGES ? 'Maximum de photos atteint' : 'Choisir des photos'}
@@ -354,12 +354,11 @@ export function SellerProductForm({ navigation, route }) {
 
       {!!error && <Text style={s.errorText} accessibilityRole="alert">{error}</Text>}
       <Btn
-        t={existing ? 'Enregistrer les modifications' : 'Enregistrer le brouillon'}
+        t={existing ? 'Enregistrer les modifications' : 'Enregistrer le produit'}
         icon="save-outline"
         onPress={save}
         style={!ready && { opacity: 0.72 }}
       />
-      <Text style={s.helper}>Les brouillons ne sont pas synchronisés et ne modifient pas le catalogue client.</Text>
     </SellerPage>
   );
 }
