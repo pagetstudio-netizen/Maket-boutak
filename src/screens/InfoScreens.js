@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { View, Text, TextInput, FlatList, Pressable, ScrollView, Switch, StyleSheet } from 'react-native';
+import { View, Text, TextInput, FlatList, Pressable, ScrollView, Switch, StyleSheet, Platform, Linking } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import * as Notifications from 'expo-notifications';
 import { colors } from '../theme';
 import { products, fcfa } from '../demo';
 import { useCart } from '../cart';
@@ -9,6 +10,22 @@ import { PCard, Row, Btn } from '../ui';
 
 const Empty = ({ icon, t }) => <View style={s.c}><Ionicons name={icon} size={60} color={colors.muted} /><Text style={{ color: colors.muted, marginTop: 10 }}>{t}</Text></View>;
 const Top = ({ t, children }) => <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.canvas }}><Text style={s.h1}>{t}</Text>{children}</SafeAreaView>;
+
+async function requestNotificationAccess() {
+  if (Platform.OS === 'web') {
+    if (typeof window === 'undefined' || !('Notification' in window)) {
+      return { granted: false, canAskAgain: false, unavailable: true };
+    }
+    if (window.Notification.permission === 'granted') return { granted: true, canAskAgain: false };
+    if (window.Notification.permission === 'denied') return { granted: false, canAskAgain: false };
+    const permission = await window.Notification.requestPermission();
+    return { granted: permission === 'granted', canAskAgain: permission === 'default' };
+  }
+
+  const existing = await Notifications.getPermissionsAsync();
+  if (existing.granted) return existing;
+  return Notifications.requestPermissionsAsync();
+}
 
 export function FavoritesScreen({ navigation }) {
   const { favs } = useCart();
@@ -71,19 +88,71 @@ export function NotificationsScreen() {
 
 export function SettingsScreen({ navigation }) {
   const { settings, updateSettings, user } = useCart();
+  const [permissionMessage, setPermissionMessage] = useState('');
+  const [permissionNeedsSettings, setPermissionNeedsSettings] = useState(false);
+  const [requestingPermission, setRequestingPermission] = useState(false);
+
+  const toggleNotificationPreference = async (key, enabled) => {
+    setPermissionMessage('');
+    setPermissionNeedsSettings(false);
+    if (!enabled) {
+      updateSettings({ [key]: false });
+      return;
+    }
+
+    setRequestingPermission(true);
+    try {
+      const permission = await requestNotificationAccess();
+      if (!permission.granted) {
+        if (key === 'notifications') updateSettings({ notifications: false });
+        else updateSettings({ promotions: false });
+        setPermissionNeedsSettings(!permission.canAskAgain && !permission.unavailable);
+        setPermissionMessage(
+          permission.unavailable
+            ? 'Les notifications système ne sont pas disponibles dans ce navigateur.'
+            : permission.canAskAgain
+              ? 'Autorisez les notifications pour activer cette option. Vous pouvez refuser et continuer à utiliser TEKO.'
+              : 'Les notifications sont bloquées dans les réglages de votre appareil.',
+        );
+        return;
+      }
+
+      updateSettings(key === 'promotions'
+        ? { notifications: true, promotions: true }
+        : { notifications: true });
+    } catch {
+      setPermissionMessage('Impossible de demander l’autorisation maintenant. Réessayez dans les réglages.');
+      setPermissionNeedsSettings(Platform.OS !== 'web');
+    } finally {
+      setRequestingPermission(false);
+    }
+  };
+
+  const openNotificationSettings = async () => {
+    if (Platform.OS === 'web') {
+      setPermissionMessage('Ouvrez les réglages de ce navigateur pour autoriser les notifications de TEKO.');
+      return;
+    }
+    try {
+      await Linking.openSettings();
+    } catch {
+      setPermissionMessage('Ouvrez les réglages de votre appareil puis autorisez les notifications pour TEKO.');
+    }
+  };
+
   return <ScrollView style={{ flex: 1, backgroundColor: colors.canvas }} contentContainerStyle={{ padding: 16, paddingBottom: 28 }}>
     <Text style={s.section}>Préférences</Text>
     <View style={s.settingsCard}>
       <View style={s.settingRow}>
         <View style={s.settingIcon}><Ionicons name="notifications-outline" size={21} color={colors.forest} /></View>
         <View style={s.settingCopy}><Text style={s.settingTitle}>Notifications</Text><Text style={s.settingHelp}>Suivi et informations importantes</Text></View>
-        <Switch value={settings.notifications} onValueChange={(value) => updateSettings({ notifications: value })} trackColor={{ true: colors.forest }} thumbColor={settings.notifications ? colors.green : '#ccc'} accessibilityLabel="Activer les notifications" />
+        <Switch value={settings.notifications} disabled={requestingPermission} onValueChange={(value) => toggleNotificationPreference('notifications', value)} trackColor={{ true: colors.forest }} thumbColor={settings.notifications ? colors.green : '#ccc'} accessibilityLabel="Activer les notifications" />
       </View>
       <View style={s.settingDivider} />
       <View style={s.settingRow}>
         <View style={s.settingIcon}><Ionicons name="pricetag-outline" size={21} color={colors.forest} /></View>
         <View style={s.settingCopy}><Text style={s.settingTitle}>Offres promotionnelles</Text><Text style={s.settingHelp}>Recevoir les nouvelles offres TEKO</Text></View>
-        <Switch value={settings.promotions} onValueChange={(value) => updateSettings({ promotions: value })} trackColor={{ true: colors.forest }} thumbColor={settings.promotions ? colors.green : '#ccc'} accessibilityLabel="Activer les offres promotionnelles" />
+        <Switch value={settings.promotions} disabled={requestingPermission} onValueChange={(value) => toggleNotificationPreference('promotions', value)} trackColor={{ true: colors.forest }} thumbColor={settings.promotions ? colors.green : '#ccc'} accessibilityLabel="Activer les offres promotionnelles" />
       </View>
       <View style={s.settingDivider} />
       <View style={s.settingRow}>
@@ -92,6 +161,16 @@ export function SettingsScreen({ navigation }) {
         <Text style={s.settingValue}>Français</Text>
       </View>
     </View>
+    <View style={s.localNotice}>
+      <Ionicons name="information-circle-outline" size={19} color={colors.forest} />
+      <Text style={s.localNoticeText}>L’autorisation est demandée quand vous activez une option. Vous pouvez refuser; cela ne bloque pas l’accès à TEKO.</Text>
+    </View>
+    {!!permissionMessage && <View style={s.permissionNotice}>
+      <Text accessibilityLiveRegion="polite" style={s.permissionMessage}>{permissionMessage}</Text>
+      {permissionNeedsSettings && <Pressable onPress={openNotificationSettings} accessibilityRole="button">
+        <Text style={s.permissionLink}>{Platform.OS === 'web' ? 'Voir comment autoriser' : 'Ouvrir les réglages'}</Text>
+      </Pressable>}
+    </View>}
 
     <Text style={s.section}>Compte et informations</Text>
     <View style={s.settingsCard}>
@@ -266,6 +345,9 @@ const s = StyleSheet.create({
   settingDivider: { height: 1, backgroundColor: colors.line, marginLeft: 49 },
   localNotice: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, backgroundColor: colors.softGreen, borderRadius: 14, padding: 13, marginTop: 4, marginBottom: 14 },
   localNoticeText: { flex: 1, color: colors.forest, fontSize: 12, lineHeight: 18 },
+  permissionNotice: { backgroundColor: '#FFF4D6', borderRadius: 14, padding: 13, marginBottom: 14, gap: 8 },
+  permissionMessage: { color: '#6E4B00', fontSize: 12, lineHeight: 18 },
+  permissionLink: { color: colors.forest, fontSize: 12, fontWeight: '800', textDecorationLine: 'underline' },
   successNotice: { flexDirection: 'row', alignItems: 'center', gap: 9, backgroundColor: '#E8FFF0', borderWidth: 1, borderColor: '#86EFAC', borderRadius: 14, padding: 13 },
   successNoticeText: { flex: 1, color: '#087443', fontSize: 13, fontWeight: '700', lineHeight: 18 },
   editPage: { padding: 16, paddingBottom: 32, gap: 12 },

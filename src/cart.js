@@ -38,8 +38,9 @@ export function CartProvider({ children }) {
     setNotifs((l) => [{ id: String(Date.now() + Math.random()), icon, t, m }, ...l]); setToast({ t, m, icon }); setTimeout(() => setToast(null), 3500);
   };
   const updateSettings = (patch) => {
-    setSettings((current) => ({ ...current, ...patch }));
-    if (patch.promotions === false) setNotifs((list) => list.filter((notification) => notification.category !== 'promotion'));
+    const safePatch = patch.notifications === false ? { ...patch, promotions: false } : patch;
+    setSettings((current) => ({ ...current, ...safePatch }));
+    if (safePatch.promotions === false) setNotifs((list) => list.filter((notification) => notification.category !== 'promotion'));
   };
   const updateProfile = (patch) => {
     if (!user) return false;
