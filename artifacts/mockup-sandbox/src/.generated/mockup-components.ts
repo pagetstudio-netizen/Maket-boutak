@@ -3,12 +3,14 @@ type ModuleMap = Record<string, () => Promise<Record<string, unknown>>>;
 export const modules: ModuleMap = {
   "./components/mockups/auth-flow/AuthRedesign.tsx": () => import("../components/mockups/auth-flow/AuthRedesign.tsx"),
   "./components/mockups/auth-flow/Current.tsx": () => import("../components/mockups/auth-flow/Current.tsx"),
-  "./components/mockups/orders/Current.tsx": () => import("../components/mockups/orders/Current.tsx"),
-  "./components/mockups/orders/OrdersImproved.tsx": () => import("../components/mockups/orders/OrdersImproved.tsx"),
   "./components/mockups/seller-dashboard-cleanup/Current.tsx": () => import("../components/mockups/seller-dashboard-cleanup/Current.tsx"),
   "./components/mockups/seller-dashboard-cleanup/SellerDashboardClean.tsx": () => import("../components/mockups/seller-dashboard-cleanup/SellerDashboardClean.tsx"),
+  "./components/mockups/orders/Current.tsx": () => import("../components/mockups/orders/Current.tsx"),
+  "./components/mockups/orders/OrdersImproved.tsx": () => import("../components/mockups/orders/OrdersImproved.tsx"),
   "./components/mockups/seller-shop-wizard/Current.tsx": () => import("../components/mockups/seller-shop-wizard/Current.tsx"),
   "./components/mockups/seller-shop-wizard/ShopCreationWizard.tsx": () => import("../components/mockups/seller-shop-wizard/ShopCreationWizard.tsx"),
+  "./components/mockups/seller-space-aesthetic/Current.tsx": () => import("../components/mockups/seller-space-aesthetic/Current.tsx"),
+  "./components/mockups/seller-space-aesthetic/SellerSpacePolished.tsx": () => import("../components/mockups/seller-space-aesthetic/SellerSpacePolished.tsx"),
   "./components/mockups/shop-profile/Current.tsx": () => import("../components/mockups/shop-profile/Current.tsx"),
   "./components/mockups/shop-profile/SellerProfileImproved.tsx": () => import("../components/mockups/shop-profile/SellerProfileImproved.tsx")
 };

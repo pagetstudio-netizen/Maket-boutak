@@ -1,7 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { Animated, View, Text, Pressable, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import * as Location from 'expo-location';
 import { colors, accent } from '../theme';
 import { useCart } from '../cart';
 import { Btn } from '../ui';
@@ -21,30 +20,18 @@ const steps = [
   { title: 'Présentation', subtitle: 'Présentez votre boutique aux clients.', icon: 'storefront-outline' },
   { title: 'Identité visuelle', subtitle: 'Choisissez un symbole et une couleur.', icon: 'color-palette-outline' },
   { title: 'Coordonnées', subtitle: 'Ajoutez les moyens de vous contacter.', icon: 'call-outline' },
-  { title: 'Localisation', subtitle: 'Indiquez où se trouve votre boutique.', icon: 'location-outline' },
-  { title: 'Réseaux sociaux', subtitle: 'Ajoutez vos pages pour être retrouvé.', icon: 'share-social-outline' },
-  { title: 'Récapitulatif', subtitle: 'Relisez les informations avant de continuer.', icon: 'checkmark-circle-outline' },
 ];
 
 export function SellerShop({ navigation }) {
   const { sv, saveShop, user } = useCart();
   const shop = sv.shop;
-  const address = shop?.address || {};
   const [name, setName] = useState(shop?.name || '');
   const [description, setDescription] = useState(shop?.description || shop?.desc || '');
   const [phone, setPhone] = useState(shop?.phone || user?.phone || '');
   const [email, setEmail] = useState(shop?.email || user?.email || '');
   const [whatsapp, setWhatsapp] = useState(shop?.whatsapp || '');
-  const [city, setCity] = useState(address.city || shop?.city || '');
-  const [neighborhood, setNeighborhood] = useState(address.neighborhood || '');
-  const [street, setStreet] = useState(address.street || '');
-  const [landmark, setLandmark] = useState(address.landmark || '');
-  const [coordinates, setCoordinates] = useState(address.coordinates || null);
-  const [social, setSocial] = useState({ ...defaults, ...shop?.social });
   const [icon, setIcon] = useState(shop?.logo?.icon || 'storefront');
   const [logoColor, setLogoColor] = useState(shop?.logo?.color || colors.green);
-  const [locationMessage, setLocationMessage] = useState('');
-  const [locationBusy, setLocationBusy] = useState(false);
   const [error, setError] = useState('');
   const [stepIndex, setStepIndex] = useState(0);
   const transition = useRef(new Animated.Value(1)).current;
@@ -65,45 +52,8 @@ export function SellerShop({ navigation }) {
     });
   };
 
-  const captureLocation = async () => {
-    if (locationBusy) return;
-    setLocationBusy(true);
-    setLocationMessage('');
-    try {
-      const permission = await Location.requestForegroundPermissionsAsync();
-      if (permission.status !== 'granted') {
-        setLocationMessage('Accès à la position refusé. Vous pouvez continuer en saisissant l’adresse manuellement.');
-        return;
-      }
-      const position = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-      const nextCoordinates = {
-        latitude: position.coords.latitude,
-        longitude: position.coords.longitude,
-      };
-      setCoordinates(nextCoordinates);
-
-      try {
-        const places = await Location.reverseGeocodeAsync(nextCoordinates);
-        const place = places?.[0];
-        if (place) {
-          setCity((current) => current || place.city || place.subregion || place.region || '');
-          setNeighborhood((current) => current || place.district || place.subregion || '');
-          setStreet((current) => current || [place.street, place.name].filter(Boolean).join(' '));
-        }
-      } catch {
-        // Les coordonnées restent utilisables même si le service d’adresse ne répond pas.
-      }
-      setLocationMessage('Position enregistrée. Vérifiez et complétez l’adresse avant de sauvegarder.');
-    } catch {
-      setLocationMessage('Impossible de récupérer la position. Vous pouvez saisir l’adresse manuellement.');
-    } finally {
-      setLocationBusy(false);
-    }
-  };
-
   const save = () => {
     if (name.trim().length < 2) return setError('Saisissez le nom de votre boutique.');
-    if (!city.trim()) return setError('Saisissez au moins la ville ou la commune.');
     setError('');
     saveShop({
       id: shop?.id,
@@ -113,16 +63,10 @@ export function SellerShop({ navigation }) {
       phone: phone.trim(),
       email: email.trim(),
       whatsapp: whatsapp.trim(),
-      city: [city, neighborhood].filter(Boolean).join(', '),
-      address: {
-        country: 'Togo',
-        city: city.trim(),
-        neighborhood: neighborhood.trim(),
-        street: street.trim(),
-        landmark: landmark.trim(),
-        coordinates,
-      },
-      social: Object.fromEntries(Object.entries(social).map(([key, value]) => [key, value.trim()])),
+      city: shop?.city || '',
+      address: shop?.address || {},
+      locations: shop?.locations || [],
+      social: shop?.social || { ...defaults },
       logo: { icon, color: logoColor },
     });
     navigation.goBack();
@@ -134,40 +78,12 @@ export function SellerShop({ navigation }) {
       setError('Saisissez le nom de votre boutique avant de continuer.');
       return;
     }
-    if (stepIndex === 3 && !city.trim()) {
-      setError('Indiquez au moins la ville ou la commune.');
-      return;
-    }
     if (stepIndex === steps.length - 1) {
       save();
       return;
     }
     moveToStep(stepIndex + 1);
   };
-
-  const renderSummaryRow = (label, value, targetStep) => (
-    <View style={s.summaryRow} key={label}>
-      <View style={s.summaryCopy}>
-        <Text style={s.summaryLabel}>{label}</Text>
-        <Text style={s.summaryValue}>{value || 'Non renseigné'}</Text>
-      </View>
-      <Pressable
-        onPress={() => moveToStep(targetStep)}
-        style={s.editButton}
-        accessibilityRole="button"
-        accessibilityLabel={`Modifier ${label.toLowerCase()}`}
-      >
-        <Text style={s.editText}>Modifier</Text>
-      </Pressable>
-    </View>
-  );
-
-  const locationSummary = [street, neighborhood, city].filter(Boolean).join(', ');
-  const contactSummary = [phone, whatsapp, email].filter(Boolean).join(' · ');
-  const socialSummary = Object.entries(social)
-    .filter(([, value]) => String(value || '').trim())
-    .map(([key, value]) => `${key}: ${String(value).trim()}`)
-    .join(' · ');
 
   const renderStep = () => {
     if (stepIndex === 0) {
@@ -237,104 +153,31 @@ export function SellerShop({ navigation }) {
     if (stepIndex === 2) {
       return (
         <View style={s.stepBody}>
-          <SellerField label="Téléphone" placeholder="+228…" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
-          <SellerField label="WhatsApp" placeholder="+228…" value={whatsapp} onChangeText={setWhatsapp} keyboardType="phone-pad" />
-          <SellerField label="Adresse e-mail" placeholder="boutique@exemple.tg" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" />
+          <SellerField label="Téléphone (facultatif)" placeholder="+228…" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
+          <SellerField label="WhatsApp (facultatif)" placeholder="+228…" value={whatsapp} onChangeText={setWhatsapp} keyboardType="phone-pad" />
+          <SellerField label="Adresse e-mail (facultative)" placeholder="boutique@exemple.tg" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" />
+          <View style={s.finalPreview}>
+            <View style={[s.reviewLogo, { backgroundColor: logoColor }]}><Ionicons name={icon} size={25} color={colors.black} /></View>
+            <View style={s.finalPreviewCopy}>
+              <Text style={s.finalPreviewEyebrow}>APERÇU DE LA BOUTIQUE</Text>
+              <Text style={s.finalPreviewName}>{name.trim() || 'Nom de la boutique'}</Text>
+              <Text style={s.finalPreviewDescription} numberOfLines={3}>{description.trim() || 'Description à compléter après la création.'}</Text>
+            </View>
+          </View>
           <View style={s.helperCard}>
             <Ionicons name="lock-closed-outline" size={17} color={colors.forest} />
-            <Text style={s.helperText}>Ces coordonnées seront affichées sur la page de votre boutique.</Text>
+            <Text style={s.helperText}>Les lieux, réseaux sociaux et autres informations se configurent après la création.</Text>
           </View>
         </View>
       );
     }
-
-    if (stepIndex === 3) {
-      return (
-        <View style={s.stepBody}>
-          <View style={s.locationInfo}>
-            <Ionicons name="navigate-outline" size={19} color={colors.forest} />
-            <Text style={s.helperText}>Saisissez la ville ou utilisez la position du téléphone. Le GPS reste facultatif.</Text>
-          </View>
-          <Btn
-            light
-            icon={locationBusy ? 'time-outline' : 'navigate-outline'}
-            t={locationBusy ? 'Recherche de la position…' : 'Utiliser ma position'}
-            onPress={captureLocation}
-            style={locationBusy && { opacity: 0.65 }}
-          />
-          {!!locationMessage && <Text style={s.locationMessage}>{locationMessage}</Text>}
-          {!!coordinates && (
-            <View style={s.coordinates}>
-              <Ionicons name="checkmark-circle-outline" size={17} color={colors.forest} />
-              <Text style={s.coordinatesText}>Position enregistrée. Vous pouvez modifier l’adresse.</Text>
-            </View>
-          )}
-          <SellerField
-            label="Ville ou commune *"
-            placeholder="Ex. Lomé"
-            value={city}
-            onChangeText={(value) => { setCity(value); setError(''); }}
-          />
-          <SellerField label="Quartier" placeholder="Ex. Bè-Klikamé" value={neighborhood} onChangeText={setNeighborhood} />
-          <SellerField label="Rue et numéro" placeholder="Ex. Rue des Écoles, n° 12" value={street} onChangeText={setStreet} />
-          <SellerField label="Repère proche" placeholder="Ex. près du marché" value={landmark} onChangeText={setLandmark} />
-        </View>
-      );
-    }
-
-    if (stepIndex === 4) {
-      return (
-        <View style={s.stepBody}>
-          <Text style={s.optionalIntro}>Ces liens sont facultatifs. Ajoutez ceux que vos clients peuvent consulter.</Text>
-          {[
-            ['facebook', 'Facebook', 'Lien ou nom de page'],
-            ['instagram', 'Instagram', '@votrecompte'],
-            ['tiktok', 'TikTok', '@votrecompte'],
-            ['youtube', 'YouTube', 'Lien de chaîne'],
-          ].map(([key, label, placeholder]) => (
-            <SellerField
-              key={key}
-              label={label}
-              placeholder={placeholder}
-              value={social[key]}
-              onChangeText={(value) => setSocial((current) => ({ ...current, [key]: value }))}
-              autoCapitalize="none"
-            />
-          ))}
-        </View>
-      );
-    }
-
-    return (
-      <View style={s.review}>
-        <View style={s.reviewHero}>
-          <View style={[s.reviewLogo, { backgroundColor: logoColor }]}>
-            <Ionicons name={icon} size={27} color={colors.black} />
-          </View>
-          <View style={s.reviewHeroCopy}>
-            <Text style={s.reviewEyebrow}>VOTRE BOUTIQUE</Text>
-            <Text style={s.reviewName} numberOfLines={1}>{name.trim() || 'Nom de la boutique'}</Text>
-            <Text style={s.reviewCity} numberOfLines={1}>{city.trim() || 'Ville ou commune'}</Text>
-          </View>
-          <Ionicons name="checkmark-circle" size={22} color="#1B8A55" />
-        </View>
-        {renderSummaryRow('Description', description, 0)}
-        {renderSummaryRow('Coordonnées', contactSummary, 2)}
-        {renderSummaryRow('Adresse', locationSummary, 3)}
-        {renderSummaryRow('Réseaux sociaux', socialSummary, 4)}
-        <View style={s.reviewHint}>
-          <Ionicons name="information-circle-outline" size={18} color={colors.forest} />
-          <Text style={s.helperText}>Vérifiez ces informations avant d’enregistrer votre boutique.</Text>
-        </View>
-      </View>
-    );
   };
 
   return (
     <SellerPage navigation={navigation} active="shop">
       <View style={s.wizardMeta}>
         <View style={s.metaRow}>
-          <Text style={s.eyebrow}>CRÉATION DE LA BOUTIQUE</Text>
+          <Text style={s.eyebrow}>{shop ? 'MODIFIER LA BOUTIQUE' : 'CRÉATION DE LA BOUTIQUE'}</Text>
           <Text style={s.stepCount}>Étape {stepIndex + 1} sur {steps.length}</Text>
         </View>
         <View style={s.progressRow}>
@@ -358,7 +201,7 @@ export function SellerShop({ navigation }) {
         <View style={s.previewCopy}>
           <Text style={s.previewEyebrow}>APERÇU</Text>
           <Text style={s.previewTitle} numberOfLines={1}>{name.trim() || 'Nom de la boutique'}</Text>
-          <Text style={s.previewSub} numberOfLines={1}>{city.trim() || 'Ville ou commune'}</Text>
+          <Text style={s.previewSub} numberOfLines={1}>{shop?.city || 'Localisations après création'}</Text>
         </View>
         <Ionicons name="eye-outline" size={19} color={colors.muted} />
       </View>
@@ -388,7 +231,10 @@ export function SellerShop({ navigation }) {
           style={s.actionButton}
         />
       </View>
-      <Text style={s.footer}>La boutique n’est pas encore reliée à Supabase.</Text>
+      <Text style={s.footer}>La région, les villes et les réseaux sociaux se règlent après la création.</Text>
+      {shop && (
+        <Btn light t="Configurer les localisations et les réseaux" icon="location-outline" onPress={() => navigation.navigate('SellerShopDetails')} />
+      )}
     </SellerPage>
   );
 }
@@ -426,25 +272,12 @@ const s = StyleSheet.create({
   colorSelected: { borderColor: colors.black, transform: [{ scale: 1.08 }] },
   helperCard: { flexDirection: 'row', alignItems: 'flex-start', gap: 9, padding: 12, borderRadius: 14, backgroundColor: colors.softGreen },
   helperText: { flex: 1, color: colors.forest, fontSize: 11, lineHeight: 16 },
-  locationInfo: { flexDirection: 'row', alignItems: 'flex-start', gap: 9, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white },
-  locationMessage: { color: colors.muted, fontSize: 12, lineHeight: 18 },
-  coordinates: { flexDirection: 'row', alignItems: 'center', gap: 7, padding: 10, borderRadius: 12, backgroundColor: colors.softGreen },
-  coordinatesText: { flex: 1, color: colors.forest, fontSize: 11, fontWeight: '600' },
-  optionalIntro: { color: colors.muted, fontSize: 12, lineHeight: 18 },
-  review: { gap: 10 },
-  reviewHero: { flexDirection: 'row', alignItems: 'center', gap: 11, padding: 13, borderRadius: 17, backgroundColor: colors.forest },
+  finalPreview: { flexDirection: 'row', alignItems: 'center', gap: 11, padding: 13, borderRadius: 16, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
+  finalPreviewCopy: { flex: 1, minWidth: 0, gap: 3 },
+  finalPreviewEyebrow: { color: colors.muted, fontSize: 8, fontWeight: '900', letterSpacing: 0.8 },
+  finalPreviewName: { color: colors.forest, fontSize: 14, fontWeight: '900' },
+  finalPreviewDescription: { color: colors.muted, fontSize: 10, lineHeight: 14 },
   reviewLogo: { width: 48, height: 48, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
-  reviewHeroCopy: { flex: 1, minWidth: 0, gap: 3 },
-  reviewEyebrow: { color: '#D1DED5', fontSize: 8, fontWeight: '900', letterSpacing: 0.8 },
-  reviewName: { color: colors.white, fontSize: 15, fontWeight: '900' },
-  reviewCity: { color: '#D1DED5', fontSize: 11 },
-  summaryRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: colors.line },
-  summaryCopy: { flex: 1, minWidth: 0, gap: 4 },
-  summaryLabel: { color: colors.muted, fontSize: 10, fontWeight: '800' },
-  summaryValue: { color: colors.forest, fontSize: 12, lineHeight: 17, fontWeight: '700' },
-  editButton: { paddingHorizontal: 10, paddingVertical: 7, borderRadius: 10, backgroundColor: colors.softGreen },
-  editText: { color: colors.forest, fontSize: 10, fontWeight: '900' },
-  reviewHint: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, padding: 11, borderRadius: 13, backgroundColor: colors.softGreen },
   error: { padding: 10, borderRadius: 10, color: '#9B3539', backgroundColor: '#F8E9E6', fontSize: 12, lineHeight: 17 },
   actions: { flexDirection: 'row', gap: 9, marginTop: 3 },
   actionButton: { flex: 1, minWidth: 0, paddingHorizontal: 8 },

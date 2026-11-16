@@ -4,6 +4,10 @@ import test from 'node:test';
 
 const appSource = readFileSync(new URL('../App.js', import.meta.url), 'utf8');
 const sellerSharedSource = readFileSync(new URL('../src/screens/SellerShared.js', import.meta.url), 'utf8');
+const shopSource = readFileSync(new URL('../src/screens/SellerShopScreen.js', import.meta.url), 'utf8');
+const financeSource = readFileSync(new URL('../src/screens/SellerFinanceScreens.js', import.meta.url), 'utf8');
+const productFormSource = readFileSync(new URL('../src/screens/SellerProductScreens.js', import.meta.url), 'utf8');
+const checkoutSource = readFileSync(new URL('../src/screens/CheckoutScreen.js', import.meta.url), 'utf8');
 
 test('seller pages keep the side drawer without a bottom seller navigation bar', () => {
   const sellerPage = sellerSharedSource.match(
@@ -24,4 +28,27 @@ test('client bottom tabs remain available and unchanged', () => {
     assert.match(clientTabs, new RegExp(`<Tab\\.Screen name="${screen}"`));
   }
   assert.match(clientTabs, /tabBarStyle/);
+});
+
+test('seller tools include personal information, locations and storage screens', () => {
+  for (const screen of ['SellerPersonalInfo', 'SellerLocations', 'SellerStorage', 'SellerShopDetails']) {
+    assert.match(appSource, new RegExp(`<Stack\\.Screen name="${screen}"`));
+  }
+  for (const screen of ['SellerPersonalInfo', 'SellerLocations', 'SellerStorage', 'SellerShopDetails']) {
+    assert.ok(sellerSharedSource.includes(screen), `${screen} should be reachable from the seller drawer`);
+  }
+});
+
+test('shop creation has three steps and leaves locations for after creation', () => {
+  const stepDefinitions = shopSource.match(/\{ title: /g) || [];
+  assert.equal(stepDefinitions.length, 3);
+  assert.match(shopSource, /Localisations après création/);
+  assert.doesNotMatch(shopSource, /requestForegroundPermissionsAsync/);
+});
+
+test('seller orders can be searched by reference and delivery comes from product settings', () => {
+  assert.match(financeSource, /Rechercher par référence/);
+  assert.match(productFormSource, /Aperçu du brouillon/);
+  assert.match(productFormSource, /Frais de livraison par article/);
+  assert.doesNotMatch(checkoutSource, /Standard \(24-48 h\)|Express \(même jour\)/);
 });

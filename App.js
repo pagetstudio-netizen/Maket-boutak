@@ -18,6 +18,8 @@ import ProductScreen from './src/screens/ProductScreen';
 import SellerProfileScreen from './src/screens/SellerProfileScreen';
 import { SellerKyc, SellerShop, SellerProducts, SellerProductForm, SellerAds, SellerCodes, SellerCert, SellerReviews } from './src/screens/SellerScreens';
 import { SellerReports, SellerTools, SellerTransactions, SellerWallet } from './src/screens/SellerFinanceScreens';
+import { SellerLocationsScreen, SellerPersonalInfoScreen, SellerShopDetailsScreen } from './src/screens/SellerManagementScreens';
+import SellerStorageScreen from './src/screens/SellerStorageScreen';
 import CheckoutScreen from './src/screens/CheckoutScreen';
 import { LoginScreen, RegisterScreen, ForgotScreen } from './src/screens/AuthScreens';
 import SupportScreen from './src/screens/SupportScreen';
@@ -47,6 +49,14 @@ function ClientTabs() {
 
 const T = (title) => ({ title });
 const NH = { headerShown: false };
+const linking = {
+  prefixes: ['teko://'],
+  config: {
+    screens: {
+      SellerProfile: 'boutique/:id',
+    },
+  },
+};
 
 // Écran de démarrage animé : la marketplace s'affiche ensuite directement.
 function Splash({ onDone }) {
@@ -71,7 +81,7 @@ export default function App() {
   if (!ready) return <><StatusBar style="light" /><Splash onDone={() => setReady(true)} /></>;
   return (
     <CartProvider>
-      <NavigationContainer>
+      <NavigationContainer linking={linking}>
         <StatusBar style="auto" />
         <Stack.Navigator initialRouteName="Client">
           <Stack.Screen name="Role" component={RoleScreen} options={{ headerShown: false }} />
@@ -96,6 +106,10 @@ export default function App() {
           <Stack.Screen name="Vendeur" component={SellerScreen} options={{ headerShown: false }} />
           <Stack.Screen name="SellerKyc" component={SellerKyc} options={T('Vérification KYC')} />
           <Stack.Screen name="SellerShop" component={SellerShop} options={T('Ma boutique')} />
+          <Stack.Screen name="SellerShopDetails" component={SellerShopDetailsScreen} options={T('Compléter ma boutique')} />
+          <Stack.Screen name="SellerLocations" component={SellerLocationsScreen} options={T('Localisations')} />
+          <Stack.Screen name="SellerStorage" component={SellerStorageScreen} options={T('Stockage et médias')} />
+          <Stack.Screen name="SellerPersonalInfo" component={SellerPersonalInfoScreen} options={T('Informations personnelles')} />
           <Stack.Screen name="SellerProducts" component={SellerProducts} options={T('Mes produits')} />
           <Stack.Screen
             name="SellerProductForm"
@@ -105,8 +119,8 @@ export default function App() {
           <Stack.Screen name="SellerAds" component={SellerAds} options={T('TEKO Ads')} />
           <Stack.Screen name="SellerCodes" component={SellerCodes} options={T('Codes de réduction')} />
           <Stack.Screen name="SellerReviews" component={SellerReviews} options={T('Avis clients')} />
-          <Stack.Screen name="SellerTransactions" component={SellerTransactions} options={T('Commandes & transactions')} />
-          <Stack.Screen name="SellerWallet" component={SellerWallet} options={T('Solde vendeur')} />
+          <Stack.Screen name="SellerTransactions" component={SellerTransactions} options={T('Mes commandes')} />
+          <Stack.Screen name="SellerWallet" component={SellerWallet} options={T('Transactions et retraits')} />
           <Stack.Screen name="SellerReports" component={SellerReports} options={T('Rapport mensuel')} />
           <Stack.Screen name="SellerTools" component={SellerTools} options={T('Menu vendeur')} />
           <Stack.Screen name="Livreur" component={CourierScreen} options={T('Espace livreur')} />

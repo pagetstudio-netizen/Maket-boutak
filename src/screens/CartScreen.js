@@ -9,6 +9,7 @@ import { Img, Btn, confirmAction } from '../ui';
 
 export default function CartScreen({ navigation }) {
   const { items, setQty, remove, total, count } = useCart();
+  const hasSellerTerms = items.some(({ p }) => p.deliveryTime || p.deliveryInstructions || p.deliveryFee != null);
   const confirmRemove = (product) => confirmAction({
     title: 'Retirer cet article ?',
     message: product.name,
@@ -60,7 +61,7 @@ export default function CartScreen({ navigation }) {
               </View>
             )} />
           <View style={s.footer}>
-            <View style={s.totalRow}><View><Text style={s.totalLabel}>Sous-total</Text><Text style={s.deliveryNote}>Livraison calculée à l’étape suivante</Text></View><Text style={s.total}>{fcfa(total)}</Text></View>
+            <View style={s.totalRow}><View><Text style={s.totalLabel}>Sous-total</Text>{hasSellerTerms && <Text style={s.deliveryNote}>Modalités indiquées par la boutique à l’étape suivante</Text>}</View><Text style={s.total}>{fcfa(total)}</Text></View>
             <Btn t="Continuer vers la commande" icon="arrow-forward" onPress={() => navigation.navigate('Checkout')} />
           </View>
         </>

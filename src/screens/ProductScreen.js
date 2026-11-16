@@ -8,11 +8,29 @@ import { useCart } from '../cart';
 import { Img, Btn, Rating, CertBadge } from '../ui';
 
 export default function ProductScreen({ route, navigation }) {
-  const p = products.find((x) => x.id === route.params.id);
-  const sel = sellers.find((x) => x.id === p.seller);
-  const { favs, toggleFav, add } = useCart();
+  const { sv, favs, toggleFav, add } = useCart();
+  const p = products.find((x) => x.id === route.params.id)
+    || (sv.products || []).find((item) => item.id === route.params.id && item.status === 'published');
+  const sel = p?.seller === 'me' && sv.shop
+    ? {
+      ...sv.shop,
+      id: 'me',
+      desc: sv.shop.description || sv.shop.desc,
+      city: (sv.shop.locations || []).map((location) => `${location.place}, ${location.region}`).join(' · ') || sv.shop.city || '',
+      rating: 0,
+    }
+    : sellers.find((x) => x.id === p?.seller);
   const { width } = useWindowDimensions();
+  if (!p || !sel) {
+    return (
+      <SafeAreaView edges={['bottom']} style={{ flex: 1, backgroundColor: colors.canvas, alignItems: 'center', justifyContent: 'center', padding: 24 }}>
+        <Ionicons name="cube-outline" size={42} color={colors.muted} />
+        <Text style={{ color: colors.muted, marginTop: 12, textAlign: 'center' }}>Ce produit n’est pas disponible.</Text>
+      </SafeAreaView>
+    );
+  }
   const f = favs.includes(p.id);
+  const hasSellerDeliveryInfo = Boolean(p.deliveryTime || p.deliveryInstructions || p.deliveryFee != null);
   return (
     <SafeAreaView edges={['bottom']} style={{ flex: 1, backgroundColor: colors.canvas }}>
       <ScrollView>
@@ -25,6 +43,17 @@ export default function ProductScreen({ route, navigation }) {
           <Text style={s.price}>{fcfa(p.price)}</Text>
           {p.promo > 0 && <Text style={{ color: '#FF5C8A', fontWeight: '700', marginBottom: 8 }}>{fcfa(p.oldPrice)} barré, soit -{p.promo}%</Text>}
           <Text style={{ color: colors.muted, lineHeight: 21 }}>{p.desc}</Text>
+          {hasSellerDeliveryInfo && (
+            <View style={s.deliveryCard}>
+              <View style={s.deliveryTitleRow}>
+                <Ionicons name="information-circle-outline" size={19} color={colors.forest} />
+                <Text style={s.deliveryTitle}>Informations indiquées par la boutique</Text>
+              </View>
+              {!!p.deliveryTime && <Text style={s.deliveryText}>Délai : {p.deliveryTime}</Text>}
+              {p.deliveryFee != null && <Text style={s.deliveryText}>Frais : {Number(p.deliveryFee) === 0 ? 'offerts' : fcfa(Number(p.deliveryFee))} par article</Text>}
+              {!!p.deliveryInstructions && <Text style={s.deliveryText}>{p.deliveryInstructions}</Text>}
+            </View>
+          )}
           <Text style={s.h}>Caractéristiques</Text>
           {p.specs.map(([k, v]) => <View key={k} style={s.spec}><Text style={{ color: colors.muted }}>{k}</Text><Text style={{ fontWeight: '600' }}>{v}</Text></View>)}
           <Text style={s.h}>Vendeur</Text>
@@ -71,6 +100,10 @@ const s = StyleSheet.create({
   sellerRating: { alignSelf: 'flex-start' },
   sellerButton: { minHeight: 46, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingHorizontal: 14, borderRadius: 14, backgroundColor: colors.forest },
   sellerButtonText: { color: colors.white, fontSize: 13, fontWeight: '800' },
+  deliveryCard: { gap: 6, marginTop: 13, padding: 13, borderRadius: 15, backgroundColor: colors.softGreen, borderWidth: 1, borderColor: '#D7E8C3' },
+  deliveryTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  deliveryTitle: { flex: 1, color: colors.forest, fontSize: 12, fontWeight: '800' },
+  deliveryText: { color: colors.forest, fontSize: 11, lineHeight: 16 },
   av: { width: 48, height: 48, borderRadius: 16, backgroundColor: colors.forest, alignItems: 'center', justifyContent: 'center' },
   rev: { backgroundColor: colors.white, borderColor: colors.line, borderWidth: 1, borderRadius: 16, padding: 13, marginBottom: 8, gap: 4 },
   bar: { flexDirection: 'row', gap: 12, padding: 16, backgroundColor: colors.canvas, borderTopWidth: 1, borderColor: colors.line },

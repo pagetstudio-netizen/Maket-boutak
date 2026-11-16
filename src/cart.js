@@ -28,6 +28,7 @@ export function CartProvider({ children }) {
     ads: [],
     codes: [{ code: 'TEKO10', pct: 10, seller: null }],
     sellerCodes: [],
+    withdrawals: [],
   });
   // Aucun service de vérification sécurisé n'est connecté : l'état local ne peut jamais valider un KYC.
   const hasVerifiedKyc = false;
@@ -67,6 +68,11 @@ export function CartProvider({ children }) {
     setSv((current) => ({ ...current, shop: draft }));
     notify('Brouillon de boutique enregistré', shop.name, 'storefront-outline');
     return draft;
+  };
+  const updateShop = (patch) => {
+    setSv((current) => current.shop
+      ? { ...current, shop: { ...current.shop, ...patch, updatedAt: new Date().toISOString() } }
+      : current);
   };
   const addProduct = (product) => {
     const now = new Date().toISOString();
@@ -123,6 +129,17 @@ export function CartProvider({ children }) {
     ...current,
     sellerCodes: current.sellerCodes.filter((code) => code.id !== id),
   }));
+  const addWithdrawal = ({ amount, phone }) => {
+    const withdrawal = {
+      id: `withdrawal-${Date.now()}`,
+      amount: Number(amount) || 0,
+      phone: String(phone || '').trim(),
+      status: 'requested',
+      createdAt: new Date().toISOString(),
+    };
+    setSv((current) => ({ ...current, withdrawals: [withdrawal, ...(current.withdrawals || [])] }));
+    return withdrawal;
+  };
   const add = (p) => setItems((l) => l.find((i) => i.p.id === p.id) ? l.map((i) => i.p.id === p.id ? { ...i, q: i.q + 1 } : i) : [...l, { p, q: 1 }]);
   const setQty = (id, d) => setItems((l) => l.map((i) => i.p.id === id ? { ...i, q: i.q + d } : i).filter((i) => i.q > 0));
   const remove = (id) => setItems((l) => l.filter((i) => i.p.id !== id));
@@ -138,11 +155,21 @@ export function CartProvider({ children }) {
   };
   const logout = () => setUser(null);
   const placeOrder = (info) => {
-    const o = { id: `TK${1000 + orders.length + 1}`, date: new Date().toLocaleDateString('fr-FR'), createdAt: new Date().toISOString(), items, total: total - (info.discount || 0) + info.fee, status: 'Confirmée', ...info };
+    const o = {
+      id: `TK${1000 + orders.length + 1}`,
+      date: new Date().toLocaleDateString('fr-FR'),
+      createdAt: new Date().toISOString(),
+      items,
+      total: total - (info.discount || 0) + info.fee,
+      status: 'Confirmée',
+      paymentStatus: 'unverified',
+      sellerFundsStatus: 'unverified',
+      ...info,
+    };
     setOrders((l) => [o, ...l]); setItems([]); return o;
   };
   const updateOrder = (id, patch) => setOrders((l) => l.map((o) => o.id === id ? { ...o, ...patch } : o));
-  const value = { items, favs, orders, user, add, setQty, remove, toggleFav, total, count, login, loginGoogle, register, resetPass, logout, updateProfile, settings, updateSettings, placeOrder, updateOrder, sv, hasVerifiedKyc, notifs, notify, saveShop, addProduct, updateProduct, deleteProduct, subscribeCert, cancelCert, promote, stopAd, addCode, updateCode, removeCode };
+  const value = { items, favs, orders, user, add, setQty, remove, toggleFav, total, count, login, loginGoogle, register, resetPass, logout, updateProfile, settings, updateSettings, placeOrder, updateOrder, sv, hasVerifiedKyc, notifs, notify, saveShop, updateShop, addWithdrawal, addProduct, updateProduct, deleteProduct, subscribeCert, cancelCert, promote, stopAd, addCode, updateCode, removeCode };
   return (
     <Ctx.Provider value={value}>
       <View style={{ flex: 1 }}>

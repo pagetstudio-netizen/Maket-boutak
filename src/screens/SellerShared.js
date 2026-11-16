@@ -6,17 +6,20 @@ import { colors } from '../theme';
 
 const drawerLinks = [
   ['grid-outline', 'Tableau de bord', 'Vendeur'],
-  ['receipt-outline', 'Commandes & transactions', 'SellerTransactions'],
-  ['wallet-outline', 'Solde vendeur', 'SellerWallet'],
+  ['receipt-outline', 'Commandes', 'SellerTransactions'],
+  ['wallet-outline', 'Transactions et retraits', 'SellerWallet'],
   ['storefront-outline', 'Ma boutique', 'SellerShop'],
+  ['location-outline', 'Localisations', 'SellerLocations'],
+  ['options-outline', 'Compléter ma boutique', 'SellerShopDetails'],
   ['cube-outline', 'Mes produits', 'SellerProducts'],
+  ['images-outline', 'Stockage et médias', 'SellerStorage'],
   ['document-text-outline', 'Rapports mensuels', 'SellerReports'],
   ['pricetag-outline', 'Codes de réduction', 'SellerCodes'],
   ['megaphone-outline', 'TEKO Ads', 'SellerAds'],
   ['star-outline', 'Avis clients', 'SellerReviews'],
   ['shield-checkmark-outline', 'Vérification d’identité', 'SellerKyc'],
   ['settings-outline', 'Paramètres', 'Settings'],
-  ['person-outline', 'Mon profil', 'ProfileEdit'],
+  ['person-outline', 'Informations personnelles', 'SellerPersonalInfo'],
   ['apps-outline', 'Tous les outils', 'SellerTools'],
 ];
 
@@ -60,7 +63,7 @@ export function SellerPage({ children, navigation, active, user, shop }) {
             accessibilityRole="button"
             accessibilityLabel="Ouvrir le menu vendeur"
           >
-            <Ionicons name="menu-outline" size={26} color={colors.white} />
+            <Ionicons name="menu-outline" size={25} color={colors.forest} />
           </Pressable>
           <View style={[s.dashboardAvatar, { backgroundColor: shop?.logo?.color || colors.green }]}>
             <Ionicons name={shop?.logo?.icon || (user ? 'person-outline' : 'storefront')} size={20} color={colors.black} />
@@ -74,7 +77,7 @@ export function SellerPage({ children, navigation, active, user, shop }) {
         </View>
       )}
       <ScrollView
-        style={{ flex: 1, backgroundColor: colors.canvas }}
+        style={{ flex: 1, backgroundColor: '#F4F6F1' }}
         contentContainerStyle={s.page}
         keyboardShouldPersistTaps="handled"
       >
@@ -105,7 +108,7 @@ export function SellerPage({ children, navigation, active, user, shop }) {
                 <View style={s.drawerMark}><Ionicons name="storefront" size={23} color={colors.black} /></View>
                 <View style={s.drawerHeadingCopy}>
                   <Text style={s.drawerEyebrow}>TEKO • VENDEUR</Text>
-                  <Text style={s.drawerTitle}>Espace vendeur</Text>
+                  <Text style={s.drawerTitle} numberOfLines={1}>{shop?.name || user?.name || 'Espace vendeur'}</Text>
                 </View>
                 <Pressable onPress={closeDrawer} accessibilityRole="button" accessibilityLabel="Fermer le menu">
                   <Ionicons name="close" size={25} color={colors.white} />
@@ -171,24 +174,24 @@ export function SellerSectionTitle({ children }) {
 }
 
 const s = StyleSheet.create({
-  pageRoot: { flex: 1, backgroundColor: colors.canvas },
-  page: { padding: 16, gap: 13, paddingBottom: 24, flexGrow: 1 },
-  dashboardHeader: { flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 15, paddingVertical: 10, backgroundColor: colors.forest },
-  dashboardMenuButton: { width: 44, height: 44, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: '#29483B', borderWidth: 1, borderColor: '#496257' },
-  dashboardAvatar: { width: 38, height: 38, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
+  pageRoot: { flex: 1, backgroundColor: '#F4F6F1' },
+  page: { padding: 16, gap: 14, paddingBottom: 26, flexGrow: 1 },
+  dashboardHeader: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 9, backgroundColor: colors.white, borderBottomWidth: 1, borderBottomColor: colors.line },
+  dashboardMenuButton: { width: 43, height: 43, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F0F5E9', borderWidth: 1, borderColor: '#E1E9D9' },
+  dashboardAvatar: { width: 39, height: 39, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   dashboardHeaderCopy: { flex: 1, minWidth: 0, gap: 2 },
-  dashboardEyebrow: { color: '#D8E6DC', fontSize: 9, fontWeight: '900', letterSpacing: 0.8 },
-  dashboardHeaderTitle: { color: colors.white, fontSize: 14, fontWeight: '800' },
+  dashboardEyebrow: { color: colors.muted, fontSize: 9, fontWeight: '900', letterSpacing: 0.8 },
+  dashboardHeaderTitle: { color: colors.forest, fontSize: 14, fontWeight: '800' },
   drawerOverlay: { flex: 1, flexDirection: 'row', backgroundColor: 'rgba(0,0,0,0.48)' },
-  drawerPanel: { maxWidth: 320, height: '100%', paddingTop: 48, paddingHorizontal: 18, paddingBottom: 18, backgroundColor: colors.canvas, borderTopRightRadius: 24, borderBottomRightRadius: 24, elevation: 18, shadowColor: colors.black, shadowOffset: { width: 4, height: 0 }, shadowOpacity: 0.2, shadowRadius: 14 },
-  drawerHeading: { flexDirection: 'row', alignItems: 'center', gap: 11, padding: 14, marginBottom: 23, backgroundColor: colors.forest, borderRadius: 18 },
+  drawerPanel: { maxWidth: 320, height: '100%', paddingTop: 48, paddingHorizontal: 18, paddingBottom: 18, backgroundColor: '#F4F6F1', borderTopRightRadius: 24, borderBottomRightRadius: 24, elevation: 18, shadowColor: colors.black, shadowOffset: { width: 4, height: 0 }, shadowOpacity: 0.2, shadowRadius: 14 },
+  drawerHeading: { flexDirection: 'row', alignItems: 'center', gap: 11, padding: 14, marginBottom: 20, backgroundColor: colors.forest, borderRadius: 18 },
   drawerMark: { width: 42, height: 42, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.green },
   drawerHeadingCopy: { flex: 1, gap: 3 },
   drawerEyebrow: { color: '#D8E6DC', fontSize: 9, fontWeight: '900', letterSpacing: 0.9 },
   drawerTitle: { color: colors.white, fontSize: 15, fontWeight: '800' },
   drawerSectionTitle: { color: colors.muted, fontSize: 10, fontWeight: '900', letterSpacing: 1, marginBottom: 8, paddingHorizontal: 5 },
   drawerItems: { paddingBottom: 16 },
-  drawerItem: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 49, paddingHorizontal: 11, borderBottomWidth: 1, borderBottomColor: colors.line },
+  drawerItem: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 49, paddingHorizontal: 11, borderBottomWidth: 1, borderBottomColor: '#E2E7DF' },
   drawerItemFeatured: { backgroundColor: colors.softGreen, borderRadius: 13, borderBottomWidth: 0, marginBottom: 6 },
   drawerItemLabel: { flex: 1, color: colors.black, fontSize: 13, fontWeight: '700' },
   field: { gap: 6 },
@@ -199,7 +202,7 @@ const s = StyleSheet.create({
     paddingVertical: 11,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: '#DFE6DC',
     backgroundColor: colors.white,
     color: colors.black,
     fontSize: 14,

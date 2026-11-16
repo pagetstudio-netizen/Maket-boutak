@@ -3,14 +3,30 @@ import { View, Text, ScrollView, Pressable, Linking, Image, StyleSheet } from 'r
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme';
 import { products, sellers } from '../demo';
+import { useCart } from '../cart';
 import { PCard, CertBadge, Rating } from '../ui';
 
 export default function SellerProfileScreen({ route, navigation }) {
-  const x = sellers.find((v) => v.id === route.params?.id);
+  const { sv } = useCart();
+  const requestedId = route.params?.id;
+  const isOwnShop = Boolean(sv.shop && (requestedId === sv.shop.id || requestedId === 'me'));
+  const x = isOwnShop
+    ? {
+      ...sv.shop,
+      id: sv.shop.id,
+      desc: sv.shop.description || sv.shop.desc,
+      city: (sv.shop.locations || []).map((location) => `${location.place}, ${location.region}`).join(' · ') || sv.shop.city || '',
+    }
+    : sellers.find((v) => v.id === requestedId);
   const [category, setCategory] = useState('Tout');
   const [coverFailed, setCoverFailed] = useState(false);
   const [avatarFailed, setAvatarFailed] = useState(false);
-  const list = useMemo(() => products.filter((p) => p.seller === x?.id), [x?.id]);
+  const list = useMemo(
+    () => isOwnShop
+      ? (sv.products || []).filter((product) => product.status === 'published')
+      : products.filter((product) => product.seller === x?.id),
+    [isOwnShop, sv.products, x?.id],
+  );
   const categories = useMemo(() => ['Tout', ...new Set(list.map((p) => p.cat).filter(Boolean))], [list]);
   const visibleProducts = category === 'Tout' ? list : list.filter((p) => p.cat === category);
   const logoUri = typeof x?.logo === 'string' ? x.logo : x?.logo?.uri || x?.logo?.image || x?.avatar || x?.photo;

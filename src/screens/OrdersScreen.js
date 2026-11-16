@@ -79,7 +79,7 @@ function OrderCard({ order, onTrack }) {
       )}
 
       <View style={s.cardFooter}>
-        {order.address ? (
+        {order.deliveryRequired && order.address ? (
           <View style={s.addressRow}>
             <Ionicons name="location-outline" size={15} color={colors.muted} />
             <Text style={s.addressText} numberOfLines={1}>{order.address}</Text>
@@ -91,14 +91,14 @@ function OrderCard({ order, onTrack }) {
         </View>
       </View>
 
-      <Pressable
+      {order.deliveryRequired && <Pressable
         style={s.trackButton}
         onPress={() => onTrack(order)}
         accessibilityRole="button"
         accessibilityLabel={`${statusTone(order.status) === 'delivered' ? 'Voir' : 'Suivre'} la commande ${order.id}`}>
         <Text style={s.trackButtonText}>{statusTone(order.status) === 'delivered' ? 'Voir le suivi' : 'Suivre ma commande'}</Text>
         <Ionicons name="arrow-forward" size={17} color={colors.forest} />
-      </Pressable>
+      </Pressable>}
     </View>
   );
 }
@@ -151,12 +151,12 @@ export function OrdersScreen({ navigation }) {
     <SafeAreaView edges={['top']} style={s.root}>
       <View style={s.header}>
         <View style={{ flex: 1 }}>
-          <Text style={s.eyebrow}>ACHATS & LIVRAISONS</Text>
+        <Text style={s.eyebrow}>MES ACHATS</Text>
           <Text style={s.title}>Mes commandes</Text>
           <Text style={s.subtitle}>
             {orders.length
               ? `${orders.length} commande${orders.length === 1 ? '' : 's'} · ${activeCount} en cours`
-              : 'Retrouvez ici vos achats et leur suivi.'}
+              : 'Retrouvez ici vos commandes et leur état.'}
           </Text>
         </View>
         <View style={s.countBadge}>

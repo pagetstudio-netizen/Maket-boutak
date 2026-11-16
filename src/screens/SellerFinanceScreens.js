@@ -6,6 +6,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -14,7 +15,8 @@ import * as Sharing from 'expo-sharing';
 import { colors } from '../theme';
 import { fcfa } from '../demo';
 import { useCart } from '../cart';
-import { Btn } from '../ui';
+import { getSellerWalletSummary, isVerifiedPayment, paymentLabel, sellerNetAmount, withdrawalLabel } from '../sellerLedger.mjs';
+import { Btn, confirmAction } from '../ui';
 import { SellerNotice, SellerPage, SellerSectionTitle } from './SellerShared';
 
 const statusFilters = ['Toutes', 'En cours', 'Livrées', 'Annulées'];
@@ -125,14 +127,16 @@ function OrderRow({ order, onRemind }) {
 export function SellerTransactions({ navigation }) {
   const { orders, sv } = useCart();
   const [filter, setFilter] = useState('Toutes');
+  const [query, setQuery] = useState('');
   const [shareFeedback, setShareFeedback] = useState('');
   const sellerOrders = useMemo(() => getSellerOrders(orders), [orders]);
   const filtered = sellerOrders.filter((order) => {
     const tone = orderTone(order.status);
-    return filter === 'Toutes'
+    const matchesFilter = filter === 'Toutes'
       || (filter === 'En cours' && tone === 'pending')
       || (filter === 'Livrées' && tone === 'delivered')
       || (filter === 'Annulées' && tone === 'cancelled');
+    return matchesFilter && String(order.id || '').toLowerCase().includes(query.trim().toLowerCase());
   });
   const shareOrderReminder = async (order) => {
     setShareFeedback('');
@@ -164,7 +168,7 @@ export function SellerTransactions({ navigation }) {
     <SellerPage navigation={navigation} active="transactions">
       <View style={s.pageHeader}>
         <Text style={s.eyebrow}>SUIVI DE L’ACTIVITÉ</Text>
-        <Text style={s.pageTitle}>Commandes & transactions</Text>
+        <Text style={s.pageTitle}>Mes commandes</Text>
         <Text style={s.pageSubtitle}>Les commandes sont listées séparément des paiements réellement encaissés.</Text>
       </View>
       <SellerNotice title="Aucun paiement réel n’est encore connecté" tone="warning">
@@ -173,6 +177,20 @@ export function SellerTransactions({ navigation }) {
       <SellerNotice title="Envoi manuel">
         Le numéro WhatsApp du client n’est pas enregistré ici. Vérifiez le destinataire dans l’application de partage avant l’envoi.
       </SellerNotice>
+      <View style={s.searchBox}>
+        <Ionicons name="search-outline" size={19} color={colors.muted} />
+        <TextInput
+          value={query}
+          onChangeText={setQuery}
+          placeholder="Rechercher par référence"
+          placeholderTextColor={colors.muted}
+          style={s.searchInput}
+          autoCapitalize="characters"
+          returnKeyType="search"
+          accessibilityLabel="Rechercher une commande par référence"
+        />
+        {!!query && <Pressable onPress={() => setQuery('')} accessibilityRole="button" accessibilityLabel="Effacer la recherche"><Ionicons name="close-circle" size={19} color={colors.muted} /></Pressable>}
+      </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.filters}>
         {statusFilters.map((value) => (
           <Pressable
@@ -196,8 +214,8 @@ export function SellerTransactions({ navigation }) {
           />
         ))
         : <EmptyState
-          title="Aucune commande vendeur"
-          detail="Les commandes associées à vos produits apparaîtront ici."
+          title={query ? 'Aucune référence trouvée' : 'Aucune commande vendeur'}
+          detail={query ? 'Vérifiez la référence et réessayez.' : 'Les commandes associées à vos produits apparaîtront ici.'}
         />}
       {!!shareFeedback && <Text accessibilityLiveRegion="polite" style={s.shareFeedback}>{shareFeedback}</Text>}
       <Btn light t="Voir mon solde" icon="wallet-outline" onPress={() => navigation.navigate('SellerWallet')} />
@@ -206,46 +224,98 @@ export function SellerTransactions({ navigation }) {
 }
 
 export function SellerWallet({ navigation }) {
-  const { orders } = useCart();
+  const { orders, sv, user, addWithdrawal } = useCart();
   const sellerOrders = useMemo(() => getSellerOrders(orders), [orders]);
-  const orderVolume = sellerOrders.reduce((sum, order) => sum + order.sellerAmount, 0);
-  const unconfirmedCount = sellerOrders.filter((order) => orderTone(order.status) !== 'cancelled').length;
+  const withdrawals = sv.withdrawals || [];
+  const summary = getSellerWalletSummary(sellerOrders, withdrawals);
+  const [message, setMessage] = useState('');
+  const requestWithdrawal = () => {
+    if (summary.available <= 0) return;
+    if (!user?.phone) {
+      setMessage('Ajoutez votre numéro dans Informations personnelles avant de demander un retrait.');
+      navigation.navigate('SellerPersonalInfo');
+      return;
+    }
+    confirmAction({
+      title: 'Confirmer la demande de retrait ?',
+      message: `${fcfa(summary.available)} seront réservés en attente de traitement pour le numéro ${user.phone}. Aucun transfert ne sera exécuté dans cette version.`,
+      confirmLabel: 'Envoyer la demande',
+      onConfirm: () => {
+        addWithdrawal({ amount: summary.available, phone: user.phone });
+        setMessage('Demande enregistrée localement. Aucun transfert réel n’a été effectué.');
+      },
+    });
+  };
 
   return (
     <SellerPage navigation={navigation} active="wallet">
       <View style={s.pageHeader}>
-        <Text style={s.eyebrow}>FINANCES DE LA BOUTIQUE</Text>
-        <Text style={s.pageTitle}>Solde vendeur</Text>
-        <Text style={s.pageSubtitle}>Consultez vos commandes et l’état de préparation des paiements.</Text>
+        <Text style={s.eyebrow}>ACTIVITÉ FINANCIÈRE</Text>
+        <Text style={s.pageTitle}>Transactions et retraits</Text>
+        <Text style={s.pageSubtitle}>Chaque paiement est lié à sa commande et à la confirmation de réception du client.</Text>
       </View>
       <View style={s.walletHero}>
         <View style={s.walletIcon}><Ionicons name="wallet-outline" size={25} color={colors.green} /></View>
-        <Text style={s.walletLabel}>Solde retirable</Text>
-        <Text style={s.walletUnavailable}>Non disponible</Text>
-        <Text style={s.walletHint}>Les paiements réels ne sont pas encore intégrés.</Text>
+        <Text style={s.walletLabel}>Disponible pour retrait</Text>
+        <Text style={s.walletUnavailable}>{fcfa(summary.available)}</Text>
+        <Text style={s.walletHeroHint}>Uniquement après paiement vérifié et confirmation de réception.</Text>
       </View>
       <View style={s.walletCards}>
         <View style={s.walletCard}>
-          <Text style={s.cardLabel}>Montant des commandes</Text>
-          <Text style={s.cardAmount}>{fcfa(orderVolume)}</Text>
-          <Text style={s.cardFoot}>Volume enregistré, pas revenu encaissé</Text>
+          <Text style={s.cardLabel}>Paiements vérifiés</Text>
+          <Text style={s.cardAmount}>{fcfa(summary.paid)}</Text>
+          <Text style={s.cardFoot}>{summary.paidCount} commande{summary.paidCount === 1 ? '' : 's'}</Text>
         </View>
         <View style={s.walletCard}>
-          <Text style={s.cardLabel}>Fonds en attente</Text>
-          <Text style={s.cardAmount}>Non calculable</Text>
-          <Text style={s.cardFoot}>{unconfirmedCount} commande{unconfirmedCount === 1 ? '' : 's'} non annulée{unconfirmedCount === 1 ? '' : 's'}</Text>
+          <Text style={s.cardLabel}>En attente du client</Text>
+          <Text style={s.cardAmount}>{fcfa(summary.pending)}</Text>
+          <Text style={s.cardFoot}>{summary.pendingCount} paiement{summary.pendingCount === 1 ? '' : 's'} payé{summary.pendingCount === 1 ? '' : 's'}</Text>
+        </View>
+        <View style={s.walletCard}>
+          <Text style={s.cardLabel}>Demandes en cours</Text>
+          <Text style={s.cardAmount}>{fcfa(summary.reserved)}</Text>
+          <Text style={s.cardFoot}>Montant réservé</Text>
+        </View>
+        <View style={s.walletCard}>
+          <Text style={s.cardLabel}>Déjà retiré</Text>
+          <Text style={s.cardAmount}>{fcfa(summary.withdrawn)}</Text>
+          <Text style={s.cardFoot}>{summary.withdrawalCount} opération{summary.withdrawalCount === 1 ? '' : 's'} enregistrée{summary.withdrawalCount === 1 ? '' : 's'}</Text>
         </View>
       </View>
-      <SellerNotice title="Protection des paiements" tone="warning">
-        Lorsqu’un paiement réel sera intégré, les fonds resteront en attente jusqu’à la confirmation de réception par l’acheteur. Les rappels ne libéreront jamais l’argent automatiquement.
+      <SellerNotice title="Paiements réels non connectés" tone="warning">
+        Une commande seule ne prouve pas qu’un paiement a été reçu. Les fonds restent en attente jusqu’à la confirmation explicite du client; aucun rappel ne libère l’argent automatiquement.
       </SellerNotice>
-      <View style={s.orderCard}>
-        <View style={s.inlineTitle}>
-          <Ionicons name="lock-closed-outline" size={19} color={colors.forest} />
-          <Text style={s.orderTotalLabel}>Retraits désactivés</Text>
+      <Pressable disabled={summary.available <= 0} onPress={requestWithdrawal} style={[s.withdrawButton, summary.available <= 0 && s.withdrawDisabled]} accessibilityRole="button">
+        <Ionicons name="arrow-up-circle-outline" size={20} color={summary.available > 0 ? colors.green : colors.muted} />
+        <Text style={[s.withdrawText, summary.available <= 0 && { color: colors.muted }]}>Demander un retrait</Text>
+        <Ionicons name="chevron-forward" size={18} color={summary.available > 0 ? colors.green : colors.muted} />
+      </Pressable>
+      {!!message && <Text style={s.exportMessage} accessibilityLiveRegion="polite">{message}</Text>}
+
+      <SellerSectionTitle>Historique des paiements</SellerSectionTitle>
+      {sellerOrders.length ? sellerOrders.map((order) => (
+        <View key={`payment-${order.id}`} style={s.transactionCard}>
+          <View style={s.transactionIcon}><Ionicons name={isVerifiedPayment(order) ? 'card-outline' : 'time-outline'} size={20} color={colors.forest} /></View>
+          <View style={s.transactionCopy}>
+            <Text style={s.transactionTitle}>Commande {order.id}</Text>
+            <Text style={s.transactionMeta}>Montant de commande · {displayDate(order)} · {paymentLabel(order)}</Text>
+          </View>
+          <Text style={s.transactionAmount}>{fcfa(sellerNetAmount(order))}</Text>
         </View>
-        <Text style={s.walletHint}>Aucun retrait ne peut être demandé ou effectué depuis cette version. Aucun montant n’est transféré.</Text>
-      </View>
+      )) : <EmptyState title="Aucun paiement" detail="Les opérations liées à vos commandes apparaîtront ici." />}
+
+      <SellerSectionTitle>Historique des retraits</SellerSectionTitle>
+      {withdrawals.length ? withdrawals.map((withdrawal) => (
+        <View key={withdrawal.id} style={s.transactionCard}>
+          <View style={[s.transactionIcon, { backgroundColor: '#F2EEE4' }]}><Ionicons name="arrow-up-outline" size={20} color={colors.forest} /></View>
+          <View style={s.transactionCopy}>
+            <Text style={s.transactionTitle}>Demande {withdrawal.id}</Text>
+            <Text style={s.transactionMeta}>{displayDate(withdrawal)} · {withdrawalLabel(withdrawal.status)}</Text>
+            {!!withdrawal.phone && <Text style={s.transactionMeta}>{withdrawal.phone}</Text>}
+          </View>
+          <Text style={s.transactionAmount}>{fcfa(Number(withdrawal.amount) || 0)}</Text>
+        </View>
+      )) : <EmptyState title="Aucun retrait demandé" detail="Les demandes de retrait seront listées ici." />}
       <Btn light t="Consulter les commandes" icon="receipt-outline" onPress={() => navigation.navigate('SellerTransactions')} />
       <Btn t="Rapport mensuel" icon="document-text-outline" onPress={() => navigation.navigate('SellerReports')} />
     </SellerPage>
@@ -385,7 +455,12 @@ export function SellerReports({ navigation }) {
 }
 
 const toolLinks = [
+  ['Commandes', 'receipt-outline', 'SellerTransactions'],
+  ['Transactions et retraits', 'wallet-outline', 'SellerWallet'],
+  ['Localisations de la boutique', 'location-outline', 'SellerLocations'],
+  ['Compléter ma boutique', 'options-outline', 'SellerShopDetails'],
   ['Produits', 'cube-outline', 'SellerProducts'],
+  ['Stockage et médias', 'images-outline', 'SellerStorage'],
   ['Codes de réduction', 'pricetag-outline', 'SellerCodes'],
   ['Rapport mensuel', 'document-text-outline', 'SellerReports'],
   ['Publicités', 'megaphone-outline', 'SellerAds'],
@@ -393,7 +468,7 @@ const toolLinks = [
   ['Certification', 'ribbon-outline', 'Certification'],
   ['Vérification d’identité', 'shield-checkmark-outline', 'SellerKyc'],
   ['Paramètres', 'settings-outline', 'Settings'],
-  ['Mon profil', 'person-outline', 'ProfileEdit'],
+  ['Informations personnelles', 'person-outline', 'SellerPersonalInfo'],
   ['Retour à la marketplace', 'storefront-outline', 'Client'],
 ];
 
@@ -431,6 +506,8 @@ const s = StyleSheet.create({
   eyebrow: { color: colors.muted, fontSize: 10, fontWeight: '900', letterSpacing: 1 },
   pageTitle: { color: colors.forest, fontSize: 24, fontWeight: '900' },
   pageSubtitle: { color: colors.muted, fontSize: 13, lineHeight: 19 },
+  searchBox: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 13, borderRadius: 14, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white },
+  searchInput: { flex: 1, minWidth: 0, color: colors.black, fontSize: 13, paddingVertical: 9 },
   filters: { gap: 8, paddingVertical: 2 },
   filter: { minHeight: 36, justifyContent: 'center', paddingHorizontal: 13, borderRadius: 20, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
   filterActive: { backgroundColor: colors.forest, borderColor: colors.forest },
@@ -467,8 +544,18 @@ const s = StyleSheet.create({
   walletLabel: { color: '#DDE9E1', fontSize: 12, fontWeight: '700', marginTop: 3 },
   walletUnavailable: { color: colors.green, fontSize: 23, fontWeight: '900' },
   walletHint: { color: colors.muted, fontSize: 12, lineHeight: 17 },
+  walletHeroHint: { color: '#DDE9E1', fontSize: 10, lineHeight: 15, textAlign: 'center', maxWidth: 260 },
   walletCards: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   walletCard: { flexGrow: 1, flexBasis: '48%', minWidth: 140, gap: 6, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 16, padding: 14 },
+  withdrawButton: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 14, borderRadius: 14, backgroundColor: colors.forest },
+  withdrawDisabled: { backgroundColor: '#E8ECE9' },
+  withdrawText: { flex: 1, color: colors.white, fontSize: 13, fontWeight: '800' },
+  transactionCard: { flexDirection: 'row', alignItems: 'center', gap: 9, padding: 11, borderRadius: 15, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
+  transactionIcon: { width: 39, height: 39, alignItems: 'center', justifyContent: 'center', borderRadius: 13, backgroundColor: colors.softGreen },
+  transactionCopy: { flex: 1, minWidth: 0, gap: 3 },
+  transactionTitle: { color: colors.forest, fontSize: 11, fontWeight: '900' },
+  transactionMeta: { color: colors.muted, fontSize: 9, lineHeight: 13 },
+  transactionAmount: { color: colors.forest, fontSize: 11, fontWeight: '900' },
   cardLabel: { color: colors.muted, fontSize: 11, fontWeight: '700' },
   cardAmount: { color: colors.forest, fontSize: 17, fontWeight: '900' },
   cardFoot: { color: colors.muted, fontSize: 10, lineHeight: 15 },
