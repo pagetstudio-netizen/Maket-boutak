@@ -6,6 +6,7 @@ import { products, fcfa } from '../demo';
 import { useCart } from '../cart';
 import { Btn, confirmAction, EmptyStateIllustration, SelectField } from '../ui';
 import { SellerNotice, SellerPage } from './SellerShared';
+import { getShopProducts } from '../sellerShops.mjs';
 
 export { SellerShop } from './SellerShopScreen';
 export { SellerProducts, SellerProductForm } from './SellerProductScreens';
@@ -91,7 +92,8 @@ export function SellerCert({ navigation }) {
 
 export function SellerReviews({ navigation }) {
   const { sv, productReviews } = useCart();
-  const sellerProducts = new Map((sv.products || []).map((product) => [String(product.id), product]));
+  const shopProducts = getShopProducts(sv.products, sv.shop?.id, Math.max(sv.shops?.length || 0, 1));
+  const sellerProducts = new Map(shopProducts.map((product) => [String(product.id), product]));
   const list = productReviews
     .filter((review) => sellerProducts.has(String(review.productId)))
     .map((review) => ({ p: sellerProducts.get(String(review.productId)), review }));

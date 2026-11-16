@@ -18,6 +18,7 @@ import { colors } from '../theme';
 import { products, sellers } from '../demo';
 import { useCart } from '../cart';
 import { EmptyStateIllustration, ImagePreviewModal, PCard, Rating, SelectField } from '../ui';
+import { getShopProducts } from '../sellerShops.mjs';
 
 export default function SellerProfileScreen({ route, navigation }) {
   const { sv, followedShops, toggleFollowShop, showActionFeedback } = useCart();
@@ -42,9 +43,10 @@ export default function SellerProfileScreen({ route, navigation }) {
 
   const list = useMemo(
     () => isOwnShop
-      ? (sv.products || []).filter((product) => product.status === 'published')
+      ? getShopProducts(sv.products, sv.shop?.id, Math.max(sv.shops?.length || 0, 1))
+        .filter((product) => product.status === 'published')
       : products.filter((product) => product.seller === x?.id),
-    [isOwnShop, sv.products, x?.id],
+    [isOwnShop, sv.products, sv.shop?.id, sv.shops?.length, x?.id],
   );
   const categories = useMemo(
     () => ['Tout', ...new Set(list.map((product) => product.cat).filter(Boolean))],

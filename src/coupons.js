@@ -1,6 +1,7 @@
 export function isCouponEligibleForProduct(coupon, product) {
   if (!coupon || coupon.status !== 'active' || !product) return false;
   if (coupon.seller && coupon.seller !== product.seller) return false;
+  if (coupon.shopId && coupon.shopId !== product.shopId) return false;
   if (coupon.scope === 'products') return (coupon.productIds || []).includes(product.id);
   return coupon.scope === 'shop';
 }

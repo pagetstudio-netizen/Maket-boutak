@@ -18,14 +18,16 @@ const drawerLinks = [
   ['megaphone-outline', 'TEKO Ads', 'SellerAds'],
   ['star-outline', 'Avis clients', 'SellerReviews'],
   ['shield-checkmark-outline', 'Vérification d’identité', 'SellerKyc'],
+  ['headset-outline', 'Centre d’aide vendeur', 'Support'],
   ['settings-outline', 'Paramètres', 'Settings'],
   ['person-outline', 'Informations personnelles', 'SellerPersonalInfo'],
   ['apps-outline', 'Tous les outils', 'SellerTools'],
 ];
 
-export function SellerPage({ children, navigation, active, user, shop }) {
+export function SellerPage({ children, navigation, active, user, shop, shops = [], onSelectShop, onAddShop }) {
   const { width } = useWindowDimensions();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [shopPickerOpen, setShopPickerOpen] = useState(false);
   const drawerX = useRef(new Animated.Value(-340)).current;
   const isDashboard = active === 'dashboard';
   const drawerWidth = Math.min(width * 0.82, 320);
@@ -47,7 +49,8 @@ export function SellerPage({ children, navigation, active, user, shop }) {
 
   const navigateFromDrawer = (route) => {
     closeDrawer();
-    navigation?.navigate(route);
+    if (route === 'Support') navigation?.navigate(route, { topic: 'Vendeurs' });
+    else navigation?.navigate(route);
   };
 
   return (
@@ -65,15 +68,29 @@ export function SellerPage({ children, navigation, active, user, shop }) {
           >
             <Ionicons name="menu-outline" size={25} color={colors.forest} />
           </Pressable>
-          <View style={[s.dashboardAvatar, { backgroundColor: shop?.logo?.color || colors.green }]}>
-            <Ionicons name={shop?.logo?.icon || (user ? 'person-outline' : 'storefront')} size={20} color={colors.black} />
-          </View>
-          <View style={s.dashboardHeaderCopy}>
-            <Text style={s.dashboardEyebrow}>TEKO · VENDEUR</Text>
-            <Text style={s.dashboardHeaderTitle} numberOfLines={1}>
-              {user?.name ? `Bonjour, ${user.name.trim().split(/\s+/)[0]}` : 'Espace vendeur'}
-            </Text>
-          </View>
+          <Pressable
+            style={s.shopPickerButton}
+            onPress={() => setShopPickerOpen(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Choisir une boutique"
+          >
+            <View style={[s.shopPickerIcon, { backgroundColor: shop?.logo?.color || colors.softGreen }]}>
+              <Ionicons name={shop?.logo?.icon || 'storefront'} size={18} color={colors.forest} />
+            </View>
+            <View style={s.dashboardHeaderCopy}>
+              <Text style={s.dashboardEyebrow}>{shop ? 'BOUTIQUE ACTIVE' : 'ESPACE VENDEUR'}</Text>
+              <Text style={s.dashboardHeaderTitle} numberOfLines={1}>{shop?.name || 'Créer une boutique'}</Text>
+            </View>
+            <Ionicons name="chevron-down" size={17} color={colors.forest} />
+          </Pressable>
+          <Pressable
+            style={s.dashboardHelpButton}
+            onPress={() => navigation?.navigate('Support', { topic: 'Vendeurs' })}
+            accessibilityRole="button"
+            accessibilityLabel="Ouvrir le centre d’aide vendeur"
+          >
+            <Ionicons name="headset-outline" size={21} color={colors.forest} />
+          </Pressable>
         </View>
       )}
       <ScrollView
@@ -133,6 +150,80 @@ export function SellerPage({ children, navigation, active, user, shop }) {
           </View>
         </Modal>
       )}
+      {isDashboard && (
+        <Modal
+          visible={shopPickerOpen}
+          transparent
+          animationType="slide"
+          onRequestClose={() => setShopPickerOpen(false)}
+        >
+          <View style={s.shopModalRoot}>
+            <Pressable
+              style={StyleSheet.absoluteFillObject}
+              onPress={() => setShopPickerOpen(false)}
+              accessibilityRole="button"
+              accessibilityLabel="Fermer la liste des boutiques"
+            />
+            <View style={s.shopSheet}>
+              <View style={s.sheetHandle} />
+              <View style={s.shopSheetHeader}>
+                <View style={{ flex: 1 }}>
+                  <Text style={s.shopSheetTitle}>Mes boutiques</Text>
+                  <Text style={s.shopSheetSubtitle}>Choisissez l’espace à gérer.</Text>
+                </View>
+                <Pressable
+                  style={s.shopSheetClose}
+                  onPress={() => setShopPickerOpen(false)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Fermer"
+                >
+                  <Ionicons name="close" size={20} color={colors.forest} />
+                </Pressable>
+              </View>
+              <ScrollView style={s.shopOptions} keyboardShouldPersistTaps="handled">
+                {shops.map((item) => {
+                  const selected = item.id === shop?.id;
+                  return (
+                    <Pressable
+                      key={item.id}
+                      style={[s.shopOption, selected && s.shopOptionSelected]}
+                      onPress={() => {
+                        setShopPickerOpen(false);
+                        onSelectShop?.(item.id);
+                      }}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected }}
+                    >
+                      <View style={[s.shopOptionIcon, { backgroundColor: item.logo?.color || colors.softGreen }]}>
+                        <Ionicons name={item.logo?.icon || 'storefront'} size={19} color={colors.forest} />
+                      </View>
+                      <View style={s.shopOptionCopy}>
+                        <Text style={s.shopOptionName} numberOfLines={1}>{item.name}</Text>
+                        <Text style={s.shopOptionMeta} numberOfLines={1}>{item.city || 'Boutique TEKO'}</Text>
+                      </View>
+                      {selected
+                        ? <Ionicons name="checkmark-circle" size={21} color={colors.forest} />
+                        : <Ionicons name="ellipse-outline" size={20} color={colors.muted} />}
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+              <Pressable
+                style={s.addShopButton}
+                onPress={() => {
+                  setShopPickerOpen(false);
+                  onAddShop?.();
+                }}
+                accessibilityRole="button"
+              >
+                <View style={s.addShopIcon}><Ionicons name="add" size={21} color={colors.forest} /></View>
+                <Text style={s.addShopLabel}>{shops.length ? 'Ajouter une autre boutique' : 'Créer ma boutique'}</Text>
+                <Ionicons name="arrow-forward" size={18} color={colors.forest} />
+              </Pressable>
+            </View>
+          </View>
+        </Modal>
+      )}
     </SafeAreaView>
   );
 }
@@ -176,12 +267,14 @@ export function SellerSectionTitle({ children }) {
 const s = StyleSheet.create({
   pageRoot: { flex: 1, backgroundColor: '#F4F6F1' },
   page: { padding: 16, gap: 14, paddingBottom: 26, flexGrow: 1 },
-  dashboardHeader: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 9, backgroundColor: colors.white, borderBottomWidth: 1, borderBottomColor: colors.line },
+  dashboardHeader: { flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 14, paddingVertical: 9, backgroundColor: colors.white, borderBottomWidth: 1, borderBottomColor: colors.line },
   dashboardMenuButton: { width: 43, height: 43, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F0F5E9', borderWidth: 1, borderColor: '#E1E9D9' },
-  dashboardAvatar: { width: 39, height: 39, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  shopPickerButton: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 43, paddingHorizontal: 9, borderRadius: 15, backgroundColor: '#F1F5EE', borderWidth: 1, borderColor: '#E1E9D9' },
+  shopPickerIcon: { width: 31, height: 31, alignItems: 'center', justifyContent: 'center', borderRadius: 11 },
   dashboardHeaderCopy: { flex: 1, minWidth: 0, gap: 2 },
-  dashboardEyebrow: { color: colors.muted, fontSize: 9, fontWeight: '900', letterSpacing: 0.8 },
-  dashboardHeaderTitle: { color: colors.forest, fontSize: 14, fontWeight: '800' },
+  dashboardEyebrow: { color: colors.muted, fontSize: 8, fontWeight: '900', letterSpacing: 0.7 },
+  dashboardHeaderTitle: { color: colors.forest, fontSize: 12, fontWeight: '900' },
+  dashboardHelpButton: { width: 43, height: 43, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: colors.softGreen, borderWidth: 1, borderColor: '#DCE8D7' },
   drawerOverlay: { flex: 1, flexDirection: 'row', backgroundColor: 'rgba(0,0,0,0.48)' },
   drawerPanel: { maxWidth: 320, height: '100%', paddingTop: 48, paddingHorizontal: 18, paddingBottom: 18, backgroundColor: '#F4F6F1', borderTopRightRadius: 24, borderBottomRightRadius: 24, elevation: 18, shadowColor: colors.black, shadowOffset: { width: 4, height: 0 }, shadowOpacity: 0.2, shadowRadius: 14 },
   drawerHeading: { flexDirection: 'row', alignItems: 'center', gap: 11, padding: 14, marginBottom: 20, backgroundColor: colors.forest, borderRadius: 18 },
@@ -194,6 +287,23 @@ const s = StyleSheet.create({
   drawerItem: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 49, paddingHorizontal: 11, borderBottomWidth: 1, borderBottomColor: '#E2E7DF' },
   drawerItemFeatured: { backgroundColor: colors.softGreen, borderRadius: 13, borderBottomWidth: 0, marginBottom: 6 },
   drawerItemLabel: { flex: 1, color: colors.black, fontSize: 13, fontWeight: '700' },
+  shopModalRoot: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(10,24,18,0.42)' },
+  shopSheet: { maxHeight: '78%', paddingHorizontal: 18, paddingTop: 10, paddingBottom: 24, borderTopLeftRadius: 26, borderTopRightRadius: 26, backgroundColor: colors.white },
+  sheetHandle: { alignSelf: 'center', width: 42, height: 4, borderRadius: 3, backgroundColor: '#CFD8D1', marginBottom: 14 },
+  shopSheetHeader: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 14 },
+  shopSheetTitle: { color: colors.forest, fontSize: 19, fontWeight: '900' },
+  shopSheetSubtitle: { color: colors.muted, fontSize: 12, marginTop: 3 },
+  shopSheetClose: { width: 37, height: 37, alignItems: 'center', justifyContent: 'center', borderRadius: 13, backgroundColor: colors.softGreen },
+  shopOptions: { maxHeight: 340 },
+  shopOption: { flexDirection: 'row', alignItems: 'center', gap: 11, minHeight: 67, paddingHorizontal: 10, borderBottomWidth: 1, borderBottomColor: colors.line, borderRadius: 14 },
+  shopOptionSelected: { backgroundColor: '#F0F6EA' },
+  shopOptionIcon: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center', borderRadius: 14 },
+  shopOptionCopy: { flex: 1, gap: 4 },
+  shopOptionName: { color: colors.forest, fontSize: 14, fontWeight: '900' },
+  shopOptionMeta: { color: colors.muted, fontSize: 11 },
+  addShopButton: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 56, marginTop: 13, paddingHorizontal: 12, borderRadius: 16, backgroundColor: colors.green },
+  addShopIcon: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: '#E9FBCB' },
+  addShopLabel: { flex: 1, color: colors.forest, fontSize: 13, fontWeight: '900' },
   field: { gap: 6 },
   fieldLabel: { color: colors.forest, fontSize: 13, fontWeight: '800' },
   input: {

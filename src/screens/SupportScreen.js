@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { View, Text, TextInput, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme';
@@ -27,12 +27,18 @@ const faq = [
   ['Vendeurs', 'Comment contacter un vendeur ?', "Ouvrez la fiche produit puis le profil de la boutique pour voir sa ville et sa description. Pour toute question sur une commande, passez par le support TEKO."],
 ];
 
-export default function SupportScreen({ navigation }) {
+export default function SupportScreen({ navigation, route }) {
   const [topic, setTopic] = useState('Tout'); const [q, setQ] = useState(''); const [open, setOpen] = useState(null);
+  const [sellerHelp, setSellerHelp] = useState(false);
+  useEffect(() => {
+    const isSellerHelp = route?.params?.topic === 'Vendeurs';
+    setSellerHelp(isSellerHelp);
+    setTopic(isSellerHelp ? 'Vendeurs' : 'Tout');
+  }, [route?.params?.topic]);
   const list = faq.filter(([c, qu, a]) => (topic === 'Tout' || c === topic) && (qu + a).toLowerCase().includes(q.toLowerCase()));
   return (
     <ScrollView style={{ backgroundColor: colors.white }} contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
-      <View style={s.hero}><Ionicons name="headset-outline" size={36} color={colors.green} /><Text style={s.ht}>Comment pouvons-nous vous aider ?</Text></View>
+      <View style={s.hero}><Ionicons name="headset-outline" size={36} color={colors.green} /><Text style={s.ht}>{sellerHelp ? 'Centre d’aide vendeur' : 'Comment pouvons-nous vous aider ?'}</Text></View>
       <View style={s.search}><Ionicons name="search" size={20} color={colors.muted} /><TextInput style={{ flex: 1 }} placeholder="Rechercher dans l'aide" value={q} onChangeText={setQ} /></View>
       <SelectField
         label="Rubrique d’aide"

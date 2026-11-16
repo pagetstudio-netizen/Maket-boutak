@@ -11,6 +11,7 @@ import { Btn, confirmAction, EmptyStateIllustration, Img, SelectField } from '..
 import { SellerField, SellerNotice, SellerPage, SellerSectionTitle } from './SellerShared';
 import { calculateProductPrice, hasProductDiscount, productDiscountLabel } from '../productPricing';
 import { DIGITAL_PRODUCT_FORMATS, DIGITAL_STORE_CATEGORY, formatFileSize, validateDigitalFile } from '../digitalProducts.mjs';
+import { getShopProducts } from '../sellerShops.mjs';
 
 const colorsList = [
   ['Noir', '#111827'], ['Blanc', '#E5E7EB'], ['Rouge', '#EF4444'], ['Bleu', '#3B82F6'],
@@ -21,7 +22,7 @@ const deliveryOptions = ['À convenir', '24 à 48 h', '2 à 3 jours', '3 à 5 jo
 
 export function SellerProducts({ navigation }) {
   const { sv, deleteProduct } = useCart();
-  const products = sv.products || [];
+  const products = getShopProducts(sv.products, sv.shop?.id, Math.max(sv.shops?.length || 0, 1));
   const remove = (product) => confirmAction({
     title: 'Supprimer ce produit ?',
     message: `${product.name} sera retiré de votre liste de produits.`,
@@ -106,7 +107,8 @@ export function SellerProducts({ navigation }) {
 export function SellerProductForm({ navigation, route }) {
   const { sv, addProduct, updateProduct } = useCart();
   const productId = route?.params?.productId;
-  const existing = (sv.products || []).find((item) => item.id === productId);
+  const shopProducts = getShopProducts(sv.products, sv.shop?.id, Math.max(sv.shops?.length || 0, 1));
+  const existing = shopProducts.find((item) => item.id === productId);
   const selectedShopCategories = Array.isArray(sv.shop?.categories) && sv.shop.categories.length
     ? sv.shop.categories
     : sv.shop?.category ? [sv.shop.category] : [];

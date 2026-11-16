@@ -6,11 +6,13 @@ import { fcfa } from '../demo';
 import { useCart } from '../cart';
 import { Btn, confirmAction, EmptyStateIllustration, SelectField } from '../ui';
 import { SellerField, SellerNotice, SellerPage, SellerSectionTitle } from './SellerShared';
+import { getShopProducts, getShopRecords } from '../sellerShops.mjs';
 
 export function SellerCodes({ navigation }) {
   const { sv, addCode, updateCode, removeCode } = useCart();
-  const products = sv.products || [];
-  const sellerCodes = sv.sellerCodes || [];
+  const shopCount = Math.max(sv.shops?.length || 0, 1);
+  const products = getShopProducts(sv.products, sv.shop?.id, shopCount);
+  const sellerCodes = getShopRecords(sv.sellerCodes, sv.shop?.id, shopCount);
   const [code, setCode] = useState('');
   const [type, setType] = useState('percent');
   const [value, setValue] = useState('10');
@@ -63,6 +65,7 @@ export function SellerCodes({ navigation }) {
       currency: type === 'fixed' ? 'XOF' : null,
       scope,
       productIds: scope === 'products' ? selectedProducts : [],
+      shopId: sv.shop.id,
       seller: 'me',
       configurationRequired: false,
     };

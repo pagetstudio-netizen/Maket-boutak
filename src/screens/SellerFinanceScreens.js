@@ -19,13 +19,20 @@ import { useCart } from '../cart';
 import { getSellerWalletSummary, hasBuyerConfirmedReceipt, isVerifiedPayment, paymentLabel, sellerNetAmount, withdrawalLabel } from '../sellerLedger.mjs';
 import { Btn, confirmAction, EmptyStateIllustration, SelectField } from '../ui';
 import { SellerNotice, SellerPage, SellerSectionTitle } from './SellerShared';
+import { getShopProducts, getShopRecords } from '../sellerShops.mjs';
 
 const statusFilters = ['Toutes', 'En cours', 'Livrées', 'Annulées'];
 
-export function getSellerOrders(orders = []) {
+export function getSellerOrders(orders = [], productIds = null) {
+  const allowedProductIds = productIds == null
+    ? null
+    : productIds instanceof Set
+      ? productIds
+      : new Set(productIds.map(String));
   return orders.flatMap((order) => {
     const items = (Array.isArray(order.items) ? order.items : [])
-      .filter((item) => item?.p?.seller === 'me');
+      .filter((item) => item?.p?.seller === 'me'
+        && (!allowedProductIds || allowedProductIds.has(String(item.p?.id))));
     if (!items.length) return [];
     return [{
       ...order,
@@ -273,7 +280,10 @@ export function SellerTransactions({ navigation }) {
   const [selectedOrder, setSelectedOrder] = useState(null);
   const shareInProgress = useRef(false);
   const lastShareStartedAt = useRef(0);
-  const sellerOrders = useMemo(() => getSellerOrders(orders), [orders]);
+  const shopCount = Math.max(sv.shops?.length || 0, 1);
+  const shopProducts = getShopProducts(sv.products, sv.shop?.id, shopCount);
+  const productIds = useMemo(() => new Set(shopProducts.map((product) => String(product.id))), [shopProducts]);
+  const sellerOrders = useMemo(() => getSellerOrders(orders, productIds), [orders, productIds]);
   const filtered = sellerOrders.filter((order) => {
     const tone = orderTone(order.status);
     const matchesFilter = filter === 'Toutes'
@@ -398,8 +408,11 @@ export function SellerTransactions({ navigation }) {
 
 export function SellerWallet({ navigation }) {
   const { orders, sv, user, addWithdrawal } = useCart();
-  const sellerOrders = useMemo(() => getSellerOrders(orders), [orders]);
-  const withdrawals = sv.withdrawals || [];
+  const shopCount = Math.max(sv.shops?.length || 0, 1);
+  const shopProducts = getShopProducts(sv.products, sv.shop?.id, shopCount);
+  const productIds = useMemo(() => new Set(shopProducts.map((product) => String(product.id))), [shopProducts]);
+  const sellerOrders = useMemo(() => getSellerOrders(orders, productIds), [orders, productIds]);
+  const withdrawals = getShopRecords(sv.withdrawals, sv.shop?.id, shopCount);
   const summary = getSellerWalletSummary(sellerOrders, withdrawals);
   const [message, setMessage] = useState('');
   const [query, setQuery] = useState('');
@@ -599,11 +612,14 @@ function makeCsv(orders, label) {
 }
 
 export function SellerReports({ navigation }) {
-  const { orders, showActionFeedback } = useCart();
+  const { orders, sv, showActionFeedback } = useCart();
   const [selectedMonth, setSelectedMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1));
   const [message, setMessage] = useState('');
   const [exporting, setExporting] = useState(false);
-  const allSellerOrders = useMemo(() => getSellerOrders(orders), [orders]);
+  const shopCount = Math.max(sv.shops?.length || 0, 1);
+  const shopProducts = getShopProducts(sv.products, sv.shop?.id, shopCount);
+  const productIds = useMemo(() => new Set(shopProducts.map((product) => String(product.id))), [shopProducts]);
+  const allSellerOrders = useMemo(() => getSellerOrders(orders, productIds), [orders, productIds]);
   const key = monthKey(selectedMonth);
   const reportOrders = allSellerOrders.filter((order) => orderMonth(order) === key);
   const total = reportOrders.reduce((sum, order) => sum + order.sellerAmount, 0);

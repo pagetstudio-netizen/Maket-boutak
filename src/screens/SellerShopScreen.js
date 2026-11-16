@@ -28,9 +28,9 @@ const steps = [
   { title: 'Coordonnées', subtitle: 'Ajoutez les moyens de vous contacter.', icon: 'call-outline' },
 ];
 
-export function SellerShop({ navigation }) {
+export function SellerShop({ navigation, route }) {
   const { sv, saveShop, user } = useCart();
-  const shop = sv.shop;
+  const shop = route?.params?.createNew ? null : sv.shop;
   const [name, setName] = useState(shop?.name || '');
   const [description, setDescription] = useState(shop?.description || shop?.desc || '');
   const [phone, setPhone] = useState(shop?.phone || user?.phone || '');

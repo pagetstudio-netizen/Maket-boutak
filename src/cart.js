@@ -40,6 +40,8 @@ export function CartProvider({ children }) {
   // ne sont pas lus par le paiement tant que leur intégration n'est pas demandée.
   const [sv, setSv] = useState({
     shop: null,
+    shops: [],
+    activeShopId: null,
     products: [],
     digitalAssets: [],
     cert: null,
@@ -115,22 +117,56 @@ export function CartProvider({ children }) {
   const saveShop = (shop) => {
     const now = new Date().toISOString();
     const draft = { ...shop, id: shop.id || `shop-${Date.now()}`, status: 'draft', createdAt: shop.createdAt || now, updatedAt: now };
-    setSv((current) => ({ ...current, shop: draft }));
+    setSv((current) => {
+      const currentShops = Array.isArray(current.shops) && current.shops.length
+        ? current.shops
+        : current.shop ? [current.shop] : [];
+      const existingIndex = currentShops.findIndex((item) => item.id === draft.id);
+      const shops = existingIndex >= 0
+        ? currentShops.map((item, index) => index === existingIndex ? draft : item)
+        : [...currentShops, draft];
+      const legacyShopId = currentShops[0]?.id || draft.id;
+      const scopeLegacyRecords = (records = []) => records.map((record) => (
+        record.shopId ? record : { ...record, shopId: legacyShopId }
+      ));
+      return {
+        ...current,
+        shop: draft,
+        shops,
+        activeShopId: draft.id,
+        products: scopeLegacyRecords(current.products),
+        sellerCodes: scopeLegacyRecords(current.sellerCodes),
+        withdrawals: scopeLegacyRecords(current.withdrawals),
+      };
+    });
     notify('Brouillon de boutique enregistré', shop.name, 'storefront-outline');
     return draft;
   };
   const updateShop = (patch) => {
     if (!sv.shop) return false;
-    setSv((current) => current.shop
-      ? { ...current, shop: { ...current.shop, ...patch, updatedAt: new Date().toISOString() } }
-      : current);
+    setSv((current) => {
+      if (!current.shop) return current;
+      const updatedShop = { ...current.shop, ...patch, updatedAt: new Date().toISOString() };
+      const currentShops = current.shops?.length ? current.shops : [current.shop];
+      const shops = currentShops.map((item) => (
+        item.id === updatedShop.id ? updatedShop : item
+      ));
+      return { ...current, shop: updatedShop, shops };
+    });
     showActionFeedback('Boutique mise à jour', 'Les informations de la boutique ont été enregistrées.', 'storefront-outline');
+    return true;
+  };
+  const selectShop = (shopId) => {
+    const currentShops = sv.shops?.length ? sv.shops : sv.shop ? [sv.shop] : [];
+    const nextShop = currentShops.find((item) => item.id === shopId);
+    if (!nextShop) return false;
+    setSv((current) => ({ ...current, shop: nextShop, activeShopId: nextShop.id }));
     return true;
   };
   const addProduct = (product) => {
     const now = new Date().toISOString();
     const { digitalAsset, ...productData } = product;
-    const draft = { ...productData, id: product.id || `seller-${Date.now()}`, seller: 'me', status: 'draft', createdAt: product.createdAt || now, updatedAt: now };
+    const draft = { ...productData, id: product.id || `seller-${Date.now()}`, shopId: product.shopId || sv.shop?.id || null, seller: 'me', status: 'draft', createdAt: product.createdAt || now, updatedAt: now };
     setSv((current) => ({
       ...current,
       products: [draft, ...current.products],
@@ -190,7 +226,7 @@ export function CartProvider({ children }) {
   const stopAd = (id) => { const p = products.find((x) => x.id === id); if (p) p.sponsored = false; updSv({ ads: sv.ads.filter((a) => a.id !== id) }); bump((n) => n + 1); showActionFeedback('Publicité arrêtée', p?.name || 'La campagne a été retirée.', 'megaphone-outline', 'warning'); };
   const addCode = (code) => {
     const now = new Date().toISOString();
-    const draft = { ...code, id: code.id || `coupon-${Date.now()}`, status: 'draft', createdAt: code.createdAt || now, updatedAt: now };
+    const draft = { ...code, id: code.id || `coupon-${Date.now()}`, shopId: code.shopId || sv.shop?.id || null, status: 'draft', createdAt: code.createdAt || now, updatedAt: now };
     setSv((current) => ({ ...current, sellerCodes: [...current.sellerCodes, draft] }));
     showActionFeedback('Code enregistré', `${draft.code} est enregistré dans vos brouillons.`, 'pricetag-outline');
     return draft;
@@ -217,6 +253,7 @@ export function CartProvider({ children }) {
   const addWithdrawal = ({ amount, phone }) => {
     const withdrawal = {
       id: `withdrawal-${Date.now()}`,
+      shopId: sv.shop?.id || null,
       amount: Number(amount) || 0,
       phone: String(phone || '').trim(),
       status: 'requested',
@@ -383,7 +420,7 @@ export function CartProvider({ children }) {
     showActionFeedback('Avis publié', 'Votre avis est associé à une commande reçue et vérifiée.', 'star');
     return true;
   };
-  const value = { items, favs, followedShops, orders, productReviews, orderReports, submitOrderReport, confirmReceipt, addProductReview, user, add, setQty, remove, toggleFav, toggleFollowShop, total, count, login, loginGoogle, register, resetPass, logout, updateProfile, settings, updateSettings, placeOrder, updateOrder, sv, hasVerifiedKyc, notifs, notify, showActionFeedback, saveShop, updateShop, addWithdrawal, addProduct, updateProduct, deleteProduct, subscribeCert, cancelCert, promote, stopAd, addCode, updateCode, removeCode };
+  const value = { items, favs, followedShops, orders, productReviews, orderReports, submitOrderReport, confirmReceipt, addProductReview, user, add, setQty, remove, toggleFav, toggleFollowShop, total, count, login, loginGoogle, register, resetPass, logout, updateProfile, settings, updateSettings, placeOrder, updateOrder, sv, hasVerifiedKyc, notifs, notify, showActionFeedback, saveShop, updateShop, selectShop, addWithdrawal, addProduct, updateProduct, deleteProduct, subscribeCert, cancelCert, promote, stopAd, addCode, updateCode, removeCode };
   return (
     <Ctx.Provider value={value}>
       <View style={{ flex: 1 }}>
