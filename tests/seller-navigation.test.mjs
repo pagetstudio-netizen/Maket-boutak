@@ -5,6 +5,7 @@ import test from 'node:test';
 const appSource = readFileSync(new URL('../App.js', import.meta.url), 'utf8');
 const cartSource = readFileSync(new URL('../src/cart.js', import.meta.url), 'utf8');
 const homeSource = readFileSync(new URL('../src/screens/HomeScreen.js', import.meta.url), 'utf8');
+const productDetailSource = readFileSync(new URL('../src/screens/ProductScreen.js', import.meta.url), 'utf8');
 const shopProfileSource = readFileSync(new URL('../src/screens/SellerProfileScreen.js', import.meta.url), 'utf8');
 const sellerSharedSource = readFileSync(new URL('../src/screens/SellerShared.js', import.meta.url), 'utf8');
 const shopSource = readFileSync(new URL('../src/screens/SellerShopScreen.js', import.meta.url), 'utf8');
@@ -64,4 +65,12 @@ test('shop profiles support certification details, following, sharing and catalo
   assert.match(shopProfileSource, /\$\{window\.location\.origin\}\/boutique/);
   assert.match(cartSource, /followedShops/);
   assert.match(homeSource, /Produits de vos boutiques suivies/);
+});
+
+test('product details let buyers select thumbnails and swipe through the gallery', () => {
+  assert.match(productDetailSource, /p\?\.gallery/);
+  assert.match(productDetailSource, /p\?\.images/);
+  assert.match(productDetailSource, /gallery\.length > 1/);
+  assert.match(productDetailSource, /scrollToIndex\(\{ index, animated: true \}\)/);
+  assert.match(productDetailSource, /onMomentumScrollEnd/);
 });

@@ -3,4 +3,5 @@
 - [Seller payout confirmation](seller-payout-confirmation.md) — remind buyers who omit receipt confirmation; never release seller funds automatically.
 - [Seller setup and delivery terms](seller-setup-and-delivery.md) — create in three steps; configure required regional places afterward; show delivery details only when sellers add them.
 - [Shop profile and following](shop-profile-and-following.md) — show each shop’s own catalog, searchable categories, certification details, follow feed, and a share link using the current app domain.
+- [Product detail image gallery](product-detail-gallery.md) — when a product has multiple images, show selectable thumbnails above the title and sync them with left-right swiping.
 - [EAS package lock portability](eas-package-lock-portability.md) — check Expo package tarball URLs after Replit installs; EAS needs public registry URLs, not workspace-internal hosts.

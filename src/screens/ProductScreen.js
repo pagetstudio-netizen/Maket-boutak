@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, FlatList, Pressable, ScrollView, StyleSheet, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -21,6 +21,21 @@ export default function ProductScreen({ route, navigation }) {
     }
     : sellers.find((x) => x.id === p?.seller);
   const { width } = useWindowDimensions();
+  const gallery = useMemo(() => {
+    const source = Array.isArray(p?.gallery) && p.gallery.length
+      ? p.gallery
+      : Array.isArray(p?.images) && p.images.length
+        ? p.images
+        : p?.image ? [p.image] : [];
+    const unique = [...new Set(source.filter(Boolean))];
+    return unique.length ? unique : [null];
+  }, [p?.gallery, p?.images, p?.image]);
+  const galleryRef = useRef(null);
+  const [activeImageIndex, setActiveImageIndex] = useState(0);
+  useEffect(() => {
+    setActiveImageIndex(0);
+    galleryRef.current?.scrollToOffset({ offset: 0, animated: false });
+  }, [p?.id]);
   if (!p || !sel) {
     return (
       <SafeAreaView edges={['bottom']} style={{ flex: 1, backgroundColor: colors.canvas, alignItems: 'center', justifyContent: 'center', padding: 24 }}>
@@ -34,9 +49,58 @@ export default function ProductScreen({ route, navigation }) {
   return (
     <SafeAreaView edges={['bottom']} style={{ flex: 1, backgroundColor: colors.canvas }}>
       <ScrollView>
-        <FlatList horizontal pagingEnabled showsHorizontalScrollIndicator={false} data={p.gallery} keyExtractor={(_, i) => String(i)}
-          renderItem={({ item, index }) => <Img uri={item || p.image} icon={p.icon} n={(parseInt(p.id, 10) || 1) + index} size={90} style={{ width, height: 280 }} />} />
+        <FlatList
+          ref={galleryRef}
+          horizontal
+          pagingEnabled
+          showsHorizontalScrollIndicator={false}
+          data={gallery}
+          keyExtractor={(_, index) => String(index)}
+          getItemLayout={(_, index) => ({ length: width, offset: width * index, index })}
+          onMomentumScrollEnd={(event) => {
+            const nextIndex = Math.min(gallery.length - 1, Math.max(0, Math.round(event.nativeEvent.contentOffset.x / width)));
+            setActiveImageIndex(nextIndex);
+          }}
+          renderItem={({ item, index }) => (
+            <Img
+              uri={item || p.image}
+              icon={p.icon}
+              n={(parseInt(p.id, 10) || 1) + index}
+              size={90}
+              style={{ width, height: 280 }}
+            />
+          )}
+        />
         <View style={{ padding: 16 }}>
+          {gallery.length > 1 && (
+            <FlatList
+              horizontal
+              data={gallery}
+              keyExtractor={(_, index) => `thumb-${index}`}
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={s.thumbnailList}
+              renderItem={({ item, index }) => (
+                <Pressable
+                  onPress={() => {
+                    setActiveImageIndex(index);
+                    galleryRef.current?.scrollToIndex({ index, animated: true });
+                  }}
+                  style={[s.thumbnail, activeImageIndex === index && s.thumbnailSelected]}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: activeImageIndex === index }}
+                  accessibilityLabel={`Afficher l’image ${index + 1} sur ${gallery.length}`}
+                >
+                  <Img
+                    uri={item || p.image}
+                    icon={p.icon}
+                    n={(parseInt(p.id, 10) || 1) + index}
+                    size={23}
+                    style={s.thumbnailImage}
+                  />
+                </Pressable>
+              )}
+            />
+          )}
           <View style={s.r}><Text style={s.name}>{p.name}</Text>
             <Pressable onPress={() => toggleFav(p.id)} style={s.fav}><Ionicons name={f ? 'heart' : 'heart-outline'} size={22} color={f ? '#E11D48' : colors.black} /></Pressable></View>
           {p.rating != null && p.rating !== '' && Number.isFinite(Number(p.rating)) && <Rating r={Number(p.rating)} />}
@@ -89,6 +153,10 @@ export default function ProductScreen({ route, navigation }) {
 }
 const s = StyleSheet.create({
   r: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }, name: { fontSize: 23, fontWeight: '800', flex: 1, color: colors.forest },
+  thumbnailList: { gap: 9, paddingBottom: 14 },
+  thumbnail: { width: 58, height: 58, overflow: 'hidden', borderRadius: 12, borderWidth: 2, borderColor: colors.line },
+  thumbnailSelected: { borderColor: colors.forest },
+  thumbnailImage: { width: '100%', height: '100%', borderRadius: 9 },
   fav: { width: 44, height: 44, borderRadius: 16, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, alignItems: 'center', justifyContent: 'center' },
   price: { fontSize: 26, fontWeight: '900', color: colors.forest, marginVertical: 10 }, h: { fontSize: 18, fontWeight: '800', color: colors.forest, marginTop: 23, marginBottom: 10 },
   spec: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 10, borderBottomWidth: 1, borderColor: colors.line },
