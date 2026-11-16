@@ -1,11 +1,13 @@
 import React, { useMemo, useState } from 'react';
-import { FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors } from '../theme';
-import { useCart } from '../cart';
+import { ORDER_REPORT_REASONS, useCart } from '../cart';
 import { fcfa } from '../demo';
-import { Btn, Img } from '../ui';
+import { Btn, confirmAction, EmptyStateIllustration, Img, SelectField } from '../ui';
+import { canConfirmReceipt, getBuyerIdentity } from '../productReviews.mjs';
+import { hasBuyerConfirmedReceipt } from '../sellerLedger.mjs';
 
 const filters = ['Toutes', 'En cours', 'Livrées'];
 const statusIconColors = {
@@ -31,13 +33,14 @@ function StatusBadge({ status }) {
   return (
     <View style={[s.statusBadge, s[`status_${tone}`]]}>
       <Ionicons name={icon} size={13} color={statusIconColors[tone]} />
-      <Text style={[s.statusText, s[`statusText_${tone}`]]} numberOfLines={1}>{status || 'Confirmée'}</Text>
+      <Text style={[s.statusText, s[`statusText_${tone}`]]} numberOfLines={1}>{status || 'Statut non renseigné'}</Text>
     </View>
   );
 }
 
-function OrderCard({ order, onTrack }) {
+function OrderCard({ order, buyerId, onTrack, onReport, onConfirmReceipt }) {
   const items = Array.isArray(order.items) ? order.items : [];
+  const tone = statusTone(order.status);
   const itemCount = items.reduce((count, item) => count + (Number(item.q) || 1), 0);
   const previewItems = items.slice(0, 2);
   const hiddenItems = Math.max(0, items.length - previewItems.length);
@@ -91,14 +94,45 @@ function OrderCard({ order, onTrack }) {
         </View>
       </View>
 
-      {order.deliveryRequired && <Pressable
+      {tone !== 'delivered' && tone !== 'cancelled' && <Pressable
         style={s.trackButton}
         onPress={() => onTrack(order)}
         accessibilityRole="button"
-        accessibilityLabel={`${statusTone(order.status) === 'delivered' ? 'Voir' : 'Suivre'} la commande ${order.id}`}>
-        <Text style={s.trackButtonText}>{statusTone(order.status) === 'delivered' ? 'Voir le suivi' : 'Suivre ma commande'}</Text>
+        accessibilityLabel={`Suivre la commande ${order.id}`}>
+        <Text style={s.trackButtonText}>Suivre la commande</Text>
         <Ionicons name="arrow-forward" size={17} color={colors.forest} />
       </Pressable>}
+      {tone === 'delivered' && canConfirmReceipt(order, buyerId) && (
+        <Pressable
+          style={s.receiptButton}
+          onPress={() => onConfirmReceipt(order)}
+          accessibilityRole="button"
+          accessibilityLabel={`Confirmer la réception de la commande ${order.id}`}
+        >
+          <Ionicons name="checkmark-circle-outline" size={17} color={colors.forest} />
+          <Text style={s.receiptButtonText}>Confirmer la réception</Text>
+          <Ionicons name="chevron-forward" size={16} color={colors.forest} />
+        </Pressable>
+      )}
+      {tone === 'delivered' && hasBuyerConfirmedReceipt(order) && (
+        <View style={s.receiptConfirmed}>
+          <Ionicons name="checkmark-circle" size={16} color="#16844A" />
+          <Text style={s.receiptConfirmedText}>Réception confirmée · avis vérifié possible</Text>
+        </View>
+      )}
+      {tone === 'delivered' && order.buyerId === buyerId && !hasBuyerConfirmedReceipt(order) && !canConfirmReceipt(order, buyerId) && (
+        <Text style={s.receiptPendingNote}>La confirmation et les avis seront disponibles après validation du paiement.</Text>
+      )}
+      <Pressable
+        style={s.reportButton}
+        onPress={() => onReport(order)}
+        accessibilityRole="button"
+        accessibilityLabel={`Signaler un problème pour la commande ${order.id}`}
+      >
+        <Ionicons name="flag-outline" size={17} color="#A13D3D" />
+        <Text style={s.reportButtonText}>Signaler un problème</Text>
+        <Ionicons name="chevron-forward" size={16} color="#A13D3D" />
+      </Pressable>
     </View>
   );
 }
@@ -106,9 +140,7 @@ function OrderCard({ order, onTrack }) {
 function EmptyState({ hasOrders, onDiscover, onReset }) {
   return (
     <View style={s.emptyState}>
-      <View style={s.emptyIcon}>
-        <Ionicons name={hasOrders ? 'search-outline' : 'bag-handle-outline'} size={30} color={colors.forest} />
-      </View>
+      <EmptyStateIllustration variant={hasOrders ? 'lost' : 'default'} width={180} height={132} style={{ marginBottom: 9 }} />
       <Text style={s.emptyTitle}>{hasOrders ? 'Aucun résultat' : 'Aucune commande pour le moment'}</Text>
       <Text style={s.emptyDescription}>
         {hasOrders
@@ -123,13 +155,22 @@ function EmptyState({ hasOrders, onDiscover, onReset }) {
 }
 
 export function OrdersScreen({ navigation }) {
-  const { orders } = useCart();
+  const { orders, submitOrderReport, user, confirmReceipt } = useCart();
+  const buyerId = getBuyerIdentity(user);
+  const customerOrders = useMemo(
+    () => buyerId ? orders.filter((order) => order.buyerId === buyerId) : [],
+    [buyerId, orders],
+  );
   const [search, setSearch] = useState('');
   const [activeFilter, setActiveFilter] = useState('Toutes');
+  const [reportOrder, setReportOrder] = useState(null);
+  const [reportIssues, setReportIssues] = useState([]);
+  const [reportDetails, setReportDetails] = useState('');
+  const [reportError, setReportError] = useState('');
 
   const filteredOrders = useMemo(() => {
     const term = search.trim().toLocaleLowerCase('fr');
-    return orders.filter((order) => {
+    return customerOrders.filter((order) => {
       const items = Array.isArray(order.items) ? order.items : [];
       const matchesSearch = !term || [
         order.id,
@@ -142,10 +183,37 @@ export function OrdersScreen({ navigation }) {
         || (activeFilter === 'Livrées' ? tone === 'delivered' : tone !== 'delivered' && tone !== 'cancelled');
       return matchesSearch && matchesFilter;
     });
-  }, [activeFilter, orders, search]);
+  }, [activeFilter, customerOrders, search]);
 
-  const activeCount = orders.filter((order) => !['delivered', 'cancelled'].includes(statusTone(order.status))).length;
+  const activeCount = customerOrders.filter((order) => !['delivered', 'cancelled'].includes(statusTone(order.status))).length;
   const resetFilters = () => { setSearch(''); setActiveFilter('Toutes'); };
+  const openReport = (order) => {
+    setReportOrder(order);
+    setReportIssues([]);
+    setReportDetails('');
+    setReportError('');
+  };
+  const closeReport = () => {
+    setReportOrder(null);
+    setReportIssues([]);
+    setReportDetails('');
+    setReportError('');
+  };
+  const toggleReportIssue = (issue) => {
+    setReportIssues((current) => current.includes(issue)
+      ? current.filter((item) => item !== issue)
+      : [...current, issue]);
+    setReportError('');
+  };
+  const sendReport = () => {
+    if (!reportOrder || !reportIssues.length) {
+      setReportError('Sélectionnez au moins un problème.');
+      return;
+    }
+    const payload = { orderId: reportOrder.id, issues: reportIssues, details: reportDetails };
+    closeReport();
+    submitOrderReport(payload);
+  };
 
   return (
     <SafeAreaView edges={['top']} style={s.root}>
@@ -154,18 +222,18 @@ export function OrdersScreen({ navigation }) {
         <Text style={s.eyebrow}>MES ACHATS</Text>
           <Text style={s.title}>Mes commandes</Text>
           <Text style={s.subtitle}>
-            {orders.length
-              ? `${orders.length} commande${orders.length === 1 ? '' : 's'} · ${activeCount} en cours`
+          {customerOrders.length
+              ? `${customerOrders.length} commande${customerOrders.length === 1 ? '' : 's'} · ${activeCount} en cours`
               : 'Retrouvez ici vos commandes et leur état.'}
           </Text>
         </View>
         <View style={s.countBadge}>
           <Ionicons name="receipt-outline" size={17} color={colors.green} />
-          <Text style={s.countText}>{orders.length}</Text>
+          <Text style={s.countText}>{customerOrders.length}</Text>
         </View>
       </View>
 
-      {orders.length === 0 ? (
+      {customerOrders.length === 0 ? (
         <EmptyState hasOrders={false} onDiscover={() => navigation.navigate('Category', {})} />
       ) : (
         <>
@@ -188,19 +256,16 @@ export function OrdersScreen({ navigation }) {
                 </Pressable>
               )}
             </View>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.filterRow}>
-              {filters.map((filter) => (
-                <Pressable
-                  key={filter}
-                  style={[s.filterChip, activeFilter === filter && s.filterChipActive]}
-                  onPress={() => setActiveFilter(filter)}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: activeFilter === filter }}>
-                  <Text style={[s.filterText, activeFilter === filter && s.filterTextActive]}>{filter}</Text>
-                  {filter === 'Toutes' && <Text style={[s.filterCount, activeFilter === filter && s.filterCountActive]}>{orders.length}</Text>}
-                </Pressable>
-              ))}
-            </ScrollView>
+            <SelectField
+              label="Filtrer les commandes"
+              value={activeFilter}
+              options={filters.map((filter) => ({
+                value: filter,
+                label: filter,
+                description: filter === 'Toutes' ? `${customerOrders.length} commande(s)` : undefined,
+              }))}
+              onChange={setActiveFilter}
+            />
           </View>
 
           <View style={s.listHeader}>
@@ -214,7 +279,16 @@ export function OrdersScreen({ navigation }) {
             renderItem={({ item }) => (
               <OrderCard
                 order={item}
+                buyerId={buyerId}
                 onTrack={(selected) => navigation.navigate('Tracking', { orderId: selected.id })}
+                onReport={openReport}
+                onConfirmReceipt={(selected) => confirmAction({
+                  title: 'Confirmer la réception ?',
+                  message: `Confirmez uniquement si vous avez bien reçu et vérifié les articles de la commande ${selected.id}.`,
+                  confirmLabel: 'Oui, reçu',
+                  icon: 'checkmark-circle-outline',
+                  onConfirm: () => confirmReceipt(selected.id),
+                })}
               />
             )}
             ListEmptyComponent={<EmptyState hasOrders onReset={resetFilters} />}
@@ -223,6 +297,75 @@ export function OrdersScreen({ navigation }) {
           />
         </>
       )}
+      <Modal visible={Boolean(reportOrder)} transparent animationType="slide" onRequestClose={closeReport}>
+        <View style={s.reportOverlay}>
+          <Pressable
+            style={StyleSheet.absoluteFillObject}
+            onPress={closeReport}
+            accessibilityRole="button"
+            accessibilityLabel="Fermer le signalement"
+          />
+          <KeyboardAvoidingView
+            style={s.reportSheet}
+            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+            accessibilityViewIsModal
+          >
+            <View style={s.sheetHandle} />
+            <View style={s.reportHeader}>
+              <View style={s.reportIcon}><Ionicons name="flag-outline" size={22} color={colors.white} /></View>
+              <View style={s.reportHeaderCopy}>
+                <Text style={s.reportTitle}>Signaler un problème</Text>
+                <Text style={s.reportSubtitle}>Commande {reportOrder?.id}</Text>
+              </View>
+              <Pressable onPress={closeReport} style={s.reportClose} accessibilityRole="button" accessibilityLabel="Fermer">
+                <Ionicons name="close" size={21} color={colors.forest} />
+              </Pressable>
+            </View>
+            <Text style={s.reportPrompt}>Quels problèmes avez-vous rencontrés ?</Text>
+            <ScrollView style={s.reportReasons} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+              {ORDER_REPORT_REASONS.map((issue) => {
+                const selected = reportIssues.includes(issue);
+                return (
+                  <Pressable
+                    key={issue}
+                    style={[s.reportReason, selected && s.reportReasonSelected]}
+                    onPress={() => toggleReportIssue(issue)}
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked: selected }}
+                  >
+                    <View style={[s.reportCheckbox, selected && s.reportCheckboxSelected]}>
+                      {selected && <Ionicons name="checkmark" size={14} color={colors.white} />}
+                    </View>
+                    <Text style={[s.reportReasonText, selected && s.reportReasonTextSelected]}>{issue}</Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+            <TextInput
+              value={reportDetails}
+              onChangeText={setReportDetails}
+              placeholder="Précisions complémentaires (facultatif)"
+              placeholderTextColor={colors.muted}
+              style={s.reportInput}
+              multiline
+              maxLength={500}
+              textAlignVertical="top"
+              accessibilityLabel="Précisions sur le problème"
+            />
+            <Text style={s.reportPrivacyNote}>Le signalement est conservé dans cette session. Sa transmission à l’administrateur sera connectée ensuite.</Text>
+            {!!reportError && <Text style={s.reportError}>{reportError}</Text>}
+            <Pressable
+              style={[s.sendReportButton, !reportIssues.length && s.sendReportDisabled]}
+              onPress={sendReport}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: !reportIssues.length }}
+            >
+              <Ionicons name="send-outline" size={18} color={colors.green} />
+              <Text style={s.sendReportText}>Envoyer le signalement</Text>
+            </Pressable>
+          </KeyboardAvoidingView>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -238,13 +381,6 @@ const s = StyleSheet.create({
   tools: { paddingHorizontal: 16, paddingBottom: 8 },
   searchBox: { height: 46, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 13, borderRadius: 14, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white },
   searchInput: { flex: 1, minWidth: 0, paddingVertical: 0, color: colors.forest, fontSize: 14 },
-  filterRow: { gap: 8, paddingVertical: 12 },
-  filterChip: { minHeight: 34, flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 13, borderRadius: 18, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
-  filterChipActive: { backgroundColor: colors.softGreen, borderColor: colors.softGreen },
-  filterText: { color: colors.muted, fontSize: 12, fontWeight: '700' },
-  filterTextActive: { color: colors.forest },
-  filterCount: { color: colors.muted, fontSize: 10, fontWeight: '800' },
-  filterCountActive: { color: colors.forest },
   listHeader: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', paddingHorizontal: 18, paddingTop: 2, paddingBottom: 10 },
   listTitle: { color: colors.forest, fontSize: 18, fontWeight: '800' },
   resultCount: { color: colors.muted, fontSize: 11 },
@@ -282,6 +418,36 @@ const s = StyleSheet.create({
   totalValue: { color: colors.forest, fontSize: 12, fontWeight: '900' },
   trackButton: { minHeight: 42, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12, borderRadius: 12, backgroundColor: colors.softGreen },
   trackButtonText: { color: colors.forest, fontSize: 12, fontWeight: '800' },
+  receiptButton: { minHeight: 42, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: '#B9DDC1', backgroundColor: '#F0FAF4' },
+  receiptButtonText: { flex: 1, color: colors.forest, fontSize: 12, fontWeight: '800' },
+  receiptConfirmed: { minHeight: 38, flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 10, borderRadius: 11, backgroundColor: '#E6F1E8' },
+  receiptConfirmedText: { color: '#387A4C', fontSize: 11, fontWeight: '800' },
+  receiptPendingNote: { color: colors.muted, fontSize: 10, lineHeight: 15 },
+  reportButton: { minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, borderRadius: 12, backgroundColor: '#FFF5F4' },
+  reportButtonText: { flex: 1, color: '#A13D3D', fontSize: 12, fontWeight: '800' },
+  reportOverlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(13,23,18,0.5)' },
+  reportSheet: { maxHeight: '88%', paddingHorizontal: 18, paddingTop: 9, paddingBottom: 24, borderTopLeftRadius: 25, borderTopRightRadius: 25, backgroundColor: colors.white },
+  sheetHandle: { alignSelf: 'center', width: 42, height: 5, marginBottom: 14, borderRadius: 3, backgroundColor: '#D8DED9' },
+  reportHeader: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingBottom: 13, borderBottomWidth: 1, borderColor: colors.line },
+  reportIcon: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: colors.forest },
+  reportHeaderCopy: { flex: 1, minWidth: 0, gap: 3 },
+  reportTitle: { color: colors.forest, fontSize: 17, fontWeight: '900' },
+  reportSubtitle: { color: colors.muted, fontSize: 11 },
+  reportClose: { width: 35, height: 35, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: colors.softGreen },
+  reportPrompt: { color: colors.forest, fontSize: 13, fontWeight: '800', marginTop: 13, marginBottom: 7 },
+  reportReasons: { maxHeight: 280 },
+  reportReason: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 7, paddingHorizontal: 11, borderRadius: 12, backgroundColor: colors.surface, borderWidth: 1, borderColor: 'transparent' },
+  reportReasonSelected: { backgroundColor: '#F0FAF4', borderColor: '#A7DDBA' },
+  reportCheckbox: { width: 21, height: 21, alignItems: 'center', justifyContent: 'center', borderRadius: 7, borderWidth: 1.5, borderColor: '#AEBBB1', backgroundColor: colors.white },
+  reportCheckboxSelected: { borderColor: colors.forest, backgroundColor: colors.forest },
+  reportReasonText: { flex: 1, color: colors.forest, fontSize: 12, fontWeight: '600' },
+  reportReasonTextSelected: { fontWeight: '800' },
+  reportInput: { minHeight: 72, maxHeight: 100, padding: 11, borderRadius: 12, borderWidth: 1, borderColor: colors.line, color: colors.forest, fontSize: 12, backgroundColor: colors.white },
+  reportPrivacyNote: { color: colors.muted, fontSize: 10, lineHeight: 15, marginTop: 8 },
+  reportError: { color: '#A13D3D', fontSize: 11, fontWeight: '700', marginTop: 5 },
+  sendReportButton: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 11, borderRadius: 14, backgroundColor: colors.forest },
+  sendReportDisabled: { opacity: 0.48 },
+  sendReportText: { color: colors.white, fontSize: 13, fontWeight: '900' },
   emptyState: { flex: 1, minHeight: 290, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 26, paddingVertical: 32 },
   emptyIcon: { width: 64, height: 64, alignItems: 'center', justifyContent: 'center', borderRadius: 20, backgroundColor: colors.softGreen, marginBottom: 15 },
   emptyTitle: { color: colors.forest, fontSize: 19, fontWeight: '900', textAlign: 'center' },

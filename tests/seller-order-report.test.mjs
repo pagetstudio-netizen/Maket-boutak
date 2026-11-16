@@ -1,0 +1,28 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+
+const ordersScreen = readFileSync(new URL('../src/screens/OrdersScreen.js', import.meta.url), 'utf8');
+const cart = readFileSync(new URL('../src/cart.js', import.meta.url), 'utf8');
+
+test('each order can open a bottom-sheet report form with a close button', () => {
+  assert.match(ordersScreen, /Signaler un problème/);
+  assert.match(ordersScreen, /<Modal visible=\{Boolean\(reportOrder\)\} transparent animationType="slide"/);
+  assert.match(ordersScreen, /accessibilityLabel="Fermer"/);
+});
+
+test('a customer can select several report reasons and add optional details', () => {
+  assert.match(cart, /'Produit non reçu'/);
+  assert.match(cart, /'Produit différent du catalogue'/);
+  assert.match(cart, /'Produit différent de sa description'/);
+  assert.match(cart, /'Article endommagé ou défectueux'/);
+  assert.match(ordersScreen, /setReportIssues\(\(current\) => current\.includes\(issue\)/);
+  assert.match(ordersScreen, /maxLength=\{500\}/);
+});
+
+test('reports are associated with the order and admin delivery is not falsely claimed', () => {
+  assert.match(cart, /orderId,\s+issues: selectedIssues/);
+  assert.match(cart, /status: 'awaiting_admin_channel'/);
+  assert.match(cart, /L’envoi à l’administrateur n’est pas encore connecté/);
+  assert.match(ordersScreen, /Sa transmission à l’administrateur sera connectée ensuite/);
+});

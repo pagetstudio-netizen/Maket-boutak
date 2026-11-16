@@ -4,7 +4,7 @@ import { Ionicons, MaterialIcons } from '@expo/vector-icons';
 import { colors, accent } from '../theme';
 import { products, fcfa } from '../demo';
 import { useCart } from '../cart';
-import { Btn, confirmAction } from '../ui';
+import { Btn, confirmAction, EmptyStateIllustration, SelectField } from '../ui';
 import { SellerNotice, SellerPage } from './SellerShared';
 
 export { SellerShop } from './SellerShopScreen';
@@ -16,15 +16,12 @@ const In = ({ label, ...p }) => (
   <View style={{ gap: 6 }}>{label && <Text style={s.lab}>{label}</Text>}
     <TextInput style={[s.in, p.multiline && { height: 90, textAlignVertical: 'top', paddingTop: 12 }]} placeholderTextColor={colors.muted} {...p} /></View>
 );
-const Chip = ({ t, on, onPress, dot }) => (
-  <Pressable onPress={onPress} style={[s.chip, on && s.on]}>{dot && <View style={[s.dot, { backgroundColor: dot }]} />}<Text style={{ fontWeight: '600', color: on ? colors.green : colors.black }}>{t}</Text></Pressable>
-);
 const Page = ({ children, navigation }) => <SellerPage navigation={navigation} active="more">{children}</SellerPage>;
 const Note = ({ t }) => <Text style={{ color: colors.muted, fontSize: 12, textAlign: 'center', lineHeight: 18 }}>{t}</Text>;
 const Wrap = ({ children }) => <View style={s.c}>{children}</View>;
 const Pay = ({ m, setM, n, setN }) => (
-  <View style={{ gap: 10 }}><Text style={s.lab}>Paiement</Text>
-    <View style={{ flexDirection: 'row', gap: 8 }}>{['T-Money', 'Flooz'].map((x) => <Chip key={x} t={x} on={m === x} onPress={() => setM(x)} />)}</View>
+  <View style={{ gap: 10 }}>
+    <SelectField label="Opérateur de paiement" value={m} options={['T-Money', 'Flooz']} onChange={setM} />
     <In placeholder={`Numéro ${m}`} keyboardType="phone-pad" value={n} onChangeText={setN} /></View>
 );
 
@@ -62,13 +59,13 @@ export function SellerAds({ navigation }) {
   return (
     <Page navigation={navigation}>
       <View style={s.hero}><Ionicons name="megaphone" size={34} color={colors.green} /><Text style={{ color: colors.white, fontSize: 20, fontWeight: '800' }}>TEKO Ads</Text><Text style={{ color: colors.muted, textAlign: 'center' }}>Mettez vos produits en avant sur l'accueil.</Text></View>
-      {mine.length === 0 ? <Note t="Publiez d'abord un produit pour le promouvoir." /> : <>
-        <Text style={s.lab}>Produit à promouvoir</Text><View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>{mine.map((p) => <Chip key={p.id} t={p.name} on={pid === p.id} onPress={() => setPid(p.id)} />)}</View>
-        <Text style={s.lab}>Durée</Text><View style={{ flexDirection: 'row', gap: 8 }}>{plans.map(([t, pr], i) => <Chip key={t} t={`${t} • ${fcfa(pr)}`} on={plan === i} onPress={() => setPlan(i)} />)}</View>
+      {mine.length === 0 ? <View style={{ alignItems: 'center', gap: 8 }}><EmptyStateIllustration variant="default" width={160} height={120} /><Note t="Publiez d'abord un produit pour le promouvoir." /></View> : <>
+        <SelectField label="Produit à promouvoir" value={pid} options={mine.map((product) => ({ value: product.id, label: product.name }))} onChange={setPid} placeholder="Choisir un produit" searchable />
+        <SelectField label="Durée de la campagne" value={plan} options={plans.map(([duration, price], index) => ({ value: index, label: duration, description: fcfa(price) }))} onChange={setPlan} />
         <Pay m={m} setM={setM} n={n} setN={setN} />
         <Btn t={`Payer ${fcfa(plans[plan][1])}`} icon="rocket-outline" style={{ opacity: pid && n.length >= 8 ? 1 : 0.4 }} onPress={() => pid && n.length >= 8 && promote(pid, plans[plan][2], plans[plan][1])} /></>}
       {sv.ads.length > 0 && <Text style={s.lab}>Campagnes actives</Text>}
-      {sv.ads.map((a) => <View key={a.id} style={s.card}><Ionicons name="megaphone-outline" size={22} /><View style={{ flex: 1 }}><Text style={{ fontWeight: '700' }}>{a.name}</Text><Text style={{ color: colors.muted }}>{a.days} jours • {fcfa(a.price)}</Text></View><Pressable onPress={() => confirmAction({ title: 'Arrêter cette publicité ?', message: `La campagne « ${a.name} » sera retirée des publicités actives.`, confirmLabel: 'Arrêter', onConfirm: () => stopAd(a.id) })} accessibilityRole="button" accessibilityLabel={`Arrêter la publicité ${a.name}`}><Text style={{ fontWeight: '700', color: '#E11D48' }}>Arrêter</Text></Pressable></View>)}
+      {sv.ads.map((a) => <View key={a.id} style={s.card}><Ionicons name="megaphone-outline" size={22} /><View style={{ flex: 1 }}><Text style={{ fontWeight: '700' }}>{a.name}</Text><Text style={{ color: colors.muted }}>{a.days} jours • {fcfa(a.price)}</Text></View><Pressable onPress={() => confirmAction({ title: 'Arrêter cette publicité ?', message: `La campagne « ${a.name} » sera retirée des publicités actives.`, confirmLabel: 'Arrêter', icon: 'megaphone-outline', onConfirm: () => stopAd(a.id) })} accessibilityRole="button" accessibilityLabel={`Arrêter la publicité ${a.name}`}><Text style={{ fontWeight: '700', color: '#E11D48' }}>Arrêter</Text></Pressable></View>)}
     </Page>
   );
 }
@@ -93,16 +90,19 @@ export function SellerCert({ navigation }) {
 }
 
 export function SellerReviews({ navigation }) {
-  const list = products.filter((p) => p.seller === 'me').flatMap((p) => p.reviews.map((r) => ({ p, r })));
+  const { sv, productReviews } = useCart();
+  const sellerProducts = new Map((sv.products || []).map((product) => [String(product.id), product]));
+  const list = productReviews
+    .filter((review) => sellerProducts.has(String(review.productId)))
+    .map((review) => ({ p: sellerProducts.get(String(review.productId)), review }));
   return (
-    <Page navigation={navigation}>{list.length === 0 && <Note t="Aucun avis client pour le moment. Les avis de vos acheteurs apparaîtront ici." />}
-      {list.map(({ p, r }, i) => <View key={i} style={s.card}><View style={{ flex: 1 }}><Text style={{ fontWeight: '700' }}>{r[0]} • {r[1]}/5</Text><Text style={{ color: colors.muted }}>{r[2]}</Text><Text style={{ fontSize: 12 }}>{p.name}</Text></View></View>)}</Page>
+    <Page navigation={navigation}>{list.length === 0 && <View style={{ alignItems: 'center', gap: 8, paddingVertical: 12 }}><EmptyStateIllustration variant="default" width={170} height={125} /><Note t="Aucun avis client pour le moment. Les avis de vos acheteurs apparaîtront ici." /></View>}
+      {list.map(({ p, review }) => <View key={review.id} style={s.card}><View style={{ flex: 1, gap: 4 }}><Text style={{ fontWeight: '700' }}>{review.buyerName} • {review.rating}/5</Text><Text style={{ color: colors.muted }}>{review.comment || 'Note laissée sans commentaire.'}</Text><Text style={{ fontSize: 12 }}>{p.name} · Achat vérifié · {review.orderId}</Text></View></View>)}</Page>
   );
 }
 const s = StyleSheet.create({
   c: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 14, backgroundColor: colors.canvas }, t: { fontSize: 23, fontWeight: '800', textAlign: 'center', color: colors.forest },
   lab: { fontWeight: '800', fontSize: 14, color: colors.forest }, in: { backgroundColor: colors.white, borderColor: colors.line, borderWidth: 1, borderRadius: 15, height: 52, paddingHorizontal: 14 },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, height: 39, borderRadius: 14, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line }, on: { backgroundColor: colors.forest, borderColor: colors.forest }, dot: { width: 12, height: 12, borderRadius: 6 },
   card: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 18, padding: 13 },
   hero: { backgroundColor: colors.forest, borderRadius: 22, padding: 22, alignItems: 'center', gap: 7 },
 });

@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme';
 import { fcfa } from '../demo';
 import { useCart } from '../cart';
+import { EmptyStateIllustration } from '../ui';
 import { SellerPage } from './SellerShared';
 import { getSellerOrders } from './SellerFinanceScreens';
 
@@ -120,7 +121,7 @@ export default function SellerScreen({ navigation }) {
       {sellerOrders.length === 0
         ? (
           <View style={s.empty}>
-            <View style={s.emptyIcon}><Ionicons name="receipt-outline" size={23} color={colors.forest} /></View>
+            <EmptyStateIllustration variant="default" width={66} height={54} />
             <View style={s.emptyCopy}>
               <Text style={s.emptyTitle}>Pas encore de commande</Text>
               <Text style={s.emptyText}>Les commandes associées à vos produits apparaîtront ici.</Text>

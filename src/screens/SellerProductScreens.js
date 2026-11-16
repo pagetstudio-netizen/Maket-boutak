@@ -2,11 +2,15 @@ import React, { useEffect, useState } from 'react';
 import { Image, Modal, Pressable, ScrollView, Text, View, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
+import * as DocumentPicker from 'expo-document-picker';
+import * as FileSystem from 'expo-file-system/legacy';
 import { colors } from '../theme';
 import { categories, fcfa } from '../demo';
 import { useCart } from '../cart';
-import { Btn, confirmAction, Img } from '../ui';
+import { Btn, confirmAction, EmptyStateIllustration, Img, SelectField } from '../ui';
 import { SellerField, SellerNotice, SellerPage, SellerSectionTitle } from './SellerShared';
+import { calculateProductPrice, hasProductDiscount, productDiscountLabel } from '../productPricing';
+import { DIGITAL_PRODUCT_FORMATS, DIGITAL_STORE_CATEGORY, formatFileSize, validateDigitalFile } from '../digitalProducts.mjs';
 
 const colorsList = [
   ['Noir', '#111827'], ['Blanc', '#E5E7EB'], ['Rouge', '#EF4444'], ['Bleu', '#3B82F6'],
@@ -22,6 +26,7 @@ export function SellerProducts({ navigation }) {
     title: 'Supprimer ce produit ?',
     message: `${product.name} sera retiré de votre liste de produits.`,
     confirmLabel: 'Supprimer',
+    icon: 'cube-outline',
     onConfirm: () => deleteProduct(product.id),
   });
 
@@ -32,7 +37,7 @@ export function SellerProducts({ navigation }) {
       </SellerNotice>
       {!sv.shop ? (
         <View style={s.empty}>
-          <Ionicons name="storefront-outline" size={42} color={colors.forest} />
+          <EmptyStateIllustration variant="default" width={180} height={132} />
           <Text style={s.emptyTitle}>Créez d’abord votre boutique</Text>
           <Text style={s.emptyText}>Les produits seront rattachés à cette boutique.</Text>
           <Btn t="Configurer ma boutique" icon="arrow-forward" onPress={() => navigation.navigate('SellerShop')} />
@@ -47,7 +52,7 @@ export function SellerProducts({ navigation }) {
           <SellerSectionTitle>Mes produits · {products.length}</SellerSectionTitle>
           {products.length === 0 ? (
             <View style={s.empty}>
-              <Ionicons name="cube-outline" size={42} color={colors.muted} />
+              <EmptyStateIllustration variant="default" width={180} height={132} />
               <Text style={s.emptyTitle}>Aucun produit pour le moment</Text>
               <Text style={s.emptyText}>Ajoutez des photos, un prix, le stock et les caractéristiques du produit.</Text>
             </View>
@@ -62,6 +67,8 @@ export function SellerProducts({ navigation }) {
               <View style={s.productCopy}>
                 <Text style={s.productName} numberOfLines={1}>{product.name}</Text>
                 <Text style={s.productMeta} numberOfLines={1}>{product.category || product.cat} · {fcfa(product.price)}</Text>
+                {product.productType === 'digital' && <Text style={s.digitalProductMeta} numberOfLines={1}>Numérique · {product.digitalFile?.name || 'Fichier à vérifier'}</Text>}
+                {hasProductDiscount(product) && <Text style={s.productDiscountMeta}>{fcfa(product.oldPrice)} · {productDiscountLabel(product)}</Text>}
                 <Text style={s.productMeta}>Stock : {product.stock ?? product.qty ?? 0} · Non publié</Text>
               </View>
               <Pressable
@@ -100,9 +107,42 @@ export function SellerProductForm({ navigation, route }) {
   const { sv, addProduct, updateProduct } = useCart();
   const productId = route?.params?.productId;
   const existing = (sv.products || []).find((item) => item.id === productId);
+  const selectedShopCategories = Array.isArray(sv.shop?.categories) && sv.shop.categories.length
+    ? sv.shop.categories
+    : sv.shop?.category ? [sv.shop.category] : [];
+  const hasExplicitStoreCategories = selectedShopCategories.length > 0;
+  const productCategoryOptions = categories.filter((item) => (
+    item.name !== DIGITAL_STORE_CATEGORY
+    && (!hasExplicitStoreCategories
+      || selectedShopCategories.includes(item.name)
+      || item.name === existing?.category
+      || item.name === existing?.cat)
+  ));
+  const existingDigitalAsset = existing?.digitalFile?.assetId
+    ? (sv.digitalAssets || []).find((asset) => asset.id === existing.digitalFile.assetId)
+    : null;
+  const shopAllowsDigital = Boolean(
+    sv.shop?.digitalSalesEnabled
+    || selectedShopCategories.includes(DIGITAL_STORE_CATEGORY)
+    || existing?.productType === 'digital',
+  );
+  const initialProductType = existing?.productType || (shopAllowsDigital && productCategoryOptions.length === 0 ? 'digital' : 'physical');
+  const existingDiscount = hasProductDiscount(existing);
+  const existingDiscountType = existing?.promoType === 'fixed' ? 'fixed' : 'percent';
+  const existingDiscountValue = existingDiscount
+    ? String(existingDiscountType === 'fixed'
+      ? existing.promoValue ?? (existing.oldPrice - existing.price)
+      : existing.promoValue ?? existing.promo)
+    : '';
   const [name, setName] = useState(existing?.name || '');
-  const [category, setCategory] = useState(existing?.category || existing?.cat || categories[0].name);
-  const [price, setPrice] = useState(existing?.price != null ? String(existing.price) : '');
+  const [category, setCategory] = useState(existing?.category || existing?.cat || productCategoryOptions[0]?.name || categories[0].name);
+  const [productType, setProductType] = useState(initialProductType);
+  const [digitalFormat, setDigitalFormat] = useState(existing?.digitalFormat || 'pdf');
+  const [digitalFile, setDigitalFile] = useState(existingDigitalAsset || null);
+  const [price, setPrice] = useState(existingDiscount ? String(existing.oldPrice) : existing?.price != null ? String(existing.price) : '');
+  const [discountEnabled, setDiscountEnabled] = useState(existingDiscount);
+  const [discountType, setDiscountType] = useState(existingDiscountType);
+  const [discountValue, setDiscountValue] = useState(existingDiscountValue);
   const [stock, setStock] = useState(existing?.stock != null ? String(existing.stock) : String(existing?.qty ?? 0));
   const [description, setDescription] = useState(existing?.description || existing?.desc || '');
   const [images, setImages] = useState(existing?.images || existing?.gallery?.filter(Boolean) || (existing?.image ? [existing.image] : []));
@@ -118,6 +158,7 @@ export function SellerProductForm({ navigation, route }) {
       : [{ name: '', value: '' }],
   );
   const [imageError, setImageError] = useState('');
+  const [digitalFileError, setDigitalFileError] = useState('');
   const [error, setError] = useState('');
   const [previewOpen, setPreviewOpen] = useState(false);
   useEffect(() => {
@@ -151,18 +192,76 @@ export function SellerProductForm({ navigation, route }) {
     }
   };
 
+  const pickDigitalFile = async () => {
+    setDigitalFileError('');
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: '*/*',
+        copyToCacheDirectory: true,
+        multiple: false,
+      });
+      if (result.canceled) return;
+      const asset = result.assets?.[0];
+      if (!asset?.uri || !asset.name) {
+        setDigitalFileError('Le fichier sélectionné ne peut pas être lu.');
+        return;
+      }
+      const validationError = validateDigitalFile(asset);
+      if (validationError) {
+        setDigitalFileError(validationError);
+        return;
+      }
+      let uri = asset.uri;
+      if (FileSystem.cacheDirectory && !uri.startsWith('blob:')) {
+        const directory = `${FileSystem.cacheDirectory}teko-digital/`;
+        await FileSystem.makeDirectoryAsync(directory, { intermediates: true });
+        const safeName = asset.name.replace(/[^a-z0-9._-]/gi, '_');
+        const destination = `${directory}${Date.now()}-${safeName}`;
+        await FileSystem.copyAsync({ from: uri, to: destination });
+        uri = destination;
+      }
+      setDigitalFile({
+        id: `digital-${Date.now()}`,
+        name: asset.name,
+        uri,
+        mimeType: asset.mimeType || null,
+        size: Number(asset.size) || null,
+        localOnly: true,
+      });
+    } catch {
+      setDigitalFileError('Impossible d’importer ce fichier. Réessayez depuis votre appareil.');
+    }
+  };
+
   const setAttribute = (index, key, value) => {
     setAttributes((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, [key]: value } : item));
   };
   const parsedPrice = Number(price);
+  const parsedDiscount = Number(discountValue);
+  const discountCalculation = discountEnabled
+    ? calculateProductPrice(parsedPrice, discountType, parsedDiscount)
+    : { valid: true, discountAmount: 0, finalPrice: parsedPrice };
+  const discountAmount = discountCalculation.discountAmount;
+  const finalPrice = discountCalculation.finalPrice;
+  const discountPreviewProduct = {
+    price: finalPrice,
+    oldPrice: discountEnabled ? parsedPrice : 0,
+    promoType: discountEnabled ? discountType : null,
+    promoValue: discountEnabled ? parsedDiscount : 0,
+    promo: discountEnabled && discountType === 'percent' ? parsedDiscount : 0,
+  };
   const parsedStock = Number(stock);
   const parsedDeliveryFee = Number(deliveryFee);
   const normalizedDeliveryTime = deliveryTime === 'Personnalisé' ? customDeliveryTime.trim() : deliveryTime;
+  const productCategory = productType === 'digital' ? DIGITAL_STORE_CATEGORY : category;
+  const discountValid = !discountEnabled || discountCalculation.valid;
   const ready = name.trim().length >= 2
     && Number.isInteger(parsedPrice) && parsedPrice > 0
+    && discountValid
     && Number.isInteger(parsedStock) && parsedStock >= 0
     && description.trim().length >= 5
-    && images.length > 0;
+    && images.length > 0
+    && (productType !== 'digital' || Boolean(digitalFile));
 
   const save = () => {
     if (!sv.shop) {
@@ -171,45 +270,68 @@ export function SellerProductForm({ navigation, route }) {
     }
     if (name.trim().length < 2) return setError('Saisissez un nom de produit (2 caractères minimum).');
     if (!Number.isInteger(parsedPrice) || parsedPrice <= 0) return setError('Saisissez un prix entier supérieur à 0 FCFA.');
+    if (discountEnabled && !discountCalculation.valid) return setError(discountCalculation.error);
     if (!Number.isInteger(parsedStock) || parsedStock < 0) return setError('Le stock doit être un nombre entier positif ou nul.');
     if (description.trim().length < 5) return setError('Ajoutez une description d’au moins 5 caractères.');
     if (!images.length) return setError('Importez au moins une photo du produit.');
-    if (deliveryTime === 'Personnalisé' && !customDeliveryTime.trim()) return setError('Indiquez le délai personnalisé ou retirez cette sélection.');
+    if (productType === 'digital' && !shopAllowsDigital) return setError('Ajoutez « Produits digitaux » aux catégories de votre boutique avant de créer ce produit.');
+    if (productType === 'physical' && productCategoryOptions.length === 0) return setError('Ajoutez une catégorie de produits physiques aux catégories de votre boutique.');
+    if (productType === 'digital' && !digitalFile) return setError('Importez le fichier numérique à remettre après validation du paiement.');
+    if (productType === 'physical' && deliveryTime === 'Personnalisé' && !customDeliveryTime.trim()) return setError('Indiquez le délai personnalisé ou retirez cette sélection.');
     setError('');
 
     const normalizedAttributes = attributes
       .map((item) => ({ name: item.name.trim(), value: item.value.trim() }))
       .filter((item) => item.name && item.value);
     const normalizedSizes = sizes.split(',').map((item) => item.trim()).filter(Boolean);
-    if (deliveryFee.trim() && (!Number.isInteger(parsedDeliveryFee) || parsedDeliveryFee < 0)) {
+    if (productType === 'physical' && deliveryFee.trim() && (!Number.isInteger(parsedDeliveryFee) || parsedDeliveryFee < 0)) {
       return setError('Les frais de livraison doivent être un montant entier positif ou nul.');
     }
+    const digitalAssetId = productType === 'digital'
+      ? digitalFile?.id || existing?.digitalFile?.assetId || `digital-${Date.now()}`
+      : null;
     const next = {
       ...(existing || {}),
       id: existing?.id || `seller-${Date.now()}`,
       name: name.trim(),
-      category,
-      cat: category,
+      productType,
+      digitalFormat: productType === 'digital' ? digitalFormat : null,
+      digitalFile: productType === 'digital' && digitalFile ? {
+        assetId: digitalAssetId,
+        name: digitalFile.name,
+        mimeType: digitalFile.mimeType || null,
+        size: Number(digitalFile.size) || null,
+        localOnly: true,
+      } : null,
+      digitalAsset: productType === 'digital' && digitalFile
+        ? { ...digitalFile, id: digitalAssetId }
+        : null,
+      category: productCategory,
+      cat: productCategory,
       description: description.trim(),
       desc: description.trim(),
-      price: parsedPrice,
+      price: finalPrice,
+      basePrice: parsedPrice,
       stock: parsedStock,
       qty: parsedStock,
       seller: 'me',
       rating: existing?.rating || 0,
-      icon: categories.find((item) => item.name === category)?.icon || 'cube-outline',
+      icon: categories.find((item) => item.name === productCategory)?.icon || 'cube-outline',
       image: images[0],
       images,
       gallery: images,
       variants: { colors: selectedColors, sizes: normalizedSizes },
-      deliveryTime: normalizedDeliveryTime,
-      deliveryFee: deliveryFee.trim() ? parsedDeliveryFee : null,
-      deliveryInstructions: deliveryInstructions.trim(),
+      deliveryTime: productType === 'physical' ? normalizedDeliveryTime : '',
+      deliveryFee: productType === 'physical' && deliveryFee.trim() ? parsedDeliveryFee : null,
+      deliveryInstructions: productType === 'physical' ? deliveryInstructions.trim() : '',
       attributes: normalizedAttributes,
       specs: normalizedAttributes.map((item) => [item.name, item.value]),
       status: 'draft',
-      promo: 0,
-      oldPrice: 0,
+      promo: discountEnabled && discountType === 'percent' ? parsedDiscount : 0,
+      promoType: discountEnabled ? discountType : null,
+      promoValue: discountEnabled ? parsedDiscount : 0,
+      discountAmount: discountEnabled ? discountAmount : 0,
+      oldPrice: discountEnabled ? parsedPrice : 0,
     };
     if (existing) updateProduct(existing.id, next);
     else addProduct(next);
@@ -239,23 +361,75 @@ export function SellerProductForm({ navigation, route }) {
         onChangeText={(value) => { setName(value); setError(''); }}
         maxLength={90}
       />
-      <SellerSectionTitle>Catégorie</SellerSectionTitle>
-      <View style={s.chips}>
-        {categories.map((item) => (
-          <Pressable
-            key={item.name}
-            onPress={() => setCategory(item.name)}
-            style={[s.chip, category === item.name && s.chipSelected]}
-            accessibilityRole="button"
-            accessibilityState={{ selected: category === item.name }}
-          >
-            <Text style={[s.chipText, category === item.name && s.chipTextSelected]}>{item.name}</Text>
-          </Pressable>
-        ))}
-      </View>
+      <Text style={s.helper}>Choisissez si l’article est physique ou à télécharger.</Text>
+      <SelectField
+        label="Type de produit"
+        value={productType}
+        options={[
+          { value: 'physical', label: 'Produit physique', description: 'Article remis directement à l’acheteur.', icon: 'cube-outline' },
+          ...(shopAllowsDigital ? [{ value: 'digital', label: 'Produit numérique', description: 'Fichier à télécharger après un paiement vérifié.', icon: 'cloud-download-outline' }] : []),
+        ]}
+        onChange={(value) => {
+          setProductType(value);
+          if (value === 'digital') setCategory(DIGITAL_STORE_CATEGORY);
+          else if (category === DIGITAL_STORE_CATEGORY) setCategory(productCategoryOptions[0]?.name || '');
+          setError('');
+        }}
+      />
+      {!shopAllowsDigital && (
+        <Pressable onPress={() => navigation.navigate('SellerShop')} accessibilityRole="button">
+          <Text style={s.inlineLink}>Modifier ma boutique pour activer les produits digitaux</Text>
+        </Pressable>
+      )}
+      {productType === 'digital' ? (
+        <SelectField
+          label="Catégorie"
+          value={DIGITAL_STORE_CATEGORY}
+          options={[{ value: DIGITAL_STORE_CATEGORY, label: DIGITAL_STORE_CATEGORY, icon: 'cloud-download-outline' }]}
+          disabled
+        />
+      ) : (
+        <SelectField
+          label="Catégorie"
+          value={category}
+          options={productCategoryOptions.map((item) => ({ value: item.name, label: item.name, icon: item.icon }))}
+          onChange={setCategory}
+          searchable
+        />
+      )}
+      {productType === 'digital' && (
+        <>
+          <SelectField
+            label="Format du produit numérique"
+            value={digitalFormat}
+            options={DIGITAL_PRODUCT_FORMATS}
+            onChange={setDigitalFormat}
+          />
+          <SellerSectionTitle>Fichier à remettre</SellerSectionTitle>
+          <Text style={s.helper}>PDF, EPUB, ZIP, MP4, MP3, PPTX ou DOCX · 100 Mo maximum.</Text>
+          <Btn light t={digitalFile ? 'Remplacer le fichier' : 'Importer le fichier'} icon="document-attach-outline" onPress={pickDigitalFile} />
+          {!!digitalFileError && <Text style={s.errorText}>{digitalFileError}</Text>}
+          {digitalFile && (
+            <View style={s.digitalFileCard}>
+              <View style={s.digitalFileIcon}><Ionicons name="document-text-outline" size={21} color={colors.forest} /></View>
+              <View style={s.digitalFileCopy}>
+                <Text style={s.digitalFileName} numberOfLines={1}>{digitalFile.name}</Text>
+                <Text style={s.digitalFileSize}>{formatFileSize(digitalFile.size)} · copie locale temporaire</Text>
+              </View>
+              <Pressable onPress={() => setDigitalFile(null)} accessibilityRole="button" accessibilityLabel="Retirer le fichier numérique">
+                <Ionicons name="close-circle" size={21} color={colors.muted} />
+              </Pressable>
+            </View>
+          )}
+          <View style={s.digitalSecurityNote}>
+            <Ionicons name="lock-closed-outline" size={17} color={colors.forest} />
+            <Text style={s.digitalSecurityText}>Cette copie temporaire n’est pas encore conservée de façon durable ni diffusée aux acheteurs. La remise après achat demandera un paiement vérifié et un stockage privé.</Text>
+          </View>
+        </>
+      )}
       <SellerField
-        label="Description *"
-        placeholder="Décrivez la matière, l’usage, la taille et les détails utiles."
+        label={productType === 'digital' ? 'Description du produit *' : 'Description *'}
+        placeholder={productType === 'digital' ? 'Décrivez le contenu, le format et ce que l’acheteur recevra.' : 'Décrivez la matière, l’usage, la taille et les détails utiles.'}
         value={description}
         onChangeText={(value) => { setDescription(value); setError(''); }}
         multiline
@@ -264,7 +438,7 @@ export function SellerProductForm({ navigation, route }) {
       <View style={s.twoCols}>
         <View style={{ flex: 1 }}>
           <SellerField
-            label="Prix (FCFA) *"
+            label="Prix normal (FCFA) *"
             placeholder="Ex. 12000"
             value={price}
             onChangeText={(value) => { setPrice(value.replace(/[^\d]/g, '')); setError(''); }}
@@ -273,7 +447,7 @@ export function SellerProductForm({ navigation, route }) {
         </View>
         <View style={{ flex: 1 }}>
           <SellerField
-            label="Stock *"
+            label={productType === 'digital' ? 'Quantité disponible *' : 'Stock *'}
             placeholder="0"
             value={stock}
             onChangeText={(value) => { setStock(value.replace(/[^\d]/g, '')); setError(''); }}
@@ -281,22 +455,67 @@ export function SellerProductForm({ navigation, route }) {
           />
         </View>
       </View>
+      <Pressable
+        style={[s.discountToggle, discountEnabled && s.discountToggleActive]}
+        onPress={() => { setDiscountEnabled((enabled) => !enabled); setError(''); }}
+        accessibilityRole="switch"
+        accessibilityState={{ checked: discountEnabled }}
+      >
+        <View style={[s.discountToggleIcon, discountEnabled && s.discountToggleIconActive]}>
+          <Ionicons name={discountEnabled ? 'pricetag' : 'pricetag-outline'} size={19} color={discountEnabled ? colors.white : colors.forest} />
+        </View>
+        <View style={s.discountToggleCopy}>
+          <Text style={s.discountToggleTitle}>Ajouter une réduction</Text>
+          <Text style={s.discountToggleHelp}>Le prix réduit sera affiché aux clients.</Text>
+        </View>
+        <Ionicons name={discountEnabled ? 'checkmark-circle' : 'ellipse-outline'} size={23} color={discountEnabled ? colors.forest : colors.muted} />
+      </Pressable>
+      {discountEnabled && (
+        <View style={s.discountEditor}>
+          <SelectField
+            label="Type de réduction"
+            value={discountType}
+            options={[
+              { value: 'percent', label: 'Pourcentage (%)' },
+              { value: 'fixed', label: 'Montant (FCFA)' },
+            ]}
+            onChange={(value) => { setDiscountType(value); setError(''); }}
+          />
+          <SellerField
+            label={discountType === 'percent' ? 'Réduction en pourcentage *' : 'Montant de la réduction (FCFA) *'}
+            placeholder={discountType === 'percent' ? 'Ex. 15' : 'Ex. 2000'}
+            value={discountValue}
+            onChangeText={(value) => { setDiscountValue(value.replace(/[^\d]/g, '')); setError(''); }}
+            keyboardType="number-pad"
+          />
+          {discountEnabled && discountAmount > 0 && finalPrice > 0 && (
+            <View style={s.discountPreview}>
+              <View style={s.discountPreviewCopy}>
+                <Text style={s.discountPreviewTitle}>Prix après réduction</Text>
+                <Text style={s.discountPreviewMeta}>Prix normal : {fcfa(parsedPrice)}</Text>
+              </View>
+              <View style={s.discountPreviewPrice}>
+                <Text style={s.discountPreviewSavings}>{productDiscountLabel(discountPreviewProduct)}</Text>
+                <Text style={s.discountPreviewFinal}>{fcfa(finalPrice)}</Text>
+              </View>
+            </View>
+          )}
+        </View>
+      )}
 
+      {productType === 'physical' && <>
       <SellerSectionTitle>Livraison et remise (facultatif)</SellerSectionTitle>
       <Text style={s.helper}>Ces informations ne seront affichées aux clients que si vous les renseignez.</Text>
-      <View style={s.chips}>
-        {deliveryOptions.map((option) => (
-          <Pressable
-            key={option}
-            onPress={() => setDeliveryTime(deliveryTime === option ? '' : option)}
-            style={[s.chip, deliveryTime === option && s.chipSelected]}
-            accessibilityRole="button"
-            accessibilityState={{ selected: deliveryTime === option }}
-          >
-            <Text style={[s.chipText, deliveryTime === option && s.chipTextSelected]}>{option}</Text>
-          </Pressable>
-        ))}
-      </View>
+      <SelectField
+        label="Délai de remise"
+        value={deliveryTime}
+        options={[
+          { value: '', label: 'Ne pas préciser', description: 'Les modalités restent à convenir.' },
+          ...deliveryOptions.map((option) => ({ value: option, label: option })),
+        ]}
+        onChange={setDeliveryTime}
+        placeholder="Choisir un délai"
+      />
       {deliveryTime === 'Personnalisé' && (
         <SellerField
           label="Délai personnalisé"
@@ -321,9 +540,10 @@ export function SellerProductForm({ navigation, route }) {
         maxLength={240}
         multiline
       />
+      </>}
 
-      <SellerSectionTitle>Photos du produit · {images.length}/{MAX_IMAGES}</SellerSectionTitle>
-      <Text style={s.helper}>Choisissez une à cinq photos depuis votre appareil.</Text>
+      <SellerSectionTitle>{productType === 'digital' ? 'Image de couverture' : 'Photos du produit'} · {images.length}/{MAX_IMAGES}</SellerSectionTitle>
+      <Text style={s.helper}>{productType === 'digital' ? 'Ajoutez une image de présentation pour votre fichier numérique.' : 'Choisissez une à cinq photos depuis votre appareil.'}</Text>
       <Btn
         light
         t={images.length >= MAX_IMAGES ? 'Maximum de photos atteint' : 'Choisir des photos'}
@@ -350,31 +570,23 @@ export function SellerProductForm({ navigation, route }) {
         </ScrollView>
       )}
 
+      {productType === 'physical' && <>
       <SellerSectionTitle>Variantes</SellerSectionTitle>
-      <Text style={s.label}>Couleurs disponibles</Text>
-      <View style={s.chips}>
-        {colorsList.map(([label, color]) => {
-          const selected = selectedColors.includes(label);
-          return (
-            <Pressable
-              key={label}
-              onPress={() => setSelectedColors((current) => selected ? current.filter((item) => item !== label) : [...current, label])}
-              style={[s.colorChip, selected && s.chipSelected]}
-              accessibilityRole="button"
-              accessibilityState={{ selected }}
-            >
-              <View style={[s.colorDot, { backgroundColor: color }]} />
-              <Text style={[s.chipText, selected && s.chipTextSelected]}>{label}</Text>
-            </Pressable>
-          );
-        })}
-      </View>
+      <SelectField
+        label="Couleurs disponibles"
+        value={selectedColors}
+        options={colorsList.map(([label, color]) => ({ value: label, label, color }))}
+        onChange={setSelectedColors}
+        multiple
+        placeholder="Choisir une ou plusieurs couleurs"
+      />
       <SellerField
         label="Tailles ou autres variantes"
         placeholder="Ex. S, M, L, XL"
         value={sizes}
         onChangeText={setSizes}
       />
+      </>}
 
       <SellerSectionTitle>Caractéristiques</SellerSectionTitle>
       {attributes.map((item, index) => (
@@ -424,9 +636,18 @@ export function SellerProductForm({ navigation, route }) {
         <View style={s.previewCopy}>
           <View style={s.previewBadge}><Text style={s.previewBadgeText}>BROUILLON · NON PUBLIÉ</Text></View>
           <Text style={s.previewName} numberOfLines={2}>{name.trim() || 'Nom du produit'}</Text>
-          <Text style={s.previewPrice}>{Number.isInteger(parsedPrice) && parsedPrice > 0 ? fcfa(parsedPrice) : 'Prix à renseigner'}</Text>
-          {!!normalizedDeliveryTime && <Text style={s.previewMeta}>Délai : {normalizedDeliveryTime}</Text>}
-          {!!deliveryInstructions.trim() && <Text style={s.previewMeta} numberOfLines={2}>{deliveryInstructions.trim()}</Text>}
+          <Text style={s.previewPrice}>{Number.isInteger(finalPrice) && finalPrice > 0 ? fcfa(finalPrice) : 'Prix à renseigner'}</Text>
+          {hasProductDiscount(discountPreviewProduct) && (
+            <View style={s.previewPriceMeta}>
+              <Text style={s.previewOldPrice}>{fcfa(parsedPrice)}</Text>
+              <Text style={s.previewDiscount}>{productDiscountLabel(discountPreviewProduct)}</Text>
+            </View>
+          )}
+          {productType === 'digital' && <Text style={s.previewMeta}>{DIGITAL_PRODUCT_FORMATS.find((format) => format.value === digitalFormat)?.label} · fichier numérique</Text>}
+          {productType === 'digital' && digitalFile && <Text style={s.previewMeta} numberOfLines={1}>Fichier : {digitalFile.name}</Text>}
+          {productType === 'digital' && <Text style={s.previewMeta}>Téléchargement après validation du paiement</Text>}
+          {productType === 'physical' && !!normalizedDeliveryTime && <Text style={s.previewMeta}>Délai : {normalizedDeliveryTime}</Text>}
+          {productType === 'physical' && !!deliveryInstructions.trim() && <Text style={s.previewMeta} numberOfLines={2}>{deliveryInstructions.trim()}</Text>}
         </View>
       </View>
       <Pressable style={s.previewButton} onPress={() => setPreviewOpen(true)} accessibilityRole="button">
@@ -457,16 +678,25 @@ export function SellerProductForm({ navigation, route }) {
           <View style={s.modalProductInfo}>
             <View style={s.previewBadge}><Text style={s.previewBadgeText}>BROUILLON · NON PUBLIÉ</Text></View>
             <Text style={s.modalProductName}>{name.trim() || 'Nom du produit'}</Text>
-            <Text style={s.modalProductPrice}>{Number.isInteger(parsedPrice) && parsedPrice > 0 ? fcfa(parsedPrice) : 'Prix à renseigner'}</Text>
-            <Text style={s.modalCategory}>{category}</Text>
+            <Text style={s.modalProductPrice}>{Number.isInteger(finalPrice) && finalPrice > 0 ? fcfa(finalPrice) : 'Prix à renseigner'}</Text>
+            {hasProductDiscount(discountPreviewProduct) && (
+              <View style={s.previewPriceMeta}>
+                <Text style={s.previewOldPrice}>{fcfa(parsedPrice)}</Text>
+                <Text style={s.previewDiscount}>{productDiscountLabel(discountPreviewProduct)}</Text>
+              </View>
+            )}
+            {productType === 'digital' && <Text style={s.previewMeta}>{DIGITAL_PRODUCT_FORMATS.find((format) => format.value === digitalFormat)?.label} · fichier numérique</Text>}
+            {productType === 'digital' && digitalFile && <Text style={s.previewMeta}>Fichier : {digitalFile.name}</Text>}
+            {productType === 'digital' && <SellerNotice title="Téléchargement sécurisé non connecté">Le fichier ne sera pas rendu accessible aux clients avant la validation du paiement et la connexion d’un stockage privé.</SellerNotice>}
+            <Text style={s.modalCategory}>{productCategory}</Text>
             <Text style={s.modalDescription}>{description.trim() || 'La description apparaîtra ici.'}</Text>
           </View>
-          {selectedColors.length > 0 && <View style={s.modalInfoCard}><Text style={s.modalInfoTitle}>Couleurs</Text><Text style={s.modalInfoText}>{selectedColors.join(' · ')}</Text></View>}
-          {!!sizes.trim() && <View style={s.modalInfoCard}><Text style={s.modalInfoTitle}>Tailles et variantes</Text><Text style={s.modalInfoText}>{sizes}</Text></View>}
+          {productType === 'physical' && selectedColors.length > 0 && <View style={s.modalInfoCard}><Text style={s.modalInfoTitle}>Couleurs</Text><Text style={s.modalInfoText}>{selectedColors.join(' · ')}</Text></View>}
+          {productType === 'physical' && !!sizes.trim() && <View style={s.modalInfoCard}><Text style={s.modalInfoTitle}>Tailles et variantes</Text><Text style={s.modalInfoText}>{sizes}</Text></View>}
           {attributes.filter((item) => item.name.trim() && item.value.trim()).map((item, index) => (
             <View key={`${item.name}-${index}`} style={s.modalInfoCard}><Text style={s.modalInfoTitle}>{item.name}</Text><Text style={s.modalInfoText}>{item.value}</Text></View>
           ))}
-          {(normalizedDeliveryTime || deliveryInstructions.trim() || deliveryFee.trim()) && (
+          {productType === 'physical' && (normalizedDeliveryTime || deliveryInstructions.trim() || deliveryFee.trim()) && (
             <View style={s.modalInfoCard}>
               <Text style={s.modalInfoTitle}>Remise indiquée par la boutique</Text>
               {!!normalizedDeliveryTime && <Text style={s.modalInfoText}>Délai : {normalizedDeliveryTime}</Text>}
@@ -490,26 +720,43 @@ const s = StyleSheet.create({
   productCopy: { flex: 1, minWidth: 0, gap: 3 },
   productName: { color: colors.forest, fontSize: 13, fontWeight: '800' },
   productMeta: { color: colors.muted, fontSize: 10 },
+  digitalProductMeta: { color: colors.forest, fontSize: 9, fontWeight: '800' },
+  productDiscountMeta: { color: '#B52D55', fontSize: 10, fontWeight: '800' },
   action: { width: 34, height: 36, alignItems: 'center', justifyContent: 'center' },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
-  chip: { minHeight: 37, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white },
-  chipSelected: { backgroundColor: colors.forest, borderColor: colors.forest },
-  chipText: { color: colors.forest, fontSize: 11, fontWeight: '700' },
-  chipTextSelected: { color: colors.white },
+  inlineLink: { color: colors.forest, fontSize: 11, lineHeight: 16, fontWeight: '800', textDecorationLine: 'underline' },
   twoCols: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+  discountToggle: { minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: 11, padding: 11, borderRadius: 15, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white },
+  discountToggleActive: { borderColor: '#BDE7CD', backgroundColor: '#F0FAF4' },
+  discountToggleIcon: { width: 40, height: 40, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface },
+  discountToggleIconActive: { backgroundColor: colors.forest },
+  discountToggleCopy: { flex: 1, gap: 3 },
+  discountToggleTitle: { color: colors.forest, fontSize: 13, fontWeight: '900' },
+  discountToggleHelp: { color: colors.muted, fontSize: 10, lineHeight: 15 },
+  discountEditor: { gap: 9, padding: 13, borderRadius: 16, backgroundColor: colors.surface },
+  discountPreview: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 13, backgroundColor: colors.white, borderWidth: 1, borderColor: '#CBEBD8' },
+  discountPreviewCopy: { flex: 1, gap: 4 },
+  discountPreviewTitle: { color: colors.forest, fontSize: 12, fontWeight: '900' },
+  discountPreviewMeta: { color: colors.muted, fontSize: 10 },
+  discountPreviewPrice: { alignItems: 'flex-end', gap: 3 },
+  discountPreviewSavings: { color: '#B52D55', fontSize: 10, fontWeight: '900' },
+  discountPreviewFinal: { color: colors.forest, fontSize: 14, fontWeight: '900' },
   helper: { color: colors.muted, fontSize: 11, lineHeight: 16 },
   imageRow: { gap: 10, paddingVertical: 2 },
   photoFrame: { position: 'relative', width: 92, height: 92 },
   photo: { width: 92, height: 92, borderRadius: 14, backgroundColor: colors.surface },
   removePhoto: { position: 'absolute', top: 5, right: 5, width: 24, height: 24, borderRadius: 12, backgroundColor: 'rgba(25,53,43,0.88)', alignItems: 'center', justifyContent: 'center' },
-  label: { color: colors.forest, fontSize: 12, fontWeight: '800' },
-  colorChip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, minHeight: 36, borderRadius: 12, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white },
-  colorDot: { width: 13, height: 13, borderRadius: 7, borderWidth: 1, borderColor: '#D1D5DB' },
   attributeRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 7 },
   removeAttribute: { width: 26, height: 49, alignItems: 'center', justifyContent: 'center' },
   addAttribute: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingVertical: 7 },
   addAttributeText: { color: colors.forest, fontSize: 12, fontWeight: '800' },
   errorText: { color: '#9B3539', fontSize: 12, lineHeight: 17 },
+  digitalFileCard: { flexDirection: 'row', alignItems: 'center', gap: 9, padding: 11, borderRadius: 13, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white },
+  digitalFileIcon: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: colors.softGreen },
+  digitalFileCopy: { flex: 1, minWidth: 0, gap: 3 },
+  digitalFileName: { color: colors.forest, fontSize: 11, fontWeight: '800' },
+  digitalFileSize: { color: colors.muted, fontSize: 9 },
+  digitalSecurityNote: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, padding: 11, borderRadius: 12, backgroundColor: colors.softGreen },
+  digitalSecurityText: { flex: 1, color: colors.forest, fontSize: 10, lineHeight: 15 },
   previewCard: { flexDirection: 'row', gap: 11, padding: 12, borderRadius: 16, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
   previewImage: { width: 72, height: 82, borderRadius: 12, overflow: 'hidden' },
   previewCopy: { flex: 1, minWidth: 0, gap: 4 },
@@ -517,6 +764,9 @@ const s = StyleSheet.create({
   previewBadgeText: { color: '#80510B', fontSize: 8, fontWeight: '900', letterSpacing: 0.4 },
   previewName: { color: colors.forest, fontSize: 13, fontWeight: '900' },
   previewPrice: { color: colors.forest, fontSize: 12, fontWeight: '800' },
+  previewPriceMeta: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  previewOldPrice: { color: colors.muted, fontSize: 10, textDecorationLine: 'line-through' },
+  previewDiscount: { color: '#B52D55', fontSize: 10, fontWeight: '800' },
   previewMeta: { color: colors.muted, fontSize: 10, lineHeight: 14 },
   previewButton: { minHeight: 42, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, borderRadius: 12, backgroundColor: '#EAF4D9' },
   previewButtonText: { flex: 1, color: colors.forest, fontSize: 12, fontWeight: '800' },

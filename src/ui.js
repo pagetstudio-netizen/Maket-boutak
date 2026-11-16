@@ -1,17 +1,108 @@
-import React, { useState } from 'react';
-import { View, Text, Image, Pressable, StyleSheet, Alert, Platform } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { View, Text, TextInput, Image, Modal, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { Ionicons, MaterialIcons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, accent } from './theme';
 import { fcfa } from './demo';
 import { useCart } from './cart';
+import { openActionFeedback } from './actionFeedback';
+import { hasProductDiscount, productDiscountLabel } from './productPricing';
 
 const tints = ['#19352B', '#294B3D', '#385C4C'];
-// Image avec remplacement automatique (icône) si l'URL est absente ou ne charge pas.
-export function Img({ uri, icon = 'image-outline', style, size = 44, n = 0 }) {
+const emptyStateArt = {
+  default: require('../assets/empty-states/default.png'),
+  lost: require('../assets/empty-states/lost.png'),
+};
+
+export function EmptyStateIllustration({ variant = 'default', width = 180, height = 135, style }) {
+  return (
+    <Image
+      source={emptyStateArt[variant] || emptyStateArt.default}
+      style={[{ width, height }, style]}
+      resizeMode="contain"
+      accessibilityLabel="Illustration d’état vide"
+    />
+  );
+}
+
+export function ImagePreviewModal({ visible, uri, title, onClose, fallbackIcon = 'image-outline', fallbackColor = colors.forest }) {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => setFailed(false), [uri, visible]);
+  return (
+    <Modal visible={visible} transparent animationType="fade" statusBarTranslucent onRequestClose={onClose}>
+      <View style={u.previewOverlay} accessibilityViewIsModal>
+        <Pressable
+          style={StyleSheet.absoluteFillObject}
+          onPress={onClose}
+          accessibilityRole="button"
+          accessibilityLabel="Fermer l’aperçu de l’image"
+        />
+        {uri && !failed ? (
+          <Image
+            source={typeof uri === 'string' ? { uri } : uri}
+            style={u.previewImage}
+            resizeMode="contain"
+            onError={() => setFailed(true)}
+            accessibilityLabel={title || 'Image agrandie'}
+          />
+        ) : (
+          <View style={[u.previewFallback, { backgroundColor: fallbackColor }]}>
+            <Ionicons name={fallbackIcon} size={68} color={colors.white} />
+          </View>
+        )}
+        {!!title && <Text numberOfLines={2} style={u.previewCaption}>{title}</Text>}
+        <Pressable
+          onPress={onClose}
+          style={u.previewClose}
+          accessibilityRole="button"
+          accessibilityLabel="Fermer"
+          hitSlop={10}
+        >
+          <Ionicons name="close" size={20} color={colors.white} />
+        </Pressable>
+      </View>
+    </Modal>
+  );
+}
+
+// Images can opt out of the lightbox so their parent press action handles the tap.
+export function Img({ uri, icon = 'image-outline', style, size = 44, n = 0, preview = true, previewTitle }) {
   const [bad, setBad] = useState(false);
-  if (uri && !bad) return <Image source={typeof uri === 'string' ? { uri } : uri} style={style} resizeMode="cover" onError={() => setBad(true)} />;
-  return <View style={[style, { backgroundColor: tints[n % 3], alignItems: 'center', justifyContent: 'center' }]}><Ionicons name={icon} size={size} color={colors.green} /></View>;
+  const [previewOpen, setPreviewOpen] = useState(false);
+  useEffect(() => setBad(false), [uri]);
+  if (!preview) {
+    if (uri && !bad) return <Image source={typeof uri === 'string' ? { uri } : uri} style={style} resizeMode="cover" onError={() => setBad(true)} />;
+    return <View style={[style, { backgroundColor: tints[n % 3], alignItems: 'center', justifyContent: 'center' }]}><Ionicons name={icon} size={size} color={colors.green} /></View>;
+  }
+  const content = uri && !bad
+    ? <Image source={typeof uri === 'string' ? { uri } : uri} style={StyleSheet.absoluteFillObject} resizeMode="cover" onError={() => setBad(true)} />
+    : <View style={[StyleSheet.absoluteFillObject, { backgroundColor: tints[n % 3], alignItems: 'center', justifyContent: 'center' }]}><Ionicons name={icon} size={size} color={colors.green} /></View>;
+  return (
+    <>
+      <Pressable
+        style={[style, { overflow: 'hidden' }]}
+        onPress={(event) => {
+          event.stopPropagation();
+          setPreviewOpen(true);
+        }}
+        accessibilityRole="button"
+        accessibilityLabel={`Agrandir l’image${previewTitle ? ` de ${previewTitle}` : ''}`}
+      >
+        {content}
+      </Pressable>
+      {previewOpen && (
+        <ImagePreviewModal
+          visible
+          uri={bad ? null : uri}
+          title={previewTitle}
+          fallbackIcon={icon}
+          fallbackColor={tints[n % 3]}
+          onClose={() => setPreviewOpen(false)}
+        />
+      )}
+    </>
+  );
 }
 export const Btn = ({ t, onPress, light, icon, style }) => (
   <Pressable onPress={onPress} style={[u.btn, light && u.light, style]}>
@@ -19,15 +110,25 @@ export const Btn = ({ t, onPress, light, icon, style }) => (
     <Text style={[u.btnT, light && { color: colors.black }]}>{t}</Text>
   </Pressable>
 );
-export function confirmAction({ title, message, confirmLabel = 'Confirmer', onConfirm }) {
-  if (Platform.OS === 'web') {
-    if (typeof window !== 'undefined' && window.confirm(`${title}\n\n${message}`)) onConfirm();
-    return;
-  }
-  Alert.alert(title, message, [
-    { text: 'Annuler', style: 'cancel' },
-    { text: confirmLabel, style: 'destructive', onPress: onConfirm },
-  ]);
+export function confirmAction({
+  title,
+  message,
+  confirmLabel = 'Confirmer',
+  cancelLabel = 'Annuler',
+  onConfirm,
+  icon = 'alert-circle-outline',
+}) {
+  openActionFeedback({
+    kind: 'confirm',
+    title,
+    message,
+    confirmLabel,
+    cancelLabel,
+    onConfirm,
+    icon,
+    tone: 'warning',
+    danger: true,
+  });
 }
 export const Rating = ({ r }) => (
   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
@@ -48,21 +149,165 @@ export function Row({ icon, t, onPress, right }) {
     </Pressable>
   );
 }
+export function SelectField({
+  label,
+  value,
+  options = [],
+  onChange,
+  multiple = false,
+  searchable = false,
+  placeholder = 'Choisir une option',
+  disabled = false,
+}) {
+  const insets = useSafeAreaInsets();
+  const [visible, setVisible] = useState(false);
+  const [draft, setDraft] = useState([]);
+  const [query, setQuery] = useState('');
+  const normalizedOptions = options.map((option) => (
+    typeof option === 'string' ? { value: option, label: option } : option
+  ));
+  const selectedValues = multiple ? (Array.isArray(value) ? value : []) : [value];
+  const selectedOptions = normalizedOptions.filter((option) => selectedValues.includes(option.value));
+  const displayValue = multiple && selectedOptions.length > 2
+    ? `${selectedOptions.length} éléments sélectionnés`
+    : selectedOptions.map((option) => option.label).join(', ');
+  const visibleOptions = normalizedOptions.filter((option) => (
+    !searchable || `${option.label} ${option.description || ''}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())
+  ));
+  const open = () => {
+    setDraft(Array.isArray(value) ? value : value == null ? [] : [value]);
+    setQuery('');
+    setVisible(true);
+  };
+  const choose = (option) => {
+    if (option.disabled) return;
+    if (multiple) {
+      setDraft((current) => current.includes(option.value)
+        ? current.filter((item) => item !== option.value)
+        : [...current, option.value]);
+      return;
+    }
+    onChange?.(option.value);
+    setVisible(false);
+  };
+  const close = () => setVisible(false);
+  const apply = () => {
+    onChange?.(draft);
+    setVisible(false);
+  };
+
+  return (
+    <>
+      {!!label && <Text style={selectStyles.label}>{label}</Text>}
+      <Pressable
+        style={[selectStyles.trigger, disabled && selectStyles.triggerDisabled]}
+        onPress={open}
+        disabled={disabled}
+        accessibilityRole="button"
+        accessibilityLabel={label || placeholder}
+        accessibilityState={{ disabled, expanded: visible }}
+      >
+        <Text numberOfLines={2} style={[selectStyles.triggerText, !displayValue && selectStyles.placeholder]}>
+          {displayValue || placeholder}
+        </Text>
+        <Ionicons name={disabled ? 'checkmark-circle' : 'chevron-down'} size={20} color={colors.muted} />
+      </Pressable>
+      <Modal
+        visible={visible}
+        transparent
+        animationType="slide"
+        statusBarTranslucent
+        onRequestClose={close}
+      >
+        <View style={selectStyles.backdrop}>
+          <Pressable style={StyleSheet.absoluteFillObject} onPress={close} accessibilityLabel="Fermer la sélection" />
+          <View style={[selectStyles.sheet, { paddingBottom: Math.max(22, insets.bottom + 16) }]}>
+            <View style={selectStyles.handle} />
+            <View style={selectStyles.heading}>
+              <View style={selectStyles.headingCopy}>
+                <Text style={selectStyles.sheetTitle}>{label || 'Choisir une option'}</Text>
+                {multiple && <Text style={selectStyles.sheetSubtitle}>Sélectionnez une ou plusieurs options.</Text>}
+              </View>
+              <Pressable onPress={close} style={selectStyles.close} accessibilityRole="button" accessibilityLabel="Fermer">
+                <Ionicons name="close" size={21} color={colors.forest} />
+              </Pressable>
+            </View>
+            {searchable && (
+              <View style={selectStyles.search}>
+                <Ionicons name="search-outline" size={18} color={colors.muted} />
+                <TextInput
+                  value={query}
+                  onChangeText={setQuery}
+                  placeholder="Rechercher dans la liste"
+                  placeholderTextColor={colors.muted}
+                  style={selectStyles.searchInput}
+                  autoCapitalize="none"
+                  accessibilityLabel="Rechercher une option"
+                />
+              </View>
+            )}
+            <ScrollView style={selectStyles.options} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+              {visibleOptions.map((option) => {
+                const selected = (multiple ? draft : selectedValues).includes(option.value);
+                return (
+                  <Pressable
+                    key={String(option.value)}
+                    style={[selectStyles.option, selected && selectStyles.optionSelected, option.disabled && selectStyles.optionDisabled]}
+                    onPress={() => choose(option)}
+                    disabled={option.disabled}
+                    accessibilityRole={multiple ? 'checkbox' : 'radio'}
+                    accessibilityState={{ checked: multiple ? selected : undefined, selected: multiple ? undefined : selected, disabled: Boolean(option.disabled) }}
+                  >
+                    {!!option.color && <View style={[selectStyles.colorDot, { backgroundColor: option.color }]} />}
+                    {!!option.icon && <Ionicons name={option.icon} size={20} color={selected ? colors.forest : colors.muted} />}
+                    {!!option.image && <Image source={option.image} style={selectStyles.optionImage} resizeMode="contain" />}
+                    <View style={selectStyles.optionCopy}>
+                      <Text style={[selectStyles.optionLabel, selected && selectStyles.optionLabelSelected]}>{option.label}</Text>
+                      {!!option.description && <Text style={selectStyles.optionDescription}>{option.description}</Text>}
+                    </View>
+                    <Ionicons
+                      name={selected ? (multiple ? 'checkbox' : 'radio-button-on') : (multiple ? 'square-outline' : 'radio-button-off')}
+                      size={20}
+                      color={selected ? colors.forest : colors.muted}
+                    />
+                  </Pressable>
+                );
+              })}
+              {visibleOptions.length === 0 && <Text style={selectStyles.noResults}>Aucune option trouvée.</Text>}
+            </ScrollView>
+            {multiple && (
+              <View style={selectStyles.footer}>
+                <Pressable onPress={close} style={selectStyles.cancelButton} accessibilityRole="button">
+                  <Text style={selectStyles.cancelText}>Annuler</Text>
+                </Pressable>
+                <Pressable onPress={apply} style={selectStyles.applyButton} accessibilityRole="button">
+                  <Text style={selectStyles.applyText}>Confirmer{draft.length ? ` · ${draft.length}` : ''}</Text>
+                  <Ionicons name="checkmark" size={17} color={colors.white} />
+                </Pressable>
+              </View>
+            )}
+          </View>
+        </View>
+      </Modal>
+    </>
+  );
+}
 export function PCard({ p, w }) {
   const nav = useNavigation();
   const { favs, toggleFav, add } = useCart();
   const f = favs.includes(p.id);
+  const image = p.images?.[0] || p.image || p.gallery?.[0];
   return (
     <Pressable style={[u.card, w ? { width: w } : { flex: 1 }]} onPress={() => nav.navigate('Product', { id: p.id })}>
-      <View>
-        <Img uri={p.image} icon={p.icon} n={parseInt(p.id, 10) || 1} style={u.img} />
+      <View style={u.imageFrame}>
+        <Img uri={image} icon={p.icon} n={parseInt(p.id, 10) || 1} style={u.img} preview={false} previewTitle={p.name} />
         {p.sponsored && <View style={u.ad}><Text style={{ fontSize: 10, fontWeight: '800' }}>Sponsorisé</Text></View>}
-        {p.promo > 0 && <View style={u.promo}><Text style={u.promoT}>-{p.promo}%</Text></View>}
+        {hasProductDiscount(p) && <View style={u.promo}><Text style={u.promoT}>{productDiscountLabel(p)}</Text></View>}
         <Pressable
           style={u.heart}
           onPress={(event) => {
             event.stopPropagation();
-            if (f) confirmAction({ title: 'Retirer des favoris ?', message: p.name, confirmLabel: 'Retirer', onConfirm: () => toggleFav(p.id) });
+            if (f) confirmAction({ title: 'Retirer des favoris ?', message: p.name, confirmLabel: 'Retirer', icon: 'heart-dislike-outline', onConfirm: () => toggleFav(p.id) });
             else toggleFav(p.id);
           }}
           accessibilityRole="button"
@@ -73,13 +318,18 @@ export function PCard({ p, w }) {
       <Text numberOfLines={1} style={{ fontWeight: '700', marginTop: 8 }}>{p.name}</Text>
       {p.rating != null && p.rating !== '' && Number.isFinite(Number(p.rating)) && <Rating r={Number(p.rating)} />}
       <View style={u.pr}>
-        <View><Text style={{ fontWeight: '800', fontSize: 12 }}>{fcfa(p.price)}</Text>{p.promo > 0 && <Text style={u.old}>{fcfa(p.oldPrice)}</Text>}</View>
+        <View><Text style={{ fontWeight: '800', fontSize: 12 }}>{fcfa(p.price)}</Text>{hasProductDiscount(p) && <Text style={u.old}>{fcfa(p.oldPrice)}</Text>}</View>
         <Pressable style={u.add} onPress={() => add(p)} accessibilityLabel="Ajouter au panier"><Ionicons name="add" size={18} color={colors.black} /></Pressable>
       </View>
     </Pressable>
   );
 }
 const u = StyleSheet.create({
+  previewOverlay: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14, backgroundColor: 'rgba(0,0,0,0.94)' },
+  previewImage: { width: '100%', height: '78%' },
+  previewFallback: { width: '82%', height: '68%', alignItems: 'center', justifyContent: 'center', borderRadius: 22 },
+  previewCaption: { maxWidth: '82%', marginTop: 10, color: colors.white, fontSize: 13, fontWeight: '700', textAlign: 'center' },
+  previewClose: { position: 'absolute', top: 44, right: 18, width: 34, height: 34, alignItems: 'center', justifyContent: 'center', borderRadius: 17, backgroundColor: 'rgba(65,65,65,0.78)' },
   btn: { flexDirection: 'row', gap: 8, height: 52, borderRadius: 16, backgroundColor: colors.forest, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 18, shadowColor: '#19352B', shadowOpacity: 0.15, shadowRadius: 9, shadowOffset: { width: 0, height: 4 }, elevation: 2 },
   light: { backgroundColor: colors.green }, btnT: { color: colors.green, fontWeight: '700', fontSize: 15 },
   cert: { minHeight: 32, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#EFF6FF', borderColor: '#BFDBFE', borderWidth: 1, borderRadius: 16, paddingHorizontal: 10, paddingVertical: 5, alignSelf: 'flex-start' },
@@ -91,8 +341,42 @@ const u = StyleSheet.create({
   promo: { position: 'absolute', left: 6, top: 6, backgroundColor: accent.coral, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 3 }, promoT: { color: colors.white, fontSize: 11, fontWeight: '800' },
   ad: { position: 'absolute', left: 6, bottom: 6, backgroundColor: accent.gold, borderRadius: 8, paddingHorizontal: 7, paddingVertical: 2, zIndex: 2 },
   old: { color: colors.muted, fontSize: 11, textDecorationLine: 'line-through' },
-  img: { height: 124, borderRadius: 15, overflow: 'hidden' },
+  imageFrame: { width: '100%', height: 124, borderRadius: 15, overflow: 'hidden' },
+  img: { width: '100%', height: '100%', borderRadius: 15, overflow: 'hidden' },
   heart: { position: 'absolute', right: 7, top: 7, width: 34, height: 34, borderRadius: 17, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center', elevation: 2 },
   pr: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 },
   add: { width: 34, height: 34, borderRadius: 17, backgroundColor: colors.green, alignItems: 'center', justifyContent: 'center' },
+});
+const selectStyles = StyleSheet.create({
+  label: { color: colors.forest, fontSize: 12, fontWeight: '800', marginBottom: 6 },
+  trigger: { minHeight: 50, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 14, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white },
+  triggerDisabled: { backgroundColor: colors.surface },
+  triggerText: { flex: 1, color: colors.forest, fontSize: 13, fontWeight: '700' },
+  placeholder: { color: colors.muted, fontWeight: '500' },
+  backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(12,20,36,0.52)' },
+  sheet: { width: '100%', maxWidth: 560, maxHeight: '82%', alignSelf: 'center', paddingHorizontal: 18, paddingTop: 12, paddingBottom: 22, borderTopLeftRadius: 25, borderTopRightRadius: 25, backgroundColor: colors.white },
+  handle: { width: 42, height: 4, alignSelf: 'center', marginBottom: 13, borderRadius: 4, backgroundColor: '#D8DCE1' },
+  heading: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 12 },
+  headingCopy: { flex: 1, gap: 3 },
+  sheetTitle: { color: colors.forest, fontSize: 18, fontWeight: '900' },
+  sheetSubtitle: { color: colors.muted, fontSize: 11 },
+  close: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: 18, backgroundColor: colors.surface },
+  search: { height: 45, flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8, paddingHorizontal: 12, borderRadius: 12, backgroundColor: colors.surface },
+  searchInput: { flex: 1, color: colors.forest, fontSize: 13 },
+  options: { flexShrink: 1 },
+  option: { minHeight: 53, flexDirection: 'row', alignItems: 'center', gap: 11, paddingHorizontal: 11, paddingVertical: 8, marginBottom: 6, borderRadius: 13, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white },
+  optionSelected: { borderColor: '#B8DCC3', backgroundColor: '#F0FAF4' },
+  optionDisabled: { opacity: 0.5 },
+  optionCopy: { flex: 1, gap: 2 },
+  optionLabel: { color: colors.forest, fontSize: 13, fontWeight: '700' },
+  optionLabelSelected: { fontWeight: '900' },
+  optionDescription: { color: colors.muted, fontSize: 10, lineHeight: 14 },
+  optionImage: { width: 40, height: 34 },
+  colorDot: { width: 22, height: 22, borderRadius: 11, borderWidth: 1, borderColor: colors.line },
+  noResults: { color: colors.muted, textAlign: 'center', paddingVertical: 28 },
+  footer: { flexDirection: 'row', gap: 9, marginTop: 11 },
+  cancelButton: { minHeight: 47, flex: 1, alignItems: 'center', justifyContent: 'center', borderRadius: 13, borderWidth: 1, borderColor: colors.line },
+  cancelText: { color: colors.forest, fontSize: 13, fontWeight: '800' },
+  applyButton: { minHeight: 47, flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, borderRadius: 13, backgroundColor: colors.forest },
+  applyText: { color: colors.white, fontSize: 13, fontWeight: '900' },
 });

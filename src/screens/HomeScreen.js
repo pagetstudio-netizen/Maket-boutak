@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { View, Text, TextInput, FlatList, ScrollView, Pressable, Image, StyleSheet, useWindowDimensions, Modal } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -7,6 +7,7 @@ import { categories, products, ads } from '../demo';
 import { useCart } from '../cart';
 import { icons } from '../icons';
 import { PCard } from '../ui';
+import { getNextCategoryScrollOffset, isCategoryScrollAtEnd } from '../categoryScroll.mjs';
 
 export default function HomeScreen({ navigation }) {
   const { user, followedShops, sv } = useCart();
@@ -14,7 +15,12 @@ export default function HomeScreen({ navigation }) {
   const [q, setQ] = useState('');
   const [page, setPage] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [categoryScrollX, setCategoryScrollX] = useState(0);
+  const categoryScrollRef = useRef(null);
   const bw = width - 32;
+  const categoryItemWidth = (width - 32) / 5;
+  const categoryMaxScroll = Math.max(0, categories.length * categoryItemWidth - (width - 32));
+  const categoriesAtEnd = isCategoryScrollAtEnd(categoryScrollX, categoryMaxScroll, categoryItemWidth);
   const followedIds = sv.shop && followedShops.includes(sv.shop.id)
     ? [...followedShops, 'me']
     : followedShops;
@@ -22,6 +28,12 @@ export default function HomeScreen({ navigation }) {
     .filter((product) => followedIds.includes(product.seller));
   const go = (p) => navigation.navigate('Category', p);
   const submitSearch = () => go({ q: q.trim() });
+  const scrollCategories = () => {
+    const nextOffset = getNextCategoryScrollOffset(categoryScrollX, categoryItemWidth, categoryMaxScroll);
+    setCategoryScrollX(nextOffset);
+    categoryScrollRef.current?.scrollTo({ x: nextOffset, animated: true });
+  };
+  const updateCategoryScroll = (event) => setCategoryScrollX(event.nativeEvent.contentOffset.x);
   const goRoot = (screen, params) => {
     setMenuOpen(false);
     navigation.getParent()?.navigate(screen, params);
@@ -87,12 +99,37 @@ export default function HomeScreen({ navigation }) {
             <Pressable onPress={() => go({ cat: item.cat })}><Image source={item.img} style={{ width: bw, height: bw * 0.407, borderRadius: 20 }} /></Pressable>
           )} />
         <View style={s.dots}>{ads.map((_, i) => <View key={i} style={[s.dot, i === page && { backgroundColor: colors.black, width: 18 }]} />)}</View>
-        <H t="Catégories" />
-        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+        <View style={s.categoryHeader}>
+          <View style={s.categoryHeaderTitle}>
+            <View style={s.bar} />
+            <Text style={s.h2}>Catégories</Text>
+          </View>
+          <Pressable
+            style={s.categoryScrollButton}
+            onPress={scrollCategories}
+            accessibilityRole="button"
+            accessibilityLabel={categoriesAtEnd ? 'Revenir aux premières catégories' : 'Afficher la catégorie suivante'}
+          >
+            <Text style={s.categoryScrollButtonText}>{categoriesAtEnd ? 'Retour' : 'Défiler'}</Text>
+            <Ionicons name={categoriesAtEnd ? 'chevron-back' : 'chevron-forward'} size={16} color={colors.forest} />
+          </Pressable>
+        </View>
+        <ScrollView
+          ref={categoryScrollRef}
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          onScrollEndDrag={updateCategoryScroll}
+          onMomentumScrollEnd={updateCategoryScroll}
+          style={s.categoryStrip}
+        >
           {categories.map((c) => (
-            <Pressable key={c.name} style={{ alignItems: 'center', width: 92 }} onPress={() => go({ cat: c.name })}>
-              <View style={[s.tile, { backgroundColor: catTint[c.name] }]}><Image source={icons[c.name]} style={s.ic} resizeMode="contain" /></View>
-              <Text numberOfLines={1} style={{ fontSize: 12, marginTop: 6, textAlign: 'center' }}>{c.name}</Text>
+            <Pressable key={c.name} style={[s.categoryItem, { width: categoryItemWidth }]} onPress={() => go({ cat: c.name })}>
+              <View style={[s.categoryTile, { backgroundColor: catTint[c.name] }]}>
+                {icons[c.name]
+                  ? <Image source={icons[c.name]} style={s.categoryIcon} resizeMode="contain" />
+                  : <Ionicons name={c.icon || 'grid-outline'} size={31} color={colors.forest} />}
+              </View>
+              <Text numberOfLines={2} style={s.categoryLabel}>{c.name}</Text>
             </Pressable>
           ))}
         </ScrollView>
@@ -116,6 +153,15 @@ export default function HomeScreen({ navigation }) {
 }
 const s = StyleSheet.create({
   tile: { width: 70, height: 70, borderRadius: 24, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.line }, ic: { width: 42, height: 42 },
+  categoryHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 24, marginBottom: 11, paddingBottom: 8, borderBottomWidth: 1, borderBottomColor: colors.line },
+  categoryHeaderTitle: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  categoryScrollButton: { minHeight: 30, flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 9, borderRadius: 15, backgroundColor: colors.softGreen },
+  categoryScrollButtonText: { color: colors.forest, fontSize: 10, fontWeight: '800' },
+  categoryStrip: { flexGrow: 0 },
+  categoryItem: { minHeight: 95, alignItems: 'center', paddingHorizontal: 2, borderRightWidth: 1, borderRightColor: colors.line },
+  categoryTile: { width: 52, height: 52, borderRadius: 18, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.line },
+  categoryIcon: { width: 34, height: 34 },
+  categoryLabel: { maxWidth: '100%', color: colors.forest, fontSize: 10, lineHeight: 12, fontWeight: '700', marginTop: 5, textAlign: 'center' },
   bar: { width: 5, height: 21, borderRadius: 3, backgroundColor: colors.green }, more: { backgroundColor: colors.softGreen, paddingHorizontal: 12, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
   top: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 10 },

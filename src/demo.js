@@ -3,6 +3,10 @@ export const categories = [
   { name: 'Mode', icon: 'shirt-outline' }, { name: 'Pagnes', icon: 'color-palette-outline' },
   { name: 'Électronique', icon: 'phone-portrait-outline' }, { name: 'Alimentation', icon: 'restaurant-outline' },
   { name: 'Beauté', icon: 'flower-outline' }, { name: 'Maison', icon: 'home-outline' },
+  { name: 'Produits digitaux', icon: 'cloud-download-outline' },
+  { name: 'Immobilier', icon: 'business-outline' },
+  { name: 'Maisons & villas', icon: 'home-outline' },
+  { name: 'Terrains & parcelles', icon: 'map-outline' },
 ];
 export const sellers = [
   { id: 's1', name: 'Boutique Akossiwa', city: 'Lomé, Bè', cert: true, rating: 4.8, desc: 'Mode et pagnes créés par des couturières togolaises.' },
@@ -11,8 +15,15 @@ export const sellers = [
   { id: 's4', name: 'Déco Togo', city: 'Lomé, Adidogomé', cert: false, rating: 4.4, desc: 'Meubles et décoration artisanaux.' },
   { id: 's5', name: "Karité d'Or", city: 'Kara', cert: true, rating: 4.6, desc: 'Soins naturels à base de karité et de coco.' },
 ];
-// Images provisoires (16 URLs fournies), réparties sur les 21 produits. À remplacer plus tard.
-export const IMG = ["https://www.lomeplus.com/articles/20260818165256_JT4cnvFfBjXmDZvi.jpeg", "https://www.lomeplus.com/articles/20261021130453_sMqrrm8g4ILHaB88.jpeg", "https://www.lomeplus.com/articles/20260804120632_yxDXedVcepnwpPji.jpg", "https://www.lomeplus.com/articles/20261011041954_tg8Jw2UiCJsAjZLc.jpg", "https://www.lomeplus.com/articles/20261015235318_7I5qehENUgK2Q436.jpg", "https://www.lomeplus.com/articles/20261018162308_diR7h2TDupLdw8oG.jpg", "https://www.lomeplus.com/articles/20260929225200_0EonXO5iD1xoPQff.jpg", "https://www.lomeplus.com/articles/20260930112849_wb8CoYHUewjtXryn.jpg", "https://www.lomeplus.com/articles/20261001102300_Jes3Dg7e6O6A4Q31.jpg", "https://www.lomeplus.com/articles/20261009115352_J7Y7Ej3bbUTjoQ92.jpg", "https://www.lomeplus.com/articles/20261010214658_dCXi21rQ84xvFd4F.jpg", "https://www.lomeplus.com/articles/20260913093638_0H5aLEL4W5ixB70W.jpg", "https://www.lomeplus.com/articles/20260915221130_aXLCEH69zUczZ1CA.jpeg", "https://www.lomeplus.com/articles/20260916072151_zmxXL4BtjHFHkUNk.jpg", "https://www.lomeplus.com/articles/20260916072741_JQSEdk3PmmVg623R.jpg", "https://www.lomeplus.com/articles/20260916073614_hcilpycDjQJNJ8Eq.jpg"];
+// Local category photos keep the catalogue reliable in Expo Go and in installed builds.
+const productImagesByCategory = {
+  Mode: [require('../assets/products/mode-shirt.jpg'), require('../assets/products/mode-sandals.jpg')],
+  Pagnes: [require('../assets/products/pagnes-wax.jpg'), require('../assets/products/pagnes-kente.jpg')],
+  Électronique: [require('../assets/products/electronics-phone.jpg'), require('../assets/products/electronics-audio.jpg')],
+  Alimentation: [require('../assets/products/food-produce.jpg'), require('../assets/products/food-rice-honey.jpg')],
+  Beauté: [require('../assets/products/beauty-shea.jpg'), require('../assets/products/beauty-soap.jpg')],
+  Maison: [require('../assets/products/home-rattan.jpg'), require('../assets/products/home-tableware.jpg')],
+};
 // id, nom, catégorie, prix, vendeur, note, icône, description, caractéristique
 const P = [
   ['1', 'Chemise brodée bazin riche', 'Mode', 25000, 's1', 4.7, 'shirt-outline', 'Chemise en bazin riche avec broderies faites main.', ['Matière', 'Bazin riche']],
@@ -56,14 +67,20 @@ const P = [
   ['39', 'Lampe en raphia', 'Maison', 9000, 's4', 4.4, 'bulb-outline', 'Lampe décorative tressée à la main.', ['Hauteur', '45 cm']],
   ['40', 'Natte tressée', 'Maison', 6500, 's4', 4.5, 'grid-outline', 'Natte résistante pour la maison comme en plein air.', ['Dimensions', '180 x 120 cm']],
 ];
-// `image` : mettre une URL ou require('../assets/products/x.jpg'). Sinon une illustration icône s'affiche.
-export const products = P.map(([id, name, cat, price, seller, rating, icon, desc, spec], i) => ({
-  id, name, cat, price, seller, rating, icon, desc, image: IMG[i % IMG.length],
-  promo: i % 3 === 2 ? 15 : 0, oldPrice: Math.round(price / 0.85 / 100) * 100,
-  specs: [spec, ['Livraison', 'Lomé 24-48 h'], ['Garantie', 'Retour sous 7 jours']],
-  gallery: [0, 1, 2].map((k) => IMG[(i + k * 5) % IMG.length]),
-  reviews: [['Kossi A.', 5, 'Très bonne qualité, livraison rapide.'], ['Afi M.', 4, 'Conforme à la description.']],
-}));
+const categoryImageIndexes = new Map();
+export const products = P.map(([id, name, cat, price, seller, rating, icon, desc, spec], i) => {
+  const gallery = productImagesByCategory[cat] || [];
+  const categoryIndex = categoryImageIndexes.get(cat) || 0;
+  categoryImageIndexes.set(cat, categoryIndex + 1);
+  const image = gallery.length ? gallery[categoryIndex % gallery.length] : undefined;
+  return {
+    id, name, cat, price, seller, rating, icon, desc, image,
+    promo: i % 3 === 2 ? 15 : 0, oldPrice: Math.round(price / 0.85 / 100) * 100,
+    specs: [spec, ['Livraison', 'Lomé 24-48 h'], ['Garantie', 'Retour sous 7 jours']],
+    gallery: image ? [image] : [],
+    reviews: [['Kossi A.', 5, 'Très bonne qualité, livraison rapide.'], ['Afi M.', 4, 'Conforme à la description.']],
+  };
+});
 export const ads = [
   { img: require('../assets/ads/ad1.png'), cat: 'Mode' },
   { img: require('../assets/ads/ad2.png'), cat: 'Électronique' },

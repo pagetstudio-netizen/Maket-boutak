@@ -5,15 +5,16 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors } from '../theme';
 import { fcfa } from '../demo';
 import { useCart } from '../cart';
-import { Img, Btn, confirmAction } from '../ui';
+import { EmptyStateIllustration, Img, Btn, confirmAction } from '../ui';
 
 export default function CartScreen({ navigation }) {
   const { items, setQty, remove, total, count } = useCart();
-  const hasSellerTerms = items.some(({ p }) => p.deliveryTime || p.deliveryInstructions || p.deliveryFee != null);
+  const hasSellerTerms = items.some(({ p }) => p.productType !== 'digital' && (p.deliveryTime || p.deliveryInstructions || p.deliveryFee != null));
   const confirmRemove = (product) => confirmAction({
     title: 'Retirer cet article ?',
     message: product.name,
     confirmLabel: 'Retirer',
+    icon: 'cart-outline',
     onConfirm: () => remove(product.id),
   });
   const Q = ({ ic, onPress, label }) => <Pressable style={s.q} onPress={onPress} accessibilityRole="button" accessibilityLabel={label}><Ionicons name={ic} size={16} color={colors.black} /></Pressable>;
@@ -28,7 +29,7 @@ export default function CartScreen({ navigation }) {
       </View>
       {items.length === 0 ? (
         <View style={s.emptyWrap}>
-          <View style={s.emptyIcon}><Ionicons name="bag-handle-outline" size={38} color={colors.green} /></View>
+          <EmptyStateIllustration variant="default" width={190} height={142} style={{ marginBottom: 8 }} />
           <Text style={s.emptyTitle}>Votre panier est vide</Text>
           <Text style={s.emptyText}>Parcourez le catalogue et ajoutez vos coups de cœur ici.</Text>
           <Btn t="Découvrir les produits" icon="arrow-forward" onPress={() => navigation.navigate('Category', {})} />
@@ -43,6 +44,7 @@ export default function CartScreen({ navigation }) {
                   <View style={s.itemTop}>
                     <View style={{ flex: 1, gap: 4 }}>
                       <Text style={s.name} numberOfLines={2}>{p.name}</Text>
+                      {p.productType === 'digital' && <Text style={s.digitalTag}>Produit numérique · téléchargement non connecté</Text>}
                       <Text style={s.unitPrice}>{fcfa(p.price)} / unité</Text>
                     </View>
                     <Pressable style={s.remove} onPress={() => confirmRemove(p)} accessibilityRole="button" accessibilityLabel={`Retirer ${p.name} du panier`}>
@@ -89,6 +91,7 @@ const s = StyleSheet.create({
   itemTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
   name: { fontSize: 14, lineHeight: 19, fontWeight: '700', color: colors.black },
   unitPrice: { color: colors.muted, fontSize: 12 },
+  digitalTag: { color: colors.forest, fontSize: 10, fontWeight: '800' },
   remove: { width: 34, height: 34, borderRadius: 12, backgroundColor: '#FFF0F1', alignItems: 'center', justifyContent: 'center' },
   itemBottom: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.surface, borderRadius: 20, paddingHorizontal: 5, paddingVertical: 4 },

@@ -3,12 +3,10 @@ import { View, Text, TextInput, FlatList, Pressable, StyleSheet } from 'react-na
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme';
 import { products, sellers, categories } from '../demo';
-import { PCard } from '../ui';
+import { EmptyStateIllustration, PCard, SelectField } from '../ui';
 
 const sorts = [['pop', 'Populaires'], ['asc', 'Prix croissant'], ['desc', 'Prix décroissant']];
 const prices = [['all', 'Tous les prix', 0, 1e9], ['a', 'Moins de 5 000', 0, 5000], ['b', '5 000 à 20 000', 5000, 20000], ['c', 'Plus de 20 000', 20000, 1e9]];
-const Chip = ({ t, on, onPress }) => <Pressable onPress={onPress} style={[s.chip, on && s.on]}><Text style={{ color: on ? colors.green : colors.black, fontWeight: '600' }}>{t}</Text></Pressable>;
-
 export default function CategoryScreen({ route, navigation }) {
   const p0 = route.params || {};
   const [q, setQ] = useState(p0.q || ''); const [cat, setCat] = useState(p0.cat || null); const [sort, setSort] = useState('pop');
@@ -27,28 +25,51 @@ export default function CategoryScreen({ route, navigation }) {
           <Pressable onPress={() => setShowF(!showF)} accessibilityLabel="Filtres"><Ionicons name="options-outline" size={22} color={colors.black} />{nF > 0 && <View style={s.badge}><Text style={{ fontSize: 10, fontWeight: '800' }}>{nF}</Text></View>}</Pressable></View>
         {showF && (
           <View style={s.panel}>
-            <Text style={s.lab}>Catégorie</Text>
-            <View style={s.wrap}><Chip t="Toutes" on={!cat} onPress={() => setCat(null)} />{categories.map((c) => <Chip key={c.name} t={c.name} on={cat === c.name} onPress={() => setCat(c.name)} />)}</View>
-            <Text style={s.lab}>Prix (FCFA)</Text>
-            <View style={s.wrap}>{prices.map(([k, t]) => <Chip key={k} t={t} on={pr === k} onPress={() => setPr(k)} />)}</View>
-            <Text style={s.lab}>Autres</Text>
-            <View style={s.wrap}><Chip t="Vendeurs certifiés" on={certOnly} onPress={() => setCertOnly(!certOnly)} /><Chip t="Note 4,6 et plus" on={top} onPress={() => setTop(!top)} /></View>
+            <SelectField
+              label="Catégorie"
+              value={cat || 'all'}
+              options={[{ value: 'all', label: 'Toutes les catégories' }, ...categories.map((category) => ({ value: category.name, label: category.name, icon: category.icon }))]}
+              onChange={(value) => setCat(value === 'all' ? null : value)}
+              searchable
+            />
+            <SelectField
+              label="Prix (FCFA)"
+              value={pr}
+              options={prices.map(([value, label]) => ({ value, label }))}
+              onChange={setPr}
+            />
+            <SelectField
+              label="Autres filtres"
+              value={[...(certOnly ? ['certified'] : []), ...(top ? ['top'] : [])]}
+              options={[
+                { value: 'certified', label: 'Vendeurs certifiés', icon: 'checkmark-circle-outline' },
+                { value: 'top', label: 'Note 4,6 et plus', icon: 'star-outline' },
+              ]}
+              onChange={(values) => { setCertOnly(values.includes('certified')); setTop(values.includes('top')); }}
+              multiple
+              placeholder="Aucun filtre supplémentaire"
+            />
             <Pressable onPress={reset}><Text style={{ fontWeight: '700', textAlign: 'center', marginTop: 6 }}>Réinitialiser</Text></Pressable>
           </View>
         )}
-        <FlatList horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 10 }} data={sorts} keyExtractor={(x) => x[0]}
-          renderItem={({ item }) => <Chip t={item[1]} on={sort === item[0]} onPress={() => setSort(item[0])} />} />
+        <SelectField
+          label="Trier par"
+          value={sort}
+          options={sorts.map(([value, label]) => ({ value, label }))}
+          onChange={setSort}
+        />
         <Text style={{ color: colors.muted, marginTop: 8 }}>{list.length} produit(s)</Text>
       </View>
       <FlatList data={list} numColumns={2} keyExtractor={(p) => p.id} contentContainerStyle={{ padding: 16 }} columnWrapperStyle={{ gap: 12 }}
-        ListEmptyComponent={<Text style={{ textAlign: 'center', color: colors.muted, marginTop: 40 }}>Aucun produit trouvé.</Text>}
+        ListEmptyComponent={<View style={s.emptyResults}><EmptyStateIllustration variant="lost" width={190} height={140} /><Text style={s.emptyText}>Aucun produit trouvé. Essayez d’autres mots ou filtres.</Text></View>}
         renderItem={({ item }) => <PCard p={item} />} />
     </View>
   );
 }
 const s = StyleSheet.create({
   search: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.white, borderColor: colors.line, borderWidth: 1, borderRadius: 16, paddingHorizontal: 13, height: 48 },
-  chip: { paddingHorizontal: 14, height: 36, borderRadius: 13, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, alignItems: 'center', justifyContent: 'center', marginRight: 8 }, on: { backgroundColor: colors.forest, borderColor: colors.forest },
-  panel: { backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 18, padding: 14, marginTop: 10 }, lab: { fontWeight: '800', color: colors.forest, marginVertical: 8 }, wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  panel: { backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 18, padding: 14, marginTop: 10, gap: 12 },
   badge: { position: 'absolute', top: -6, right: -8, width: 16, height: 16, borderRadius: 8, backgroundColor: colors.green, alignItems: 'center', justifyContent: 'center' },
+  emptyResults: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 25, gap: 9 },
+  emptyText: { color: colors.muted, fontSize: 13, textAlign: 'center' },
 });

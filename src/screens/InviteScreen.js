@@ -1,5 +1,5 @@
-import React from 'react';
-import { View, Text, ScrollView, Share, Linking, Alert, StyleSheet } from 'react-native';
+import React, { useRef } from 'react';
+import { View, Text, ScrollView, Share, Linking, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme';
 import { useCart } from '../cart';
@@ -9,11 +9,40 @@ import { Btn } from '../ui';
 const steps = [['share-social-outline', 'Partagez votre code', 'Envoyez-le à vos amis par WhatsApp ou SMS.'], ['person-add-outline', 'Vos amis s\'inscrivent', 'Ils saisissent votre code à la création du compte.'], ['gift-outline', 'Vous gagnez ensemble', 'Une réduction sera offerte aux deux après la première commande.']];
 
 export default function InviteScreen() {
-  const { user } = useCart();
+  const { user, showActionFeedback } = useCart();
+  const shareInProgress = useRef(false);
+  const lastShareStartedAt = useRef(0);
   const base = (user?.name || 'AMI').replace(/[^A-Za-z]/g, '').toUpperCase().slice(0, 5) || 'AMI';
   const code = `TEKO-${base}${(user?.phone || '26').slice(-2)}`;
   const msg = `Rejoins-moi sur Tekomarket, l’application togolaise qui rapproche clients, vendeurs et livreurs ! Découvre des produits près de chez toi, commande en quelques gestes ou crée ta boutique en ligne pour présenter tes articles à de nouveaux clients. Avec Tekomarket, le commerce local avance ensemble. Inscris-toi avec mon code de parrainage : ${code}. À très vite sur Tekomarket !`;
-  const wa = () => Linking.openURL(`https://wa.me/?text=${encodeURIComponent(msg)}`).catch(() => Alert.alert('WhatsApp indisponible', 'Utilisez le bouton Partager.'));
+  const wa = async () => {
+    if (shareInProgress.current || Date.now() - lastShareStartedAt.current < 1000) return;
+    shareInProgress.current = true;
+    lastShareStartedAt.current = Date.now();
+    try {
+      await Linking.openURL(`https://wa.me/?text=${encodeURIComponent(msg)}`);
+      showActionFeedback('WhatsApp ouvert', 'Votre invitation est prête à être envoyée.', 'logo-whatsapp');
+    } catch {
+      showActionFeedback('WhatsApp indisponible', 'Utilisez le bouton de partage pour envoyer votre invitation.', 'alert-circle-outline', 'error');
+    } finally {
+      shareInProgress.current = false;
+    }
+  };
+  const shareCode = async () => {
+    if (shareInProgress.current || Date.now() - lastShareStartedAt.current < 1000) return;
+    shareInProgress.current = true;
+    lastShareStartedAt.current = Date.now();
+    try {
+      const result = await Share.share({ message: msg });
+      if (result.action === Share.sharedAction) {
+        showActionFeedback('Invitation partagée', 'Votre message a été transmis.', 'share-social-outline');
+      }
+    } catch {
+      showActionFeedback('Partage indisponible', 'Réessayez dans quelques instants.', 'alert-circle-outline', 'error');
+    } finally {
+      shareInProgress.current = false;
+    }
+  };
   return (
     <ScrollView style={{ backgroundColor: colors.white }} contentContainerStyle={{ padding: 16, gap: 14 }}>
       <View style={s.intro}>
@@ -26,7 +55,7 @@ export default function InviteScreen() {
         <Text style={{ color: colors.muted, fontSize: 12 }}>Maintenez le doigt sur le code pour le copier</Text>
       </View>
       <Btn light icon="logo-whatsapp" t="Partager via WhatsApp" onPress={wa} />
-      <Btn icon="share-social-outline" t="Partager mon code" onPress={() => Share.share({ message: msg })} />
+      <Btn icon="share-social-outline" t="Partager mon code" onPress={shareCode} />
       <View style={{ flexDirection: 'row', gap: 10 }}>
         {[['Amis invités', '0'], ['Gains', '0 FCFA']].map(([l, v]) => <View key={l} style={s.stat}><Text style={{ fontSize: 20, fontWeight: '900' }}>{v}</Text><Text style={{ color: colors.muted, fontSize: 12 }}>{l}</Text></View>)}
       </View>

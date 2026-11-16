@@ -1,10 +1,12 @@
 import React, { useRef, useState } from 'react';
-import { Animated, View, Text, Pressable, StyleSheet } from 'react-native';
+import { Animated, View, Text, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, accent } from '../theme';
 import { useCart } from '../cart';
-import { Btn } from '../ui';
+import { Btn, SelectField } from '../ui';
 import { SellerField, SellerPage, SellerSectionTitle } from './SellerShared';
+import { categories as productCategories } from '../demo';
+import { DIGITAL_STORE_CATEGORY } from '../digitalProducts.mjs';
 
 const logoIcons = [
   ['storefront', 'Boutique'],
@@ -16,6 +18,10 @@ const logoIcons = [
 ];
 const logoColors = [colors.green, accent.gold, accent.coral, accent.blue, accent.violet, accent.orange];
 const defaults = { facebook: '', instagram: '', tiktok: '', youtube: '' };
+const storeCategoryOptions = [
+  ...productCategories.filter((category) => category.name !== DIGITAL_STORE_CATEGORY).map((category) => category.name),
+  DIGITAL_STORE_CATEGORY,
+];
 const steps = [
   { title: 'Présentation', subtitle: 'Présentez votre boutique aux clients.', icon: 'storefront-outline' },
   { title: 'Identité visuelle', subtitle: 'Choisissez un symbole et une couleur.', icon: 'color-palette-outline' },
@@ -30,6 +36,11 @@ export function SellerShop({ navigation }) {
   const [phone, setPhone] = useState(shop?.phone || user?.phone || '');
   const [email, setEmail] = useState(shop?.email || user?.email || '');
   const [whatsapp, setWhatsapp] = useState(shop?.whatsapp || '');
+  const [selectedCategories, setSelectedCategories] = useState(
+    Array.isArray(shop?.categories) && shop.categories.length
+      ? shop.categories
+      : shop?.category ? [shop.category] : [],
+  );
   const [icon, setIcon] = useState(shop?.logo?.icon || 'storefront');
   const [logoColor, setLogoColor] = useState(shop?.logo?.color || colors.green);
   const [error, setError] = useState('');
@@ -54,12 +65,16 @@ export function SellerShop({ navigation }) {
 
   const save = () => {
     if (name.trim().length < 2) return setError('Saisissez le nom de votre boutique.');
+    if (!selectedCategories.length) return setError('Choisissez au moins une catégorie pour votre boutique.');
     setError('');
     saveShop({
       id: shop?.id,
       name: name.trim(),
       description: description.trim(),
       desc: description.trim(),
+      category: selectedCategories[0],
+      categories: selectedCategories,
+      digitalSalesEnabled: selectedCategories.includes(DIGITAL_STORE_CATEGORY),
       phone: phone.trim(),
       email: email.trim(),
       whatsapp: whatsapp.trim(),
@@ -76,6 +91,10 @@ export function SellerShop({ navigation }) {
     setError('');
     if (stepIndex === 0 && name.trim().length < 2) {
       setError('Saisissez le nom de votre boutique avant de continuer.');
+      return;
+    }
+    if (stepIndex === 0 && !selectedCategories.length) {
+      setError('Choisissez au moins une catégorie pour votre boutique.');
       return;
     }
     if (stepIndex === steps.length - 1) {
@@ -96,6 +115,16 @@ export function SellerShop({ navigation }) {
             onChangeText={(value) => { setName(value); setError(''); }}
             maxLength={60}
           />
+          <Text style={s.categoryHelp}>Sélectionnez une ou plusieurs catégories. Choisissez aussi « Produits digitaux » pour proposer des fichiers numériques.</Text>
+          <SelectField
+            label="Catégories de la boutique *"
+            value={selectedCategories}
+            options={storeCategoryOptions}
+            onChange={(value) => { setSelectedCategories(value); setError(''); }}
+            multiple
+            searchable
+            placeholder="Choisir une ou plusieurs catégories"
+          />
           <SellerField
             label="Description de la boutique"
             placeholder="Présentez vos produits, votre savoir-faire et ce qui vous distingue."
@@ -113,39 +142,19 @@ export function SellerShop({ navigation }) {
     if (stepIndex === 1) {
       return (
         <View style={s.stepBody}>
-          <SellerSectionTitle>Choisissez une icône</SellerSectionTitle>
-          <View style={s.iconGrid}>
-            {logoIcons.map(([logoIcon, label]) => (
-              <Pressable
-                key={logoIcon}
-                onPress={() => setIcon(logoIcon)}
-                style={[s.iconOption, icon === logoIcon && s.iconOptionSelected]}
-                accessibilityRole="button"
-                accessibilityState={{ selected: icon === logoIcon }}
-                accessibilityLabel={`Choisir l’icône ${label}`}
-              >
-                <View style={[s.iconSample, { backgroundColor: logoColor }]}>
-                  <Ionicons name={logoIcon} size={21} color={colors.black} />
-                </View>
-                <Text style={[s.iconLabel, icon === logoIcon && s.iconLabelSelected]}>{label}</Text>
-              </Pressable>
-            ))}
-          </View>
-          <SellerSectionTitle>Choisissez une couleur</SellerSectionTitle>
-          <View style={s.colorRow}>
-            {logoColors.map((color, index) => (
-              <Pressable
-                key={color}
-                onPress={() => setLogoColor(color)}
-                style={[s.colorOption, { backgroundColor: color }, logoColor === color && s.colorSelected]}
-                accessibilityRole="button"
-                accessibilityState={{ selected: logoColor === color }}
-                accessibilityLabel={`Choisir la couleur ${index + 1}`}
-              >
-                {logoColor === color && <Ionicons name="checkmark" size={17} color={colors.black} />}
-              </Pressable>
-            ))}
-          </View>
+          <SelectField
+            label="Icône de la boutique"
+            value={icon}
+            options={logoIcons.map(([value, label]) => ({ value, label, icon: value }))}
+            onChange={setIcon}
+            placeholder="Choisir un symbole"
+          />
+          <SelectField
+            label="Couleur principale"
+            value={logoColor}
+            options={logoColors.map((color, index) => ({ value: color, label: `Couleur ${index + 1}`, color }))}
+            onChange={setLogoColor}
+          />
         </View>
       );
     }
@@ -161,6 +170,7 @@ export function SellerShop({ navigation }) {
             <View style={s.finalPreviewCopy}>
               <Text style={s.finalPreviewEyebrow}>APERÇU DE LA BOUTIQUE</Text>
               <Text style={s.finalPreviewName}>{name.trim() || 'Nom de la boutique'}</Text>
+              <Text style={s.finalPreviewCategories} numberOfLines={2}>{selectedCategories.join(' · ') || 'Catégories à choisir'}</Text>
               <Text style={s.finalPreviewDescription} numberOfLines={3}>{description.trim() || 'Description à compléter après la création.'}</Text>
             </View>
           </View>
@@ -259,17 +269,9 @@ const s = StyleSheet.create({
   previewTitle: { color: colors.forest, fontSize: 14, fontWeight: '900' },
   previewSub: { color: colors.muted, fontSize: 10 },
   stepBody: { gap: 12 },
+  categoryHelp: { color: colors.muted, fontSize: 11, lineHeight: 16, marginTop: -7 },
   descriptionInput: { marginTop: 1 },
   counter: { alignSelf: 'flex-end', marginTop: -9, color: colors.muted, fontSize: 10 },
-  iconGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  iconOption: { flexGrow: 1, flexBasis: '30%', minWidth: 92, alignItems: 'center', gap: 6, paddingVertical: 9, borderRadius: 15, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white },
-  iconOptionSelected: { borderColor: colors.forest, backgroundColor: '#F0F6E6' },
-  iconSample: { width: 40, height: 40, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
-  iconLabel: { color: colors.muted, fontSize: 10, fontWeight: '700' },
-  iconLabelSelected: { color: colors.forest, fontWeight: '900' },
-  colorRow: { flexDirection: 'row', gap: 10, flexWrap: 'wrap' },
-  colorOption: { width: 38, height: 38, borderRadius: 14, borderWidth: 2, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center' },
-  colorSelected: { borderColor: colors.black, transform: [{ scale: 1.08 }] },
   helperCard: { flexDirection: 'row', alignItems: 'flex-start', gap: 9, padding: 12, borderRadius: 14, backgroundColor: colors.softGreen },
   helperText: { flex: 1, color: colors.forest, fontSize: 11, lineHeight: 16 },
   finalPreview: { flexDirection: 'row', alignItems: 'center', gap: 11, padding: 13, borderRadius: 16, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
@@ -277,6 +279,7 @@ const s = StyleSheet.create({
   finalPreviewEyebrow: { color: colors.muted, fontSize: 8, fontWeight: '900', letterSpacing: 0.8 },
   finalPreviewName: { color: colors.forest, fontSize: 14, fontWeight: '900' },
   finalPreviewDescription: { color: colors.muted, fontSize: 10, lineHeight: 14 },
+  finalPreviewCategories: { color: colors.forest, fontSize: 10, fontWeight: '800' },
   reviewLogo: { width: 48, height: 48, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   error: { padding: 10, borderRadius: 10, color: '#9B3539', backgroundColor: '#F8E9E6', fontSize: 12, lineHeight: 17 },
   actions: { flexDirection: 'row', gap: 9, marginTop: 3 },

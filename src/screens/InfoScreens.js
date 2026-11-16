@@ -6,7 +6,7 @@ import * as Notifications from 'expo-notifications';
 import { colors } from '../theme';
 import { products, fcfa } from '../demo';
 import { useCart } from '../cart';
-import { PCard, Row, Btn } from '../ui';
+import { EmptyStateIllustration, PCard, Row, Btn, SelectField } from '../ui';
 
 const Empty = ({ icon, t }) => <View style={s.c}><Ionicons name={icon} size={60} color={colors.muted} /><Text style={{ color: colors.muted, marginTop: 10 }}>{t}</Text></View>;
 const Top = ({ t, children }) => <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.canvas }}><Text style={s.h1}>{t}</Text>{children}</SafeAreaView>;
@@ -49,7 +49,7 @@ export function FavoritesScreen({ navigation }) {
       </View>
       {list.length === 0 || filtered.length === 0 ? (
         <View style={s.favEmpty}>
-          <View style={s.favEmptyIcon}><Ionicons name={list.length ? 'search-outline' : 'heart-outline'} size={34} color={colors.green} /></View>
+          <EmptyStateIllustration variant={list.length ? 'lost' : 'default'} width={180} height={132} style={{ marginBottom: 8 }} />
           <Text style={s.favEmptyTitle}>{list.length ? 'Aucun résultat' : 'Pas encore de favoris'}</Text>
           <Text style={s.favEmptyText}>{list.length ? 'Essayez un autre nom de produit.' : 'Touchez le cœur sur un produit pour le retrouver ici.'}</Text>
           {!list.length && <Btn t="Découvrir les produits" icon="arrow-forward" onPress={() => navigation.navigate('Category', {})} />}
@@ -212,7 +212,13 @@ const avatarChoices = [
   ['leaf-outline', 'Nature'],
   ['star-outline', 'Étoile'],
 ];
-const avatarColors = [colors.green, '#F2BD53', '#F9E3DC', '#E2EEF0', '#EEE8F3'];
+const avatarColors = [
+  { value: colors.green, label: 'Vert TEKO' },
+  { value: '#F2BD53', label: 'Ocre' },
+  { value: '#F9E3DC', label: 'Rose clair' },
+  { value: '#E2EEF0', label: 'Bleu clair' },
+  { value: '#EEE8F3', label: 'Lavande' },
+];
 
 export function ProfileEditScreen({ navigation }) {
   const { user, updateProfile } = useCart();
@@ -220,7 +226,7 @@ export function ProfileEditScreen({ navigation }) {
   const [phone, setPhone] = useState(user?.phone || '');
   const [email, setEmail] = useState(user?.email || '');
   const [avatarIcon, setAvatarIcon] = useState(user?.avatar?.icon || 'person');
-  const [avatarColor, setAvatarColor] = useState(user?.avatar?.color || colors.green);
+  const [avatarColor, setAvatarColor] = useState(user?.avatar?.color || avatarColors[0].value);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const updateField = (setter, value) => { setter(value); setError(''); setSuccess(''); };
@@ -248,17 +254,19 @@ export function ProfileEditScreen({ navigation }) {
       <View style={[s.av, { backgroundColor: avatarColor }]}><Ionicons name={avatarIcon} size={32} color={colors.black} /></View>
       <View style={{ flex: 1 }}><Text style={s.settingTitle}>{name.trim() || 'Votre profil'}</Text><Text style={s.settingHelp}>Personnalisez votre avatar et vos coordonnées.</Text></View>
     </View>
-    <Text style={s.section}>Avatar</Text>
-    <View style={s.choiceGroup}>
-      {avatarChoices.map(([icon, label]) => <Pressable key={icon} onPress={() => updateField(setAvatarIcon, icon)} style={[s.avatarChoice, avatarIcon === icon && s.avatarChoiceSelected]} accessibilityRole="button" accessibilityLabel={`Choisir l’avatar ${label}`}>
-        <Ionicons name={icon} size={23} color={avatarIcon === icon ? colors.forest : colors.muted} />
-        <Text style={s.avatarLabel}>{label}</Text>
-      </Pressable>)}
-    </View>
-    <Text style={s.settingTitle}>Couleur de l’avatar</Text>
-    <View style={s.colorChoices}>
-       {avatarColors.map((color) => <Pressable key={color} onPress={() => updateField(setAvatarColor, color)} style={[s.colorChoice, { backgroundColor: color }, avatarColor === color && s.colorChoiceSelected]} accessibilityRole="button" accessibilityLabel={`Choisir la couleur ${color}`} />)}
-    </View>
+    <SelectField
+      label="Avatar"
+      value={avatarIcon}
+      options={avatarChoices.map(([value, label]) => ({ value, label, icon: value }))}
+      onChange={(value) => updateField(setAvatarIcon, value)}
+      placeholder="Choisir un avatar"
+    />
+    <SelectField
+      label="Couleur de l’avatar"
+      value={avatarColor}
+      options={avatarColors.map(({ value, label }) => ({ value, label, color: value }))}
+      onChange={(value) => updateField(setAvatarColor, value)}
+    />
     <Text style={s.section}>Informations personnelles</Text>
     <View style={s.formGroup}>
       <Text style={s.fieldLabel}>Nom complet</Text>
@@ -269,7 +277,6 @@ export function ProfileEditScreen({ navigation }) {
       <TextInput style={s.formInput} value={email} onChangeText={(value) => updateField(setEmail, value)} placeholder="nom@exemple.com" placeholderTextColor={colors.muted} keyboardType="email-address" autoCapitalize="none" />
     </View>
     {!!error && <Text style={s.formError} accessibilityRole="alert">{error}</Text>}
-    {!!success && <View style={s.successNotice}><Ionicons name="checkmark-circle" size={20} color="#087443" /><Text style={s.successNoticeText}>{success}</Text></View>}
     <View style={s.localNotice}><Ionicons name="information-circle-outline" size={19} color={colors.forest} /><Text style={s.localNoticeText}>Ces changements sont disponibles dans cette session et ne sont pas encore synchronisés en ligne.</Text></View>
     {success ? <Btn light t="Terminer" icon="arrow-back" onPress={() => navigation.goBack()} /> : <Btn t="Enregistrer les modifications" icon="checkmark" onPress={save} />}
   </ScrollView>;
@@ -341,13 +348,6 @@ const s = StyleSheet.create({
   successNoticeText: { flex: 1, color: '#087443', fontSize: 13, fontWeight: '700', lineHeight: 18 },
   editPage: { padding: 16, paddingBottom: 32, gap: 12 },
   profilePreview: { flexDirection: 'row', alignItems: 'center', gap: 13, padding: 15, borderRadius: 18, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
-  choiceGroup: { flexDirection: 'row', gap: 8 },
-  avatarChoice: { flex: 1, minHeight: 68, alignItems: 'center', justifyContent: 'center', gap: 5, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 14 },
-  avatarChoiceSelected: { borderColor: colors.forest, backgroundColor: colors.softGreen },
-  avatarLabel: { color: colors.muted, fontSize: 10, fontWeight: '700' },
-  colorChoices: { flexDirection: 'row', gap: 12, marginBottom: 4 },
-  colorChoice: { width: 34, height: 34, borderRadius: 17, borderWidth: 1, borderColor: colors.line },
-  colorChoiceSelected: { borderWidth: 3, borderColor: colors.forest },
   formGroup: { backgroundColor: colors.white, padding: 14, borderRadius: 18, borderWidth: 1, borderColor: colors.line, gap: 8 },
   fieldLabel: { color: colors.forest, fontSize: 12, fontWeight: '800', marginTop: 3 },
   formInput: { height: 48, borderRadius: 12, backgroundColor: colors.canvas, borderWidth: 1, borderColor: colors.line, paddingHorizontal: 13, color: colors.black, fontSize: 14 },

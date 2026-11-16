@@ -1,40 +1,79 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, ScrollView, StyleSheet, Linking, Alert, Pressable, Share } from 'react-native';
+import { View, Text, ScrollView, StyleSheet, Linking, Pressable, Share } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme';
 import { useCart } from '../cart';
-import { Btn } from '../ui';
+import { Btn, EmptyStateIllustration } from '../ui';
 import TrackingMap from '../components/TrackingMap';
 import { getTrackingSession } from '../trackingApi';
 
 const steps = [
-  'Commande confirmée',
+  'Commande enregistrée',
   'Préparation par le vendeur',
-  'Remise au livreur',
   'En route',
   'Livrée',
 ];
 
-const statusIndex = {
-  confirmée: 0,
-  'en préparation': 1,
-  préparée: 2,
-  'prise en charge': 2,
-  'en route': 3,
-  livrée: 4,
-};
+function normalizeStatus(status) {
+  return String(status || '')
+    .toLocaleLowerCase('fr')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim();
+}
+
+function statusProgress(status) {
+  const value = normalizeStatus(status);
+  if (value.includes('livr')) return 3;
+  if (value.includes('route') || value.includes('prise en charge')) return 2;
+  if (value.includes('prepar')) return 1;
+  if (value.includes('confirm')) return 0;
+  return -1;
+}
+
+function statusPresentation(status) {
+  const value = normalizeStatus(status);
+  if (value.includes('annul')) {
+    return { label: 'Annulée', title: 'Commande annulée', detail: 'Cette commande a été annulée.', icon: 'close-circle', tone: 'cancelled' };
+  }
+  if (value.includes('livr')) {
+    return { label: 'Livrée', title: 'Commande livrée', detail: 'La commande est indiquée comme livrée.', icon: 'checkmark-circle', tone: 'done' };
+  }
+  if (value.includes('route') || value.includes('prise en charge')) {
+    return { label: 'En route', title: 'Commande en route', detail: 'La commande a été prise en charge pour la remise.', icon: 'navigate-circle-outline', tone: 'active' };
+  }
+  if (value.includes('prepar')) {
+    return { label: 'En préparation', title: 'Préparation en cours', detail: 'La boutique prépare cette commande.', icon: 'cube-outline', tone: 'active' };
+  }
+  if (value.includes('confirm')) {
+    return { label: 'Enregistrée', title: 'Commande enregistrée', detail: 'La commande est sauvegardée dans l’application.', icon: 'checkmark-circle', tone: 'confirmed' };
+  }
+  return { label: status || 'Statut non communiqué', title: 'Suivi de la commande', detail: 'Aucune mise à jour supplémentaire n’a été communiquée.', icon: 'time-outline', tone: 'pending' };
+}
 
 export default function TrackingScreen({ route, navigation }) {
-  const { orders } = useCart();
-  const order = orders.find((item) => item.id === route?.params?.orderId) || orders[0];
+  const { orders, showActionFeedback } = useCart();
+  const [selectedOrderId, setSelectedOrderId] = useState(route?.params?.orderId || null);
+  const [selectingOrder, setSelectingOrder] = useState(!route?.params?.orderId);
+  useEffect(() => {
+    const orderId = route?.params?.orderId || null;
+    setSelectedOrderId(orderId);
+    setSelectingOrder(!orderId);
+  }, [route?.params?.orderId]);
+  const order = orders.find((item) => item.id === selectedOrderId) || null;
+  const selectableOrders = orders.filter((item) => {
+    const value = normalizeStatus(item.status);
+    return !value.includes('livr') && !value.includes('annul');
+  });
   const coordinates = order?.deliveryCoordinates;
-  const currentStep = order ? (statusIndex[order.status?.toLowerCase()] ?? 0) : -1;
+  const currentStep = order ? statusProgress(order.status) : -1;
+  const currentStatus = statusPresentation(order?.status);
   const [live, setLive] = useState(null);
 
   useEffect(() => {
     const token = order?.trackingToken;
+    setLive(null);
     if (!token) {
-      setLive(null);
       return undefined;
     }
     let mounted = true;
@@ -46,7 +85,19 @@ export default function TrackingScreen({ route, navigation }) {
     return () => { mounted = false; clearInterval(timer); };
   }, [order?.trackingToken]);
 
+  const selectOrder = (selected) => {
+    setSelectedOrderId(selected.id);
+    setSelectingOrder(false);
+    navigation.setParams({ orderId: selected.id });
+  };
+  const openOrderSelector = () => {
+    setSelectedOrderId(null);
+    setSelectingOrder(true);
+    navigation.setParams({ orderId: null });
+  };
+
   const openMap = async () => {
+    if (!order) return;
     const query = coordinates
       ? `${coordinates.latitude},${coordinates.longitude}`
       : order?.address;
@@ -54,45 +105,95 @@ export default function TrackingScreen({ route, navigation }) {
     const url = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
     try {
       await Linking.openURL(url);
+      showActionFeedback('Carte ouverte', `Localisation de la commande ${order.id}.`, 'map-outline');
     } catch {
-      Alert.alert('Carte indisponible', 'Vous pouvez rechercher cette adresse dans votre application de cartes.');
+      showActionFeedback('Carte indisponible', 'Vous pouvez rechercher cette adresse dans votre application de cartes.', 'alert-circle-outline', 'error');
     }
   };
 
   const shareAddress = async () => {
+    if (!order) return;
     const query = coordinates
       ? `${coordinates.latitude},${coordinates.longitude}`
       : order?.address;
     if (!query) return;
     const mapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
     try {
-      await Share.share({ message: `Adresse de livraison de la commande ${order.id} : ${order.address || query}\n${mapUrl}` });
+      const result = await Share.share({ message: `Adresse de livraison de la commande ${order.id} : ${order.address || query}\n${mapUrl}` });
+      if (result.action === Share.sharedAction) showActionFeedback('Adresse partagée', `Les détails de la commande ${order.id} ont été partagés.`, 'share-social-outline');
     } catch {
-      Alert.alert('Partage indisponible', 'Vous pouvez ouvrir l’adresse dans votre application de cartes.');
+      showActionFeedback('Partage indisponible', 'Vous pouvez ouvrir l’adresse dans votre application de cartes.', 'alert-circle-outline', 'error');
+    }
+  };
+  const shareCourierCode = async () => {
+    if (!order?.courierToken) return;
+    try {
+      const result = await Share.share({ message: `Code de partage GPS pour la commande ${order.id} : ${order.courierToken}. Dans TEKO, ouvrez l’espace livreur et saisissez ce code.` });
+      if (result.action === Share.sharedAction) showActionFeedback('Code partagé', `Le code GPS de la commande ${order.id} a été partagé.`, 'share-social-outline');
+    } catch {
+      showActionFeedback('Partage indisponible', 'Réessayez de partager le code GPS plus tard.', 'alert-circle-outline', 'error');
     }
   };
 
   return (
     <ScrollView style={s.root} contentContainerStyle={s.page}>
-      {!order ? (
-        <View style={s.empty}>
-          <View style={s.emptyIcon}><Ionicons name="location-outline" size={32} color={colors.green} /></View>
-          <Text style={s.title}>Aucune commande à suivre</Text>
-          <Text style={s.note}>Vos commandes confirmées apparaîtront ici.</Text>
-          <Btn t="Voir mes commandes" icon="receipt-outline" onPress={() => navigation.navigate('Client', { screen: 'Commandes' })} />
-        </View>
+      {!order || selectingOrder ? (
+        <>
+          <View style={s.selectorHeader}>
+            <View style={s.selectorIcon}><Ionicons name="location-outline" size={24} color={colors.green} /></View>
+            <Text style={s.selectorEyebrow}>SUIVI DE COMMANDE</Text>
+            <Text style={s.selectorTitle}>Choisir une commande</Text>
+            <Text style={s.selectorNote}>Sélectionnez une commande en cours pour consulter son état et, si disponible, sa position.</Text>
+          </View>
+          {selectableOrders.length ? selectableOrders.map((item) => {
+            const presentation = statusPresentation(item.status);
+            return (
+              <Pressable key={item.id} style={s.selectOrderCard} onPress={() => selectOrder(item)} accessibilityRole="button">
+                <View style={s.selectOrderIcon}><Ionicons name="receipt-outline" size={21} color={colors.forest} /></View>
+                <View style={s.selectOrderCopy}>
+                  <Text style={s.selectOrderId}>Commande {item.id}</Text>
+                  <Text style={s.selectOrderMeta}>{item.date || 'Date non renseignée'} · {presentation.label}</Text>
+                  <Text style={s.selectOrderAvailability}>{item.deliveryRequired ? 'Modalités de livraison indiquées' : 'Modalités de livraison non indiquées'}</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={19} color={colors.forest} />
+              </Pressable>
+            );
+          }) : (
+            <View style={s.empty}>
+              <EmptyStateIllustration variant="lost" width={190} height={140} />
+              <Text style={s.title}>Aucune commande en cours</Text>
+              <Text style={s.note}>Les commandes non livrées apparaîtront ici.</Text>
+              <Btn t="Voir mes commandes" icon="receipt-outline" onPress={() => navigation.navigate('Client', { screen: 'Commandes' })} />
+            </View>
+          )}
+        </>
       ) : (
         <>
           <View style={s.orderCard}>
-            <View style={s.status}>
-              <Ionicons name="checkmark-circle" size={17} color={colors.forest} />
-              <Text style={s.statusText}>{order.status || 'Commande reçue'}</Text>
+            <View style={s.orderHeader}>
+              <View style={s.orderIcon}><Ionicons name="receipt-outline" size={22} color={colors.green} /></View>
+              <View style={s.orderHeaderCopy}>
+                <Text style={s.orderEyebrow}>SUIVI DE COMMANDE</Text>
+                <Text style={s.title}>Commande {order.id}</Text>
+                <Text style={s.note}>Passée le {order.date || 'Date non renseignée'}</Text>
+              </View>
+              <Pressable onPress={openOrderSelector} style={s.changeOrderButton} accessibilityRole="button" accessibilityLabel="Choisir une autre commande">
+                <Ionicons name="swap-horizontal-outline" size={19} color={colors.forest} />
+                <Text style={s.changeOrderText}>Changer</Text>
+              </Pressable>
             </View>
-            <Text style={s.title}>Commande {order.id}</Text>
-            <Text style={s.note}>Passée le {order.date}</Text>
+            <View style={[s.statusPanel, s[`statusPanel_${currentStatus.tone}`]]}>
+              <Ionicons name={currentStatus.icon} size={22} color={currentStatus.tone === 'cancelled' ? '#A13D3D' : currentStatus.tone === 'done' ? '#387A4C' : colors.forest} />
+              <View style={s.statusPanelCopy}>
+                <Text style={s.statusPanelTitle}>{currentStatus.title}</Text>
+                <Text style={s.statusPanelText}>{currentStatus.detail}</Text>
+              </View>
+              <Text style={[s.statusChip, s[`statusChip_${currentStatus.tone}`]]}>{currentStatus.label}</Text>
+            </View>
           </View>
 
-          <View style={s.card}>
+          {order.deliveryRequired ? <>
+            <View style={s.card}>
             <View style={s.sectionHeading}>
               <View style={s.pin}><Ionicons name="location" size={19} color={colors.forest} /></View>
               <View style={{ flex: 1 }}>
@@ -122,13 +223,13 @@ export default function TrackingScreen({ route, navigation }) {
             )}
           </View>
 
-          <View style={s.card}>
+            <View style={s.card}>
             <View style={s.mapHeading}>
               <Text style={s.sectionTitle}>Position du livreur</Text>
               <View style={s.livePill}>
-                <View style={[s.liveDot, live?.courierOnline && s.liveDotOn]} />
+                <View style={[s.liveDot, live?.unavailable && s.liveDotError, live?.courierOnline && s.liveDotOn]} />
                 <Text style={s.liveText}>
-                  {live?.courierOnline ? 'En direct' : live?.courierLocation ? 'Dernier point' : 'En attente'}
+                  {live?.unavailable ? 'Connexion indisponible' : live?.courierOnline ? 'En direct' : live?.courierLocation ? 'Dernier point reçu' : 'Aucune position reçue'}
                 </Text>
               </View>
             </View>
@@ -137,16 +238,16 @@ export default function TrackingScreen({ route, navigation }) {
             ) : (
               <View style={s.mapPlaceholder}>
                 <Ionicons name="map-outline" size={32} color={colors.muted} />
-                <Text style={s.note}>La carte s’affichera quand le suivi sera prêt.</Text>
+                <Text style={s.note}>Aucune position de livreur n’a encore été partagée.</Text>
               </View>
             )}
             <Text style={s.note}>
-              La carte affiche le point de livraison et la dernière position partagée. Le trajet routier n’est pas tracé.
+              La carte affiche les points de livraison et de position reçus. Aucun trajet routier n’est calculé.
             </Text>
             {order.courierToken && (
               <Pressable
                 style={s.shareButton}
-                onPress={() => Share.share({ message: `Code de partage GPS pour la commande ${order.id} : ${order.courierToken}. Dans TEKO, ouvrez l’espace livreur et saisissez ce code.` })}
+                onPress={shareCourierCode}
                 accessibilityRole="button">
                 <Ionicons name="share-social-outline" size={19} color={colors.forest} />
                 <Text style={s.mapButtonText}>Partager le code au livreur</Text>
@@ -155,7 +256,7 @@ export default function TrackingScreen({ route, navigation }) {
             {live?.unavailable && <Text style={s.error}>Connexion au suivi indisponible. Réessayez dans un instant.</Text>}
           </View>
 
-          <View style={s.card}>
+            <View style={s.card}>
             <Text style={s.sectionTitle}>Étapes de livraison</Text>
             {steps.map((label, index) => {
               const done = index < currentStep;
@@ -164,7 +265,7 @@ export default function TrackingScreen({ route, navigation }) {
                 <View key={label} style={s.step}>
                   <View style={s.rail}>
                     <View style={[s.dot, (done || active) && s.dotActive]}>
-                      {done ? <Ionicons name="checkmark" size={13} color={colors.forest} /> : null}
+                    {done ? <Ionicons name="checkmark" size={13} color={colors.forest} /> : null}
                     </View>
                     {index < steps.length - 1 && <View style={[s.connector, done && s.connectorActive]} />}
                   </View>
@@ -172,10 +273,22 @@ export default function TrackingScreen({ route, navigation }) {
                 </View>
               );
             })}
-            <Text style={s.updateNote}>
-              La position GPS est actualisée séparément des étapes de commande.
-            </Text>
-          </View>
+              <Text style={s.updateNote}>
+                Les étapes reflètent le statut communiqué pour la commande. La position GPS est actualisée séparément.
+              </Text>
+            </View>
+          </> : (
+            <View style={s.card}>
+              <View style={s.sectionHeading}>
+                <View style={s.pin}><Ionicons name="information-circle-outline" size={20} color={colors.forest} /></View>
+                <View style={{ flex: 1 }}>
+                  <Text style={s.sectionTitle}>Suivi de livraison non configuré</Text>
+                  <Text style={s.address}>La boutique n’a pas indiqué de modalités de livraison pour cette commande.</Text>
+                </View>
+              </View>
+              <Text style={s.note}>Le statut de commande affiché ci-dessus provient de votre commande. Les informations de livraison apparaîtront si la boutique les ajoute.</Text>
+            </View>
+          )}
         </>
       )}
     </ScrollView>
@@ -186,9 +299,39 @@ const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.canvas },
   page: { padding: 16, gap: 14, flexGrow: 1 },
   card: { backgroundColor: colors.white, borderRadius: 20, borderWidth: 1, borderColor: colors.line, padding: 16, gap: 14 },
-  orderCard: { backgroundColor: colors.forest, borderRadius: 20, padding: 18, gap: 8 },
-  status: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.green, borderRadius: 20, paddingHorizontal: 10, paddingVertical: 6 },
-  statusText: { color: colors.forest, fontSize: 12, fontWeight: '800' },
+  selectorHeader: { alignItems: 'flex-start', gap: 7, padding: 19, borderRadius: 20, backgroundColor: colors.forest },
+  selectorIcon: { width: 43, height: 43, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: '#294B3D' },
+  selectorEyebrow: { color: '#B7D8C3', fontSize: 9, fontWeight: '900', letterSpacing: 1.1, marginTop: 3 },
+  selectorTitle: { color: colors.white, fontSize: 21, fontWeight: '900' },
+  selectorNote: { color: '#DDE9E1', fontSize: 12, lineHeight: 18 },
+  selectOrderCard: { flexDirection: 'row', alignItems: 'center', gap: 11, padding: 13, borderRadius: 17, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
+  selectOrderIcon: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: colors.softGreen },
+  selectOrderCopy: { flex: 1, minWidth: 0, gap: 3 },
+  selectOrderId: { color: colors.forest, fontSize: 14, fontWeight: '900' },
+  selectOrderMeta: { color: colors.muted, fontSize: 11 },
+  selectOrderAvailability: { color: colors.forest, fontSize: 10, fontWeight: '700' },
+  orderCard: { backgroundColor: colors.white, borderRadius: 20, borderWidth: 1, borderColor: colors.line, padding: 16, gap: 13 },
+  orderHeader: { flexDirection: 'row', alignItems: 'center', gap: 11 },
+  orderIcon: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: colors.forest },
+  orderHeaderCopy: { flex: 1, minWidth: 0, gap: 2 },
+  orderEyebrow: { color: colors.muted, fontSize: 9, fontWeight: '900', letterSpacing: 1 },
+  changeOrderButton: { minHeight: 38, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingHorizontal: 9, borderRadius: 13, backgroundColor: colors.softGreen },
+  changeOrderText: { color: colors.forest, fontSize: 10, fontWeight: '800' },
+  statusPanel: { flexDirection: 'row', alignItems: 'center', gap: 9, padding: 11, borderRadius: 14 },
+  statusPanel_confirmed: { backgroundColor: colors.softGreen },
+  statusPanel_active: { backgroundColor: '#FFF5DA' },
+  statusPanel_done: { backgroundColor: '#E8F6EE' },
+  statusPanel_cancelled: { backgroundColor: '#FCEBED' },
+  statusPanel_pending: { backgroundColor: colors.surface },
+  statusPanelCopy: { flex: 1, minWidth: 0, gap: 2 },
+  statusPanelTitle: { color: colors.forest, fontSize: 12, fontWeight: '900' },
+  statusPanelText: { color: colors.muted, fontSize: 10, lineHeight: 14 },
+  statusChip: { overflow: 'hidden', borderRadius: 11, paddingHorizontal: 8, paddingVertical: 5, fontSize: 9, fontWeight: '900' },
+  statusChip_confirmed: { color: colors.forest, backgroundColor: '#D7F2E1' },
+  statusChip_active: { color: '#806624', backgroundColor: '#F9E6AE' },
+  statusChip_done: { color: '#387A4C', backgroundColor: '#D4EFDF' },
+  statusChip_cancelled: { color: '#A13D3D', backgroundColor: '#F6D7DB' },
+  statusChip_pending: { color: colors.muted, backgroundColor: '#E8ECE9' },
   title: { color: colors.forest, fontSize: 21, fontWeight: '900' },
   note: { color: colors.muted, fontSize: 13, lineHeight: 19 },
   sectionHeading: { flexDirection: 'row', alignItems: 'center', gap: 11 },
@@ -203,6 +346,7 @@ const s = StyleSheet.create({
   livePill: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.surface, borderRadius: 20, paddingHorizontal: 10, paddingVertical: 6 },
   liveDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.muted },
   liveDotOn: { backgroundColor: '#18A66A' },
+  liveDotError: { backgroundColor: '#B42332' },
   liveText: { color: colors.forest, fontSize: 12, fontWeight: '800' },
   mapFrame: { height: 290, borderRadius: 16, overflow: 'hidden', backgroundColor: colors.surface },
   mapPlaceholder: { height: 190, borderRadius: 16, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center', gap: 8, padding: 20 },

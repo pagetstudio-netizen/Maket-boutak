@@ -5,6 +5,7 @@ import * as Location from 'expo-location';
 import { useFocusEffect } from '@react-navigation/native';
 import { colors } from '../theme';
 import { sendCourierLocation, stopCourierLocation } from '../trackingApi';
+import { useCart } from '../cart';
 
 const missions = [
   { id: 'm1', route: 'Lomé Tech → Adidogomé', km: '3,2 km', gain: '1 500 FCFA' },
@@ -12,6 +13,7 @@ const missions = [
 ];
 
 export default function CourierScreen() {
+  const { showActionFeedback } = useCart();
   const [online, setOnline] = useState(true);
   const [code, setCode] = useState('');
   const [sharing, setSharing] = useState(false);
@@ -36,6 +38,7 @@ export default function CourierScreen() {
     const token = code.trim();
     if (token.length < 20) {
       setMessage('Saisissez le code de suivi fourni par le client.');
+      showActionFeedback('Code incomplet', 'Saisissez le code de suivi fourni par le client.', 'alert-circle-outline', 'warning');
       return;
     }
     setStarting(true);
@@ -44,6 +47,7 @@ export default function CourierScreen() {
       const permission = await Location.requestForegroundPermissionsAsync();
       if (permission.status !== 'granted') {
         setMessage('Autorisez la localisation pendant l’utilisation pour partager votre position.');
+        showActionFeedback('Localisation nécessaire', 'Autorisez la localisation pendant l’utilisation pour partager votre position.', 'location-outline', 'warning');
         return;
       }
       const firstPosition = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
@@ -62,9 +66,11 @@ export default function CourierScreen() {
       );
       setSharing(true);
       setMessage('Votre position est partagée avec le client.');
+      showActionFeedback('Position partagée', 'Le client peut maintenant voir votre dernière position.', 'navigate-outline');
     } catch {
       await stopSharing();
       setMessage('Impossible de démarrer le partage. Vérifiez le code et votre connexion.');
+      showActionFeedback('Partage impossible', 'Vérifiez le code de suivi et votre connexion.', 'alert-circle-outline', 'error');
     } finally {
       setStarting(false);
     }
@@ -82,12 +88,20 @@ export default function CourierScreen() {
   useFocusEffect(useCallback(() => () => {
     stopSharing();
   }, [stopSharing]));
+  const toggleAvailability = (value) => {
+    setOnline(value);
+    showActionFeedback(value ? 'Disponible pour les missions' : 'Indisponible', value ? 'Vous pouvez recevoir des missions.' : 'Vous ne recevrez plus de missions pour le moment.', 'bicycle-outline');
+  };
+  const stopFromButton = async () => {
+    await stopSharing('Partage de position arrêté.');
+    showActionFeedback('Partage arrêté', 'Votre position n’est plus transmise.', 'navigate-outline', 'warning');
+  };
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: colors.white }} contentContainerStyle={{ padding: 16 }}>
       <View style={s.row}>
         <Text style={{ fontWeight: '700', flex: 1 }}>Disponible pour des missions</Text>
-        <Switch value={online} onValueChange={setOnline} trackColor={{ true: colors.black }} thumbColor={online ? colors.green : '#ccc'} />
+        <Switch value={online} onValueChange={toggleAvailability} trackColor={{ true: colors.black }} thumbColor={online ? colors.green : '#ccc'} />
       </View>
       <View style={s.shareCard}>
         <View style={s.shareHeading}>
@@ -109,7 +123,7 @@ export default function CourierScreen() {
         />
         <Pressable
           style={[s.shareButton, sharing && s.stopButton, (starting || (!sharing && code.trim().length < 20)) && s.disabled]}
-          onPress={sharing ? () => stopSharing('Partage de position arrêté.') : startSharing}
+          onPress={sharing ? stopFromButton : startSharing}
           disabled={starting || (!sharing && code.trim().length < 20)}
           accessibilityRole="button">
           <Ionicons name={sharing ? 'stop-circle-outline' : 'locate-outline'} size={19} color={sharing ? '#B42332' : colors.forest} />

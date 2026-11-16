@@ -4,7 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme';
 import { fcfa } from '../demo';
 import { useCart } from '../cart';
-import { Btn } from '../ui';
+import { Btn, confirmAction, EmptyStateIllustration, SelectField } from '../ui';
 import { SellerField, SellerNotice, SellerPage, SellerSectionTitle } from './SellerShared';
 
 export function SellerCodes({ navigation }) {
@@ -71,13 +71,6 @@ export function SellerCodes({ navigation }) {
     reset();
   };
 
-  const toggleProduct = (id) => {
-    setSelectedProducts((current) => current.includes(id)
-      ? current.filter((productId) => productId !== id)
-      : [...current, id]);
-    setError('');
-  };
-
   if (!sv.shop) {
     return (
       <SellerPage navigation={navigation} active="more">
@@ -92,7 +85,7 @@ export function SellerCodes({ navigation }) {
   return (
     <SellerPage navigation={navigation} active="more">
       <SellerNotice title="Codes de réduction">
-        Les codes enregistrés ici ne sont pas encore appliqués au panier ni au paiement client.
+        Activez un code pour l’afficher uniquement sur les produits concernés et le proposer au paiement. Les réglages restent locaux à cette session.
       </SellerNotice>
 
       <SellerSectionTitle>{editingId ? 'Modifier le code' : 'Créer un code'}</SellerSectionTitle>
@@ -105,23 +98,12 @@ export function SellerCodes({ navigation }) {
         maxLength={24}
       />
 
-      <Text style={s.label}>Type de réduction</Text>
-      <View style={s.optionRow}>
-        {[
-          ['percent', 'Pourcentage'],
-          ['fixed', 'Montant fixe'],
-        ].map(([key, label]) => (
-          <Pressable
-            key={key}
-            onPress={() => { setType(key); setError(''); }}
-            style={[s.option, type === key && s.optionSelected]}
-            accessibilityRole="button"
-            accessibilityState={{ selected: type === key }}
-          >
-            <Text style={[s.optionText, type === key && s.optionTextSelected]}>{label}</Text>
-          </Pressable>
-        ))}
-      </View>
+      <SelectField
+        label="Type de réduction"
+        value={type}
+        options={[{ value: 'percent', label: 'Pourcentage' }, { value: 'fixed', label: 'Montant fixe' }]}
+        onChange={(selected) => { setType(selected); setError(''); }}
+      />
       <SellerField
         label={type === 'percent' ? 'Réduction (%) *' : 'Montant (FCFA) *'}
         placeholder={type === 'percent' ? 'Ex. 10' : 'Ex. 1000'}
@@ -130,49 +112,24 @@ export function SellerCodes({ navigation }) {
         keyboardType="number-pad"
       />
 
-      <Text style={s.label}>Portée du code</Text>
-      <View style={s.optionRow}>
-        {[
-          ['shop', 'Toute la boutique'],
-          ['products', 'Produits choisis'],
-        ].map(([key, label]) => (
-          <Pressable
-            key={key}
-            onPress={() => { setScope(key); setError(''); }}
-            style={[s.option, scope === key && s.optionSelected]}
-            accessibilityRole="button"
-            accessibilityState={{ selected: scope === key }}
-          >
-            <Text style={[s.optionText, scope === key && s.optionTextSelected]}>{label}</Text>
-          </Pressable>
-        ))}
-      </View>
+      <SelectField
+        label="Portée du code"
+        value={scope}
+        options={[{ value: 'shop', label: 'Toute la boutique' }, { value: 'products', label: 'Produits choisis' }]}
+        onChange={(selected) => { setScope(selected); setError(''); }}
+      />
       {scope === 'products' && (
-        <View style={s.productSelector}>
-          <Text style={s.label}>Sélectionnez les produits *</Text>
-          {products.length === 0 ? (
-            <Text style={s.helper}>Ajoutez d’abord des produits à votre catalogue pour choisir leur portée.</Text>
-          ) : products.map((product) => {
-            const selected = selectedProducts.includes(product.id);
-            return (
-              <Pressable
-                key={product.id}
-                onPress={() => toggleProduct(product.id)}
-                style={s.productOption}
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked: selected }}
-              >
-                <Ionicons
-                  name={selected ? 'checkbox' : 'square-outline'}
-                  size={21}
-                  color={selected ? colors.forest : colors.muted}
-                />
-                <Text style={s.productName} numberOfLines={1}>{product.name}</Text>
-                <Text style={s.productPrice}>{fcfa(product.price)}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
+        products.length === 0
+          ? <Text style={s.helper}>Ajoutez d’abord des produits à votre catalogue pour choisir leur portée.</Text>
+          : <SelectField
+            label="Produits concernés *"
+            value={selectedProducts}
+            options={products.map((product) => ({ value: product.id, label: product.name, description: fcfa(product.price) }))}
+            onChange={(selected) => { setSelectedProducts(selected); setError(''); }}
+            multiple
+            searchable
+            placeholder="Choisir un ou plusieurs produits"
+          />
       )}
 
       {!!error && <Text style={s.error} accessibilityRole="alert">{error}</Text>}
@@ -186,7 +143,7 @@ export function SellerCodes({ navigation }) {
       <SellerSectionTitle>Mes codes · {sellerCodes.length}</SellerSectionTitle>
       {sellerCodes.length === 0 ? (
         <View style={s.empty}>
-          <Ionicons name="pricetag-outline" size={31} color={colors.muted} />
+          <EmptyStateIllustration variant="default" width={136} height={100} />
           <Text style={s.helper}>Aucun code de réduction préparé.</Text>
         </View>
       ) : sellerCodes.map((coupon) => {
@@ -205,8 +162,21 @@ export function SellerCodes({ navigation }) {
             <View style={s.couponCopy}>
               <Text style={s.couponCode}>{coupon.code}</Text>
               <Text style={s.couponMeta}>{description} · {coverage}</Text>
-              <Text style={s.draft}>Non appliqué au panier ni au paiement</Text>
+              <Text style={coupon.status === 'active' ? s.activeStatus : s.draft}>
+                {coupon.status === 'active' ? 'Actif · proposé sur les produits concernés' : 'Inactif · visible uniquement par vous'}
+              </Text>
             </View>
+            <Pressable
+              onPress={() => updateCode(coupon.id, { status: coupon.status === 'active' ? 'draft' : 'active' })}
+              style={[s.statusButton, coupon.status === 'active' && s.statusButtonActive]}
+              accessibilityRole="button"
+              accessibilityLabel={coupon.status === 'active' ? `Désactiver le code ${coupon.code}` : `Activer le code ${coupon.code}`}
+            >
+              <Ionicons name={coupon.status === 'active' ? 'pause-outline' : 'play-outline'} size={15} color={coupon.status === 'active' ? colors.forest : colors.white} />
+              <Text style={[s.statusButtonText, coupon.status === 'active' && s.statusButtonTextActive]}>
+                {coupon.status === 'active' ? 'Désactiver' : 'Activer'}
+              </Text>
+            </Pressable>
             <Pressable
               onPress={() => edit(coupon)}
               style={s.iconButton}
@@ -216,7 +186,13 @@ export function SellerCodes({ navigation }) {
               <Ionicons name="create-outline" size={20} color={colors.forest} />
             </Pressable>
             <Pressable
-              onPress={() => removeCode(coupon.id)}
+              onPress={() => confirmAction({
+                title: 'Supprimer ce code ?',
+                message: `${coupon.code} sera retiré de vos brouillons.`,
+                confirmLabel: 'Supprimer',
+                icon: 'pricetag-outline',
+                onConfirm: () => removeCode(coupon.id),
+              })}
               style={s.iconButton}
               accessibilityRole="button"
               accessibilityLabel={`Supprimer le code ${coupon.code}`}
@@ -231,16 +207,6 @@ export function SellerCodes({ navigation }) {
 }
 
 const s = StyleSheet.create({
-  label: { color: colors.forest, fontSize: 13, fontWeight: '800' },
-  optionRow: { flexDirection: 'row', gap: 8 },
-  option: { flex: 1, minHeight: 43, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8, borderWidth: 1, borderColor: colors.line, borderRadius: 13, backgroundColor: colors.white },
-  optionSelected: { backgroundColor: colors.forest, borderColor: colors.forest },
-  optionText: { color: colors.forest, fontSize: 11, fontWeight: '700', textAlign: 'center' },
-  optionTextSelected: { color: colors.white },
-  productSelector: { gap: 8, padding: 12, borderRadius: 15, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
-  productOption: { flexDirection: 'row', alignItems: 'center', gap: 9, paddingVertical: 8, borderTopWidth: 1, borderColor: colors.line },
-  productName: { flex: 1, color: colors.forest, fontSize: 12, fontWeight: '700' },
-  productPrice: { color: colors.muted, fontSize: 10 },
   helper: { color: colors.muted, fontSize: 11, lineHeight: 16 },
   error: { padding: 10, borderRadius: 10, color: '#9B3539', backgroundColor: '#F8E9E6', fontSize: 12, lineHeight: 17 },
   empty: { alignItems: 'center', gap: 7, padding: 18, borderRadius: 15, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
@@ -250,5 +216,10 @@ const s = StyleSheet.create({
   couponCode: { color: colors.forest, fontSize: 13, fontWeight: '900', letterSpacing: 0.8 },
   couponMeta: { color: colors.muted, fontSize: 10, lineHeight: 14 },
   draft: { color: '#8A701F', fontSize: 9, fontWeight: '700' },
+  activeStatus: { color: '#16844A', fontSize: 9, fontWeight: '800' },
+  statusButton: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 7, minHeight: 32, borderRadius: 10, backgroundColor: colors.forest },
+  statusButtonActive: { backgroundColor: colors.softGreen },
+  statusButtonText: { color: colors.white, fontSize: 9, fontWeight: '800' },
+  statusButtonTextActive: { color: colors.forest },
   iconButton: { width: 30, height: 36, alignItems: 'center', justifyContent: 'center' },
 });

@@ -4,7 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as FileSystem from 'expo-file-system/legacy';
 import { colors } from '../theme';
 import { useCart } from '../cart';
-import { Btn, confirmAction } from '../ui';
+import { Btn, confirmAction, EmptyStateIllustration } from '../ui';
 import { SellerNotice, SellerPage, SellerSectionTitle } from './SellerShared';
 
 const IMAGE_FILE = /\.(avif|gif|heic|jpe?g|png|webp)$/i;
@@ -45,7 +45,7 @@ function productImageUris(products) {
 }
 
 export default function SellerStorageScreen({ navigation }) {
-  const { sv } = useCart();
+  const { sv, showActionFeedback } = useCart();
   const [files, setFiles] = useState([]);
   const [loading, setLoading] = useState(true);
   const [cleaning, setCleaning] = useState(false);
@@ -88,6 +88,7 @@ export default function SellerStorageScreen({ navigation }) {
     title: 'Nettoyer les images temporaires ?',
     message: 'Seules les images du cache non utilisées par vos produits seront supprimées. Les photos liées aux produits sont conservées.',
     confirmLabel: 'Nettoyer',
+    icon: 'trash-outline',
     onConfirm: async () => {
       setCleaning(true);
       setMessage('');
@@ -99,9 +100,12 @@ export default function SellerStorageScreen({ navigation }) {
           removed += 1;
         }
         await refresh();
-        setMessage(`${removed} image${removed === 1 ? '' : 's'} temporaire${removed === 1 ? '' : 's'} supprimée${removed === 1 ? '' : 's'}.`);
+        const result = `${removed} image${removed === 1 ? '' : 's'} temporaire${removed === 1 ? '' : 's'} supprimée${removed === 1 ? '' : 's'}.`;
+        setMessage(result);
+        showActionFeedback('Nettoyage terminé', result, 'trash-outline', 'warning');
       } catch {
         setError('Le nettoyage a été interrompu. Actualisez le relevé et réessayez.');
+        showActionFeedback('Nettoyage interrompu', 'Actualisez le relevé et réessayez.', 'alert-circle-outline', 'error');
       } finally {
         setCleaning(false);
       }
@@ -162,7 +166,7 @@ export default function SellerStorageScreen({ navigation }) {
             }}
             style={{ opacity: loading || cleaning || unusedImages.length === 0 ? 0.55 : 1 }}
           />
-          {!loading && unusedImages.length === 0 && !error && <Text style={s.helper}>Aucune image temporaire inutilisée à supprimer.</Text>}
+          {!loading && unusedImages.length === 0 && !error && <View style={s.emptyImages}><EmptyStateIllustration variant="default" width={120} height={88} /><Text style={s.helper}>Aucune image temporaire inutilisée à supprimer.</Text></View>}
         </>
       )}
 
@@ -177,6 +181,7 @@ export default function SellerStorageScreen({ navigation }) {
 }
 
 const s = StyleSheet.create({
+  emptyImages: { alignItems: 'center', gap: 4, paddingTop: 8 },
   header: { gap: 4, paddingTop: 2 },
   eyebrow: { color: colors.muted, fontSize: 9, fontWeight: '900', letterSpacing: 1 },
   title: { color: colors.forest, fontSize: 23, fontWeight: '900' },

@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   Platform,
+  Modal,
   Pressable,
   Share,
   ScrollView,
@@ -15,8 +16,8 @@ import * as Sharing from 'expo-sharing';
 import { colors } from '../theme';
 import { fcfa } from '../demo';
 import { useCart } from '../cart';
-import { getSellerWalletSummary, isVerifiedPayment, paymentLabel, sellerNetAmount, withdrawalLabel } from '../sellerLedger.mjs';
-import { Btn, confirmAction } from '../ui';
+import { getSellerWalletSummary, hasBuyerConfirmedReceipt, isVerifiedPayment, paymentLabel, sellerNetAmount, withdrawalLabel } from '../sellerLedger.mjs';
+import { Btn, confirmAction, EmptyStateIllustration, SelectField } from '../ui';
 import { SellerNotice, SellerPage, SellerSectionTitle } from './SellerShared';
 
 const statusFilters = ['Toutes', 'En cours', 'Livrées', 'Annulées'];
@@ -52,13 +53,154 @@ function displayDate(order) {
   return order.date || 'Date inconnue';
 }
 
+function paymentMethodName(order) {
+  return ({
+    mixx: 'Mixx by Yas',
+    moov: 'Moov Money',
+    tmoney: 'T-Money',
+    flooz: 'Flooz',
+    cash: 'Paiement à la livraison',
+  })[order?.pay] || order?.payment?.provider || 'Non renseigné';
+}
+
+function paymentHistoryStatus(order) {
+  const raw = String(order?.paymentStatus || order?.payment?.status || '').toLowerCase();
+  if (['refunded', 'reversed'].includes(raw)) return { label: 'Remboursé', tone: 'cancelled' };
+  if (String(order?.status || '').toLowerCase().includes('annul')) return { label: 'À vérifier', tone: 'cancelled' };
+  if (!isVerifiedPayment(order)) return { label: 'Non vérifié', tone: 'cancelled' };
+  return hasBuyerConfirmedReceipt(order)
+    ? { label: 'Disponible', tone: 'delivered' }
+    : { label: 'En attente', tone: 'pending' };
+}
+
 function EmptyState({ title, detail }) {
   return (
     <View style={s.empty}>
-      <View style={s.emptyIcon}><Ionicons name="receipt-outline" size={25} color={colors.forest} /></View>
+      <EmptyStateIllustration
+        variant={/résultat|trouv/i.test(title) ? 'lost' : 'default'}
+        width={120}
+        height={88}
+      />
       <Text style={s.emptyTitle}>{title}</Text>
       <Text style={s.emptyText}>{detail}</Text>
     </View>
+  );
+}
+
+function HistoryHeader({ navigation, title, query, onChangeQuery, placeholder }) {
+  return (
+    <View style={s.historyHero}>
+      <View style={s.historyHeroTop}>
+        <Pressable
+          onPress={() => navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Vendeur')}
+          style={s.historyBack}
+          accessibilityRole="button"
+          accessibilityLabel="Retour"
+        >
+          <Ionicons name="arrow-back" size={23} color={colors.white} />
+        </Pressable>
+        <View style={s.historyHeroCopy}>
+          <Text style={s.historyEyebrow}>ESPACE VENDEUR</Text>
+          <Text style={s.historyTitle}>{title}</Text>
+        </View>
+        <Pressable
+          onPress={() => navigation.navigate('SellerReports')}
+          style={s.historyDownload}
+          accessibilityRole="button"
+          accessibilityLabel="Ouvrir le téléchargement du rapport"
+        >
+          <Ionicons name="download-outline" size={22} color={colors.forest} />
+        </Pressable>
+      </View>
+      <View style={s.historySearch}>
+        <Ionicons name="search-outline" size={20} color="#D9E6DD" />
+        <TextInput
+          value={query}
+          onChangeText={onChangeQuery}
+          placeholder={placeholder}
+          placeholderTextColor="#D9E6DD"
+          style={s.historySearchInput}
+          autoCapitalize="characters"
+          returnKeyType="search"
+        />
+        {!!query && (
+          <Pressable onPress={() => onChangeQuery('')} accessibilityRole="button" accessibilityLabel="Effacer la recherche">
+            <Ionicons name="close-circle" size={19} color="#D9E6DD" />
+          </Pressable>
+        )}
+      </View>
+    </View>
+  );
+}
+
+function HistoryCard({ icon, title, subtitle, status, tone = 'pending', amount, reference, onDetails, negative = false }) {
+  const statusStyle = tone === 'delivered' ? s.historyStatusSuccess
+    : tone === 'cancelled' ? s.historyStatusError : s.historyStatusPending;
+  const statusIcon = tone === 'delivered' ? 'checkmark-circle'
+    : tone === 'cancelled' ? 'close-circle' : 'time';
+  return (
+    <View style={s.historyCard}>
+      <View style={s.historyCardMain}>
+        <View style={s.historyCardIcon}><Ionicons name={icon} size={22} color={colors.forest} /></View>
+        <View style={s.historyCardCopy}>
+          <Text style={s.historyCardTitle} numberOfLines={1}>{title}</Text>
+          <Text style={s.historyCardSubtitle} numberOfLines={2}>{subtitle}</Text>
+          <View style={[s.historyStatus, statusStyle]}>
+            <Ionicons name={statusIcon} size={13} color={tone === 'delivered' ? '#16844A' : tone === 'cancelled' ? '#B33D43' : '#9A7419'} />
+            <Text style={[s.historyStatusText, tone === 'delivered' ? s.historyStatusTextSuccess : tone === 'cancelled' ? s.historyStatusTextError : s.historyStatusTextPending]} numberOfLines={1}>
+              {status || 'Enregistrée'}
+            </Text>
+          </View>
+        </View>
+        <Text style={[s.historyAmount, negative && s.historyAmountNegative]} numberOfLines={1}>
+          {negative ? `−${fcfa(Number(amount) || 0)}` : fcfa(Number(amount) || 0)}
+        </Text>
+      </View>
+      <View style={s.historyDivider} />
+      <View style={s.historyCardFooter}>
+        <Text style={s.historyReference} numberOfLines={1}>Réf. : <Text style={s.historyReferenceValue}>{reference}</Text></Text>
+        <Pressable onPress={onDetails} style={s.detailsButton} accessibilityRole="button">
+          <Text style={s.detailsButtonText}>Détails</Text>
+          <Ionicons name="chevron-forward" size={15} color={colors.forest} />
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+function DetailLine({ label, value, prominent = false }) {
+  if (value == null || value === '') return null;
+  return (
+    <View style={[s.detailLine, prominent && s.detailLineProminent]}>
+      <Text style={[s.detailLabel, prominent && s.detailLabelProminent]}>{label}</Text>
+      <Text style={[s.detailValue, prominent && s.detailValueProminent]}>{value}</Text>
+    </View>
+  );
+}
+
+function DetailSheet({ visible, title, icon = 'receipt-outline', onClose, children }) {
+  return (
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      <View style={s.sheetLayer}>
+        <Pressable style={StyleSheet.absoluteFillObject} onPress={onClose} accessibilityRole="button" accessibilityLabel="Fermer les détails" />
+        <View style={s.detailSheet}>
+          <View style={s.sheetHandle} />
+          <View style={s.detailSheetHeader}>
+            <View style={s.detailSheetIcon}><Ionicons name={icon} size={22} color={colors.green} /></View>
+            <Text style={s.detailSheetTitle}>{title}</Text>
+            <Pressable onPress={onClose} style={s.sheetCloseIcon} accessibilityRole="button" accessibilityLabel="Fermer">
+              <Ionicons name="close" size={21} color={colors.forest} />
+            </Pressable>
+          </View>
+          <ScrollView style={s.detailSheetScroll} contentContainerStyle={s.detailSheetContent} showsVerticalScrollIndicator={false}>
+            {children}
+          </ScrollView>
+          <Pressable onPress={onClose} style={s.sheetCloseButton} accessibilityRole="button">
+            <Text style={s.sheetCloseText}>Fermer</Text>
+          </Pressable>
+        </View>
+      </View>
+    </Modal>
   );
 }
 
@@ -125,10 +267,12 @@ function OrderRow({ order, onRemind }) {
 }
 
 export function SellerTransactions({ navigation }) {
-  const { orders, sv } = useCart();
+  const { orders, sv, showActionFeedback } = useCart();
   const [filter, setFilter] = useState('Toutes');
   const [query, setQuery] = useState('');
-  const [shareFeedback, setShareFeedback] = useState('');
+  const [selectedOrder, setSelectedOrder] = useState(null);
+  const shareInProgress = useRef(false);
+  const lastShareStartedAt = useRef(0);
   const sellerOrders = useMemo(() => getSellerOrders(orders), [orders]);
   const filtered = sellerOrders.filter((order) => {
     const tone = orderTone(order.status);
@@ -136,89 +280,118 @@ export function SellerTransactions({ navigation }) {
       || (filter === 'En cours' && tone === 'pending')
       || (filter === 'Livrées' && tone === 'delivered')
       || (filter === 'Annulées' && tone === 'cancelled');
-    return matchesFilter && String(order.id || '').toLowerCase().includes(query.trim().toLowerCase());
+    const search = query.trim().toLocaleLowerCase('fr');
+    const matchesQuery = !search
+      || String(order.id || '').toLocaleLowerCase('fr').includes(search)
+      || String(order.status || '').toLocaleLowerCase('fr').includes(search)
+      || order.sellerItems.some((item) => String(item.p?.name || '').toLocaleLowerCase('fr').includes(search));
+    return matchesFilter && matchesQuery;
   });
   const shareOrderReminder = async (order) => {
-    setShareFeedback('');
+    if (shareInProgress.current || Date.now() - lastShareStartedAt.current < 1000) return;
+    shareInProgress.current = true;
+    lastShareStartedAt.current = Date.now();
     const title = `Commande TEKO ${order.id}`;
     const message = orderReminderMessage(order, sv.shop?.name);
     try {
       if (Platform.OS === 'web') {
         if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
           await navigator.share({ title, text: message });
+          showActionFeedback('Relance prête', `Le message de la commande ${order.id} a été partagé.`, 'share-social-outline');
         } else if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
           await navigator.clipboard.writeText(message);
-          setShareFeedback('Message copié. Collez-le dans WhatsApp ou une autre application.');
+          showActionFeedback('Message copié', `La relance de la commande ${order.id} est prête à être envoyée.`, 'copy-outline');
         } else if (typeof window !== 'undefined') {
           window.open(`https://wa.me/?text=${encodeURIComponent(message)}`, '_blank', 'noopener,noreferrer');
-          setShareFeedback('WhatsApp s’ouvre pour choisir le destinataire.');
+          showActionFeedback('WhatsApp ouvert', `La relance de la commande ${order.id} est prête.`, 'logo-whatsapp');
         } else {
           throw new Error('Le partage est indisponible sur cet appareil.');
         }
       } else {
-        await Share.share({ title, message });
+        const result = await Share.share({ title, message });
+        if (result.action === Share.sharedAction) showActionFeedback('Relance partagée', `Le message de la commande ${order.id} a été partagé.`, 'share-social-outline');
       }
     } catch (error) {
       if (error?.name === 'AbortError') return;
-      setShareFeedback('Le menu de partage n’a pas pu être ouvert. Réessayez.');
+      showActionFeedback('Partage indisponible', 'Le menu de partage n’a pas pu être ouvert. Réessayez.', 'alert-circle-outline', 'error');
+    } finally {
+      shareInProgress.current = false;
     }
   };
 
   return (
     <SellerPage navigation={navigation} active="transactions">
-      <View style={s.pageHeader}>
-        <Text style={s.eyebrow}>SUIVI DE L’ACTIVITÉ</Text>
-        <Text style={s.pageTitle}>Mes commandes</Text>
-        <Text style={s.pageSubtitle}>Les commandes sont listées séparément des paiements réellement encaissés.</Text>
+      <HistoryHeader
+        navigation={navigation}
+        title="Historique des commandes"
+        query={query}
+        onChangeQuery={setQuery}
+        placeholder="Rechercher par référence…"
+      />
+      <View style={s.historyNotice}>
+        <Ionicons name="information-circle-outline" size={17} color={colors.forest} />
+        <Text style={s.historyNoticeText}>Une commande enregistrée ne confirme pas qu’un paiement a été reçu.</Text>
       </View>
-      <SellerNotice title="Aucun paiement réel n’est encore connecté" tone="warning">
-        Cette liste récapitule les commandes associées à vos produits. Elle ne confirme pas qu’un paiement a été reçu.
-      </SellerNotice>
-      <SellerNotice title="Envoi manuel">
-        Le numéro WhatsApp du client n’est pas enregistré ici. Vérifiez le destinataire dans l’application de partage avant l’envoi.
-      </SellerNotice>
-      <View style={s.searchBox}>
-        <Ionicons name="search-outline" size={19} color={colors.muted} />
-        <TextInput
-          value={query}
-          onChangeText={setQuery}
-          placeholder="Rechercher par référence"
-          placeholderTextColor={colors.muted}
-          style={s.searchInput}
-          autoCapitalize="characters"
-          returnKeyType="search"
-          accessibilityLabel="Rechercher une commande par référence"
-        />
-        {!!query && <Pressable onPress={() => setQuery('')} accessibilityRole="button" accessibilityLabel="Effacer la recherche"><Ionicons name="close-circle" size={19} color={colors.muted} /></Pressable>}
-      </View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.filters}>
-        {statusFilters.map((value) => (
-          <Pressable
-            key={value}
-            onPress={() => setFilter(value)}
-            style={[s.filter, filter === value && s.filterActive]}
-            accessibilityRole="button"
-            accessibilityState={{ selected: filter === value }}
-          >
-            <Text style={[s.filterText, filter === value && s.filterTextActive]}>{value}</Text>
-          </Pressable>
-        ))}
-      </ScrollView>
+      <SelectField
+        label="Filtrer les commandes"
+        value={filter}
+        options={statusFilters}
+        onChange={setFilter}
+      />
       <SellerSectionTitle>{filtered.length} commande{filtered.length === 1 ? '' : 's'}</SellerSectionTitle>
       {filtered.length
         ? filtered.map((order) => (
-          <OrderRow
+          <HistoryCard
             key={order.id}
-            order={order}
-            onRemind={orderTone(order.status) === 'cancelled' ? null : () => shareOrderReminder(order)}
+            icon="receipt-outline"
+            title={`Commande ${order.id}`}
+            subtitle={`${order.sellerItems[0]?.p?.name || `${order.sellerItems.length} produit(s)`} · ${displayDate(order)}`}
+            status={order.status || 'Enregistrée'}
+            tone={orderTone(order.status)}
+            amount={order.sellerAmount}
+            reference={order.id}
+            onDetails={() => setSelectedOrder(order)}
           />
         ))
         : <EmptyState
-          title={query ? 'Aucune référence trouvée' : 'Aucune commande vendeur'}
-          detail={query ? 'Vérifiez la référence et réessayez.' : 'Les commandes associées à vos produits apparaîtront ici.'}
+          title={query ? 'Aucun résultat trouvé' : 'Aucune commande vendeur'}
+          detail={query ? 'Vérifiez la référence ou le nom du produit et réessayez.' : 'Les commandes associées à vos produits apparaîtront ici.'}
         />}
-      {!!shareFeedback && <Text accessibilityLiveRegion="polite" style={s.shareFeedback}>{shareFeedback}</Text>}
       <Btn light t="Voir mon solde" icon="wallet-outline" onPress={() => navigation.navigate('SellerWallet')} />
+      <DetailSheet
+        visible={Boolean(selectedOrder)}
+        title="Détails de la commande"
+        icon="receipt-outline"
+        onClose={() => setSelectedOrder(null)}
+      >
+        {selectedOrder && (
+          <>
+            <DetailLine label="Référence" value={selectedOrder.id} />
+            <DetailLine label="Date" value={displayDate(selectedOrder)} />
+            <DetailLine label="État de la commande" value={selectedOrder.status || 'Enregistrée'} />
+            <DetailLine label="Paiement" value={paymentLabel(selectedOrder)} />
+            <Text style={s.detailSectionTitle}>Articles</Text>
+            {selectedOrder.sellerItems.map((item, index) => (
+              <View key={`${selectedOrder.id}-detail-${item.p?.id || index}`} style={s.detailItem}>
+                <Text style={s.detailItemName}>{item.p?.name || 'Produit'}</Text>
+                <Text style={s.detailItemQty}>× {Number(item.q) || 1}</Text>
+                <Text style={s.detailItemPrice}>{fcfa((Number(item.p?.price) || 0) * (Number(item.q) || 1))}</Text>
+              </View>
+            ))}
+            <DetailLine label="Montant des produits" value={fcfa(selectedOrder.sellerAmount)} prominent />
+            {orderTone(selectedOrder.status) !== 'cancelled' && (
+              <Pressable
+                style={s.sheetAction}
+                onPress={() => { const order = selectedOrder; setSelectedOrder(null); shareOrderReminder(order); }}
+                accessibilityRole="button"
+              >
+                <Ionicons name="share-social-outline" size={18} color={colors.white} />
+                <Text style={s.sheetActionText}>Préparer une relance</Text>
+              </Pressable>
+            )}
+          </>
+        )}
+      </DetailSheet>
     </SellerPage>
   );
 }
@@ -229,6 +402,20 @@ export function SellerWallet({ navigation }) {
   const withdrawals = sv.withdrawals || [];
   const summary = getSellerWalletSummary(sellerOrders, withdrawals);
   const [message, setMessage] = useState('');
+  const [query, setQuery] = useState('');
+  const [selectedTransaction, setSelectedTransaction] = useState(null);
+  const normalizedQuery = query.trim().toLocaleLowerCase('fr');
+  const filteredPayments = sellerOrders.filter((order) => (
+    !normalizedQuery
+    || String(order.id || '').toLocaleLowerCase('fr').includes(normalizedQuery)
+    || paymentLabel(order).toLocaleLowerCase('fr').includes(normalizedQuery)
+  ));
+  const filteredWithdrawals = withdrawals.filter((withdrawal) => (
+    !normalizedQuery
+    || String(withdrawal.id || '').toLocaleLowerCase('fr').includes(normalizedQuery)
+    || String(withdrawal.phone || '').toLocaleLowerCase('fr').includes(normalizedQuery)
+    || withdrawalLabel(withdrawal.status).toLocaleLowerCase('fr').includes(normalizedQuery)
+  ));
   const requestWithdrawal = () => {
     if (summary.available <= 0) return;
     if (!user?.phone) {
@@ -240,6 +427,7 @@ export function SellerWallet({ navigation }) {
       title: 'Confirmer la demande de retrait ?',
       message: `${fcfa(summary.available)} seront réservés en attente de traitement pour le numéro ${user.phone}. Aucun transfert ne sera exécuté dans cette version.`,
       confirmLabel: 'Envoyer la demande',
+      icon: 'wallet-outline',
       onConfirm: () => {
         addWithdrawal({ amount: summary.available, phone: user.phone });
         setMessage('Demande enregistrée localement. Aucun transfert réel n’a été effectué.');
@@ -249,11 +437,13 @@ export function SellerWallet({ navigation }) {
 
   return (
     <SellerPage navigation={navigation} active="wallet">
-      <View style={s.pageHeader}>
-        <Text style={s.eyebrow}>ACTIVITÉ FINANCIÈRE</Text>
-        <Text style={s.pageTitle}>Transactions et retraits</Text>
-        <Text style={s.pageSubtitle}>Chaque paiement est lié à sa commande et à la confirmation de réception du client.</Text>
-      </View>
+      <HistoryHeader
+        navigation={navigation}
+        title="Historique des transactions"
+        query={query}
+        onChangeQuery={setQuery}
+        placeholder="Rechercher une transaction…"
+      />
       <View style={s.walletHero}>
         <View style={s.walletIcon}><Ionicons name="wallet-outline" size={25} color={colors.green} /></View>
         <Text style={s.walletLabel}>Disponible pour retrait</Text>
@@ -293,31 +483,75 @@ export function SellerWallet({ navigation }) {
       {!!message && <Text style={s.exportMessage} accessibilityLiveRegion="polite">{message}</Text>}
 
       <SellerSectionTitle>Historique des paiements</SellerSectionTitle>
-      {sellerOrders.length ? sellerOrders.map((order) => (
-        <View key={`payment-${order.id}`} style={s.transactionCard}>
-          <View style={s.transactionIcon}><Ionicons name={isVerifiedPayment(order) ? 'card-outline' : 'time-outline'} size={20} color={colors.forest} /></View>
-          <View style={s.transactionCopy}>
-            <Text style={s.transactionTitle}>Commande {order.id}</Text>
-            <Text style={s.transactionMeta}>Montant de commande · {displayDate(order)} · {paymentLabel(order)}</Text>
-          </View>
-          <Text style={s.transactionAmount}>{fcfa(sellerNetAmount(order))}</Text>
-        </View>
-      )) : <EmptyState title="Aucun paiement" detail="Les opérations liées à vos commandes apparaîtront ici." />}
+      {filteredPayments.length ? filteredPayments.map((order) => {
+        const paymentStatus = paymentHistoryStatus(order);
+        return (
+          <HistoryCard
+            key={`payment-${order.id}`}
+            icon={isVerifiedPayment(order) ? 'card-outline' : 'time-outline'}
+            title={`Paiement · ${order.id}`}
+            subtitle={`${displayDate(order)} · ${paymentLabel(order)}`}
+            status={paymentStatus.label}
+            tone={paymentStatus.tone}
+            amount={sellerNetAmount(order)}
+            reference={order.id}
+            onDetails={() => setSelectedTransaction({ type: 'payment', data: order })}
+          />
+        );
+      }) : <EmptyState title={normalizedQuery ? 'Aucune transaction trouvée' : 'Aucun paiement'} detail={normalizedQuery ? 'Essayez une autre référence ou un autre terme.' : 'Les opérations liées à vos commandes apparaîtront ici.'} />}
 
       <SellerSectionTitle>Historique des retraits</SellerSectionTitle>
-      {withdrawals.length ? withdrawals.map((withdrawal) => (
-        <View key={withdrawal.id} style={s.transactionCard}>
-          <View style={[s.transactionIcon, { backgroundColor: '#F2EEE4' }]}><Ionicons name="arrow-up-outline" size={20} color={colors.forest} /></View>
-          <View style={s.transactionCopy}>
-            <Text style={s.transactionTitle}>Demande {withdrawal.id}</Text>
-            <Text style={s.transactionMeta}>{displayDate(withdrawal)} · {withdrawalLabel(withdrawal.status)}</Text>
-            {!!withdrawal.phone && <Text style={s.transactionMeta}>{withdrawal.phone}</Text>}
-          </View>
-          <Text style={s.transactionAmount}>{fcfa(Number(withdrawal.amount) || 0)}</Text>
-        </View>
-      )) : <EmptyState title="Aucun retrait demandé" detail="Les demandes de retrait seront listées ici." />}
+      {filteredWithdrawals.length ? filteredWithdrawals.map((withdrawal) => (
+        <HistoryCard
+          key={withdrawal.id}
+          icon="arrow-up-outline"
+          title="Retrait vendeur"
+          subtitle={`${displayDate(withdrawal)} · ${withdrawalLabel(withdrawal.status)}`}
+          status={withdrawalLabel(withdrawal.status)}
+          tone={['paid', 'completed'].includes(String(withdrawal.status || '').toLowerCase()) ? 'delivered' : String(withdrawal.status || '').toLowerCase() === 'rejected' ? 'cancelled' : 'pending'}
+          amount={withdrawal.amount}
+          reference={withdrawal.id}
+          negative
+          onDetails={() => setSelectedTransaction({ type: 'withdrawal', data: withdrawal })}
+        />
+      )) : <EmptyState title={normalizedQuery ? 'Aucun retrait trouvé' : 'Aucun retrait demandé'} detail={normalizedQuery ? 'Essayez une autre référence ou un autre terme.' : 'Les demandes de retrait seront listées ici.'} />}
       <Btn light t="Consulter les commandes" icon="receipt-outline" onPress={() => navigation.navigate('SellerTransactions')} />
       <Btn t="Rapport mensuel" icon="document-text-outline" onPress={() => navigation.navigate('SellerReports')} />
+      <DetailSheet
+        visible={Boolean(selectedTransaction)}
+        title={selectedTransaction?.type === 'payment' ? 'Détails de la transaction' : 'Détails du retrait'}
+        icon={selectedTransaction?.type === 'payment' ? 'card-outline' : 'arrow-up-outline'}
+        onClose={() => setSelectedTransaction(null)}
+      >
+        {selectedTransaction?.type === 'payment' && (
+          <>
+            <DetailLine label="Opération" value="Paiement lié à une commande" />
+            <DetailLine label="Référence" value={selectedTransaction.data.id} />
+            <DetailLine label="Date" value={displayDate(selectedTransaction.data)} />
+            <DetailLine label="Moyen de paiement" value={paymentMethodName(selectedTransaction.data)} />
+            <DetailLine label="Statut" value={paymentLabel(selectedTransaction.data)} />
+            <DetailLine label="Montant vendeur" value={fcfa(sellerNetAmount(selectedTransaction.data))} prominent />
+            <View style={s.detailNotice}>
+              <Ionicons name="information-circle-outline" size={18} color={colors.forest} />
+              <Text style={s.detailNoticeText}>Le montant reste indisponible tant que le paiement n’est pas vérifié et que le client n’a pas confirmé la réception.</Text>
+            </View>
+          </>
+        )}
+        {selectedTransaction?.type === 'withdrawal' && (
+          <>
+            <DetailLine label="Opération" value="Retrait vendeur" />
+            <DetailLine label="Référence" value={selectedTransaction.data.id} />
+            <DetailLine label="Date" value={displayDate(selectedTransaction.data)} />
+            <DetailLine label="Numéro de retrait" value={selectedTransaction.data.phone} />
+            <DetailLine label="Statut" value={withdrawalLabel(selectedTransaction.data.status)} />
+            <DetailLine label="Montant demandé" value={fcfa(Number(selectedTransaction.data.amount) || 0)} prominent />
+            <View style={s.detailNotice}>
+              <Ionicons name="information-circle-outline" size={18} color={colors.forest} />
+              <Text style={s.detailNoticeText}>Cette demande est enregistrée dans l’application; aucun transfert réel n’est effectué dans cette version.</Text>
+            </View>
+          </>
+        )}
+      </DetailSheet>
     </SellerPage>
   );
 }
@@ -365,7 +599,7 @@ function makeCsv(orders, label) {
 }
 
 export function SellerReports({ navigation }) {
-  const { orders } = useCart();
+  const { orders, showActionFeedback } = useCart();
   const [selectedMonth, setSelectedMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1));
   const [message, setMessage] = useState('');
   const [exporting, setExporting] = useState(false);
@@ -406,8 +640,10 @@ export function SellerReports({ navigation }) {
         await Sharing.shareAsync(uri, { mimeType: 'text/csv', dialogTitle: `Rapport TEKO — ${label}` });
       }
       setMessage(`Rapport des commandes exporté pour ${label}.`);
+      showActionFeedback('Rapport exporté', `Le rapport des commandes pour ${label} a été préparé.`, 'document-text-outline');
     } catch (error) {
       setMessage(error?.message || 'Le rapport n’a pas pu être exporté. Réessayez.');
+      showActionFeedback('Export impossible', error?.message || 'Le rapport n’a pas pu être exporté. Réessayez.', 'alert-circle-outline', 'error');
     } finally {
       setExporting(false);
     }
@@ -502,17 +738,71 @@ export function SellerTools({ navigation }) {
 }
 
 const s = StyleSheet.create({
+  historyHero: { gap: 15, padding: 16, borderRadius: 21, backgroundColor: colors.forest },
+  historyHeroTop: { flexDirection: 'row', alignItems: 'center', gap: 11 },
+  historyBack: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 13, backgroundColor: '#294B3D' },
+  historyHeroCopy: { flex: 1, minWidth: 0 },
+  historyEyebrow: { color: '#B8D8C4', fontSize: 9, fontWeight: '900', letterSpacing: 1 },
+  historyTitle: { color: colors.white, fontSize: 19, fontWeight: '900', marginTop: 2 },
+  historyDownload: { width: 41, height: 41, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: colors.green },
+  historySearch: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 13, borderRadius: 14, borderWidth: 1, borderColor: '#527262', backgroundColor: '#294B3D' },
+  historySearchInput: { flex: 1, minWidth: 0, color: colors.white, fontSize: 13, paddingVertical: 10 },
+  historyNotice: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 11, paddingVertical: 9, borderRadius: 12, backgroundColor: colors.softGreen },
+  historyNoticeText: { flex: 1, color: colors.forest, fontSize: 10, lineHeight: 15, fontWeight: '600' },
+  historyCard: { overflow: 'hidden', borderRadius: 17, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, elevation: 1, shadowColor: colors.forest, shadowOpacity: 0.06, shadowRadius: 7, shadowOffset: { width: 0, height: 3 } },
+  historyCardMain: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingHorizontal: 13, paddingTop: 13, paddingBottom: 11 },
+  historyCardIcon: { width: 42, height: 42, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.softGreen },
+  historyCardCopy: { flex: 1, minWidth: 0, gap: 4 },
+  historyCardTitle: { color: colors.black, fontSize: 14, fontWeight: '900' },
+  historyCardSubtitle: { color: colors.muted, fontSize: 11, lineHeight: 15 },
+  historyAmount: { maxWidth: '38%', color: colors.forest, fontSize: 13, fontWeight: '900', textAlign: 'right' },
+  historyAmountNegative: { color: '#C83C46' },
+  historyStatus: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 4, paddingHorizontal: 7, paddingVertical: 4, borderRadius: 10 },
+  historyStatusSuccess: { backgroundColor: '#E8F6EE' },
+  historyStatusError: { backgroundColor: '#FCEBED' },
+  historyStatusPending: { backgroundColor: '#FFF5DA' },
+  historyStatusText: { fontSize: 10, fontWeight: '800' },
+  historyStatusTextSuccess: { color: '#16844A' },
+  historyStatusTextError: { color: '#B33D43' },
+  historyStatusTextPending: { color: '#8A6916' },
+  historyDivider: { height: 1, marginHorizontal: 13, backgroundColor: colors.line },
+  historyCardFooter: { minHeight: 49, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 13, paddingVertical: 7 },
+  historyReference: { flex: 1, color: colors.muted, fontSize: 10 },
+  historyReferenceValue: { color: colors.forest, fontSize: 10, fontWeight: '700' },
+  detailsButton: { minHeight: 34, flexDirection: 'row', alignItems: 'center', gap: 2, paddingHorizontal: 10, borderRadius: 18, backgroundColor: colors.softGreen },
+  detailsButtonText: { color: colors.forest, fontSize: 11, fontWeight: '900' },
+  sheetLayer: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(14,27,21,0.48)' },
+  detailSheet: { width: '100%', maxHeight: '78%', minHeight: 300, paddingHorizontal: 18, paddingTop: 9, paddingBottom: 22, borderTopLeftRadius: 25, borderTopRightRadius: 25, backgroundColor: colors.white },
+  sheetHandle: { alignSelf: 'center', width: 42, height: 5, marginBottom: 14, borderRadius: 3, backgroundColor: '#D8DED9' },
+  detailSheetHeader: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingBottom: 12, borderBottomWidth: 1, borderColor: colors.line },
+  detailSheetIcon: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 13, backgroundColor: colors.forest },
+  detailSheetTitle: { flex: 1, color: colors.forest, fontSize: 17, fontWeight: '900' },
+  sheetCloseIcon: { width: 35, height: 35, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: colors.softGreen },
+  detailSheetScroll: { flexGrow: 0, maxHeight: 420 },
+  detailSheetContent: { gap: 10, paddingTop: 13, paddingBottom: 12 },
+  detailLine: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 14, paddingVertical: 4 },
+  detailLineProminent: { marginTop: 3, paddingTop: 12, borderTopWidth: 1, borderColor: colors.line },
+  detailLabel: { flex: 1, color: colors.muted, fontSize: 12 },
+  detailLabelProminent: { color: colors.forest, fontWeight: '800' },
+  detailValue: { flex: 1, color: colors.forest, fontSize: 12, fontWeight: '700', textAlign: 'right' },
+  detailValueProminent: { fontSize: 14, fontWeight: '900' },
+  detailSectionTitle: { marginTop: 5, color: colors.forest, fontSize: 13, fontWeight: '900' },
+  detailItem: { flexDirection: 'row', alignItems: 'center', gap: 9, paddingVertical: 8, borderBottomWidth: 1, borderColor: colors.line },
+  detailItemName: { flex: 1, color: colors.forest, fontSize: 12, fontWeight: '700' },
+  detailItemQty: { color: colors.muted, fontSize: 11 },
+  detailItemPrice: { color: colors.forest, fontSize: 12, fontWeight: '800' },
+  detailNotice: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, padding: 11, borderRadius: 13, backgroundColor: colors.softGreen },
+  detailNoticeText: { flex: 1, color: colors.forest, fontSize: 11, lineHeight: 16 },
+  sheetAction: { minHeight: 45, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 4, borderRadius: 13, backgroundColor: colors.forest },
+  sheetActionText: { color: colors.white, fontSize: 13, fontWeight: '800' },
+  sheetCloseButton: { minHeight: 45, alignItems: 'center', justifyContent: 'center', marginTop: 8, borderRadius: 14, backgroundColor: colors.softGreen },
+  sheetCloseText: { color: colors.forest, fontSize: 13, fontWeight: '900' },
   pageHeader: { gap: 4, paddingTop: 4 },
   eyebrow: { color: colors.muted, fontSize: 10, fontWeight: '900', letterSpacing: 1 },
   pageTitle: { color: colors.forest, fontSize: 24, fontWeight: '900' },
   pageSubtitle: { color: colors.muted, fontSize: 13, lineHeight: 19 },
   searchBox: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 13, borderRadius: 14, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white },
   searchInput: { flex: 1, minWidth: 0, color: colors.black, fontSize: 13, paddingVertical: 9 },
-  filters: { gap: 8, paddingVertical: 2 },
-  filter: { minHeight: 36, justifyContent: 'center', paddingHorizontal: 13, borderRadius: 20, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
-  filterActive: { backgroundColor: colors.forest, borderColor: colors.forest },
-  filterText: { color: colors.forest, fontSize: 12, fontWeight: '700' },
-  filterTextActive: { color: colors.green },
   orderCard: { backgroundColor: colors.white, borderRadius: 18, borderWidth: 1, borderColor: colors.line, padding: 14, gap: 9 },
   orderHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   orderId: { color: colors.forest, fontSize: 15, fontWeight: '900', marginTop: 2 },
@@ -534,7 +824,6 @@ const s = StyleSheet.create({
   remindText: { color: colors.forest, fontSize: 12, fontWeight: '800' },
   shareGroup: { gap: 4 },
   shareHint: { color: colors.muted, fontSize: 10, lineHeight: 14 },
-  shareFeedback: { color: colors.forest, fontSize: 12, lineHeight: 17 },
   empty: { alignItems: 'center', gap: 8, backgroundColor: colors.white, padding: 20, borderRadius: 18, borderWidth: 1, borderColor: colors.line },
   emptyIcon: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.softGreen },
   emptyTitle: { color: colors.forest, fontSize: 15, fontWeight: '900', textAlign: 'center' },

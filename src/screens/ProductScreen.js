@@ -1,14 +1,18 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, FlatList, Pressable, ScrollView, StyleSheet, useWindowDimensions } from 'react-native';
+import { View, Text, FlatList, Pressable, ScrollView, StyleSheet, useWindowDimensions, Modal, TextInput } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors } from '../theme';
 import { products, sellers, fcfa } from '../demo';
 import { useCart } from '../cart';
-import { Img, Btn, Rating, CertBadge } from '../ui';
+import { EmptyStateIllustration, Img, Btn, Rating, CertBadge, confirmAction } from '../ui';
+import { couponLabel, eligibleCouponsForProduct } from '../coupons';
+import { hasProductDiscount, productDiscountLabel } from '../productPricing';
+import { getBuyerIdentity, getEligibleReviewOrder, getReceiptPendingOrder } from '../productReviews.mjs';
+import { DIGITAL_PRODUCT_FORMATS } from '../digitalProducts.mjs';
 
 export default function ProductScreen({ route, navigation }) {
-  const { sv, favs, toggleFav, add } = useCart();
+  const { sv, favs, toggleFav, add, user, orders, productReviews, addProductReview } = useCart();
   const p = products.find((x) => x.id === route.params.id)
     || (sv.products || []).find((item) => item.id === route.params.id && item.status === 'published');
   const sel = p?.seller === 'me' && sv.shop
@@ -20,6 +24,10 @@ export default function ProductScreen({ route, navigation }) {
       rating: 0,
     }
     : sellers.find((x) => x.id === p?.seller);
+  const sellerLogo = typeof sel?.logo === 'string'
+    ? sel.logo
+    : sel?.logo?.uri || sel?.logo?.image || sel?.avatar || sel?.photo;
+  const sellerLogoIcon = typeof sel?.logo === 'object' ? sel.logo?.icon || 'storefront-outline' : 'storefront-outline';
   const { width } = useWindowDimensions();
   const gallery = useMemo(() => {
     const source = Array.isArray(p?.gallery) && p.gallery.length
@@ -32,6 +40,9 @@ export default function ProductScreen({ route, navigation }) {
   }, [p?.gallery, p?.images, p?.image]);
   const galleryRef = useRef(null);
   const [activeImageIndex, setActiveImageIndex] = useState(0);
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewComment, setReviewComment] = useState('');
   useEffect(() => {
     setActiveImageIndex(0);
     galleryRef.current?.scrollToOffset({ offset: 0, animated: false });
@@ -39,13 +50,23 @@ export default function ProductScreen({ route, navigation }) {
   if (!p || !sel) {
     return (
       <SafeAreaView edges={['bottom']} style={{ flex: 1, backgroundColor: colors.canvas, alignItems: 'center', justifyContent: 'center', padding: 24 }}>
-        <Ionicons name="cube-outline" size={42} color={colors.muted} />
+        <EmptyStateIllustration variant="lost" width={190} height={140} />
         <Text style={{ color: colors.muted, marginTop: 12, textAlign: 'center' }}>Ce produit n’est pas disponible.</Text>
       </SafeAreaView>
     );
   }
+  const buyerId = getBuyerIdentity(user);
+  const reviews = productReviews.filter((review) => String(review.productId) === String(p.id));
+  const eligibleReviewOrder = getEligibleReviewOrder({ orders, productReviews, buyerId, productId: p.id });
+  const receiptPendingOrder = getReceiptPendingOrder({ orders, buyerId, productId: p.id });
+  const hasReviewedProduct = reviews.some((review) => review.buyerId === buyerId);
+  const averageRating = reviews.length
+    ? reviews.reduce((sum, review) => sum + review.rating, 0) / reviews.length
+    : null;
   const f = favs.includes(p.id);
-  const hasSellerDeliveryInfo = Boolean(p.deliveryTime || p.deliveryInstructions || p.deliveryFee != null);
+  const productCoupon = eligibleCouponsForProduct(sv.sellerCodes, p)[0];
+  const isDigitalProduct = p.productType === 'digital';
+  const hasSellerDeliveryInfo = !isDigitalProduct && Boolean(p.deliveryTime || p.deliveryInstructions || p.deliveryFee != null);
   return (
     <SafeAreaView edges={['bottom']} style={{ flex: 1, backgroundColor: colors.canvas }}>
       <ScrollView>
@@ -68,6 +89,7 @@ export default function ProductScreen({ route, navigation }) {
               n={(parseInt(p.id, 10) || 1) + index}
               size={90}
               style={{ width, height: 280 }}
+              previewTitle={p.name}
             />
           )}
         />
@@ -96,16 +118,61 @@ export default function ProductScreen({ route, navigation }) {
                     n={(parseInt(p.id, 10) || 1) + index}
                     size={23}
                     style={s.thumbnailImage}
+                    preview={false}
                   />
                 </Pressable>
               )}
             />
           )}
           <View style={s.r}><Text style={s.name}>{p.name}</Text>
-            <Pressable onPress={() => toggleFav(p.id)} style={s.fav}><Ionicons name={f ? 'heart' : 'heart-outline'} size={22} color={f ? '#E11D48' : colors.black} /></Pressable></View>
-          {p.rating != null && p.rating !== '' && Number.isFinite(Number(p.rating)) && <Rating r={Number(p.rating)} />}
+            <Pressable
+              onPress={() => f
+                ? confirmAction({ title: 'Retirer des favoris ?', message: p.name, confirmLabel: 'Retirer', icon: 'heart-dislike-outline', onConfirm: () => toggleFav(p.id) })
+                : toggleFav(p.id)}
+              style={s.fav}
+              accessibilityRole="button"
+              accessibilityLabel={f ? 'Retirer des favoris' : 'Ajouter aux favoris'}
+            ><Ionicons name={f ? 'heart' : 'heart-outline'} size={22} color={f ? '#E11D48' : colors.black} /></Pressable></View>
+          {averageRating != null && <Rating r={averageRating} />}
           <Text style={s.price}>{fcfa(p.price)}</Text>
-          {p.promo > 0 && <Text style={{ color: '#FF5C8A', fontWeight: '700', marginBottom: 8 }}>{fcfa(p.oldPrice)} barré, soit -{p.promo}%</Text>}
+          {hasProductDiscount(p) && (
+            <View style={s.productDiscountRow}>
+              <Text style={s.productOldPrice}>{fcfa(p.oldPrice)}</Text>
+              <Text style={s.productDiscountLabel}>Réduction {productDiscountLabel(p)}</Text>
+            </View>
+          )}
+          {productCoupon && (
+            <View style={s.promoCodeCard}>
+              <View style={s.promoCodeMark}><Ionicons name="pricetag" size={19} color="#FFFFFF" /></View>
+              <View style={s.promoCodeCopy}>
+                <Text style={s.promoCodeTitle}>Code promo disponible</Text>
+                <Text style={s.promoCodeDetail}>{productCoupon.code} · {couponLabel(productCoupon)} de réduction</Text>
+              </View>
+              <Pressable
+                style={s.promoCodeButton}
+                onPress={() => {
+                  add(p, { feedback: false, incrementExisting: false });
+                  navigation.navigate('Checkout', { promoCode: productCoupon.code, openPromo: true });
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={`Utiliser le code ${productCoupon.code}`}
+              >
+                <Text style={s.promoCodeButtonText}>Utiliser</Text>
+                <Ionicons name="arrow-forward" size={16} color={colors.white} />
+              </Pressable>
+            </View>
+          )}
+          {isDigitalProduct && (
+            <View style={s.digitalInfo}>
+              <Ionicons name="cloud-download-outline" size={19} color={colors.forest} />
+              <View style={s.digitalInfoCopy}>
+                <Text style={s.digitalInfoTitle}>
+                  {DIGITAL_PRODUCT_FORMATS.find((format) => format.value === p.digitalFormat)?.label || 'Produit numérique'}
+                </Text>
+                <Text style={s.digitalInfoText}>Le téléchargement sera disponible après validation réelle du paiement et connexion du stockage sécurisé.</Text>
+              </View>
+            </View>
+          )}
           <Text style={{ color: colors.muted, lineHeight: 21 }}>{p.desc}</Text>
           {hasSellerDeliveryInfo && (
             <View style={s.deliveryCard}>
@@ -123,7 +190,13 @@ export default function ProductScreen({ route, navigation }) {
           <Text style={s.h}>Vendeur</Text>
           <View style={s.sellerCard}>
             <View style={s.sellerInfo}>
-              <View style={s.av}><Ionicons name="storefront-outline" size={22} color={colors.green} /></View>
+              <Img
+                uri={sellerLogo}
+                icon={sellerLogoIcon}
+                size={22}
+                style={s.av}
+                previewTitle={sel.name}
+              />
               <View style={s.sellerCopy}>
                 <Text numberOfLines={1} style={s.sellerName}>{sel.name}</Text>
                 <Text style={s.sellerCity}>{sel.city}</Text>
@@ -140,10 +213,114 @@ export default function ProductScreen({ route, navigation }) {
               <Ionicons name="arrow-forward" size={18} color={colors.green} />
             </Pressable>
           </View>
-          <Text style={s.h}>Avis clients</Text>
-          {p.reviews.map(([n, r, t]) => <View key={n} style={s.rev}><View style={s.r}><Text style={{ fontWeight: '700' }}>{n}</Text><Rating r={r} /></View><Text style={{ color: colors.muted }}>{t}</Text></View>)}
+          <View style={s.reviewHeading}>
+            <Text style={s.h}>Avis vérifiés · {reviews.length}</Text>
+            {eligibleReviewOrder && (
+              <Pressable style={s.reviewAction} onPress={() => setReviewOpen(true)} accessibilityRole="button">
+                <Ionicons name="star-outline" size={16} color={colors.forest} />
+                <Text style={s.reviewActionText}>Donner mon avis</Text>
+              </Pressable>
+            )}
+          </View>
+          {reviews.length
+            ? reviews.map((review) => (
+              <View key={review.id} style={s.rev}>
+                <View style={s.r}>
+                  <Text style={{ fontWeight: '700', color: colors.forest }}>{review.buyerName}</Text>
+                  <Rating r={review.rating} />
+                </View>
+                <View style={s.verifiedReview}>
+                  <Ionicons name="checkmark-circle" size={13} color="#16844A" />
+                  <Text style={s.verifiedReviewText}>Achat vérifié · commande {review.orderId}</Text>
+                </View>
+                {!!review.comment && <Text style={{ color: colors.muted, lineHeight: 18 }}>{review.comment}</Text>}
+              </View>
+            ))
+            : <Text style={s.reviewEmpty}>Aucun avis pour le moment.</Text>}
+          {!eligibleReviewOrder && receiptPendingOrder && (
+            <Pressable
+              style={s.reviewGate}
+              onPress={() => navigation.navigate('Client', { screen: 'Commandes' })}
+              accessibilityRole="button"
+            >
+              <Ionicons name="cube-outline" size={19} color={colors.forest} />
+              <Text style={s.reviewGateText}>Confirmez d’abord la réception de votre commande dans Mes commandes.</Text>
+              <Ionicons name="chevron-forward" size={16} color={colors.forest} />
+            </Pressable>
+          )}
+          {!eligibleReviewOrder && !receiptPendingOrder && (
+            <View style={s.reviewGate}>
+              <Ionicons name="shield-checkmark-outline" size={19} color={colors.forest} />
+              <Text style={s.reviewGateText}>
+                {hasReviewedProduct
+                  ? 'Votre avis vérifié sur ce produit est déjà publié.'
+                  : 'Pour donner votre avis ou publier un commentaire sur ce produit, vous devez l’acheter puis confirmer que vous l’avez bien reçu.'}
+              </Text>
+            </View>
+          )}
         </View>
       </ScrollView>
+      <Modal visible={reviewOpen && Boolean(eligibleReviewOrder)} transparent animationType="slide" onRequestClose={() => setReviewOpen(false)}>
+        <View style={s.reviewOverlay}>
+          <Pressable style={StyleSheet.absoluteFillObject} onPress={() => setReviewOpen(false)} accessibilityRole="button" accessibilityLabel="Fermer le formulaire d’avis" />
+          <View style={s.reviewSheet}>
+            <View style={s.sheetHandle} />
+            <View style={s.reviewModalHeader}>
+              <View style={s.reviewModalIcon}><Ionicons name="star" size={21} color={colors.green} /></View>
+              <View style={s.reviewModalCopy}>
+                <Text style={s.reviewModalTitle}>Votre avis vérifié</Text>
+                <Text style={s.reviewModalSubtitle}>Commande {eligibleReviewOrder?.id}</Text>
+              </View>
+              <Pressable onPress={() => setReviewOpen(false)} style={s.reviewClose} accessibilityRole="button" accessibilityLabel="Fermer">
+                <Ionicons name="close" size={20} color={colors.forest} />
+              </Pressable>
+            </View>
+            <Text style={s.reviewPrompt}>Quelle note donnez-vous à ce produit ?</Text>
+            <View style={s.reviewStars}>
+              {[1, 2, 3, 4, 5].map((value) => (
+                <Pressable
+                  key={value}
+                  onPress={() => setReviewRating(value)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${value} étoile${value > 1 ? 's' : ''}`}
+                  accessibilityState={{ selected: reviewRating === value }}
+                >
+                  <Ionicons name={value <= reviewRating ? 'star' : 'star-outline'} size={32} color="#F5B301" />
+                </Pressable>
+              ))}
+            </View>
+            <TextInput
+              value={reviewComment}
+              onChangeText={setReviewComment}
+              placeholder="Partagez votre expérience (facultatif)"
+              placeholderTextColor={colors.muted}
+              style={s.reviewInput}
+              multiline
+              maxLength={500}
+              textAlignVertical="top"
+              accessibilityLabel="Commentaire sur le produit"
+            />
+            <Text style={s.reviewLimit}>{reviewComment.length}/500</Text>
+            <Btn
+              t="Publier mon avis"
+              icon="checkmark-circle-outline"
+              onPress={() => {
+                const added = addProductReview({
+                  orderId: eligibleReviewOrder?.id,
+                  productId: p.id,
+                  rating: reviewRating,
+                  comment: reviewComment,
+                });
+                if (added) {
+                  setReviewOpen(false);
+                  setReviewComment('');
+                  setReviewRating(5);
+                }
+              }}
+            />
+          </View>
+        </View>
+      </Modal>
       <View style={s.bar}>
         <Btn light t="Ajouter" icon="cart-outline" style={{ flex: 1 }} onPress={() => { add(p); navigation.navigate('Client', { screen: 'Panier' }); }} />
         <Btn t="Acheter" icon="cash-outline" style={{ flex: 1 }} onPress={() => { add(p); navigation.navigate('Checkout'); }} />
@@ -157,6 +334,16 @@ const s = StyleSheet.create({
   thumbnail: { width: 58, height: 58, overflow: 'hidden', borderRadius: 12, borderWidth: 2, borderColor: colors.line },
   thumbnailSelected: { borderColor: colors.forest },
   thumbnailImage: { width: '100%', height: '100%', borderRadius: 9 },
+  promoCodeCard: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 12, padding: 11, borderRadius: 16, backgroundColor: '#F0FAF4', borderWidth: 1, borderColor: '#CBEBD8' },
+  promoCodeMark: { width: 38, height: 38, borderRadius: 12, backgroundColor: colors.forest, alignItems: 'center', justifyContent: 'center' },
+  promoCodeCopy: { flex: 1, minWidth: 0, gap: 3 },
+  promoCodeTitle: { color: colors.forest, fontSize: 12, fontWeight: '900' },
+  promoCodeDetail: { color: colors.muted, fontSize: 10 },
+  promoCodeButton: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#304EDB', borderRadius: 12, paddingHorizontal: 10, paddingVertical: 9 },
+  promoCodeButtonText: { color: colors.white, fontSize: 11, fontWeight: '800' },
+  productDiscountRow: { flexDirection: 'row', alignItems: 'center', gap: 9, marginBottom: 8 },
+  productOldPrice: { color: colors.muted, fontSize: 12, textDecorationLine: 'line-through' },
+  productDiscountLabel: { color: '#B52D55', fontSize: 12, fontWeight: '800' },
   fav: { width: 44, height: 44, borderRadius: 16, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, alignItems: 'center', justifyContent: 'center' },
   price: { fontSize: 26, fontWeight: '900', color: colors.forest, marginVertical: 10 }, h: { fontSize: 18, fontWeight: '800', color: colors.forest, marginTop: 23, marginBottom: 10 },
   spec: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 10, borderBottomWidth: 1, borderColor: colors.line },
@@ -169,10 +356,35 @@ const s = StyleSheet.create({
   sellerButton: { minHeight: 46, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingHorizontal: 14, borderRadius: 14, backgroundColor: colors.forest },
   sellerButtonText: { color: colors.white, fontSize: 13, fontWeight: '800' },
   deliveryCard: { gap: 6, marginTop: 13, padding: 13, borderRadius: 15, backgroundColor: colors.softGreen, borderWidth: 1, borderColor: '#D7E8C3' },
+  digitalInfo: { flexDirection: 'row', alignItems: 'flex-start', gap: 9, marginBottom: 12, padding: 12, borderRadius: 14, backgroundColor: colors.softGreen, borderWidth: 1, borderColor: '#D7E8C3' },
+  digitalInfoCopy: { flex: 1, gap: 3 },
+  digitalInfoTitle: { color: colors.forest, fontSize: 12, fontWeight: '900' },
+  digitalInfoText: { color: colors.forest, fontSize: 10, lineHeight: 15 },
   deliveryTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   deliveryTitle: { flex: 1, color: colors.forest, fontSize: 12, fontWeight: '800' },
   deliveryText: { color: colors.forest, fontSize: 11, lineHeight: 16 },
   av: { width: 48, height: 48, borderRadius: 16, backgroundColor: colors.forest, alignItems: 'center', justifyContent: 'center' },
   rev: { backgroundColor: colors.white, borderColor: colors.line, borderWidth: 1, borderRadius: 16, padding: 13, marginBottom: 8, gap: 4 },
+  reviewHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  reviewAction: { minHeight: 36, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, borderRadius: 12, backgroundColor: colors.softGreen },
+  reviewActionText: { color: colors.forest, fontSize: 11, fontWeight: '800' },
+  reviewEmpty: { color: colors.muted, fontSize: 12, paddingVertical: 10 },
+  verifiedReview: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  verifiedReviewText: { color: '#387A4C', fontSize: 10, fontWeight: '700' },
+  reviewGate: { flexDirection: 'row', alignItems: 'center', gap: 9, marginTop: 6, padding: 12, borderRadius: 14, backgroundColor: colors.softGreen },
+  reviewGateText: { flex: 1, color: colors.forest, fontSize: 11, lineHeight: 16, fontWeight: '600' },
+  reviewOverlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(13,23,18,0.55)' },
+  reviewSheet: { gap: 12, paddingHorizontal: 18, paddingTop: 9, paddingBottom: 24, borderTopLeftRadius: 25, borderTopRightRadius: 25, backgroundColor: colors.white },
+  sheetHandle: { alignSelf: 'center', width: 42, height: 5, borderRadius: 3, backgroundColor: '#D8DED9' },
+  reviewModalHeader: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingBottom: 11, borderBottomWidth: 1, borderColor: colors.line },
+  reviewModalIcon: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: colors.forest },
+  reviewModalCopy: { flex: 1, minWidth: 0, gap: 3 },
+  reviewModalTitle: { color: colors.forest, fontSize: 17, fontWeight: '900' },
+  reviewModalSubtitle: { color: colors.muted, fontSize: 11 },
+  reviewClose: { width: 35, height: 35, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: colors.softGreen },
+  reviewPrompt: { color: colors.forest, fontSize: 13, fontWeight: '800', textAlign: 'center' },
+  reviewStars: { flexDirection: 'row', justifyContent: 'center', gap: 10, paddingVertical: 3 },
+  reviewInput: { minHeight: 92, maxHeight: 150, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: colors.line, color: colors.forest, fontSize: 13, backgroundColor: colors.white },
+  reviewLimit: { alignSelf: 'flex-end', marginTop: -8, color: colors.muted, fontSize: 10 },
   bar: { flexDirection: 'row', gap: 12, padding: 16, backgroundColor: colors.canvas, borderTopWidth: 1, borderColor: colors.line },
 });

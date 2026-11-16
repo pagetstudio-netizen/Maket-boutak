@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { View, Text, TextInput, Pressable, ScrollView, FlatList, StyleSheet } from 'react-native';
+import { View, Text, TextInput, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme';
-import { Btn } from '../ui';
+import { Btn, EmptyStateIllustration, SelectField } from '../ui';
 
 const topics = [['Tout', 'apps-outline'], ['Commandes', 'receipt-outline'], ['Paiement', 'card-outline'], ['Livraison', 'bicycle-outline'], ['Compte', 'person-outline'], ['Vendeurs', 'storefront-outline']];
 const faq = [
@@ -34,12 +34,13 @@ export default function SupportScreen({ navigation }) {
     <ScrollView style={{ backgroundColor: colors.white }} contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
       <View style={s.hero}><Ionicons name="headset-outline" size={36} color={colors.green} /><Text style={s.ht}>Comment pouvons-nous vous aider ?</Text></View>
       <View style={s.search}><Ionicons name="search" size={20} color={colors.muted} /><TextInput style={{ flex: 1 }} placeholder="Rechercher dans l'aide" value={q} onChangeText={setQ} /></View>
-      <FlatList horizontal showsHorizontalScrollIndicator={false} data={topics} keyExtractor={(x) => x[0]} style={{ marginVertical: 12 }}
-        renderItem={({ item: [t, ic] }) => (
-          <Pressable onPress={() => setTopic(t)} style={[s.chip, topic === t && { backgroundColor: colors.black }]}>
-            <Ionicons name={ic} size={16} color={topic === t ? colors.green : colors.black} /><Text style={{ fontWeight: '600', color: topic === t ? colors.green : colors.black }}>{t}</Text>
-          </Pressable>)} />
-      {list.length === 0 && <Text style={{ textAlign: 'center', color: colors.muted, marginVertical: 24 }}>Aucune réponse trouvée. Contactez-nous ci-dessous.</Text>}
+      <SelectField
+        label="Rubrique d’aide"
+        value={topic}
+        options={topics.map(([value, icon]) => ({ value, label: value, icon }))}
+        onChange={setTopic}
+      />
+      {list.length === 0 && <View style={s.emptyResults}><EmptyStateIllustration variant="lost" width={180} height={132} /><Text style={{ textAlign: 'center', color: colors.muted }}>Aucune réponse trouvée. Contactez-nous ci-dessous.</Text></View>}
       {list.map(([c, qu, a]) => {
         const on = open === qu;
         return (
@@ -56,9 +57,9 @@ export default function SupportScreen({ navigation }) {
   );
 }
 const s = StyleSheet.create({
+  emptyResults: { alignItems: 'center', gap: 8, paddingVertical: 18 },
   hero: { backgroundColor: colors.black, borderRadius: 20, padding: 20, alignItems: 'center', gap: 8, marginBottom: 12 }, ht: { color: colors.white, fontSize: 18, fontWeight: '800', textAlign: 'center' },
   search: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.surface, borderRadius: 14, paddingHorizontal: 12, height: 48 },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, height: 38, borderRadius: 19, backgroundColor: colors.surface, marginRight: 8 },
   card: { backgroundColor: colors.surface, borderRadius: 16, padding: 14, marginBottom: 10 }, r: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   cat: { color: colors.muted, fontSize: 11, fontWeight: '700', marginBottom: 2 }, a: { color: '#374151', lineHeight: 21, marginTop: 10 },
   help: { backgroundColor: colors.black, borderRadius: 20, padding: 18, gap: 10, marginTop: 10 },

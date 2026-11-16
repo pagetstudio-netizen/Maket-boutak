@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   Image,
   Linking,
@@ -17,10 +17,10 @@ import { Ionicons, MaterialIcons } from '@expo/vector-icons';
 import { colors } from '../theme';
 import { products, sellers } from '../demo';
 import { useCart } from '../cart';
-import { PCard, Rating } from '../ui';
+import { EmptyStateIllustration, ImagePreviewModal, PCard, Rating, SelectField } from '../ui';
 
 export default function SellerProfileScreen({ route, navigation }) {
-  const { sv, followedShops, toggleFollowShop, notify } = useCart();
+  const { sv, followedShops, toggleFollowShop, showActionFeedback } = useCart();
   const requestedId = route.params?.id;
   const isOwnShop = Boolean(sv.shop && (requestedId === sv.shop.id || requestedId === 'me'));
   const x = isOwnShop
@@ -34,7 +34,11 @@ export default function SellerProfileScreen({ route, navigation }) {
   const [category, setCategory] = useState('Tout');
   const [search, setSearch] = useState('');
   const [avatarFailed, setAvatarFailed] = useState(false);
+  const [logoPreviewOpen, setLogoPreviewOpen] = useState(false);
   const [certificationOpen, setCertificationOpen] = useState(false);
+  const shareInProgress = useRef(false);
+  const lastShareStartedAt = useRef(0);
+  const [sharing, setSharing] = useState(false);
 
   const list = useMemo(
     () => isOwnShop
@@ -78,38 +82,46 @@ export default function SellerProfileScreen({ route, navigation }) {
   const isFollowing = Boolean(x && followedShops.includes(x.id));
 
   const shareShop = async () => {
-    if (!x) return;
-    const id = encodeURIComponent(x.id || 'ma-boutique');
-    const url = Platform.OS === 'web' && typeof window !== 'undefined'
-      ? `${window.location.origin}/boutique/${id}`
-      : `teko://boutique/${id}`;
-    const message = [
-      `Découvrez la boutique ${x.name} sur TEKO.`,
-      x.desc?.trim(),
-      x.city ? `Localisation : ${x.city}` : '',
-      `Voir la boutique : ${url}`,
-    ].filter(Boolean).join('\n\n');
+    if (!x || shareInProgress.current || Date.now() - lastShareStartedAt.current < 1000) return;
+    shareInProgress.current = true;
+    lastShareStartedAt.current = Date.now();
+    setSharing(true);
+    try {
+      const id = encodeURIComponent(x.id || 'ma-boutique');
+      const url = Platform.OS === 'web' && typeof window !== 'undefined'
+        ? `${window.location.origin}/boutique/${id}`
+        : `teko://boutique/${id}`;
+      const message = [
+        `Découvrez la boutique ${x.name} sur TEKO.`,
+        x.desc?.trim(),
+        x.city ? `Localisation : ${x.city}` : '',
+        `Voir la boutique : ${url}`,
+      ].filter(Boolean).join('\n\n');
 
-    if (Platform.OS === 'web' && typeof navigator !== 'undefined') {
-      try {
+      if (Platform.OS === 'web' && typeof navigator !== 'undefined') {
         if (navigator.share) {
-          await navigator.share({ title: x.name, text: message, url });
+          try {
+            await navigator.share({ title: x.name, text: message, url });
+            showActionFeedback('Boutique partagée', `Le lien de ${x.name} a été partagé.`, 'share-social-outline');
+          } catch (error) {
+            if (error?.name !== 'AbortError') showActionFeedback('Partage indisponible', 'Réessayez dans quelques instants.', 'alert-circle-outline', 'error');
+          }
           return;
         }
         if (navigator.clipboard?.writeText) {
           await navigator.clipboard.writeText(message);
-          notify('Lien copié', `Le lien et la description de ${x.name} sont copiés.`);
+          showActionFeedback('Lien copié', `Le lien et la description de ${x.name} sont copiés.`, 'copy-outline');
           return;
         }
-      } catch {
-        // Fall back to the platform share sheet below.
       }
-    }
 
-    try {
-      await Share.share({ title: x.name, message });
-    } catch {
-      notify('Partage indisponible', 'Réessayez dans quelques instants.');
+      const result = await Share.share({ title: x.name, message });
+      if (result.action === Share.sharedAction) showActionFeedback('Boutique partagée', `Le lien de ${x.name} a été partagé.`, 'share-social-outline');
+    } catch (error) {
+      if (error?.name !== 'AbortError') showActionFeedback('Partage indisponible', 'Réessayez dans quelques instants.', 'alert-circle-outline', 'error');
+    } finally {
+      shareInProgress.current = false;
+      setSharing(false);
     }
   };
 
@@ -135,7 +147,12 @@ export default function SellerProfileScreen({ route, navigation }) {
       >
         <View style={s.identity}>
           <View style={s.avatarRing}>
-            <View style={[s.avatar, { backgroundColor: logoColor }]}>
+            <Pressable
+              style={[s.avatar, { backgroundColor: logoColor }]}
+              onPress={() => setLogoPreviewOpen(true)}
+              accessibilityRole="button"
+              accessibilityLabel={`Agrandir le logo de la boutique ${x.name}`}
+            >
               {logoUri && !avatarFailed ? (
                 <Image
                   source={{ uri: logoUri }}
@@ -146,7 +163,7 @@ export default function SellerProfileScreen({ route, navigation }) {
               ) : (
                 <Ionicons name={logoIcon} size={38} color={colors.black} />
               )}
-            </View>
+            </Pressable>
           </View>
           <View style={s.identityCopy}>
             <View style={s.nameRow}>
@@ -207,12 +224,14 @@ export default function SellerProfileScreen({ route, navigation }) {
           )}
           <Pressable
             onPress={shareShop}
+            disabled={sharing}
             style={[s.actionButton, s.shareButton, isOwnShop && s.shareOnly]}
             accessibilityRole="button"
             accessibilityLabel="Partager la boutique avec son lien et sa description"
+            accessibilityState={{ disabled: sharing }}
           >
             <Ionicons name="share-social-outline" size={18} color="#193B61" />
-            <Text style={s.shareText}>Partager la boutique</Text>
+            <Text style={s.shareText}>{sharing ? 'Partage en cours…' : 'Partager la boutique'}</Text>
           </Pressable>
         </View>
 
@@ -241,26 +260,16 @@ export default function SellerProfileScreen({ route, navigation }) {
           {list.length > 0 ? (
             <>
               <View style={s.catalogControls}>
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={s.controlsRow}
-                  keyboardShouldPersistTaps="handled"
-                >
-                  {categories.map((item) => {
-                    const selected = category === item;
-                    return (
-                      <Pressable
-                        key={item}
-                        onPress={() => setCategory(item)}
-                        style={[s.filter, selected && s.filterSelected]}
-                        accessibilityRole="button"
-                        accessibilityState={{ selected }}
-                      >
-                        <Text style={[s.filterText, selected && s.filterTextSelected]}>{item}</Text>
-                      </Pressable>
-                    );
-                  })}
+                <View style={s.controlsRow}>
+                  <View style={s.categorySelect}>
+                    <SelectField
+                      label="Catégorie"
+                      value={category}
+                      options={categories.map((item) => ({ value: item, label: item }))}
+                      onChange={setCategory}
+                      searchable={categories.length > 5}
+                    />
+                  </View>
                   <View style={s.searchBox}>
                     <Ionicons name="search-outline" size={18} color={colors.muted} />
                     <TextInput
@@ -282,7 +291,7 @@ export default function SellerProfileScreen({ route, navigation }) {
                       </Pressable>
                     )}
                   </View>
-                </ScrollView>
+                </View>
               </View>
 
               {visibleProducts.length > 0 ? (
@@ -295,7 +304,11 @@ export default function SellerProfileScreen({ route, navigation }) {
                 </View>
               ) : (
                 <View style={s.emptyCatalog}>
-                  <Ionicons name="search-outline" size={25} color={colors.muted} />
+                  <EmptyStateIllustration
+                    variant={normalizedSearch || category !== 'Tout' ? 'lost' : 'default'}
+                    width={160}
+                    height={118}
+                  />
                   <Text style={s.emptyText}>
                     {normalizedSearch
                       ? 'Aucun produit ne correspond à votre recherche.'
@@ -314,12 +327,21 @@ export default function SellerProfileScreen({ route, navigation }) {
             </>
           ) : (
             <View style={s.emptyCatalog}>
-              <Ionicons name="storefront-outline" size={25} color={colors.muted} />
+              <EmptyStateIllustration variant="default" width={160} height={118} />
               <Text style={s.emptyText}>Aucun produit dans cette boutique pour le moment.</Text>
             </View>
           )}
         </View>
       </ScrollView>
+
+      <ImagePreviewModal
+        visible={logoPreviewOpen}
+        uri={avatarFailed ? null : logoUri}
+        title={x.name}
+        fallbackIcon={logoIcon}
+        fallbackColor={logoColor}
+        onClose={() => setLogoPreviewOpen(false)}
+      />
 
       <Modal
         visible={certificationOpen && isCertified}
@@ -428,12 +450,9 @@ const s = StyleSheet.create({
   catalogTitle: { color: colors.forest, fontSize: 19, fontWeight: '900' },
   productCount: { minWidth: 29, height: 29, textAlign: 'center', textAlignVertical: 'center', overflow: 'hidden', borderRadius: 15, paddingHorizontal: 8, backgroundColor: colors.softGreen, color: colors.forest, fontSize: 12, fontWeight: '800' },
   catalogControls: { marginBottom: 2 },
-  controlsRow: { alignItems: 'center', gap: 8, paddingBottom: 2 },
-  filter: { minHeight: 38, paddingHorizontal: 13, borderRadius: 19, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line, justifyContent: 'center' },
-  filterSelected: { backgroundColor: colors.forest, borderColor: colors.forest },
-  filterText: { color: colors.forest, fontSize: 12, fontWeight: '700' },
-  filterTextSelected: { color: colors.green },
-  searchBox: { width: 176, minHeight: 45, flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 10, borderRadius: 14, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
+  controlsRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, paddingBottom: 2 },
+  categorySelect: { flex: 1, minWidth: 0 },
+  searchBox: { flex: 1, minWidth: 0, minHeight: 45, flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 10, borderRadius: 14, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
   searchInput: { flex: 1, minWidth: 0, paddingVertical: 8, color: colors.black, fontSize: 13 },
   products: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', marginTop: 10 },
   product: { width: '48.5%' },
