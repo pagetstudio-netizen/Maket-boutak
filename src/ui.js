@@ -71,7 +71,7 @@ export function PCard({ p, w }) {
         </Pressable>
       </View>
       <Text numberOfLines={1} style={{ fontWeight: '700', marginTop: 8 }}>{p.name}</Text>
-      <Rating r={p.rating} />
+      {p.rating != null && p.rating !== '' && Number.isFinite(Number(p.rating)) && <Rating r={Number(p.rating)} />}
       <View style={u.pr}>
         <View><Text style={{ fontWeight: '800', fontSize: 12 }}>{fcfa(p.price)}</Text>{p.promo > 0 && <Text style={u.old}>{fcfa(p.oldPrice)}</Text>}</View>
         <Pressable style={u.add} onPress={() => add(p)} accessibilityLabel="Ajouter au panier"><Ionicons name="add" size={18} color={colors.black} /></Pressable>

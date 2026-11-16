@@ -22,7 +22,7 @@ const faq = [
   ['Livraison', "Que faire si je ne peux pas recevoir ma commande ?", "Contactez la boutique pour convenir d’un autre moment ou d’un autre lieu de remise. Vérifiez les coordonnées affichées sur sa page."],
   ['Compte', 'Comment créer un compte ?', "Ouvrez Profil > Créer un compte, choisissez Client ou Vendeur, puis saisissez votre nom, votre numéro de téléphone et un mot de passe d’au moins 6 caractères."],
   ['Compte', "J'ai oublié mon mot de passe", "Sur l'écran de connexion, touchez « Mot de passe oublié ? », entrez votre numéro puis choisissez un nouveau mot de passe."],
-  ['Vendeurs', 'Que signifie « Vendeur certifié » ?', "Le badge « Vendeur certifié » distingue les boutiques dont les documents ont été vérifiés par TEKO."],
+  ['Vendeurs', 'Que signifie « Vendeur certifié » ?', "Le badge indique que le statut de certification de la boutique est actif sur TEKO. Il aide à repérer les boutiques certifiées, sans garantir chaque produit ou transaction."],
   ['Vendeurs', 'Comment devenir vendeur ?', "Créez un compte avec le rôle Vendeur pour accéder à votre espace. Vous pourrez créer votre boutique, ajouter des produits et compléter les informations de localisation après sa création."],
   ['Vendeurs', 'Comment contacter un vendeur ?', "Ouvrez la fiche produit puis le profil de la boutique pour voir sa ville et sa description. Pour toute question sur une commande, passez par le support TEKO."],
 ];

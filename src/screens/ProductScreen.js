@@ -39,7 +39,7 @@ export default function ProductScreen({ route, navigation }) {
         <View style={{ padding: 16 }}>
           <View style={s.r}><Text style={s.name}>{p.name}</Text>
             <Pressable onPress={() => toggleFav(p.id)} style={s.fav}><Ionicons name={f ? 'heart' : 'heart-outline'} size={22} color={f ? '#E11D48' : colors.black} /></Pressable></View>
-          <Rating r={p.rating} />
+          {p.rating != null && p.rating !== '' && Number.isFinite(Number(p.rating)) && <Rating r={Number(p.rating)} />}
           <Text style={s.price}>{fcfa(p.price)}</Text>
           {p.promo > 0 && <Text style={{ color: '#FF5C8A', fontWeight: '700', marginBottom: 8 }}>{fcfa(p.oldPrice)} barré, soit -{p.promo}%</Text>}
           <Text style={{ color: colors.muted, lineHeight: 21 }}>{p.desc}</Text>

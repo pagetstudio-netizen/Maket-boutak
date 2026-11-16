@@ -3,6 +3,9 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 const appSource = readFileSync(new URL('../App.js', import.meta.url), 'utf8');
+const cartSource = readFileSync(new URL('../src/cart.js', import.meta.url), 'utf8');
+const homeSource = readFileSync(new URL('../src/screens/HomeScreen.js', import.meta.url), 'utf8');
+const shopProfileSource = readFileSync(new URL('../src/screens/SellerProfileScreen.js', import.meta.url), 'utf8');
 const sellerSharedSource = readFileSync(new URL('../src/screens/SellerShared.js', import.meta.url), 'utf8');
 const shopSource = readFileSync(new URL('../src/screens/SellerShopScreen.js', import.meta.url), 'utf8');
 const financeSource = readFileSync(new URL('../src/screens/SellerFinanceScreens.js', import.meta.url), 'utf8');
@@ -51,4 +54,14 @@ test('seller orders can be searched by reference and delivery comes from product
   assert.match(productFormSource, /Aperçu du brouillon/);
   assert.match(productFormSource, /Frais de livraison par article/);
   assert.doesNotMatch(checkoutSource, /Standard \(24-48 h\)|Express \(même jour\)/);
+});
+
+test('shop profiles support certification details, following, sharing and catalog search', () => {
+  assert.match(shopProfileSource, /MaterialIcons name="verified"/);
+  assert.match(shopProfileSource, /animationType="slide"/);
+  assert.match(shopProfileSource, /toggleFollowShop\(x\.id\)/);
+  assert.match(shopProfileSource, /Rechercher un produit/);
+  assert.match(shopProfileSource, /\$\{window\.location\.origin\}\/boutique/);
+  assert.match(cartSource, /followedShops/);
+  assert.match(homeSource, /Produits de vos boutiques suivies/);
 });

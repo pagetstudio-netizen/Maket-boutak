@@ -9,12 +9,17 @@ import { icons } from '../icons';
 import { PCard } from '../ui';
 
 export default function HomeScreen({ navigation }) {
-  const { user } = useCart();
+  const { user, followedShops, sv } = useCart();
   const { width } = useWindowDimensions();
   const [q, setQ] = useState('');
   const [page, setPage] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
   const bw = width - 32;
+  const followedIds = sv.shop && followedShops.includes(sv.shop.id)
+    ? [...followedShops, 'me']
+    : followedShops;
+  const followedProducts = [...products, ...(sv.products || []).filter((product) => product.status === 'published')]
+    .filter((product) => followedIds.includes(product.seller));
   const go = (p) => navigation.navigate('Category', p);
   const submitSearch = () => go({ q: q.trim() });
   const goRoot = (screen, params) => {
@@ -91,6 +96,13 @@ export default function HomeScreen({ navigation }) {
             </Pressable>
           ))}
         </ScrollView>
+        {followedProducts.length > 0 && (
+          <>
+            <H t="Produits de vos boutiques suivies" />
+            <FlatList horizontal data={followedProducts} keyExtractor={(p) => p.id} showsHorizontalScrollIndicator={false}
+              ItemSeparatorComponent={() => <View style={{ width: 12 }} />} renderItem={({ item }) => <PCard p={item} w={160} />} />
+          </>
+        )}
         {products.some((p) => p.sponsored) && <><H t="TEKO Ads" /><FlatList horizontal data={products.filter((p) => p.sponsored)} keyExtractor={(p) => p.id} showsHorizontalScrollIndicator={false}
           ItemSeparatorComponent={() => <View style={{ width: 12 }} />} renderItem={({ item }) => <PCard p={item} w={160} />} /></>}
         <H t="Produits populaires" onPress={() => go({})} />

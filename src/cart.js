@@ -9,6 +9,7 @@ export const useCart = () => useContext(Ctx);
 export function CartProvider({ children }) {
   const [items, setItems] = useState([]);
   const [favs, setFavs] = useState([]);
+  const [followedShops, setFollowedShops] = useState([]);
   const [orders, setOrders] = useState([]);
   const [user, setUser] = useState(null);
   const [users, setUsers] = useState([{ name: 'Client TEKO', phone: '90000000', pass: 'demo123', role: 'Client' }]);
@@ -144,6 +145,9 @@ export function CartProvider({ children }) {
   const setQty = (id, d) => setItems((l) => l.map((i) => i.p.id === id ? { ...i, q: i.q + d } : i).filter((i) => i.q > 0));
   const remove = (id) => setItems((l) => l.filter((i) => i.p.id !== id));
   const toggleFav = (id) => setFavs((l) => l.includes(id) ? l.filter((x) => x !== id) : [...l, id]);
+  const toggleFollowShop = (id) => setFollowedShops((list) => list.includes(id)
+    ? list.filter((shopId) => shopId !== id)
+    : [id, ...list]);
   const total = items.reduce((s, i) => s + i.p.price * i.q, 0);
   const count = items.reduce((s, i) => s + i.q, 0);
   const login = (phone, pass) => { const u = users.find((x) => x.phone === phone && x.pass === pass); if (u) setUser(u); return u; };
@@ -169,7 +173,7 @@ export function CartProvider({ children }) {
     setOrders((l) => [o, ...l]); setItems([]); return o;
   };
   const updateOrder = (id, patch) => setOrders((l) => l.map((o) => o.id === id ? { ...o, ...patch } : o));
-  const value = { items, favs, orders, user, add, setQty, remove, toggleFav, total, count, login, loginGoogle, register, resetPass, logout, updateProfile, settings, updateSettings, placeOrder, updateOrder, sv, hasVerifiedKyc, notifs, notify, saveShop, updateShop, addWithdrawal, addProduct, updateProduct, deleteProduct, subscribeCert, cancelCert, promote, stopAd, addCode, updateCode, removeCode };
+  const value = { items, favs, followedShops, orders, user, add, setQty, remove, toggleFav, toggleFollowShop, total, count, login, loginGoogle, register, resetPass, logout, updateProfile, settings, updateSettings, placeOrder, updateOrder, sv, hasVerifiedKyc, notifs, notify, saveShop, updateShop, addWithdrawal, addProduct, updateProduct, deleteProduct, subscribeCert, cancelCert, promote, stopAd, addCode, updateCode, removeCode };
   return (
     <Ctx.Provider value={value}>
       <View style={{ flex: 1 }}>
