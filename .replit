@@ -1,64 +1,7 @@
-modules = ["nodejs-22", "postgresql-16", "python-base-3.13"]
+modules = ["nodejs-20"]
 
 [nix]
 channel = "stable-25_05"
-packages = ["eas-cli"]
 
 [agent]
 expertMode = true
-
-[workflows]
-runButton = "Project"
-
-[[workflows.workflow]]
-name = "Project"
-mode = "parallel"
-author = "agent"
-
-[[workflows.workflow.tasks]]
-task = "workflow.run"
-args = "TEKO"
-
-[[workflows.workflow.tasks]]
-task = "workflow.run"
-args = "Tracking API"
-
-[[workflows.workflow]]
-name = "TEKO"
-author = "agent"
-
-[workflows.workflow.metadata]
-outputType = "webview"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "BROWSER=none npm run web"
-waitForPort = 5000
-
-[[workflows.workflow]]
-name = "Tracking API"
-author = "agent"
-
-[workflows.workflow.metadata]
-outputType = "console"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "npm run tracking"
-waitForPort = 3001
-
-[[ports]]
-localPort = 3001
-externalPort = 3001
-
-[[ports]]
-localPort = 5000
-externalPort = 80
-
-[[ports]]
-localPort = 5001
-externalPort = 3002
-
-[[ports]]
-localPort = 23636
-externalPort = 3000
