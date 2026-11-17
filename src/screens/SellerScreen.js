@@ -31,10 +31,10 @@ export default function SellerScreen({ navigation }) {
   const completedSteps = onboardingSteps.filter((step) => step.done).length;
   const showOnboarding = completedSteps < onboardingSteps.length;
   const stats = [
-    { label: 'Paiements bloqués TEKO', value: fcfa(wallet.pending), icon: 'lock-closed-outline', foot: `${wallet.pendingCount} en attente`, tint: '#E2F4E9', route: 'SellerWallet' },
-    { label: 'Ventes confirmées', value: fcfa(wallet.released), icon: 'checkmark-circle-outline', foot: 'réception confirmée', tint: '#EAF3EE', route: 'SellerWallet' },
-    { label: 'Produits', value: mine.length, icon: 'cube-outline', foot: 'dans cette boutique', tint: '#F0F5E9', route: 'SellerProducts' },
-    { label: 'Commandes', value: sellerOrders.length, icon: 'receipt-outline', foot: 'liées à cette boutique', tint: '#E8F1F1', route: 'SellerTransactions' },
+    { label: 'Paiements bloqués TEKO', value: fcfa(wallet.pending), icon: 'wallet-outline', tint: '#EAF4D9', route: 'SellerWallet' },
+    { label: 'Ventes confirmées', value: fcfa(wallet.released), icon: 'trending-up-outline', tint: '#EAF3EE', route: 'SellerWallet' },
+    { label: 'Produits', value: mine.length, icon: 'cube-outline', tint: '#F0F5E9', route: 'SellerProducts' },
+    { label: 'Commandes', value: sellerOrders.length, icon: 'receipt-outline', tint: '#E8F1F1', route: 'SellerTransactions' },
   ];
   return (
     <SellerPage
@@ -107,15 +107,11 @@ export default function SellerScreen({ navigation }) {
       )}
 
       <View style={s.sectionHeading}>
-        <View>
-          <Text style={s.eyebrow}>VOTRE ACTIVITÉ</Text>
-          <Text style={s.sectionTitle}>Résumé de la boutique</Text>
-        </View>
-        <View style={s.periodPill}><View style={s.periodDot} /><Text style={s.periodText}>En direct</Text></View>
+        <Text style={s.sectionTitle}>Résumé de la boutique</Text>
       </View>
 
       <View style={s.statsGrid}>
-        {stats.map(({ label, value, icon, foot, tint, route }) => (
+        {stats.map(({ label, value, icon, tint, route }) => (
           <Pressable
             key={label}
             style={s.statCard}
@@ -129,13 +125,8 @@ export default function SellerScreen({ navigation }) {
               </View>
             </View>
             <Text style={s.statValue} numberOfLines={1} adjustsFontSizeToFit>{value}</Text>
-            <Text style={s.statFoot}>{foot}</Text>
           </Pressable>
         ))}
-      </View>
-      <View style={s.fundsNote}>
-        <Ionicons name="shield-checkmark-outline" size={16} color={colors.forest} />
-        <Text style={s.fundsNoteText}>Un paiement vérifié reste en attente jusqu’à la confirmation de réception du client, puis rejoint le solde disponible. Les retraits réels ne sont pas encore connectés.</Text>
       </View>
 
       <View style={s.sectionHeader}>
@@ -198,20 +189,14 @@ const s = StyleSheet.create({
   stepCheckDone: { borderColor: colors.green, backgroundColor: colors.green },
   stepLabel: { flex: 1, color: colors.forest, fontSize: 12, fontWeight: '700' },
   stepLabelDone: { color: colors.muted, textDecorationLine: 'line-through' },
-  sectionHeading: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 8, marginTop: 1 },
-  sectionTitle: { marginTop: 3, color: colors.forest, fontSize: 18, fontWeight: '900', letterSpacing: -0.2 },
-  periodPill: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 9, paddingVertical: 6, borderRadius: 12, backgroundColor: colors.softGreen },
-  periodDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.green },
-  periodText: { color: colors.forest, fontSize: 9, fontWeight: '800' },
+  sectionHeading: { marginTop: 1 },
+  sectionTitle: { color: colors.forest, fontSize: 18, fontWeight: '900', letterSpacing: -0.2 },
   statsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   statCard: { width: '48%', minHeight: 104, justifyContent: 'space-between', padding: 12, borderRadius: 17, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, shadowColor: colors.forest, shadowOpacity: 0.035, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 1 },
   statTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 5 },
   statLabel: { flex: 1, color: colors.muted, fontSize: 10, lineHeight: 14, fontWeight: '700' },
   statIcon: { width: 31, height: 31, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
   statValue: { marginTop: 8, color: colors.forest, fontSize: 20, fontWeight: '900', letterSpacing: -0.3 },
-  statFoot: { marginTop: 3, color: colors.muted, fontSize: 9 },
-  fundsNote: { flexDirection: 'row', alignItems: 'flex-start', gap: 7, marginTop: -4, padding: 11, borderRadius: 13, backgroundColor: '#EAF3EE' },
-  fundsNoteText: { flex: 1, color: colors.forest, fontSize: 10, lineHeight: 15 },
   sectionHeader: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 8, marginTop: 5 },
   sectionTitleCopy: { gap: 1 },
   viewAll: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingVertical: 5 },

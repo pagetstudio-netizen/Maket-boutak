@@ -5,6 +5,15 @@ import { isRepeatedActionResult, registerActionFeedbackHandler } from './actionF
 import ActionFeedbackModal from './ActionFeedbackModal';
 import ActionFeedbackToast from './ActionFeedbackToast';
 import { canConfirmReceipt, getBuyerIdentity, getEligibleReviewOrder } from './productReviews.mjs';
+import {
+  addReferralReward,
+  generateUniqueReferralCode,
+  getReferralWalletSummary,
+  isValidReferralCode,
+  normalizeReferralCode,
+  REFERRAL_REDEMPTION_COINS,
+  REFERRAL_REDEMPTION_XOF,
+} from './referrals.mjs';
 const Ctx = createContext(null);
 export const useCart = () => useContext(Ctx);
 
@@ -23,6 +32,7 @@ export function CartProvider({ children }) {
   const [followedShops, setFollowedShops] = useState([]);
   const [orders, setOrders] = useState([]);
   const [productReviews, setProductReviews] = useState([]);
+  const [referralTransactions, setReferralTransactions] = useState([]);
   const [orderReports, setOrderReports] = useState([]);
   const [user, setUser] = useState(null);
   const [users, setUsers] = useState([{ id: 'local-demo-client', name: 'Client TEKO', phone: '90000000', pass: 'demo123', role: 'Client' }]);
@@ -32,6 +42,7 @@ export function CartProvider({ children }) {
   const [actionToast, setActionToast] = useState(null);
   const toastTimer = useRef(null);
   const toastSequence = useRef(0);
+  const referralActionLock = useRef(false);
   const [notifs, setNotifs] = useState([
     { id: 'n1', icon: 'pricetag-outline', t: 'Promotions de la semaine', m: "Jusqu'à -30% sur la mode et les pagnes.", category: 'promotion' },
     { id: 'n2', icon: 'shield-checkmark-outline', t: 'Vendeurs certifiés', m: 'De nouveaux vendeurs ont rejoint TEKO.' }]);
@@ -113,6 +124,92 @@ export function CartProvider({ children }) {
     setUser(updated);
     showActionFeedback('Profil mis à jour', 'Vos informations personnelles ont été enregistrées.', 'person-circle-outline');
     return true;
+  };
+  const checkReferralCode = (value) => {
+    const code = normalizeReferralCode(value);
+    if (!code) return { ok: true, referrer: null };
+    if (!isValidReferralCode(code)) return { ok: false, error: 'Le code doit contenir de 4 à 12 lettres ou chiffres.' };
+    const referrer = users.find((account) => normalizeReferralCode(account.inviteCode) === code);
+    return referrer
+      ? { ok: true, referrer }
+      : { ok: false, error: 'Ce code de parrainage est introuvable.' };
+  };
+  const ensureReferralCode = () => {
+    if (!user) return null;
+    if (user.inviteCode && isValidReferralCode(user.inviteCode)) return user.inviteCode;
+    const updated = {
+      ...user,
+      inviteCode: generateUniqueReferralCode(user.name, user.phone || user.email, users),
+    };
+    setUser(updated);
+    setUsers((list) => list.map((account) => account.id === updated.id ? updated : account));
+    return updated.inviteCode;
+  };
+  const updateReferralCode = (value) => {
+    if (!user) return { ok: false, error: 'Connectez-vous pour personnaliser votre code.' };
+    const code = normalizeReferralCode(value);
+    if (!isValidReferralCode(code)) return { ok: false, error: 'Choisissez 4 à 12 lettres ou chiffres.' };
+    const alreadyUsed = users.some((account) => (
+      account.id !== user.id && normalizeReferralCode(account.inviteCode) === code
+    ));
+    if (alreadyUsed) return { ok: false, error: 'Ce code existe déjà. Choisissez-en un autre.' };
+    const updated = { ...user, inviteCode: code };
+    setUser(updated);
+    setUsers((list) => list.map((account) => account.id === updated.id ? updated : account));
+    showActionFeedback('Code de parrainage enregistré', `Votre code est ${code}.`, 'ticket-outline');
+    return { ok: true, code };
+  };
+  const convertReferralCoins = () => {
+    if (!user || referralActionLock.current) return { ok: false, error: 'Réessayez dans un instant.' };
+    const balance = getReferralWalletSummary(referralTransactions, user.id).coins;
+    if (balance < REFERRAL_REDEMPTION_COINS) {
+      return { ok: false, error: `Il faut ${REFERRAL_REDEMPTION_COINS} Teko coins pour convertir.` };
+    }
+    referralActionLock.current = true;
+    const now = new Date().toISOString();
+    const transaction = {
+      id: `referral-conversion-${Date.now()}`,
+      userId: user.id,
+      type: 'conversion',
+      coinsDelta: -REFERRAL_REDEMPTION_COINS,
+      xofDelta: REFERRAL_REDEMPTION_XOF,
+      status: 'available',
+      createdAt: now,
+    };
+    setReferralTransactions((list) => getReferralWalletSummary(list, user.id).coins >= REFERRAL_REDEMPTION_COINS
+      ? [transaction, ...list]
+      : list);
+    setTimeout(() => { referralActionLock.current = false; }, 0);
+    showActionFeedback('Conversion enregistrée', `${REFERRAL_REDEMPTION_COINS} Teko coins convertis en ${REFERRAL_REDEMPTION_XOF} FCFA.`, 'swap-horizontal-outline');
+    return { ok: true };
+  };
+  const requestReferralWithdrawal = ({ amount, phone } = {}) => {
+    if (!user) return { ok: false, error: 'Connectez-vous pour retirer une commission.' };
+    if (referralActionLock.current) return { ok: false, error: 'Une opération est déjà en cours. Réessayez.' };
+    const value = Number(amount);
+    const summary = getReferralWalletSummary(referralTransactions, user.id);
+    const phoneValue = String(phone || '').trim();
+    if (!Number.isInteger(value) || value <= 0) return { ok: false, error: 'Saisissez un montant entier supérieur à 0 FCFA.' };
+    if (value > summary.commissionXof) return { ok: false, error: 'Le montant dépasse votre commission disponible.' };
+    if (phoneValue.replace(/\D/g, '').length < 8) return { ok: false, error: 'Saisissez un numéro de retrait valide.' };
+    referralActionLock.current = true;
+    const transaction = {
+      id: `referral-withdrawal-${Date.now()}`,
+      userId: user.id,
+      type: 'withdrawal',
+      coinsDelta: 0,
+      xofDelta: -value,
+      amountXof: value,
+      phone: phoneValue,
+      status: 'pending',
+      createdAt: new Date().toISOString(),
+    };
+    setReferralTransactions((list) => getReferralWalletSummary(list, user.id).commissionXof >= value
+      ? [transaction, ...list]
+      : list);
+    setTimeout(() => { referralActionLock.current = false; }, 0);
+    showActionFeedback('Demande de retrait enregistrée', 'La demande est dans votre historique. Aucun transfert réel n’est encore connecté.', 'wallet-outline', 'warning');
+    return { ok: true, transaction };
   };
   const saveShop = (shop) => {
     const now = new Date().toISOString();
@@ -314,11 +411,22 @@ export function CartProvider({ children }) {
       showActionFeedback('Numéro déjà utilisé', 'Connectez-vous ou essayez avec un autre numéro.', 'alert-circle-outline', 'error');
       return null;
     }
-    const newAccount = { ...account, id: account.id || `user-${Date.now()}` };
+    const referral = checkReferralCode(account.referralCode);
+    if (!referral.ok) {
+      showActionFeedback('Code de parrainage invalide', referral.error, 'ticket-outline', 'error');
+      return null;
+    }
+    const { referralCode, ...accountDetails } = account;
+    const newAccount = {
+      ...accountDetails,
+      id: account.id || `user-${Date.now()}`,
+      inviteCode: generateUniqueReferralCode(account.name, account.phone, users),
+      referredBy: referral.referrer?.id || null,
+    };
     setUsers((list) => [...list, newAccount]);
     setUser(newAccount);
     showActionFeedback('Compte créé', 'Votre compte TEKO est prêt.', 'person-add-outline');
-    return account;
+    return newAccount;
   };
   const resetPass = (phone, pass) => {
     if (!users.some((x) => x.phone === phone)) {
@@ -329,11 +437,26 @@ export function CartProvider({ children }) {
     showActionFeedback('Mot de passe modifié', 'Vous pouvez maintenant vous connecter.', 'lock-closed-outline');
     return true;
   };
+  const changePassword = (pass) => {
+    if (!user) {
+      showActionFeedback('Connexion requise', 'Connectez-vous pour modifier votre mot de passe.', 'lock-closed-outline', 'error');
+      return false;
+    }
+    if (String(pass || '').length < 6) {
+      showActionFeedback('Mot de passe trop court', 'Choisissez au moins 6 caractères.', 'alert-circle-outline', 'error');
+      return false;
+    }
+    const updated = { ...user, pass };
+    setUsers((list) => list.map((account) => account.id === user.id ? updated : account));
+    setUser(updated);
+    showActionFeedback('Mot de passe modifié', 'Votre nouveau mot de passe est actif pour cette session.', 'lock-closed-outline');
+    return true;
+  };
   const loginGoogle = ({ name, email }) => {
     const existing = users.find((x) => x.email === email);
     const u = existing
-      ? { ...existing, id: existing.id || `user-${Date.now()}` }
-      : { id: `user-${Date.now()}`, name, email, phone: '', pass: '', role: 'Client', provider: 'google' };
+      ? { ...existing, id: existing.id || `user-${Date.now()}`, inviteCode: existing.inviteCode || generateUniqueReferralCode(name, email, users) }
+      : { id: `user-${Date.now()}`, name, email, phone: '', pass: '', role: 'Client', provider: 'google', inviteCode: generateUniqueReferralCode(name, email, users), referredBy: null };
     setUsers((list) => list.some((x) => x.email === email)
       ? list.map((account) => account.email === email ? u : account)
       : [...list, u]);
@@ -390,6 +513,15 @@ export function CartProvider({ children }) {
     }
     const receivedConfirmedAt = new Date().toISOString();
     setOrders((list) => list.map((item) => item.id === orderId ? { ...item, receivedConfirmedAt } : item));
+    if (user?.referredBy) {
+      setReferralTransactions((list) => addReferralReward(list, {
+        referrerId: user.referredBy,
+        referredUserId: user.id,
+        referredUserName: user.name,
+        orderId: order.id,
+        createdAt: receivedConfirmedAt,
+      }));
+    }
     showActionFeedback('Réception confirmée', 'Vous pouvez maintenant laisser un avis vérifié sur les produits reçus.', 'checkmark-circle-outline');
     return true;
   };
@@ -420,7 +552,7 @@ export function CartProvider({ children }) {
     showActionFeedback('Avis publié', 'Votre avis est associé à une commande reçue et vérifiée.', 'star');
     return true;
   };
-  const value = { items, favs, followedShops, orders, productReviews, orderReports, submitOrderReport, confirmReceipt, addProductReview, user, add, setQty, remove, toggleFav, toggleFollowShop, total, count, login, loginGoogle, register, resetPass, logout, updateProfile, settings, updateSettings, placeOrder, updateOrder, sv, hasVerifiedKyc, notifs, notify, showActionFeedback, saveShop, updateShop, selectShop, addWithdrawal, addProduct, updateProduct, deleteProduct, subscribeCert, cancelCert, promote, stopAd, addCode, updateCode, removeCode };
+  const value = { items, favs, followedShops, orders, productReviews, referralTransactions, orderReports, submitOrderReport, confirmReceipt, addProductReview, user, add, setQty, remove, toggleFav, toggleFollowShop, total, count, login, loginGoogle, register, resetPass, changePassword, logout, updateProfile, checkReferralCode, ensureReferralCode, updateReferralCode, convertReferralCoins, requestReferralWithdrawal, settings, updateSettings, placeOrder, updateOrder, sv, hasVerifiedKyc, notifs, notify, showActionFeedback, saveShop, updateShop, selectShop, addWithdrawal, addProduct, updateProduct, deleteProduct, subscribeCert, cancelCert, promote, stopAd, addCode, updateCode, removeCode };
   return (
     <Ctx.Provider value={value}>
       <View style={{ flex: 1 }}>

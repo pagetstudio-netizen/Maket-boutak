@@ -1,0 +1,9 @@
+:root {
+  --teko-forest: #19352b;
+  --teko-green: #b9f36a;
+  --teko-canvas: #f7f9fb;
+  --teko-muted: #718078;
+  --teko-line: #e6e2d7;
+}
+
+* { box-sizing: border-box; }

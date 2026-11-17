@@ -15,6 +15,7 @@ const drawerLinks = [
   ['images-outline', 'Stockage et médias', 'SellerStorage'],
   ['document-text-outline', 'Rapports mensuels', 'SellerReports'],
   ['pricetag-outline', 'Codes de réduction', 'SellerCodes'],
+  ['person-add-outline', 'Inviter des amis', 'Invite'],
   ['megaphone-outline', 'TEKO Ads', 'SellerAds'],
   ['star-outline', 'Avis clients', 'SellerReviews'],
   ['shield-checkmark-outline', 'Vérification d’identité', 'SellerKyc'],
@@ -94,7 +95,7 @@ export function SellerPage({ children, navigation, active, user, shop, shops = [
         </View>
       )}
       <ScrollView
-        style={{ flex: 1, backgroundColor: '#F4F6F1' }}
+        style={{ flex: 1, backgroundColor: colors.white }}
         contentContainerStyle={s.page}
         keyboardShouldPersistTaps="handled"
       >
@@ -265,18 +266,18 @@ export function SellerSectionTitle({ children }) {
 }
 
 const s = StyleSheet.create({
-  pageRoot: { flex: 1, backgroundColor: '#F4F6F1' },
+  pageRoot: { flex: 1, backgroundColor: colors.white },
   page: { padding: 16, gap: 14, paddingBottom: 26, flexGrow: 1 },
   dashboardHeader: { flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 14, paddingVertical: 9, backgroundColor: colors.white, borderBottomWidth: 1, borderBottomColor: colors.line },
-  dashboardMenuButton: { width: 43, height: 43, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F0F5E9', borderWidth: 1, borderColor: '#E1E9D9' },
-  shopPickerButton: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 43, paddingHorizontal: 9, borderRadius: 15, backgroundColor: '#F1F5EE', borderWidth: 1, borderColor: '#E1E9D9' },
+  dashboardMenuButton: { width: 43, height: 43, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
+  shopPickerButton: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 43, paddingHorizontal: 9, borderRadius: 15, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
   shopPickerIcon: { width: 31, height: 31, alignItems: 'center', justifyContent: 'center', borderRadius: 11 },
   dashboardHeaderCopy: { flex: 1, minWidth: 0, gap: 2 },
   dashboardEyebrow: { color: colors.muted, fontSize: 8, fontWeight: '900', letterSpacing: 0.7 },
   dashboardHeaderTitle: { color: colors.forest, fontSize: 12, fontWeight: '900' },
-  dashboardHelpButton: { width: 43, height: 43, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: colors.softGreen, borderWidth: 1, borderColor: '#DCE8D7' },
+  dashboardHelpButton: { width: 43, height: 43, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
   drawerOverlay: { flex: 1, flexDirection: 'row', backgroundColor: 'rgba(0,0,0,0.48)' },
-  drawerPanel: { maxWidth: 320, height: '100%', paddingTop: 48, paddingHorizontal: 18, paddingBottom: 18, backgroundColor: '#F4F6F1', borderTopRightRadius: 24, borderBottomRightRadius: 24, elevation: 18, shadowColor: colors.black, shadowOffset: { width: 4, height: 0 }, shadowOpacity: 0.2, shadowRadius: 14 },
+  drawerPanel: { maxWidth: 320, height: '100%', paddingTop: 48, paddingHorizontal: 18, paddingBottom: 18, backgroundColor: colors.white, borderTopRightRadius: 24, borderBottomRightRadius: 24, elevation: 18, shadowColor: colors.black, shadowOffset: { width: 4, height: 0 }, shadowOpacity: 0.2, shadowRadius: 14 },
   drawerHeading: { flexDirection: 'row', alignItems: 'center', gap: 11, padding: 14, marginBottom: 20, backgroundColor: colors.forest, borderRadius: 18 },
   drawerMark: { width: 42, height: 42, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.green },
   drawerHeadingCopy: { flex: 1, gap: 3 },

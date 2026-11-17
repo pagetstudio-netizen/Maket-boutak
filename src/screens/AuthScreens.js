@@ -277,12 +277,13 @@ const roles = [
 ];
 
 export function RegisterScreen({ navigation }) {
-  const { register } = useCart();
+  const { register, checkReferralCode } = useCart();
   const compact = useCompactAuth();
   const [step, setStep] = useState(0);
   const [role, setRole] = useState('Client');
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
+  const [referralCode, setReferralCode] = useState('');
   const [pass, setPass] = useState('');
   const [pass2, setPass2] = useState('');
   const [err, setErr] = useState('');
@@ -292,7 +293,9 @@ export function RegisterScreen({ navigation }) {
     if (step === 2) {
       if (pass.length < 6) return setErr('Mot de passe : 6 caractères minimum.');
       if (pass !== pass2) return setErr('Les mots de passe ne correspondent pas.');
-      if (!register({ name: name.trim(), phone: phone.trim(), pass, role })) return setErr('Ce numéro est déjà utilisé.');
+      const referral = checkReferralCode(referralCode);
+      if (!referral.ok) return setErr(referral.error);
+      if (!register({ name: name.trim(), phone: phone.trim(), pass, role, referralCode: referralCode.trim() })) return setErr('Ce numéro est déjà utilisé.');
       if (role === 'Vendeur') {
         navigation.reset({ index: 0, routes: [{ name: 'Vendeur' }] });
         return;
@@ -357,6 +360,14 @@ export function RegisterScreen({ navigation }) {
             textContentType="telephoneNumber"
             value={phone}
             onChangeText={(value) => { setPhone(value); setErr(''); }}
+          />
+          <Field
+            icon="ticket-outline"
+            placeholder="Code de parrainage (facultatif)"
+            autoCapitalize="characters"
+            maxLength={12}
+            value={referralCode}
+            onChangeText={(value) => { setReferralCode(value); setErr(''); }}
           />
         </>
       )}

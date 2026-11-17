@@ -29,7 +29,7 @@ test('payment, shop setup, and seller product forms use the shared selection pop
   assert.match(product, /label="Couleurs disponibles"/);
 });
 
-test('catalog filters and support topics open selection lists instead of chip groups', () => {
+test('catalog filters use selection popups while help topics remain horizontally scrollable', () => {
   const catalog = source('screens/CategoryScreen.js');
   const support = source('screens/SupportScreen.js');
   const orders = source('screens/OrdersScreen.js');
@@ -38,7 +38,9 @@ test('catalog filters and support topics open selection lists instead of chip gr
   assert.match(catalog, /label="Catégorie"/);
   assert.match(catalog, /label="Trier par"/);
   assert.doesNotMatch(catalog, /const Chip =/);
-  assert.match(support, /label="Rubrique d’aide"/);
+  assert.match(support, /horizontal/);
+  assert.match(support, /topics\.map/);
+  assert.doesNotMatch(support, /<SelectField/);
   assert.match(orders, /label="Filtrer les commandes"/);
   assert.match(shopProfile, /label="Catégorie"/);
   assert.match(transactions, /label="Filtrer les commandes"/);

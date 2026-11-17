@@ -25,7 +25,8 @@ import { LoginScreen, RegisterScreen, ForgotScreen } from './src/screens/AuthScr
 import SupportScreen from './src/screens/SupportScreen';
 import InviteScreen from './src/screens/InviteScreen';
 import ContactScreen from './src/screens/ContactScreen';
-import { FavoritesScreen, OrdersScreen, NotificationsScreen, SettingsScreen, ProfileEditScreen, LegalInfoScreen, ProfileScreen } from './src/screens/InfoScreens';
+import ReferralWalletScreen from './src/screens/ReferralWalletScreen';
+import { FavoritesScreen, OrdersScreen, NotificationsScreen, SettingsScreen, ChangePasswordScreen, ProfileEditScreen, LegalInfoScreen, ProfileScreen } from './src/screens/InfoScreens';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -98,10 +99,16 @@ export default function App() {
           <Stack.Screen name="Tracking" component={TrackingScreen} options={T('Suivi de livraison')} />
           <Stack.Screen name="Notifications" component={NotificationsScreen} options={T('Notifications')} />
           <Stack.Screen name="Support" component={SupportScreen} options={T('Assistance')} />
-          <Stack.Screen name="Settings" component={SettingsScreen} options={T('Paramètres')} />
+          <Stack.Screen name="Settings" component={SettingsScreen} options={NH} />
+          <Stack.Screen name="ChangePassword" component={ChangePasswordScreen} options={NH} />
           <Stack.Screen name="ProfileEdit" component={ProfileEditScreen} options={T('Modifier mon profil')} />
           <Stack.Screen name="LegalInfo" component={LegalInfoScreen} options={({ route }) => T(route.params?.type === 'terms' ? 'Conditions d’utilisation' : 'À propos de TEKO')} />
-          <Stack.Screen name="Invite" component={InviteScreen} options={T('Inviter des amis')} />
+          <Stack.Screen
+            name="Invite"
+            component={InviteScreen}
+            options={{ presentation: 'transparentModal', headerShown: false, animation: 'fade', contentStyle: { backgroundColor: 'transparent' } }}
+          />
+          <Stack.Screen name="ReferralWallet" component={ReferralWalletScreen} options={NH} />
           <Stack.Screen name="Contact" component={ContactScreen} options={T('Contact')} />
           <Stack.Screen name="Vendeur" component={SellerScreen} options={{ headerShown: false }} />
           <Stack.Screen name="SellerKyc" component={SellerKyc} options={T('Vérification KYC')} />

@@ -714,6 +714,7 @@ const toolLinks = [
   ['Produits', 'cube-outline', 'SellerProducts'],
   ['Stockage et médias', 'images-outline', 'SellerStorage'],
   ['Codes de réduction', 'pricetag-outline', 'SellerCodes'],
+  ['Inviter des amis', 'person-add-outline', 'Invite'],
   ['Rapport mensuel', 'document-text-outline', 'SellerReports'],
   ['Publicités', 'megaphone-outline', 'SellerAds'],
   ['Avis clients', 'star-outline', 'SellerReviews'],

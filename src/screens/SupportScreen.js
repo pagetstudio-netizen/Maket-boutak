@@ -2,9 +2,9 @@ import React, { useEffect, useState } from 'react';
 import { View, Text, TextInput, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme';
-import { Btn, EmptyStateIllustration, SelectField } from '../ui';
+import { Btn, EmptyStateIllustration } from '../ui';
 
-const topics = [['Tout', 'apps-outline'], ['Commandes', 'receipt-outline'], ['Paiement', 'card-outline'], ['Livraison', 'bicycle-outline'], ['Compte', 'person-outline'], ['Vendeurs', 'storefront-outline']];
+const topics = [['Tout', 'apps-outline'], ['Commandes', 'receipt-outline'], ['Paiement', 'card-outline'], ['Parrainage', 'gift-outline'], ['Livraison', 'bicycle-outline'], ['Compte', 'person-outline'], ['Vendeurs', 'storefront-outline']];
 const faq = [
   ['Commandes', 'Comment passer une commande ?', "1. Ouvrez la fiche d'un produit puis touchez « Ajouter » ou « Acheter ».\n2. Dans le panier, ajustez les quantités.\n3. Vérifiez les informations du produit et les modalités indiquées par la boutique.\n4. Confirmez : un numéro de commande vous est attribué."],
   ['Commandes', 'Comment modifier ou supprimer un article du panier ?', "Dans l'onglet Panier, utilisez les boutons + et - pour changer la quantité. Quand la quantité arrive à zéro, l'article est retiré. L'icône corbeille supprime directement la ligne."],
@@ -22,6 +22,12 @@ const faq = [
   ['Livraison', "Que faire si je ne peux pas recevoir ma commande ?", "Contactez la boutique pour convenir d’un autre moment ou d’un autre lieu de remise. Vérifiez les coordonnées affichées sur sa page."],
   ['Compte', 'Comment créer un compte ?', "Ouvrez Profil > Créer un compte, choisissez Client ou Vendeur, puis saisissez votre nom, votre numéro de téléphone et un mot de passe d’au moins 6 caractères."],
   ['Compte', "J'ai oublié mon mot de passe", "Sur l'écran de connexion, touchez « Mot de passe oublié ? », entrez votre numéro puis choisissez un nouveau mot de passe."],
+  ['Parrainage', 'Comment fonctionne le parrainage TEKO ?', "Ouvrez « Inviter un ami » depuis le menu ou les paramètres, personnalisez votre code si vous le souhaitez, puis partagez votre invitation. Votre ami doit saisir ce code lors de son inscription. Vous recevez 75 Teko coins après son premier achat payé, lorsque le paiement est vérifié et qu’il confirme avoir reçu sa commande."],
+  ['Parrainage', 'Quand les 75 Teko coins sont-ils crédités ?', "La récompense est attribuée une seule fois par ami invité, après son premier achat avec paiement vérifié et confirmation de réception. Une inscription ou une commande non confirmée ne suffit pas."],
+  ['Parrainage', 'Comment choisir ou modifier mon code ?', "Dans la fenêtre « Inviter un ami », saisissez un code de 4 à 12 lettres ou chiffres puis enregistrez-le. TEKO vérifie qu’il n’est pas déjà utilisé avant de l’accepter. Enregistrez le code avant de partager l’invitation."],
+  ['Parrainage', 'Comment convertir mes Teko coins ?', "Dans « Inviter un ami », ouvrez « Savoir plus sur mon wallet TEKO ». Le wallet permet de convertir 75 Teko coins en 105 FCFA et d’afficher l’historique des récompenses et conversions."],
+  ['Parrainage', 'Puis-je retirer ma commission ?', "Le wallet permet de préparer une demande de retrait et d’en consulter le statut. Pour le moment, le solde et la demande restent dans l’application pendant la session : aucun transfert réel d’argent n’est encore connecté."],
+  ['Parrainage', 'Où consulter mes gains et mes invitations ?', "Ouvrez le wallet TEKO depuis la fenêtre « Inviter un ami ». Vous y trouverez votre solde de coins, la commission disponible, le nombre d’amis ayant généré une récompense et l’historique des mouvements."],
   ['Vendeurs', 'Que signifie « Vendeur certifié » ?', "Le badge indique que le statut de certification de la boutique est actif sur TEKO. Il aide à repérer les boutiques certifiées, sans garantir chaque produit ou transaction."],
   ['Vendeurs', 'Comment devenir vendeur ?', "Créez un compte avec le rôle Vendeur pour accéder à votre espace. Vous pourrez créer votre boutique, ajouter des produits et compléter les informations de localisation après sa création."],
   ['Vendeurs', 'Comment contacter un vendeur ?', "Ouvrez la fiche produit puis le profil de la boutique pour voir sa ville et sa description. Pour toute question sur une commande, passez par le support TEKO."],
@@ -40,12 +46,31 @@ export default function SupportScreen({ navigation, route }) {
     <ScrollView style={{ backgroundColor: colors.white }} contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
       <View style={s.hero}><Ionicons name="headset-outline" size={36} color={colors.green} /><Text style={s.ht}>{sellerHelp ? 'Centre d’aide vendeur' : 'Comment pouvons-nous vous aider ?'}</Text></View>
       <View style={s.search}><Ionicons name="search" size={20} color={colors.muted} /><TextInput style={{ flex: 1 }} placeholder="Rechercher dans l'aide" value={q} onChangeText={setQ} /></View>
-      <SelectField
-        label="Rubrique d’aide"
-        value={topic}
-        options={topics.map(([value, icon]) => ({ value, label: value, icon }))}
-        onChange={setTopic}
-      />
+      <View style={s.topicSection}>
+        <View style={s.topicHeading}>
+          <Text style={s.topicLabel}>Rubriques d’aide</Text>
+          <Text style={s.topicHint}>Faites défiler</Text>
+        </View>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={s.topics}
+          accessibilityLabel="Rubriques d’aide, faites défiler horizontalement"
+        >
+          {topics.map(([value, icon]) => (
+            <Pressable
+              key={value}
+              onPress={() => setTopic(value)}
+              style={[s.topicChip, topic === value && s.topicChipActive]}
+              accessibilityRole="button"
+              accessibilityState={{ selected: topic === value }}
+            >
+              <Ionicons name={icon} size={16} color={topic === value ? colors.green : colors.forest} />
+              <Text style={[s.topicText, topic === value && s.topicTextActive]}>{value}</Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+      </View>
       {list.length === 0 && <View style={s.emptyResults}><EmptyStateIllustration variant="lost" width={180} height={132} /><Text style={{ textAlign: 'center', color: colors.muted }}>Aucune réponse trouvée. Contactez-nous ci-dessous.</Text></View>}
       {list.map(([c, qu, a]) => {
         const on = open === qu;
@@ -66,6 +91,15 @@ const s = StyleSheet.create({
   emptyResults: { alignItems: 'center', gap: 8, paddingVertical: 18 },
   hero: { backgroundColor: colors.black, borderRadius: 20, padding: 20, alignItems: 'center', gap: 8, marginBottom: 12 }, ht: { color: colors.white, fontSize: 18, fontWeight: '800', textAlign: 'center' },
   search: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.surface, borderRadius: 14, paddingHorizontal: 12, height: 48 },
+  topicSection: { marginTop: 14, marginBottom: 12 },
+  topicHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8, paddingHorizontal: 2 },
+  topicLabel: { color: colors.forest, fontSize: 13, fontWeight: '900' },
+  topicHint: { color: colors.muted, fontSize: 11, fontWeight: '600' },
+  topics: { gap: 8, paddingRight: 18 },
+  topicChip: { minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 22, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface, paddingHorizontal: 13 },
+  topicChipActive: { backgroundColor: colors.forest, borderColor: colors.forest },
+  topicText: { color: colors.forest, fontSize: 12, fontWeight: '800' },
+  topicTextActive: { color: colors.white },
   card: { backgroundColor: colors.surface, borderRadius: 16, padding: 14, marginBottom: 10 }, r: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   cat: { color: colors.muted, fontSize: 11, fontWeight: '700', marginBottom: 2 }, a: { color: '#374151', lineHeight: 21, marginTop: 10 },
   help: { backgroundColor: colors.black, borderRadius: 20, padding: 18, gap: 10, marginTop: 10 },

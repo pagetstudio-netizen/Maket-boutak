@@ -16,7 +16,18 @@ test('dashboard shows available and TEKO-held funds from the verified seller led
   assert.match(dashboard, /getSellerWalletSummary\(sellerOrders, withdrawals\)/);
   assert.match(dashboard, /wallet\.available/);
   assert.match(dashboard, /wallet\.pending/);
-  assert.match(dashboard, /jusqu’à la confirmation de réception/);
+  assert.match(dashboard, /Retirable après confirmation de réception/);
+});
+
+test('seller dashboard uses clean white statistic cards with matching icons and no extra footnotes', () => {
+  assert.match(dashboard, /label: 'Paiements bloqués TEKO'.*icon: 'wallet-outline'/);
+  assert.match(dashboard, /label: 'Ventes confirmées'.*icon: 'trending-up-outline'/);
+  assert.match(dashboard, /label: 'Produits'.*icon: 'cube-outline'/);
+  assert.match(dashboard, /label: 'Commandes'.*icon: 'receipt-outline'/);
+  assert.doesNotMatch(dashboard, /statFoot|fundsNote|foot:/);
+  assert.doesNotMatch(dashboard, /En direct/);
+  assert.match(shared, /pageRoot: \{ flex: 1, backgroundColor: colors\.white \}/);
+  assert.match(shared, /style=\{\{ flex: 1, backgroundColor: colors\.white \}\}/);
 });
 
 test('onboarding contains four attainable shop tasks and hides when all are complete', () => {
@@ -29,6 +40,8 @@ test('onboarding contains four attainable shop tasks and hides when all are comp
 test('seller header can select or add stores and opens vendor support', () => {
   assert.match(shared, /Choisir une boutique/);
   assert.match(shared, /Ajouter une autre boutique/);
+  assert.match(shared, /'Inviter des amis', 'Invite'/);
+  assert.match(finance, /\['Inviter des amis', 'person-add-outline', 'Invite'\]/);
   assert.match(shared, /navigate\('Support', \{ topic: 'Vendeurs' \}\)/);
   assert.match(shared, /headset-outline/);
   assert.match(cart, /const selectShop = \(shopId\)/);
