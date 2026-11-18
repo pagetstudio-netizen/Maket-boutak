@@ -11,6 +11,24 @@ test('seller order and transaction histories share the reference search header',
   assert.match(financeSource, /navigation\.navigate\('SellerReports'\)/);
 });
 
+test('seller transaction history mixes payments and withdrawals in one chronological list', () => {
+  assert.match(financeSource, /const transactionEntries = \[/);
+  assert.match(financeSource, /type: 'payment'/);
+  assert.match(financeSource, /type: 'withdrawal'/);
+  assert.match(financeSource, /transactionTimestamp\(b\.data\) - transactionTimestamp\(a\.data\)/);
+  assert.match(financeSource, /filteredTransactions\.map\(\(\{ type, data \}\)/);
+  assert.doesNotMatch(financeSource, /Historique des paiements|Historique des retraits/);
+  assert.doesNotMatch(financeSource, /Voir mon solde|Consulter les commandes/);
+});
+
+test('seller order history keeps only the search, useful filters, and order details', () => {
+  assert.match(financeSource, /title="Historique des commandes"/);
+  assert.match(financeSource, /label="Filtrer les commandes"/);
+  assert.doesNotMatch(financeSource, /Une commande enregistrée ne confirme pas/);
+  assert.doesNotMatch(financeSource, /historyNotice/);
+  assert.doesNotMatch(financeSource, /Voir mon solde|historyDownload|Ouvrir le téléchargement du rapport/);
+});
+
 test('order, payment, and withdrawal details use a slide-up bottom sheet', () => {
   assert.match(financeSource, /function DetailSheet/);
   assert.match(financeSource, /transparent animationType="slide"/);

@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { FontAwesome5, Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import { colors } from '../theme';
 import { fcfa } from '../demo';
@@ -29,7 +29,7 @@ export default function SellerScreen({ navigation }) {
   );
   const todaySales = getSellerDailySales(sellerOrders);
   const locations = Array.isArray(shop?.locations) ? shop.locations : [];
-  const shopReference = String(shop?.id || '');
+  const shopReference = String(shop?.reference || shop?.id || '');
   const onboardingSteps = [
     { label: 'Créer votre boutique', done: Boolean(shop), route: 'SellerShop', icon: 'storefront-outline' },
     { label: 'Ajouter une localisation', done: locations.length > 0, route: 'SellerLocations', icon: 'location-outline' },
@@ -39,10 +39,10 @@ export default function SellerScreen({ navigation }) {
   const completedSteps = onboardingSteps.filter((step) => step.done).length;
   const showOnboarding = completedSteps < onboardingSteps.length;
   const stats = [
-    { label: 'Paiement bloqué TEKO', value: fcfa(wallet.pending), icon: 'wallet-outline', route: 'SellerWallet' },
-    { label: 'Ventes du jour', value: fcfa(todaySales), icon: 'trending-up-outline', route: 'SellerWallet' },
-    { label: 'Produits', value: mine.length, icon: 'cube-outline', route: 'SellerProducts' },
-    { label: 'Commandes', value: sellerOrders.length, icon: 'receipt-outline', route: 'SellerTransactions' },
+    { label: 'Paiement bloqué TEKO', value: fcfa(wallet.pending), icon: 'wallet', iconColor: '#138F77', labelColor: colors.forest, route: 'SellerWallet' },
+    { label: 'Ventes du jour', value: fcfa(todaySales), icon: 'chart-line', iconColor: '#2D9E8A', labelColor: colors.muted, route: 'SellerWallet' },
+    { label: 'Produits', value: mine.length, icon: 'cubes', iconColor: '#188B62', labelColor: colors.muted, route: 'SellerProducts' },
+    { label: 'Commandes', value: sellerOrders.length, icon: 'file-invoice', iconColor: '#C69A4E', labelColor: colors.muted, route: 'SellerTransactions' },
   ];
 
   const copyShopReference = async (event) => {
@@ -83,7 +83,7 @@ export default function SellerScreen({ navigation }) {
         <View style={s.balanceTop}>
           <View style={s.balanceLabelRow}>
             <View style={s.balanceDot} />
-            <Text style={s.balanceLabel}>SOLDE DISPONIBLE</Text>
+            <Text style={s.balanceLabel}>Solde disponible</Text>
           </View>
           <View style={s.balanceActions}>
             <Pressable
@@ -116,10 +116,10 @@ export default function SellerScreen({ navigation }) {
           onPress={copyShopReference}
           disabled={!shopReference}
           accessibilityRole="button"
-          accessibilityLabel={shopReference ? `Copier l’identifiant de la boutique ${shopReference}` : 'Identifiant de boutique indisponible'}
+          accessibilityLabel={shopReference ? `Copier la référence de la boutique ${shopReference}` : 'Référence de boutique indisponible'}
         >
           <Text style={s.shopIdText} numberOfLines={1}>
-            ID : {shopReference ? `${shopReference.slice(0, 15)}${shopReference.length > 15 ? '…' : ''}` : '—'}
+            Réf. boutique : {shopReference ? `${shopReference.slice(0, 15)}${shopReference.length > 15 ? '…' : ''}` : '—'}
           </Text>
           {shopReference && <Ionicons name="copy-outline" size={16} color={colors.white} />}
         </Pressable>
@@ -161,7 +161,7 @@ export default function SellerScreen({ navigation }) {
       )}
 
       <View style={s.statsGrid}>
-        {stats.map(({ label, value, icon, route }) => (
+        {stats.map(({ label, value, icon, iconColor, labelColor, route }) => (
           <Pressable
             key={label}
             style={s.statCard}
@@ -169,8 +169,8 @@ export default function SellerScreen({ navigation }) {
             accessibilityRole="button"
           >
             <View style={s.statTop}>
-              <Text style={s.statLabel}>{label}</Text>
-              <View style={s.statIcon}><Ionicons name={icon} size={21} color={colors.forest} /></View>
+              <Text style={[s.statLabel, { color: labelColor }]}>{label}</Text>
+              <View style={s.statIcon}><FontAwesome5 name={icon} size={17} color={iconColor} /></View>
             </View>
             <Text style={s.statValue} numberOfLines={1} adjustsFontSizeToFit>{value}</Text>
           </Pressable>
@@ -209,14 +209,14 @@ export default function SellerScreen({ navigation }) {
 const s = StyleSheet.create({
   heading: { paddingTop: 1 },
   pageTitle: { color: colors.black, fontSize: 23, lineHeight: 30, fontWeight: '900', letterSpacing: -0.4 },
-  balanceCard: { position: 'relative', overflow: 'hidden', gap: 11, minHeight: 166, padding: 18, borderRadius: 23, backgroundColor: colors.forest },
+  balanceCard: { position: 'relative', overflow: 'hidden', gap: 11, minHeight: 166, padding: 18, borderRadius: 23, backgroundColor: '#E95F00' },
   balanceDecoration: { ...StyleSheet.absoluteFillObject, overflow: 'hidden' },
-  balanceOrb: { position: 'absolute', width: 142, height: 142, top: 34, right: -22, borderRadius: 72, borderWidth: 22, borderColor: 'rgba(185,243,106,0.07)' },
-  balanceOrbSmall: { position: 'absolute', width: 88, height: 88, top: -46, right: 75, borderRadius: 44, borderWidth: 15, borderColor: 'rgba(255,255,255,0.045)' },
+  balanceOrb: { position: 'absolute', width: 142, height: 142, top: 34, right: -22, borderRadius: 72, borderWidth: 22, borderColor: 'rgba(255,255,255,0.075)' },
+  balanceOrbSmall: { position: 'absolute', width: 88, height: 88, top: -46, right: 75, borderRadius: 44, borderWidth: 15, borderColor: 'rgba(138,47,0,0.11)' },
   balanceTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   balanceLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   balanceDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.green },
-  balanceLabel: { color: '#D5E6D9', fontSize: 10, fontWeight: '900', letterSpacing: 1 },
+  balanceLabel: { color: '#FCE2D3', fontSize: 12, fontWeight: '700' },
   balanceActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   balanceActionButton: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center', borderRadius: 17, backgroundColor: 'rgba(255,255,255,0.12)' },
   balanceAmount: { color: colors.white, fontSize: 31, lineHeight: 38, fontWeight: '900', letterSpacing: -0.5 },
@@ -238,10 +238,10 @@ const s = StyleSheet.create({
   stepLabelDone: { color: colors.muted, textDecorationLine: 'line-through' },
   sectionTitle: { color: colors.black, fontSize: 17, fontWeight: '900', letterSpacing: -0.2 },
   statsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 13 },
-  statCard: { width: '48%', minHeight: 110, justifyContent: 'space-between', padding: 13, borderRadius: 17, backgroundColor: colors.white, borderWidth: 1, borderColor: '#E8E8E8', shadowColor: colors.black, shadowOpacity: 0.06, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 2 },
-  statTop: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 5 },
+  statCard: { width: '48%', minHeight: 108, justifyContent: 'space-between', padding: 12, borderRadius: 14, backgroundColor: colors.white, borderWidth: 1, borderColor: '#E7E7E7', shadowColor: colors.black, shadowOpacity: 0.075, shadowRadius: 5, shadowOffset: { width: 0, height: 2 }, elevation: 2 },
+  statTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 5 },
   statLabel: { flex: 1, color: colors.forest, fontSize: 11, lineHeight: 15, fontWeight: '800' },
-  statIcon: { width: 27, height: 27, alignItems: 'center', justifyContent: 'center' },
+  statIcon: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center' },
   statValue: { marginTop: 8, color: colors.black, fontSize: 22, fontWeight: '900', letterSpacing: -0.3 },
   sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 12 },
   sectionTitleCopy: { gap: 1 },

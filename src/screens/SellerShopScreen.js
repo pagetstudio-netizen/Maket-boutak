@@ -69,6 +69,7 @@ export function SellerShop({ navigation, route }) {
     setError('');
     saveShop({
       id: shop?.id,
+      reference: shop?.reference,
       name: name.trim(),
       description: description.trim(),
       desc: description.trim(),

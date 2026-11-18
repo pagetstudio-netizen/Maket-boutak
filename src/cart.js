@@ -5,6 +5,7 @@ import { isRepeatedActionResult, registerActionFeedbackHandler } from './actionF
 import ActionFeedbackModal from './ActionFeedbackModal';
 import ActionFeedbackToast from './ActionFeedbackToast';
 import { canConfirmReceipt, getBuyerIdentity, getEligibleReviewOrder } from './productReviews.mjs';
+import { createUniqueShopId } from './sellerShops.mjs';
 import {
   addReferralReward,
   generateUniqueReferralCode,
@@ -213,7 +214,18 @@ export function CartProvider({ children }) {
   };
   const saveShop = (shop) => {
     const now = new Date().toISOString();
-    const draft = { ...shop, id: shop.id || `shop-${Date.now()}`, status: 'draft', createdAt: shop.createdAt || now, updatedAt: now };
+    const existingShops = Array.isArray(sv.shops) && sv.shops.length
+      ? sv.shops
+      : sv.shop ? [sv.shop] : [];
+    const id = shop.id || createUniqueShopId(existingShops);
+    const draft = {
+      ...shop,
+      id,
+      reference: shop.reference || id,
+      status: 'draft',
+      createdAt: shop.createdAt || now,
+      updatedAt: now,
+    };
     setSv((current) => {
       const currentShops = Array.isArray(current.shops) && current.shops.length
         ? current.shops

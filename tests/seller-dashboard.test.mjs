@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { getShopProducts, getShopRecords } from '../src/sellerShops.mjs';
+import { createUniqueShopId, getShopProducts, getShopRecords } from '../src/sellerShops.mjs';
 import { getSellerDailySales } from '../src/sellerLedger.mjs';
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
@@ -17,7 +17,9 @@ test('dashboard shows available and TEKO-held funds from the verified seller led
   assert.match(dashboard, /getSellerWalletSummary\(sellerOrders, withdrawals\)/);
   assert.match(dashboard, /wallet\.available/);
   assert.match(dashboard, /wallet\.pending/);
-  assert.match(dashboard, /SOLDE DISPONIBLE/);
+  assert.match(dashboard, /Solde disponible/);
+  assert.match(dashboard, /shop\?\.reference \|\| shop\?\.id/);
+  assert.match(dashboard, /Réf\. boutique/);
   assert.match(dashboard, /setBalanceHidden/);
   assert.match(dashboard, /Clipboard\.setStringAsync\(shopReference\)/);
 });
@@ -35,11 +37,12 @@ test('daily sales include only verified orders created today', () => {
 });
 
 test('seller dashboard follows reference card layout with French labels and brand icons', () => {
-  assert.match(dashboard, /label: 'Paiement bloqué TEKO'.*icon: 'wallet-outline'/);
+  assert.match(dashboard, /label: 'Paiement bloqué TEKO'.*icon: 'wallet'.*iconColor:/);
   assert.match(dashboard, /const todaySales = getSellerDailySales\(sellerOrders\)/);
-  assert.match(dashboard, /label: 'Ventes du jour'.*value: fcfa\(todaySales\)/);
-  assert.match(dashboard, /label: 'Produits'.*icon: 'cube-outline'/);
-  assert.match(dashboard, /label: 'Commandes'.*icon: 'receipt-outline'/);
+  assert.match(dashboard, /label: 'Ventes du jour'.*icon: 'chart-line'/);
+  assert.match(dashboard, /label: 'Produits'.*icon: 'cubes'/);
+  assert.match(dashboard, /label: 'Commandes'.*icon: 'file-invoice'.*iconColor: '#C69A4E'/);
+  assert.match(dashboard, /backgroundColor: '#E95F00'/);
   assert.doesNotMatch(dashboard, /statFoot|fundsNote|foot:/);
   assert.doesNotMatch(dashboard, /En direct/);
   assert.match(dashboard, /EmptyStateIllustration variant="lost" width=\{280\} height=\{204\}/);
@@ -70,7 +73,12 @@ test('seller header can select or add stores and opens vendor support', () => {
 test('another store opens a fresh three-step shop form and gets a separate identifier', () => {
   assert.match(dashboard, /navigation\.push\('SellerShop', \{ createNew: true \}\)/);
   assert.match(shopForm, /route\?\.params\?\.createNew \? null : sv\.shop/);
+  assert.match(shopForm, /reference: shop\?\.reference/);
+  assert.match(cart, /reference: shop\.reference \|\| id/);
   assert.match(cart, /shops,\s*activeShopId: draft\.id/);
+  const first = createUniqueShopId([], 123456);
+  const second = createUniqueShopId([{ id: first }], 123456);
+  assert.notEqual(second, first);
 });
 
 test('seller products and records are isolated by the selected shop', () => {

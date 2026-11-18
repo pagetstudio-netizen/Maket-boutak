@@ -1,3 +1,12 @@
+export function createUniqueShopId(shops = [], timestamp = Date.now()) {
+  const usedIds = new Set(shops.map((shop) => String(shop?.id || '')).filter(Boolean));
+  const base = `shop-${timestamp}`;
+  let candidate = base;
+  let suffix = 2;
+  while (usedIds.has(candidate)) candidate = `${base}-${suffix++}`;
+  return candidate;
+}
+
 export function getShopRecords(records = [], shopId, shopCount = 1) {
   const selectedId = String(shopId || '');
   if (!selectedId) return [];

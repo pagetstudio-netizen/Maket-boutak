@@ -80,6 +80,14 @@ function paymentHistoryStatus(order) {
     : { label: 'En attente', tone: 'pending' };
 }
 
+function transactionTimestamp(record) {
+  const parsed = new Date(record?.createdAt || record?.date || '').getTime();
+  if (Number.isFinite(parsed)) return parsed;
+  const frenchDate = String(record?.date || '').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (!frenchDate) return 0;
+  return new Date(Number(frenchDate[3]), Number(frenchDate[2]) - 1, Number(frenchDate[1])).getTime();
+}
+
 function EmptyState({ title, detail }) {
   return (
     <View style={s.empty}>
@@ -110,14 +118,6 @@ function HistoryHeader({ navigation, title, query, onChangeQuery, placeholder })
           <Text style={s.historyEyebrow}>ESPACE VENDEUR</Text>
           <Text style={s.historyTitle}>{title}</Text>
         </View>
-        <Pressable
-          onPress={() => navigation.navigate('SellerReports')}
-          style={s.historyDownload}
-          accessibilityRole="button"
-          accessibilityLabel="Ouvrir le téléchargement du rapport"
-        >
-          <Ionicons name="download-outline" size={22} color={colors.forest} />
-        </Pressable>
       </View>
       <View style={s.historySearch}>
         <Ionicons name="search-outline" size={20} color="#D9E6DD" />
@@ -338,10 +338,6 @@ export function SellerTransactions({ navigation }) {
         onChangeQuery={setQuery}
         placeholder="Rechercher par référence…"
       />
-      <View style={s.historyNotice}>
-        <Ionicons name="information-circle-outline" size={17} color={colors.forest} />
-        <Text style={s.historyNoticeText}>Une commande enregistrée ne confirme pas qu’un paiement a été reçu.</Text>
-      </View>
       <SelectField
         label="Filtrer les commandes"
         value={filter}
@@ -367,7 +363,6 @@ export function SellerTransactions({ navigation }) {
           title={query ? 'Aucun résultat trouvé' : 'Aucune commande vendeur'}
           detail={query ? 'Vérifiez la référence ou le nom du produit et réessayez.' : 'Les commandes associées à vos produits apparaîtront ici.'}
         />}
-      <Btn light t="Voir mon solde" icon="wallet-outline" onPress={() => navigation.navigate('SellerWallet')} />
       <DetailSheet
         visible={Boolean(selectedOrder)}
         title="Détails de la commande"
@@ -418,17 +413,17 @@ export function SellerWallet({ navigation }) {
   const [query, setQuery] = useState('');
   const [selectedTransaction, setSelectedTransaction] = useState(null);
   const normalizedQuery = query.trim().toLocaleLowerCase('fr');
-  const filteredPayments = sellerOrders.filter((order) => (
-    !normalizedQuery
-    || String(order.id || '').toLocaleLowerCase('fr').includes(normalizedQuery)
-    || paymentLabel(order).toLocaleLowerCase('fr').includes(normalizedQuery)
-  ));
-  const filteredWithdrawals = withdrawals.filter((withdrawal) => (
-    !normalizedQuery
-    || String(withdrawal.id || '').toLocaleLowerCase('fr').includes(normalizedQuery)
-    || String(withdrawal.phone || '').toLocaleLowerCase('fr').includes(normalizedQuery)
-    || withdrawalLabel(withdrawal.status).toLocaleLowerCase('fr').includes(normalizedQuery)
-  ));
+  const transactionEntries = [
+    ...sellerOrders.map((order) => ({ type: 'payment', data: order })),
+    ...withdrawals.map((withdrawal) => ({ type: 'withdrawal', data: withdrawal })),
+  ].sort((a, b) => transactionTimestamp(b.data) - transactionTimestamp(a.data));
+  const filteredTransactions = transactionEntries.filter(({ type, data }) => {
+    if (!normalizedQuery) return true;
+    const values = type === 'payment'
+      ? [data.id, data.status, paymentLabel(data), ...data.sellerItems.map((item) => item.p?.name)]
+      : [data.id, data.phone, data.status, withdrawalLabel(data.status)];
+    return values.some((value) => String(value || '').toLocaleLowerCase('fr').includes(normalizedQuery));
+  });
   const requestWithdrawal = () => {
     if (summary.available <= 0) return;
     if (!user?.phone) {
@@ -495,40 +490,45 @@ export function SellerWallet({ navigation }) {
       </Pressable>
       {!!message && <Text style={s.exportMessage} accessibilityLiveRegion="polite">{message}</Text>}
 
-      <SellerSectionTitle>Historique des paiements</SellerSectionTitle>
-      {filteredPayments.length ? filteredPayments.map((order) => {
-        const paymentStatus = paymentHistoryStatus(order);
+      <SellerSectionTitle>{filteredTransactions.length} opération{filteredTransactions.length === 1 ? '' : 's'}</SellerSectionTitle>
+      {filteredTransactions.length ? filteredTransactions.map(({ type, data }) => {
+        if (type === 'payment') {
+          const paymentStatus = paymentHistoryStatus(data);
+          return (
+            <HistoryCard
+              key={`payment-${data.id}`}
+              icon={isVerifiedPayment(data) ? 'card-outline' : 'time-outline'}
+              title={`Paiement · ${data.id}`}
+              subtitle={`${displayDate(data)} · ${paymentLabel(data)}`}
+              status={paymentStatus.label}
+              tone={paymentStatus.tone}
+              amount={sellerNetAmount(data)}
+              reference={data.id}
+              onDetails={() => setSelectedTransaction({ type: 'payment', data })}
+            />
+          );
+        }
+        const withdrawalTone = ['paid', 'completed'].includes(String(data.status || '').toLowerCase())
+          ? 'delivered'
+          : String(data.status || '').toLowerCase() === 'rejected' ? 'cancelled' : 'pending';
         return (
           <HistoryCard
-            key={`payment-${order.id}`}
-            icon={isVerifiedPayment(order) ? 'card-outline' : 'time-outline'}
-            title={`Paiement · ${order.id}`}
-            subtitle={`${displayDate(order)} · ${paymentLabel(order)}`}
-            status={paymentStatus.label}
-            tone={paymentStatus.tone}
-            amount={sellerNetAmount(order)}
-            reference={order.id}
-            onDetails={() => setSelectedTransaction({ type: 'payment', data: order })}
+            key={`withdrawal-${data.id}`}
+            icon="arrow-up-outline"
+            title="Retrait vendeur"
+            subtitle={`${displayDate(data)} · ${withdrawalLabel(data.status)}`}
+            status={withdrawalLabel(data.status)}
+            tone={withdrawalTone}
+            amount={data.amount}
+            reference={data.id}
+            negative
+            onDetails={() => setSelectedTransaction({ type: 'withdrawal', data })}
           />
         );
-      }) : <EmptyState title={normalizedQuery ? 'Aucune transaction trouvée' : 'Aucun paiement'} detail={normalizedQuery ? 'Essayez une autre référence ou un autre terme.' : 'Les opérations liées à vos commandes apparaîtront ici.'} />}
-
-      <SellerSectionTitle>Historique des retraits</SellerSectionTitle>
-      {filteredWithdrawals.length ? filteredWithdrawals.map((withdrawal) => (
-        <HistoryCard
-          key={withdrawal.id}
-          icon="arrow-up-outline"
-          title="Retrait vendeur"
-          subtitle={`${displayDate(withdrawal)} · ${withdrawalLabel(withdrawal.status)}`}
-          status={withdrawalLabel(withdrawal.status)}
-          tone={['paid', 'completed'].includes(String(withdrawal.status || '').toLowerCase()) ? 'delivered' : String(withdrawal.status || '').toLowerCase() === 'rejected' ? 'cancelled' : 'pending'}
-          amount={withdrawal.amount}
-          reference={withdrawal.id}
-          negative
-          onDetails={() => setSelectedTransaction({ type: 'withdrawal', data: withdrawal })}
-        />
-      )) : <EmptyState title={normalizedQuery ? 'Aucun retrait trouvé' : 'Aucun retrait demandé'} detail={normalizedQuery ? 'Essayez une autre référence ou un autre terme.' : 'Les demandes de retrait seront listées ici.'} />}
-      <Btn light t="Consulter les commandes" icon="receipt-outline" onPress={() => navigation.navigate('SellerTransactions')} />
+      }) : <EmptyState
+        title={normalizedQuery ? 'Aucune transaction trouvée' : 'Aucune transaction'}
+        detail={normalizedQuery ? 'Essayez une autre référence ou un autre terme.' : 'Les paiements et les retraits apparaîtront ici.'}
+      />}
       <Btn t="Rapport mensuel" icon="document-text-outline" onPress={() => navigation.navigate('SellerReports')} />
       <DetailSheet
         visible={Boolean(selectedTransaction)}
@@ -761,11 +761,8 @@ const s = StyleSheet.create({
   historyHeroCopy: { flex: 1, minWidth: 0 },
   historyEyebrow: { color: '#B8D8C4', fontSize: 9, fontWeight: '900', letterSpacing: 1 },
   historyTitle: { color: colors.white, fontSize: 19, fontWeight: '900', marginTop: 2 },
-  historyDownload: { width: 41, height: 41, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: colors.green },
   historySearch: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 13, borderRadius: 14, borderWidth: 1, borderColor: '#527262', backgroundColor: '#294B3D' },
   historySearchInput: { flex: 1, minWidth: 0, color: colors.white, fontSize: 13, paddingVertical: 10 },
-  historyNotice: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 11, paddingVertical: 9, borderRadius: 12, backgroundColor: colors.softGreen },
-  historyNoticeText: { flex: 1, color: colors.forest, fontSize: 10, lineHeight: 15, fontWeight: '600' },
   historyCard: { overflow: 'hidden', borderRadius: 17, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, elevation: 1, shadowColor: colors.forest, shadowOpacity: 0.06, shadowRadius: 7, shadowOffset: { width: 0, height: 3 } },
   historyCardMain: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingHorizontal: 13, paddingTop: 13, paddingBottom: 11 },
   historyCardIcon: { width: 42, height: 42, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.softGreen },
