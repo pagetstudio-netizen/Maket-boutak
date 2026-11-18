@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Image, Modal, Pressable, ScrollView, Text, View, StyleSheet } from 'react-native';
+import { Image, Modal, Pressable, ScrollView, Text, View, StyleSheet, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
@@ -104,8 +104,31 @@ export function SellerProducts({ navigation }) {
   );
 }
 
+function ProductFormSection({ icon, title, subtitle, required, children }) {
+  return (
+    <View style={s.formSection}>
+      <View style={s.formSectionHeader}>
+        <View style={s.formSectionIcon}>
+          <Ionicons name={icon} size={21} color="#26A77A" />
+        </View>
+        <View style={s.formSectionHeading}>
+          <Text style={s.formSectionTitle}>{title}</Text>
+          {!!subtitle && <Text style={s.formSectionSubtitle}>{subtitle}</Text>}
+        </View>
+        {!!required && (
+          <View style={s.requiredBadge}>
+            <Text style={s.requiredBadgeText}>{required}</Text>
+          </View>
+        )}
+      </View>
+      {children}
+    </View>
+  );
+}
+
 export function SellerProductForm({ navigation, route }) {
   const { sv, addProduct, updateProduct } = useCart();
+  const { width: screenWidth } = useWindowDimensions();
   const productId = route?.params?.productId;
   const shopProducts = getShopProducts(sv.products, sv.shop?.id, Math.max(sv.shops?.length || 0, 1));
   const existing = shopProducts.find((item) => item.id === productId);
@@ -340,331 +363,399 @@ export function SellerProductForm({ navigation, route }) {
     navigation.goBack();
   };
 
+  const productFormHeader = (
+    <View style={s.formHeader}>
+      <Pressable
+        onPress={() => navigation.canGoBack() ? navigation.goBack() : navigation.navigate('SellerProducts')}
+        style={s.formBackButton}
+        accessibilityRole="button"
+        accessibilityLabel="Retour"
+      >
+        <Ionicons name="arrow-back" size={21} color={colors.forest} />
+      </Pressable>
+      <View style={s.formHeaderCopy}>
+        <Text style={s.formHeaderTitle}>{existing ? 'Modifier le produit' : 'Ajouter un produit'}</Text>
+        <Text style={s.formHeaderSubtitle} numberOfLines={1}>{sv.shop?.name}</Text>
+      </View>
+      <Pressable
+        onPress={save}
+        style={[s.headerSaveButton, !ready && s.headerSaveButtonDisabled]}
+        accessibilityRole="button"
+        accessibilityLabel={existing ? 'Enregistrer les modifications' : 'Enregistrer le produit'}
+      >
+        <Text style={s.headerSaveText}>Enregistrer</Text>
+      </Pressable>
+    </View>
+  );
+
   if (!sv.shop) {
     return (
-      <SellerPage navigation={navigation} active="products">
-        <SellerNotice title="Boutique requise" tone="warning">
-          Enregistrez votre boutique avant d’ajouter des produits.
-        </SellerNotice>
-        <Btn t="Configurer ma boutique" icon="storefront-outline" onPress={() => navigation.navigate('SellerShop')} />
+      <SellerPage navigation={navigation} active="products" pageBackground={colors.canvas} safeAreaEdges={['top', 'bottom']}>
+        <View style={s.formContent}>
+          <View style={s.formHeader}>
+            <Pressable onPress={() => navigation.goBack()} style={s.formBackButton} accessibilityRole="button" accessibilityLabel="Retour">
+              <Ionicons name="arrow-back" size={21} color={colors.forest} />
+            </Pressable>
+            <Text style={s.formHeaderTitle}>Ajouter un produit</Text>
+            <View style={s.headerButtonSpacer} />
+          </View>
+          <ProductFormSection icon="storefront-outline" title="Boutique requise" subtitle="Créez votre boutique avant d’ajouter un produit.">
+            <Pressable style={s.primaryFormButton} onPress={() => navigation.navigate('SellerShop')} accessibilityRole="button">
+              <Ionicons name="storefront-outline" size={19} color={colors.white} />
+              <Text style={s.primaryFormButtonText}>Configurer ma boutique</Text>
+            </Pressable>
+          </ProductFormSection>
+        </View>
       </SellerPage>
     );
   }
 
   return (
-    <SellerPage navigation={navigation} active="products">
-      <SellerNotice title={existing ? 'Modifier le produit' : 'Nouveau produit'}>
-        Ce produit est enregistré dans votre espace vendeur et n’apparaît pas encore dans la marketplace client.
-      </SellerNotice>
-      <SellerField
-        label="Nom du produit *"
-        placeholder="Ex. Sac à main en wax"
-        value={name}
-        onChangeText={(value) => { setName(value); setError(''); }}
-        maxLength={90}
-      />
-      <Text style={s.helper}>Choisissez si l’article est physique ou à télécharger.</Text>
-      <SelectField
-        label="Type de produit"
-        value={productType}
-        options={[
-          { value: 'physical', label: 'Produit physique', description: 'Article remis directement à l’acheteur.', icon: 'cube-outline' },
-          ...(shopAllowsDigital ? [{ value: 'digital', label: 'Produit numérique', description: 'Fichier à télécharger après un paiement vérifié.', icon: 'cloud-download-outline' }] : []),
-        ]}
-        onChange={(value) => {
-          setProductType(value);
-          if (value === 'digital') setCategory(DIGITAL_STORE_CATEGORY);
-          else if (category === DIGITAL_STORE_CATEGORY) setCategory(productCategoryOptions[0]?.name || '');
-          setError('');
-        }}
-      />
-      {!shopAllowsDigital && (
-        <Pressable onPress={() => navigation.navigate('SellerShop')} accessibilityRole="button">
-          <Text style={s.inlineLink}>Modifier ma boutique pour activer les produits digitaux</Text>
-        </Pressable>
-      )}
-      {productType === 'digital' ? (
-        <SelectField
-          label="Catégorie"
-          value={DIGITAL_STORE_CATEGORY}
-          options={[{ value: DIGITAL_STORE_CATEGORY, label: DIGITAL_STORE_CATEGORY, icon: 'cloud-download-outline' }]}
-          disabled
-        />
-      ) : (
-        <SelectField
-          label="Catégorie"
-          value={category}
-          options={productCategoryOptions.map((item) => ({ value: item.name, label: item.name, icon: item.icon }))}
-          onChange={setCategory}
-          searchable
-        />
-      )}
-      {productType === 'digital' && (
-        <>
-          <SelectField
-            label="Format du produit numérique"
-            value={digitalFormat}
-            options={DIGITAL_PRODUCT_FORMATS}
-            onChange={setDigitalFormat}
-          />
-          <SellerSectionTitle>Fichier à remettre</SellerSectionTitle>
-          <Text style={s.helper}>PDF, EPUB, ZIP, MP4, MP3, PPTX ou DOCX · 100 Mo maximum.</Text>
-          <Btn light t={digitalFile ? 'Remplacer le fichier' : 'Importer le fichier'} icon="document-attach-outline" onPress={pickDigitalFile} />
-          {!!digitalFileError && <Text style={s.errorText}>{digitalFileError}</Text>}
-          {digitalFile && (
-            <View style={s.digitalFileCard}>
-              <View style={s.digitalFileIcon}><Ionicons name="document-text-outline" size={21} color={colors.forest} /></View>
-              <View style={s.digitalFileCopy}>
-                <Text style={s.digitalFileName} numberOfLines={1}>{digitalFile.name}</Text>
-                <Text style={s.digitalFileSize}>{formatFileSize(digitalFile.size)} · copie locale temporaire</Text>
-              </View>
-              <Pressable onPress={() => setDigitalFile(null)} accessibilityRole="button" accessibilityLabel="Retirer le fichier numérique">
-                <Ionicons name="close-circle" size={21} color={colors.muted} />
-              </Pressable>
-            </View>
-          )}
-          <View style={s.digitalSecurityNote}>
-            <Ionicons name="lock-closed-outline" size={17} color={colors.forest} />
-            <Text style={s.digitalSecurityText}>Cette copie temporaire n’est pas encore conservée de façon durable ni diffusée aux acheteurs. La remise après achat demandera un paiement vérifié et un stockage privé.</Text>
-          </View>
-        </>
-      )}
-      <SellerField
-        label={productType === 'digital' ? 'Description du produit *' : 'Description *'}
-        placeholder={productType === 'digital' ? 'Décrivez le contenu, le format et ce que l’acheteur recevra.' : 'Décrivez la matière, l’usage, la taille et les détails utiles.'}
-        value={description}
-        onChangeText={(value) => { setDescription(value); setError(''); }}
-        multiline
-        maxLength={1200}
-      />
-      <View style={s.twoCols}>
-        <View style={{ flex: 1 }}>
-          <SellerField
-            label="Prix normal (FCFA) *"
-            placeholder="Ex. 12000"
-            value={price}
-            onChangeText={(value) => { setPrice(value.replace(/[^\d]/g, '')); setError(''); }}
-            keyboardType="number-pad"
-          />
-        </View>
-        <View style={{ flex: 1 }}>
-          <SellerField
-            label={productType === 'digital' ? 'Quantité disponible *' : 'Stock *'}
-            placeholder="0"
-            value={stock}
-            onChangeText={(value) => { setStock(value.replace(/[^\d]/g, '')); setError(''); }}
-            keyboardType="number-pad"
-          />
-        </View>
-      </View>
-      <Pressable
-        style={[s.discountToggle, discountEnabled && s.discountToggleActive]}
-        onPress={() => { setDiscountEnabled((enabled) => !enabled); setError(''); }}
-        accessibilityRole="switch"
-        accessibilityState={{ checked: discountEnabled }}
-      >
-        <View style={[s.discountToggleIcon, discountEnabled && s.discountToggleIconActive]}>
-          <Ionicons name={discountEnabled ? 'pricetag' : 'pricetag-outline'} size={19} color={discountEnabled ? colors.white : colors.forest} />
-        </View>
-        <View style={s.discountToggleCopy}>
-          <Text style={s.discountToggleTitle}>Ajouter une réduction</Text>
-          <Text style={s.discountToggleHelp}>Le prix réduit sera affiché aux clients.</Text>
-        </View>
-        <Ionicons name={discountEnabled ? 'checkmark-circle' : 'ellipse-outline'} size={23} color={discountEnabled ? colors.forest : colors.muted} />
-      </Pressable>
-      {discountEnabled && (
-        <View style={s.discountEditor}>
-          <SelectField
-            label="Type de réduction"
-            value={discountType}
-            options={[
-              { value: 'percent', label: 'Pourcentage (%)' },
-              { value: 'fixed', label: 'Montant (FCFA)' },
-            ]}
-            onChange={(value) => { setDiscountType(value); setError(''); }}
-          />
-          <SellerField
-            label={discountType === 'percent' ? 'Réduction en pourcentage *' : 'Montant de la réduction (FCFA) *'}
-            placeholder={discountType === 'percent' ? 'Ex. 15' : 'Ex. 2000'}
-            value={discountValue}
-            onChangeText={(value) => { setDiscountValue(value.replace(/[^\d]/g, '')); setError(''); }}
-            keyboardType="number-pad"
-          />
-          {discountEnabled && discountAmount > 0 && finalPrice > 0 && (
-            <View style={s.discountPreview}>
-              <View style={s.discountPreviewCopy}>
-                <Text style={s.discountPreviewTitle}>Prix après réduction</Text>
-                <Text style={s.discountPreviewMeta}>Prix normal : {fcfa(parsedPrice)}</Text>
-              </View>
-              <View style={s.discountPreviewPrice}>
-                <Text style={s.discountPreviewSavings}>{productDiscountLabel(discountPreviewProduct)}</Text>
-                <Text style={s.discountPreviewFinal}>{fcfa(finalPrice)}</Text>
-              </View>
-            </View>
-          )}
-        </View>
-      )}
+    <SellerPage navigation={navigation} active="products" pageBackground={colors.canvas} safeAreaEdges={['top', 'bottom']} header={productFormHeader}>
+      <View style={s.formContent}>
+        {!!error && <Text style={s.errorText} accessibilityRole="alert">{error}</Text>}
 
-      {productType === 'physical' && <>
-      <SellerSectionTitle>Livraison et remise (facultatif)</SellerSectionTitle>
-      <Text style={s.helper}>Ces informations ne seront affichées aux clients que si vous les renseignez.</Text>
-      <SelectField
-        label="Délai de remise"
-        value={deliveryTime}
-        options={[
-          { value: '', label: 'Ne pas préciser', description: 'Les modalités restent à convenir.' },
-          ...deliveryOptions.map((option) => ({ value: option, label: option })),
-        ]}
-        onChange={setDeliveryTime}
-        placeholder="Choisir un délai"
-      />
-      {deliveryTime === 'Personnalisé' && (
-        <SellerField
-          label="Délai personnalisé"
-          placeholder="Ex. sous 7 jours ouvrés"
-          value={customDeliveryTime}
-          onChangeText={setCustomDeliveryTime}
-          maxLength={70}
-        />
-      )}
-      <SellerField
-        label="Frais de livraison par article (FCFA)"
-        placeholder="Laisser vide si à convenir"
-        value={deliveryFee}
-        onChangeText={(value) => { setDeliveryFee(value.replace(/[^\d]/g, '')); setError(''); }}
-        keyboardType="number-pad"
-      />
-      <SellerField
-        label="Consigne de remise"
-        placeholder="Zone couverte, point de retrait ou autre précision"
-        value={deliveryInstructions}
-        onChangeText={setDeliveryInstructions}
-        maxLength={240}
-        multiline
-      />
-      </>}
-
-      <SellerSectionTitle>{productType === 'digital' ? 'Image de couverture' : 'Photos du produit'} · {images.length}/{MAX_IMAGES}</SellerSectionTitle>
-      <Text style={s.helper}>{productType === 'digital' ? 'Ajoutez une image de présentation pour votre fichier numérique.' : 'Choisissez une à cinq photos depuis votre appareil.'}</Text>
-      <Btn
-        light
-        t={images.length >= MAX_IMAGES ? 'Maximum de photos atteint' : 'Choisir des photos'}
-        icon="images-outline"
-        onPress={pickImages}
-        style={images.length >= MAX_IMAGES && { opacity: 0.7 }}
-      />
-      {!!imageError && <Text style={s.errorText} accessibilityRole="alert">{imageError}</Text>}
-      {images.length > 0 && (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.imageRow}>
-          {images.map((uri, index) => (
-            <View key={`${uri}-${index}`} style={s.photoFrame}>
-              <Image source={{ uri }} style={s.photo} resizeMode="cover" accessibilityLabel={`Photo ${index + 1} du produit`} />
-              <Pressable
-                onPress={() => setImages((current) => current.filter((_, itemIndex) => itemIndex !== index))}
-                style={s.removePhoto}
-                accessibilityRole="button"
-                accessibilityLabel={`Retirer la photo ${index + 1}`}
-              >
-                <Ionicons name="close" size={15} color={colors.white} />
-              </Pressable>
-            </View>
-          ))}
-        </ScrollView>
-      )}
-
-      {productType === 'physical' && <>
-      <SellerSectionTitle>Variantes</SellerSectionTitle>
-      <SelectField
-        label="Couleurs disponibles"
-        value={selectedColors}
-        options={colorsList.map(([label, color]) => ({ value: label, label, color }))}
-        onChange={setSelectedColors}
-        multiple
-        placeholder="Choisir une ou plusieurs couleurs"
-      />
-      <SellerField
-        label="Tailles ou autres variantes"
-        placeholder="Ex. S, M, L, XL"
-        value={sizes}
-        onChangeText={setSizes}
-      />
-      </>}
-
-      <SellerSectionTitle>Caractéristiques</SellerSectionTitle>
-      {attributes.map((item, index) => (
-        <View key={`attribute-${index}`} style={s.attributeRow}>
-          <View style={{ flex: 1 }}>
-            <SellerField
-              label={index === 0 ? 'Caractéristique' : undefined}
-              placeholder="Ex. Matière"
-              value={item.name}
-              onChangeText={(value) => setAttribute(index, 'name', value)}
-              maxLength={40}
-            />
-          </View>
-          <View style={{ flex: 1 }}>
-            <SellerField
-              label={index === 0 ? 'Valeur' : undefined}
-              placeholder="Ex. Coton"
-              value={item.value}
-              onChangeText={(value) => setAttribute(index, 'value', value)}
-              maxLength={80}
-            />
-          </View>
-          {attributes.length > 1 && (
+        <ProductFormSection
+          icon="camera-outline"
+          title="Photos"
+          subtitle={`${images.length}/${MAX_IMAGES} photos ajoutées`}
+          required="Obligatoire"
+        >
+          <View style={[s.photosContent, screenWidth < 315 && s.photosContentStacked]}>
             <Pressable
-              onPress={() => setAttributes((current) => current.filter((_, itemIndex) => itemIndex !== index))}
-              style={s.removeAttribute}
+              onPress={pickImages}
+              style={[s.photoDropZone, images.length >= MAX_IMAGES && s.photoDropZoneFull]}
               accessibilityRole="button"
-              accessibilityLabel="Supprimer cette caractéristique"
+              accessibilityLabel={images.length >= MAX_IMAGES ? 'Maximum de photos atteint' : 'Ajouter une photo'}
             >
-              <Ionicons name="close-circle-outline" size={22} color="#B33D43" />
+              <View style={s.photoPlus}>
+                <Ionicons name={images.length >= MAX_IMAGES ? 'checkmark' : 'add'} size={28} color="#26A77A" />
+              </View>
+              <Text style={s.photoDropTitle}>{images.length >= MAX_IMAGES ? 'Maximum atteint' : 'Ajouter une photo'}</Text>
+              <Text style={s.photoDropHelp}>Commencez par votre meilleure photo</Text>
+            </Pressable>
+            {images.length > 0 && (
+              <ScrollView style={s.photosScroll} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.imageRow}>
+                {images.map((uri, index) => (
+                  <View key={`${uri}-${index}`} style={s.photoFrame}>
+                    <Image source={{ uri }} style={s.photo} resizeMode="cover" accessibilityLabel={`Photo ${index + 1} du produit`} />
+                    <Pressable
+                      onPress={() => setImages((current) => current.filter((_, itemIndex) => itemIndex !== index))}
+                      style={s.removePhoto}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Retirer la photo ${index + 1}`}
+                    >
+                      <Ionicons name="close" size={15} color={colors.white} />
+                    </Pressable>
+                  </View>
+                ))}
+              </ScrollView>
+            )}
+          </View>
+          <Text style={s.helper}>{productType === 'digital' ? 'Ajoutez une image de présentation pour votre fichier numérique.' : 'Choisissez une à cinq photos depuis votre appareil.'}</Text>
+          {!!imageError && <Text style={s.errorText} accessibilityRole="alert">{imageError}</Text>}
+        </ProductFormSection>
+
+        <ProductFormSection icon="document-text-outline" title="Détails" subtitle="Présentez votre article aux acheteurs">
+          <SellerField
+            label="Titre *"
+            placeholder="Que vendez-vous ?"
+            value={name}
+            onChangeText={(value) => { setName(value); setError(''); }}
+            maxLength={70}
+            style={s.listingInput}
+          />
+          <View style={s.fieldHintRow}>
+            <Text style={s.helper}>Soyez précis et descriptif</Text>
+            <Text style={s.characterCount}>{name.length}/70</Text>
+          </View>
+          <SellerField
+            label="Description *"
+            placeholder={productType === 'digital' ? 'Décrivez le contenu, le format et ce que l’acheteur recevra.' : 'Décrivez l’état, les caractéristiques et les détails utiles…'}
+            value={description}
+            onChangeText={(value) => { setDescription(value); setError(''); }}
+            multiline
+            maxLength={1200}
+            style={s.listingTextarea}
+          />
+          <View style={s.fieldHintRow}>
+            <Text style={s.helper}>Minimum 5 caractères</Text>
+            <Text style={s.characterCount}>{description.length}/1200</Text>
+          </View>
+        </ProductFormSection>
+
+        <ProductFormSection icon="cube-outline" title="Type et catégorie" subtitle="Classez votre produit dans la boutique">
+          <Text style={s.helper}>Choisissez si l’article est physique ou à télécharger.</Text>
+          <SelectField
+            label="Type de produit"
+            value={productType}
+            options={[
+              { value: 'physical', label: 'Produit physique', description: 'Article remis directement à l’acheteur.', icon: 'cube-outline' },
+              ...(shopAllowsDigital ? [{ value: 'digital', label: 'Produit numérique', description: 'Fichier à télécharger après un paiement vérifié.', icon: 'cloud-download-outline' }] : []),
+            ]}
+            onChange={(value) => {
+              setProductType(value);
+              if (value === 'digital') setCategory(DIGITAL_STORE_CATEGORY);
+              else if (category === DIGITAL_STORE_CATEGORY) setCategory(productCategoryOptions[0]?.name || '');
+              setError('');
+            }}
+          />
+          {!shopAllowsDigital && (
+            <Pressable onPress={() => navigation.navigate('SellerShop')} accessibilityRole="button">
+              <Text style={s.inlineLink}>Modifier ma boutique pour activer les produits digitaux</Text>
             </Pressable>
           )}
-        </View>
-      ))}
-      <Pressable
-        onPress={() => setAttributes((current) => [...current, { name: '', value: '' }])}
-        style={s.addAttribute}
-        accessibilityRole="button"
-      >
-        <Ionicons name="add-circle-outline" size={19} color={colors.forest} />
-        <Text style={s.addAttributeText}>Ajouter une caractéristique</Text>
-      </Pressable>
+          {productType === 'digital' ? (
+            <SelectField
+              label="Catégorie"
+              value={DIGITAL_STORE_CATEGORY}
+              options={[{ value: DIGITAL_STORE_CATEGORY, label: DIGITAL_STORE_CATEGORY, icon: 'cloud-download-outline' }]}
+              disabled
+            />
+          ) : (
+            <SelectField
+              label="Catégorie"
+              value={category}
+              options={productCategoryOptions.map((item) => ({ value: item.name, label: item.name, icon: item.icon }))}
+              onChange={setCategory}
+              searchable
+            />
+          )}
+        </ProductFormSection>
 
-      <SellerSectionTitle>Aperçu du brouillon</SellerSectionTitle>
-      <View style={s.previewCard}>
-        <Img uri={images[0]} icon="cube-outline" size={30} style={s.previewImage} />
-        <View style={s.previewCopy}>
-          <View style={s.previewBadge}><Text style={s.previewBadgeText}>BROUILLON · NON PUBLIÉ</Text></View>
-          <Text style={s.previewName} numberOfLines={2}>{name.trim() || 'Nom du produit'}</Text>
-          <Text style={s.previewPrice}>{Number.isInteger(finalPrice) && finalPrice > 0 ? fcfa(finalPrice) : 'Prix à renseigner'}</Text>
-          {hasProductDiscount(discountPreviewProduct) && (
-            <View style={s.previewPriceMeta}>
-              <Text style={s.previewOldPrice}>{fcfa(parsedPrice)}</Text>
-              <Text style={s.previewDiscount}>{productDiscountLabel(discountPreviewProduct)}</Text>
+        {productType === 'digital' && (
+          <ProductFormSection icon="cloud-download-outline" title="Contenu numérique" subtitle="Fichier remis après validation du paiement">
+            <SelectField
+              label="Format du produit numérique"
+              value={digitalFormat}
+              options={DIGITAL_PRODUCT_FORMATS}
+              onChange={setDigitalFormat}
+            />
+            <Text style={s.helper}>Formats acceptés : PDF, EPUB, ZIP, MP4, MP3, PPTX ou DOCX · 100 Mo maximum.</Text>
+            <Pressable style={s.uploadFileButton} onPress={pickDigitalFile} accessibilityRole="button">
+              <Ionicons name="document-attach-outline" size={20} color={colors.forest} />
+              <Text style={s.uploadFileText}>{digitalFile ? 'Remplacer le fichier' : 'Importer le fichier'}</Text>
+              <Ionicons name="chevron-forward" size={17} color={colors.muted} />
+            </Pressable>
+            {!!digitalFileError && <Text style={s.errorText}>{digitalFileError}</Text>}
+            {digitalFile && (
+              <View style={s.digitalFileCard}>
+                <View style={s.digitalFileIcon}><Ionicons name="document-text-outline" size={21} color={colors.forest} /></View>
+                <View style={s.digitalFileCopy}>
+                  <Text style={s.digitalFileName} numberOfLines={1}>{digitalFile.name}</Text>
+                  <Text style={s.digitalFileSize}>{formatFileSize(digitalFile.size)} · copie locale temporaire</Text>
+                </View>
+                <Pressable onPress={() => setDigitalFile(null)} accessibilityRole="button" accessibilityLabel="Retirer le fichier numérique">
+                  <Ionicons name="close-circle" size={21} color={colors.muted} />
+                </Pressable>
+              </View>
+            )}
+            <View style={s.digitalSecurityNote}>
+              <Ionicons name="lock-closed-outline" size={17} color={colors.forest} />
+              <Text style={s.digitalSecurityText}>Cette copie temporaire n’est pas encore conservée de façon durable ni diffusée aux acheteurs. La remise après achat demandera un paiement vérifié et un stockage privé.</Text>
+            </View>
+          </ProductFormSection>
+        )}
+
+        <ProductFormSection icon="pricetag-outline" title="Prix et stock" subtitle="Définissez le prix et la quantité disponible">
+          <View style={[s.twoCols, screenWidth < 380 && s.twoColsStacked]}>
+            <View style={{ flex: 1 }}>
+              <SellerField
+                label="Prix normal (FCFA) *"
+                placeholder="Ex. 12000"
+                value={price}
+                onChangeText={(value) => { setPrice(value.replace(/[^\d]/g, '')); setError(''); }}
+                keyboardType="number-pad"
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <SellerField
+                label={productType === 'digital' ? 'Quantité disponible *' : 'Stock *'}
+                placeholder="0"
+                value={stock}
+                onChangeText={(value) => { setStock(value.replace(/[^\d]/g, '')); setError(''); }}
+                keyboardType="number-pad"
+              />
+            </View>
+          </View>
+          <Pressable
+            style={[s.discountToggle, discountEnabled && s.discountToggleActive]}
+            onPress={() => { setDiscountEnabled((enabled) => !enabled); setError(''); }}
+            accessibilityRole="switch"
+            accessibilityState={{ checked: discountEnabled }}
+          >
+            <View style={[s.discountToggleIcon, discountEnabled && s.discountToggleIconActive]}>
+              <Ionicons name={discountEnabled ? 'pricetag' : 'pricetag-outline'} size={19} color={discountEnabled ? colors.white : colors.forest} />
+            </View>
+            <View style={s.discountToggleCopy}>
+              <Text style={s.discountToggleTitle}>Ajouter une réduction</Text>
+              <Text style={s.discountToggleHelp}>Le prix réduit sera affiché aux clients.</Text>
+            </View>
+            <Ionicons name={discountEnabled ? 'checkmark-circle' : 'ellipse-outline'} size={23} color={discountEnabled ? colors.forest : colors.muted} />
+          </Pressable>
+          {discountEnabled && (
+            <View style={s.discountEditor}>
+              <SelectField
+                label="Type de réduction"
+                value={discountType}
+                options={[
+                  { value: 'percent', label: 'Pourcentage (%)' },
+                  { value: 'fixed', label: 'Montant (FCFA)' },
+                ]}
+                onChange={(value) => { setDiscountType(value); setError(''); }}
+              />
+              <SellerField
+                label={discountType === 'percent' ? 'Réduction en pourcentage *' : 'Montant de la réduction (FCFA) *'}
+                placeholder={discountType === 'percent' ? 'Ex. 15' : 'Ex. 2000'}
+                value={discountValue}
+                onChangeText={(value) => { setDiscountValue(value.replace(/[^\d]/g, '')); setError(''); }}
+                keyboardType="number-pad"
+              />
+              {discountEnabled && discountAmount > 0 && finalPrice > 0 && (
+                <View style={s.discountPreview}>
+                  <View style={s.discountPreviewCopy}>
+                    <Text style={s.discountPreviewTitle}>Prix après réduction</Text>
+                    <Text style={s.discountPreviewMeta}>Prix normal : {fcfa(parsedPrice)}</Text>
+                  </View>
+                  <View style={s.discountPreviewPrice}>
+                    <Text style={s.discountPreviewSavings}>{productDiscountLabel(discountPreviewProduct)}</Text>
+                    <Text style={s.discountPreviewFinal}>{fcfa(finalPrice)}</Text>
+                  </View>
+                </View>
+              )}
             </View>
           )}
-          {productType === 'digital' && <Text style={s.previewMeta}>{DIGITAL_PRODUCT_FORMATS.find((format) => format.value === digitalFormat)?.label} · fichier numérique</Text>}
-          {productType === 'digital' && digitalFile && <Text style={s.previewMeta} numberOfLines={1}>Fichier : {digitalFile.name}</Text>}
-          {productType === 'digital' && <Text style={s.previewMeta}>Téléchargement après validation du paiement</Text>}
-          {productType === 'physical' && !!normalizedDeliveryTime && <Text style={s.previewMeta}>Délai : {normalizedDeliveryTime}</Text>}
-          {productType === 'physical' && !!deliveryInstructions.trim() && <Text style={s.previewMeta} numberOfLines={2}>{deliveryInstructions.trim()}</Text>}
-        </View>
-      </View>
-      <Pressable style={s.previewButton} onPress={() => setPreviewOpen(true)} accessibilityRole="button">
-        <Ionicons name="eye-outline" size={18} color={colors.forest} />
-        <Text style={s.previewButtonText}>Voir l’aperçu complet</Text>
-        <Ionicons name="chevron-forward" size={17} color={colors.forest} />
-      </Pressable>
+        </ProductFormSection>
 
-      {!!error && <Text style={s.errorText} accessibilityRole="alert">{error}</Text>}
-      <Btn
-        t={existing ? 'Enregistrer les modifications' : 'Enregistrer le produit'}
-        icon="save-outline"
-        onPress={save}
-        style={!ready && { opacity: 0.72 }}
-      />
+        {productType === 'physical' && (
+          <ProductFormSection icon="navigate-outline" title="Livraison et remise" subtitle="Ces informations sont facultatives">
+            <Text style={s.helper}>Elles ne seront affichées aux clients que si vous les renseignez.</Text>
+            <SelectField
+              label="Délai de remise"
+              value={deliveryTime}
+              options={[
+                { value: '', label: 'Ne pas préciser', description: 'Les modalités restent à convenir.' },
+                ...deliveryOptions.map((option) => ({ value: option, label: option })),
+              ]}
+              onChange={setDeliveryTime}
+              placeholder="Choisir un délai"
+            />
+            {deliveryTime === 'Personnalisé' && (
+              <SellerField
+                label="Délai personnalisé"
+                placeholder="Ex. sous 7 jours ouvrés"
+                value={customDeliveryTime}
+                onChangeText={setCustomDeliveryTime}
+                maxLength={70}
+              />
+            )}
+            <SellerField
+              label="Frais de livraison par article (FCFA)"
+              placeholder="Laisser vide si à convenir"
+              value={deliveryFee}
+              onChangeText={(value) => { setDeliveryFee(value.replace(/[^\d]/g, '')); setError(''); }}
+              keyboardType="number-pad"
+            />
+            <SellerField
+              label="Consigne de remise"
+              placeholder="Zone couverte, point de retrait ou autre précision"
+              value={deliveryInstructions}
+              onChangeText={setDeliveryInstructions}
+              maxLength={240}
+              multiline
+            />
+          </ProductFormSection>
+        )}
+
+        {productType === 'physical' && (
+          <ProductFormSection icon="color-palette-outline" title="Variantes" subtitle="Ajoutez les options proposées">
+            <SelectField
+              label="Couleurs disponibles"
+              value={selectedColors}
+              options={colorsList.map(([label, color]) => ({ value: label, label, color }))}
+              onChange={setSelectedColors}
+              multiple
+              placeholder="Choisir une ou plusieurs couleurs"
+            />
+            <SellerField
+              label="Tailles ou autres variantes"
+              placeholder="Ex. S, M, L, XL"
+              value={sizes}
+              onChangeText={setSizes}
+            />
+          </ProductFormSection>
+        )}
+
+        <ProductFormSection icon="list-outline" title="Caractéristiques" subtitle="Ajoutez les informations utiles">
+          {attributes.map((item, index) => (
+            <View key={`attribute-${index}`} style={s.attributeRow}>
+              <View style={{ flex: 1 }}>
+                <SellerField
+                  label={index === 0 ? 'Caractéristique' : undefined}
+                  placeholder="Ex. Matière"
+                  value={item.name}
+                  onChangeText={(value) => setAttribute(index, 'name', value)}
+                  maxLength={40}
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <SellerField
+                  label={index === 0 ? 'Valeur' : undefined}
+                  placeholder="Ex. Coton"
+                  value={item.value}
+                  onChangeText={(value) => setAttribute(index, 'value', value)}
+                  maxLength={80}
+                />
+              </View>
+              {attributes.length > 1 && (
+                <Pressable
+                  onPress={() => setAttributes((current) => current.filter((_, itemIndex) => itemIndex !== index))}
+                  style={s.removeAttribute}
+                  accessibilityRole="button"
+                  accessibilityLabel="Supprimer cette caractéristique"
+                >
+                  <Ionicons name="close-circle-outline" size={22} color="#B33D43" />
+                </Pressable>
+              )}
+            </View>
+          ))}
+          <Pressable
+            onPress={() => setAttributes((current) => [...current, { name: '', value: '' }])}
+            style={s.addAttribute}
+            accessibilityRole="button"
+          >
+            <Ionicons name="add-circle-outline" size={19} color={colors.forest} />
+            <Text style={s.addAttributeText}>Ajouter une caractéristique</Text>
+          </Pressable>
+        </ProductFormSection>
+
+        <ProductFormSection icon="eye-outline" title="Aperçu du brouillon" subtitle="Vérifiez la fiche avant de l’enregistrer">
+          <View style={s.previewCard}>
+            <Img uri={images[0]} icon="cube-outline" size={30} style={s.previewImage} />
+            <View style={s.previewCopy}>
+              <View style={s.previewBadge}><Text style={s.previewBadgeText}>BROUILLON · NON PUBLIÉ</Text></View>
+              <Text style={s.previewName} numberOfLines={2}>{name.trim() || 'Nom du produit'}</Text>
+              <Text style={s.previewPrice}>{Number.isInteger(finalPrice) && finalPrice > 0 ? fcfa(finalPrice) : 'Prix à renseigner'}</Text>
+              {hasProductDiscount(discountPreviewProduct) && (
+                <View style={s.previewPriceMeta}>
+                  <Text style={s.previewOldPrice}>{fcfa(parsedPrice)}</Text>
+                  <Text style={s.previewDiscount}>{productDiscountLabel(discountPreviewProduct)}</Text>
+                </View>
+              )}
+              {productType === 'digital' && <Text style={s.previewMeta}>{DIGITAL_PRODUCT_FORMATS.find((format) => format.value === digitalFormat)?.label} · fichier numérique</Text>}
+              {productType === 'digital' && digitalFile && <Text style={s.previewMeta} numberOfLines={1}>Fichier : {digitalFile.name}</Text>}
+              {productType === 'digital' && <Text style={s.previewMeta}>Téléchargement après validation du paiement</Text>}
+              {productType === 'physical' && !!normalizedDeliveryTime && <Text style={s.previewMeta}>Délai : {normalizedDeliveryTime}</Text>}
+              {productType === 'physical' && !!deliveryInstructions.trim() && <Text style={s.previewMeta} numberOfLines={2}>{deliveryInstructions.trim()}</Text>}
+            </View>
+          </View>
+          <Pressable style={s.previewButton} onPress={() => setPreviewOpen(true)} accessibilityRole="button">
+            <Ionicons name="eye-outline" size={18} color={colors.forest} />
+            <Text style={s.previewButtonText}>Voir l’aperçu complet</Text>
+            <Ionicons name="chevron-forward" size={17} color={colors.forest} />
+          </Pressable>
+        </ProductFormSection>
+      </View>
       <Modal visible={previewOpen} animationType="slide" onRequestClose={() => setPreviewOpen(false)}>
         <ScrollView style={s.modalRoot} contentContainerStyle={s.modalContent}>
           <View style={s.modalHeader}>
@@ -714,6 +805,40 @@ export function SellerProductForm({ navigation, route }) {
 }
 
 const s = StyleSheet.create({
+  formContent: { width: '100%', maxWidth: 760, alignSelf: 'center', gap: 13, paddingBottom: 26 },
+  formHeader: { minHeight: 58, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 4 },
+  formBackButton: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 20, backgroundColor: '#E8EAED' },
+  formHeaderCopy: { flex: 1, minWidth: 0, alignItems: 'center', gap: 2 },
+  formHeaderTitle: { color: '#202327', fontSize: 16, fontWeight: '800', textAlign: 'center' },
+  formHeaderSubtitle: { maxWidth: '100%', color: colors.muted, fontSize: 10 },
+  headerButtonSpacer: { width: 40 },
+  headerSaveButton: { minWidth: 84, minHeight: 36, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 13, borderRadius: 20, backgroundColor: colors.green },
+  headerSaveButtonDisabled: { backgroundColor: '#E7E9EC' },
+  headerSaveText: { color: colors.forest, fontSize: 12, fontWeight: '800' },
+  formSection: { gap: 14, padding: 16, borderRadius: 19, borderWidth: 1, borderColor: '#ECEDEF', backgroundColor: colors.white, elevation: 1, shadowColor: '#18201C', shadowOpacity: 0.045, shadowRadius: 7, shadowOffset: { width: 0, height: 2 } },
+  formSectionHeader: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 11 },
+  formSectionIcon: { width: 46, height: 46, alignItems: 'center', justifyContent: 'center', borderRadius: 15, backgroundColor: '#E9F7F2' },
+  formSectionHeading: { flex: 1, minWidth: 0, gap: 3 },
+  formSectionTitle: { color: '#24272B', fontSize: 16, fontWeight: '800' },
+  formSectionSubtitle: { color: '#8B9095', fontSize: 11, lineHeight: 15 },
+  requiredBadge: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 14, backgroundColor: '#FCEBED' },
+  requiredBadgeText: { color: '#B66D74', fontSize: 10, fontWeight: '700' },
+  photosContent: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+  photosContentStacked: { flexDirection: 'column' },
+  photosScroll: { flex: 1, minWidth: 0 },
+  photoDropZone: { width: 148, minHeight: 174, alignItems: 'center', justifyContent: 'center', gap: 7, padding: 11, borderRadius: 19, borderWidth: 2, borderStyle: 'dashed', borderColor: '#5DBA9B', backgroundColor: '#F1FAF7' },
+  photoDropZoneFull: { opacity: 0.68 },
+  photoPlus: { width: 56, height: 56, alignItems: 'center', justifyContent: 'center', borderRadius: 28, backgroundColor: colors.white },
+  photoDropTitle: { color: '#3C9F7E', fontSize: 13, fontWeight: '700', textAlign: 'center' },
+  photoDropHelp: { maxWidth: 120, color: '#87918D', fontSize: 10, lineHeight: 14, textAlign: 'center' },
+  listingInput: { minHeight: 54, borderRadius: 15, borderColor: '#E7E5EA', backgroundColor: '#FEFCFF', fontSize: 15 },
+  listingTextarea: { minHeight: 126, borderRadius: 16, borderColor: '#E7E5EA', backgroundColor: '#FEFCFF', fontSize: 14 },
+  fieldHintRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: -8 },
+  characterCount: { color: '#9B9FA4', fontSize: 10 },
+  uploadFileButton: { minHeight: 50, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, borderRadius: 14, borderWidth: 1, borderColor: colors.line, backgroundColor: '#F7F9F7' },
+  uploadFileText: { flex: 1, color: colors.forest, fontSize: 13, fontWeight: '800' },
+  primaryFormButton: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 14, backgroundColor: colors.forest },
+  primaryFormButtonText: { color: colors.white, fontSize: 13, fontWeight: '800' },
   empty: { alignItems: 'center', gap: 9, padding: 22, borderRadius: 18, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
   emptyTitle: { color: colors.forest, fontSize: 16, fontWeight: '900', textAlign: 'center' },
   emptyText: { color: colors.muted, fontSize: 12, lineHeight: 18, textAlign: 'center' },
@@ -727,6 +852,7 @@ const s = StyleSheet.create({
   action: { width: 34, height: 36, alignItems: 'center', justifyContent: 'center' },
   inlineLink: { color: colors.forest, fontSize: 11, lineHeight: 16, fontWeight: '800', textDecorationLine: 'underline' },
   twoCols: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+  twoColsStacked: { flexDirection: 'column' },
   discountToggle: { minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: 11, padding: 11, borderRadius: 15, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white },
   discountToggleActive: { borderColor: '#BDE7CD', backgroundColor: '#F0FAF4' },
   discountToggleIcon: { width: 40, height: 40, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface },

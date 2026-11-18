@@ -9,3 +9,4 @@
 - [Verified product reviews](verified-product-reviews.md) — only the account behind a valid paid order may review, after delivery and its receipt are confirmed.
 - [App action feedback](app-action-feedback.md) — use a branded modal with an action icon and button for user-facing results and confirmations.
 - [EAS package lock portability](eas-package-lock-portability.md) — check Expo package tarball URLs after Replit installs; EAS needs public registry URLs, not workspace-internal hosts.
+- [Seller analytics truthfulness](seller-analytics-truthfulness.md) — never invent seller visits, profit, countries, or income; show unavailable data until real records support it.

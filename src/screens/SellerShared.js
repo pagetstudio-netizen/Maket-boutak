@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { Animated, Modal, ScrollView, Text, TextInput, View, Pressable, StyleSheet, useWindowDimensions } from 'react-native';
+import { Animated, Image, Modal, ScrollView, Text, TextInput, View, Pressable, StyleSheet, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme';
@@ -13,7 +13,7 @@ const drawerLinks = [
   ['options-outline', 'Compléter ma boutique', 'SellerShopDetails'],
   ['cube-outline', 'Mes produits', 'SellerProducts'],
   ['images-outline', 'Stockage et médias', 'SellerStorage'],
-  ['document-text-outline', 'Rapports mensuels', 'SellerReports'],
+  ['stats-chart-outline', 'Statistiques', 'SellerAnalytics'],
   ['pricetag-outline', 'Codes de réduction', 'SellerCodes'],
   ['person-add-outline', 'Inviter des amis', 'Invite'],
   ['megaphone-outline', 'TEKO Ads', 'SellerAds'],
@@ -25,22 +25,30 @@ const drawerLinks = [
   ['apps-outline', 'Tous les outils', 'SellerTools'],
 ];
 
-export function SellerPage({ children, navigation, active, user, shop, shops = [], onSelectShop, onAddShop, footer, pageBackground = colors.white }) {
+const drawerSections = [
+  { title: 'GESTION', links: drawerLinks.slice(0, 8) },
+  { title: 'OUTILS', links: drawerLinks.slice(8, 13) },
+  { title: 'AUTRES', links: drawerLinks.slice(13) },
+];
+
+export function SellerPage({ children, navigation, active, user, shop, shops = [], onSelectShop, onAddShop, header, footer, pageBackground = colors.white, safeAreaEdges }) {
   const { width } = useWindowDimensions();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [shopPickerOpen, setShopPickerOpen] = useState(false);
-  const drawerX = useRef(new Animated.Value(-340)).current;
+  const drawerX = useRef(new Animated.Value(-380)).current;
   const isDashboard = active === 'dashboard';
-  const drawerWidth = Math.min(width * 0.82, 320);
+  const drawerWidth = Math.min(width * 0.82, 380);
+  const navigationState = navigation?.getState?.();
+  const currentRoute = navigationState?.routes?.[navigationState.index]?.name;
 
   const openDrawer = () => {
-    drawerX.setValue(-340);
+    drawerX.setValue(-drawerWidth);
     setDrawerOpen(true);
   };
 
   const closeDrawer = () => {
     Animated.timing(drawerX, {
-      toValue: -340,
+      toValue: -drawerWidth,
       duration: 180,
       useNativeDriver: false,
     }).start(({ finished }) => {
@@ -56,7 +64,7 @@ export function SellerPage({ children, navigation, active, user, shop, shops = [
 
   return (
     <SafeAreaView
-      edges={isDashboard ? ['top', 'bottom'] : ['bottom']}
+      edges={safeAreaEdges || (isDashboard ? ['top', 'bottom'] : ['bottom'])}
       style={[s.pageRoot, { backgroundColor: pageBackground }]}
     >
       {isDashboard && (
@@ -102,6 +110,7 @@ export function SellerPage({ children, navigation, active, user, shop, shops = [
           </Pressable>
         </View>
       )}
+      {header && <View style={s.customPageHeader}>{header}</View>}
       <ScrollView
         style={{ flex: 1, backgroundColor: pageBackground }}
         contentContainerStyle={[s.page, { backgroundColor: pageBackground, paddingBottom: footer ? 14 : 26 }]}
@@ -131,29 +140,48 @@ export function SellerPage({ children, navigation, active, user, shop, shops = [
               accessibilityLabel="Fermer le menu vendeur"
             />
             <Animated.View style={[s.drawerPanel, { width: drawerWidth, transform: [{ translateX: drawerX }] }]}>
-              <View style={s.drawerHeading}>
-                <View style={s.drawerMark}><Ionicons name="storefront" size={23} color={colors.black} /></View>
-                <View style={s.drawerHeadingCopy}>
-                  <Text style={s.drawerEyebrow}>TEKO • VENDEUR</Text>
-                  <Text style={s.drawerTitle} numberOfLines={1}>{shop?.name || user?.name || 'Espace vendeur'}</Text>
-                </View>
-                <Pressable onPress={closeDrawer} accessibilityRole="button" accessibilityLabel="Fermer le menu">
-                  <Ionicons name="close" size={25} color={colors.white} />
+              <View style={s.drawerTopAccent} />
+              <View style={s.drawerBrandBar}>
+                <Image source={require('../../assets/teko-logo.png')} style={s.drawerLogo} resizeMode="contain" accessibilityLabel="TEKO MARKET" />
+                <Pressable style={s.drawerCloseButton} onPress={closeDrawer} accessibilityRole="button" accessibilityLabel="Fermer le menu">
+                  <Ionicons name="close" size={22} color={colors.white} />
                 </Pressable>
               </View>
-              <Text style={s.drawerSectionTitle}>GÉRER MA BOUTIQUE</Text>
-              <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={s.drawerItems}>
-                {drawerLinks.map(([icon, label, route], index) => (
-                  <Pressable
-                    key={route}
-                    style={[s.drawerItem, index === 0 && s.drawerItemFeatured]}
-                    onPress={() => navigateFromDrawer(route)}
-                    accessibilityRole="button"
-                  >
-                    <Ionicons name={icon} size={20} color={index === 0 ? colors.forest : colors.black} />
-                    <Text style={s.drawerItemLabel}>{label}</Text>
-                    <Ionicons name="chevron-forward" size={17} color={colors.muted} />
-                  </Pressable>
+              <View style={s.drawerShopCard}>
+                <View style={[s.drawerMark, { backgroundColor: shop?.logo?.color || colors.softGreen }]}>
+                  <Ionicons name={shop?.logo?.icon || 'storefront-outline'} size={21} color={colors.forest} />
+                </View>
+                <View style={s.drawerHeadingCopy}>
+                  <Text style={s.drawerEyebrow}>{shop ? 'BOUTIQUE ACTIVE' : 'ESPACE VENDEUR'}</Text>
+                  <Text style={s.drawerTitle} numberOfLines={1}>{shop?.name || user?.name || 'Espace vendeur'}</Text>
+                </View>
+              </View>
+              <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={s.drawerContent}>
+                {drawerSections.map((section) => (
+                  <View key={section.title} style={s.drawerSection}>
+                    <Text style={s.drawerSectionTitle}>{section.title}</Text>
+                    {section.links.map(([icon, label, route]) => {
+                      const selected = route === currentRoute || (!currentRoute && route === 'Vendeur' && isDashboard);
+                      return (
+                        <Pressable
+                          key={route}
+                          style={({ pressed }) => [
+                            s.drawerItem,
+                            selected && s.drawerItemSelected,
+                            pressed && (selected ? s.drawerItemSelectedPressed : s.drawerItemPressed),
+                          ]}
+                          android_ripple={{ color: selected ? '#A7E853' : '#E8ECEE' }}
+                          onPress={() => navigateFromDrawer(route)}
+                          accessibilityRole="button"
+                          accessibilityLabel={label}
+                          accessibilityState={{ selected }}
+                        >
+                          <Ionicons name={icon} size={21} color={selected ? colors.forest : '#5C6B65'} />
+                          <Text style={[s.drawerItemLabel, selected && s.drawerItemLabelSelected]} numberOfLines={1}>{label}</Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
                 ))}
               </ScrollView>
             </Animated.View>
@@ -277,6 +305,7 @@ export function SellerSectionTitle({ children }) {
 const s = StyleSheet.create({
   pageRoot: { flex: 1, backgroundColor: colors.white },
   page: { padding: 16, gap: 14, paddingBottom: 26, flexGrow: 1 },
+  customPageHeader: { paddingHorizontal: 16, backgroundColor: colors.white },
   pageFooter: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 12, borderTopWidth: 1, borderTopColor: colors.line },
   dashboardHeader: { flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 14, paddingVertical: 9, backgroundColor: colors.white, borderBottomWidth: 1, borderBottomColor: colors.line },
   dashboardMenuButton: { width: 43, height: 43, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
@@ -287,18 +316,26 @@ const s = StyleSheet.create({
   dashboardHeaderTitle: { color: colors.forest, fontSize: 12, fontWeight: '900' },
   dashboardHelpButton: { width: 43, height: 43, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
   dashboardNotificationButton: { width: 43, height: 43, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
-  drawerOverlay: { flex: 1, flexDirection: 'row', backgroundColor: 'rgba(0,0,0,0.48)' },
-  drawerPanel: { maxWidth: 320, height: '100%', paddingTop: 48, paddingHorizontal: 18, paddingBottom: 18, backgroundColor: colors.white, borderTopRightRadius: 24, borderBottomRightRadius: 24, elevation: 18, shadowColor: colors.black, shadowOffset: { width: 4, height: 0 }, shadowOpacity: 0.2, shadowRadius: 14 },
-  drawerHeading: { flexDirection: 'row', alignItems: 'center', gap: 11, padding: 14, marginBottom: 20, backgroundColor: colors.forest, borderRadius: 18 },
-  drawerMark: { width: 42, height: 42, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.green },
-  drawerHeadingCopy: { flex: 1, gap: 3 },
-  drawerEyebrow: { color: '#D8E6DC', fontSize: 9, fontWeight: '900', letterSpacing: 0.9 },
-  drawerTitle: { color: colors.white, fontSize: 15, fontWeight: '800' },
-  drawerSectionTitle: { color: colors.muted, fontSize: 10, fontWeight: '900', letterSpacing: 1, marginBottom: 8, paddingHorizontal: 5 },
-  drawerItems: { paddingBottom: 16 },
-  drawerItem: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 49, paddingHorizontal: 11, borderBottomWidth: 1, borderBottomColor: '#E2E7DF' },
-  drawerItemFeatured: { backgroundColor: colors.softGreen, borderRadius: 13, borderBottomWidth: 0, marginBottom: 6 },
-  drawerItemLabel: { flex: 1, color: colors.black, fontSize: 13, fontWeight: '700' },
+  drawerOverlay: { flex: 1, flexDirection: 'row', backgroundColor: 'rgba(18,20,22,0.66)' },
+  drawerPanel: { maxWidth: 380, height: '100%', paddingBottom: 8, borderTopRightRadius: 22, borderBottomRightRadius: 22, backgroundColor: '#F5F6F7', elevation: 20, shadowColor: '#101214', shadowOffset: { width: 5, height: 0 }, shadowOpacity: 0.28, shadowRadius: 18 },
+  drawerTopAccent: { height: 5, borderTopRightRadius: 22, backgroundColor: '#1C1F22' },
+  drawerBrandBar: { minHeight: 80, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 17, paddingTop: 5, paddingBottom: 5, backgroundColor: colors.white },
+  drawerLogo: { width: 145, height: 70 },
+  drawerCloseButton: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 19, backgroundColor: '#1C1F22' },
+  drawerShopCard: { minHeight: 70, flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 14, marginTop: 13, marginBottom: 8, padding: 11, borderRadius: 17, borderWidth: 1, borderColor: '#E5E8EA', backgroundColor: colors.white, elevation: 1, shadowColor: '#131719', shadowOpacity: 0.06, shadowRadius: 5, shadowOffset: { width: 0, height: 2 } },
+  drawerMark: { width: 42, height: 42, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.softGreen },
+  drawerHeadingCopy: { flex: 1, minWidth: 0, gap: 3 },
+  drawerEyebrow: { color: '#7C8589', fontSize: 9, fontWeight: '900', letterSpacing: 1.05 },
+  drawerTitle: { color: '#1D2225', fontSize: 15, fontWeight: '800' },
+  drawerContent: { paddingHorizontal: 13, paddingTop: 2, paddingBottom: 22 },
+  drawerSection: { gap: 5, marginBottom: 10 },
+  drawerSectionTitle: { color: '#767F83', fontSize: 10, fontWeight: '800', letterSpacing: 1.15, marginTop: 9, marginBottom: 4, paddingHorizontal: 11 },
+  drawerItem: { minHeight: 47, flexDirection: 'row', alignItems: 'center', gap: 13, marginBottom: 1, paddingHorizontal: 12, borderRadius: 14, borderWidth: 1, borderColor: '#EAECED', backgroundColor: colors.white },
+  drawerItemSelected: { borderColor: colors.green, backgroundColor: colors.green },
+  drawerItemPressed: { backgroundColor: '#E8ECEE' },
+  drawerItemSelectedPressed: { backgroundColor: '#A7E853' },
+  drawerItemLabel: { flex: 1, color: '#465156', fontSize: 14, fontWeight: '600' },
+  drawerItemLabelSelected: { color: '#17211A', fontWeight: '800' },
   shopModalRoot: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(10,24,18,0.42)' },
   shopSheet: { maxHeight: '78%', paddingHorizontal: 18, paddingTop: 10, paddingBottom: 24, borderTopLeftRadius: 26, borderTopRightRadius: 26, backgroundColor: colors.white },
   sheetHandle: { alignSelf: 'center', width: 42, height: 4, borderRadius: 3, backgroundColor: '#CFD8D1', marginBottom: 14 },

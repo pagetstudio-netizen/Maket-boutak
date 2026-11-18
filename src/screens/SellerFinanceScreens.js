@@ -11,8 +11,6 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import * as FileSystem from 'expo-file-system/legacy';
-import * as Sharing from 'expo-sharing';
 import { colors } from '../theme';
 import { fcfa } from '../demo';
 import { useCart } from '../cart';
@@ -529,7 +527,7 @@ export function SellerWallet({ navigation }) {
         title={normalizedQuery ? 'Aucune transaction trouvée' : 'Aucune transaction'}
         detail={normalizedQuery ? 'Essayez une autre référence ou un autre terme.' : 'Les paiements et les retraits apparaîtront ici.'}
       />}
-      <Btn t="Rapport mensuel" icon="document-text-outline" onPress={() => navigation.navigate('SellerReports')} />
+      <Btn t="Statistiques" icon="stats-chart-outline" onPress={() => navigation.navigate('SellerAnalytics')} />
       <DetailSheet
         visible={Boolean(selectedTransaction)}
         title={selectedTransaction?.type === 'payment' ? 'Détails de la transaction' : 'Détails du retrait'}
@@ -569,172 +567,6 @@ export function SellerWallet({ navigation }) {
   );
 }
 
-function monthKey(date) {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
-}
-
-function orderMonth(order) {
-  if (order.createdAt) {
-    const parsed = new Date(order.createdAt);
-    if (!Number.isNaN(parsed.getTime())) return monthKey(parsed);
-  }
-  const match = String(order.date || '').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
-  return match ? `${match[3]}-${String(match[2]).padStart(2, '0')}` : '';
-}
-
-function csvCell(value) {
-  let text = String(value ?? '');
-  if (/^[=+\-@]/.test(text)) text = `'${text}`;
-  return `"${text.replace(/"/g, '""')}"`;
-}
-
-function makeCsv(orders, label) {
-  const rows = [
-    ['Rapport des commandes TEKO', label],
-    ['Information', 'Paiements réels non connectés : ce fichier ne constitue pas un relevé de revenus encaissés.'],
-    ['Date', 'Commande', 'Produit', 'Quantité', 'Prix unitaire FCFA', 'Montant produits FCFA', 'État commande', 'Paiement réel'],
-  ];
-  orders.forEach((order) => order.sellerItems.forEach((item) => {
-    const quantity = Number(item.q) || 1;
-    const price = Number(item.p?.price) || 0;
-    rows.push([
-      displayDate(order),
-      order.id,
-      item.p?.name || 'Produit',
-      quantity,
-      price,
-      price * quantity,
-      order.status || 'Enregistrée',
-      'Non connecté',
-    ]);
-  }));
-  return `\uFEFF${rows.map((row) => row.map(csvCell).join(';')).join('\r\n')}`;
-}
-
-export function SellerReports({ navigation }) {
-  const { orders, sv, showActionFeedback } = useCart();
-  const [selectedMonth, setSelectedMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1));
-  const [message, setMessage] = useState('');
-  const [exporting, setExporting] = useState(false);
-  const shopCount = Math.max(sv.shops?.length || 0, 1);
-  const shopProducts = getShopProducts(sv.products, sv.shop?.id, shopCount);
-  const productIds = useMemo(() => new Set(shopProducts.map((product) => String(product.id))), [shopProducts]);
-  const allSellerOrders = useMemo(() => getSellerOrders(orders, productIds), [orders, productIds]);
-  const key = monthKey(selectedMonth);
-  const reportOrders = allSellerOrders.filter((order) => orderMonth(order) === key);
-  const total = reportOrders.reduce((sum, order) => sum + order.sellerAmount, 0);
-  const label = selectedMonth.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
-
-  const moveMonth = (offset) => {
-    setSelectedMonth((current) => new Date(current.getFullYear(), current.getMonth() + offset, 1));
-    setMessage('');
-  };
-
-  const exportReport = async () => {
-    if (!reportOrders.length || exporting) return;
-    setExporting(true);
-    setMessage('');
-    try {
-      const csv = makeCsv(reportOrders, label);
-      const fileName = `teko-rapport-commandes-${key}.csv`;
-      if (Platform.OS === 'web') {
-        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
-        const uri = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = uri;
-        link.download = fileName;
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-        window.setTimeout(() => URL.revokeObjectURL(uri), 1000);
-      } else {
-        const directory = FileSystem.cacheDirectory || FileSystem.documentDirectory;
-        if (!directory) throw new Error('Aucun dossier temporaire n’est disponible.');
-        const uri = `${directory}${fileName}`;
-        await FileSystem.writeAsStringAsync(uri, csv, { encoding: FileSystem.EncodingType.UTF8 });
-        if (!(await Sharing.isAvailableAsync())) throw new Error('Le partage de fichiers est indisponible sur cet appareil.');
-        await Sharing.shareAsync(uri, { mimeType: 'text/csv', dialogTitle: `Rapport TEKO — ${label}` });
-      }
-      setMessage(`Rapport des commandes exporté pour ${label}.`);
-      showActionFeedback('Rapport exporté', `Le rapport des commandes pour ${label} a été préparé.`, 'document-text-outline');
-    } catch (error) {
-      setMessage(error?.message || 'Le rapport n’a pas pu être exporté. Réessayez.');
-      showActionFeedback('Export impossible', error?.message || 'Le rapport n’a pas pu être exporté. Réessayez.', 'alert-circle-outline', 'error');
-    } finally {
-      setExporting(false);
-    }
-  };
-
-  return (
-    <SellerPage
-      navigation={navigation}
-      active="more"
-      pageBackground={colors.canvas}
-      footer={(
-        <Pressable
-          style={[s.reportFooterAction, (!reportOrders.length || exporting) && s.reportFooterActionDisabled]}
-          onPress={exportReport}
-          disabled={!reportOrders.length || exporting}
-          accessibilityRole="button"
-          accessibilityLabel="Télécharger le rapport mensuel CSV"
-        >
-          <Text style={s.reportFooterLabel}>{exporting ? 'Préparation…' : 'Télécharger le rapport CSV'}</Text>
-          <View style={s.reportFooterIcon}>
-            <Ionicons name="download-outline" size={23} color={colors.forest} />
-          </View>
-        </Pressable>
-      )}
-    >
-      <View style={s.reportTopBar}>
-        <Pressable
-          style={s.reportBackButton}
-          onPress={() => navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Vendeur')}
-          accessibilityRole="button"
-          accessibilityLabel="Retour"
-        >
-          <Ionicons name="arrow-back" size={21} color={colors.forest} />
-        </Pressable>
-        <View style={s.reportHeaderCopy}>
-          <Text style={s.reportHeaderTitle}>Rapport mensuel</Text>
-          <Text style={s.reportHeaderSubtitle}>Activité de la boutique</Text>
-        </View>
-        <View style={s.reportCalendarIcon}>
-          <Ionicons name="calendar-outline" size={21} color={colors.forest} />
-        </View>
-      </View>
-      <Text style={s.pageSubtitle}>Export des commandes enregistrées pour ce mois.</Text>
-      <SellerNotice title="À propos du rapport" tone="warning">
-        Ce rapport récapitule les commandes enregistrées. Il ne confirme pas l’encaissement des paiements.
-      </SellerNotice>
-      <View style={s.reportTabs}>
-        <Pressable onPress={() => moveMonth(-1)} style={s.reportTab} accessibilityRole="button" accessibilityLabel="Mois précédent">
-          <Text style={s.reportTabText}>Précédent</Text>
-        </Pressable>
-        <View style={[s.reportTab, s.reportTabActive]}>
-          <Text style={s.reportTabActiveText} numberOfLines={1}>{label}</Text>
-          <Text style={s.reportTabCount}>{reportOrders.length} commande{reportOrders.length === 1 ? '' : 's'}</Text>
-        </View>
-        <Pressable onPress={() => moveMonth(1)} style={s.reportTab} accessibilityRole="button" accessibilityLabel="Mois suivant">
-          <Text style={s.reportTabText}>Suivant</Text>
-        </Pressable>
-      </View>
-      <View style={s.reportTotal}>
-        <Text style={s.cardLabel}>Montant des produits commandés</Text>
-        <Text style={s.reportAmount}>{fcfa(total)}</Text>
-        <Text style={s.cardFoot}>Montant de commande, non encaissé</Text>
-      </View>
-      {reportOrders.length
-        ? reportOrders.map((order) => <OrderRow key={order.id} order={order} />)
-        : <View style={s.reportEmpty}>
-          <EmptyStateIllustration variant="default" width={136} height={100} />
-          <Text style={s.reportEmptyTitle}>Aucune commande ce mois-ci</Text>
-          <Text style={s.reportEmptyText}>Le rapport sera disponible après l’enregistrement de commandes contenant vos produits.</Text>
-        </View>}
-      {!!message && <Text accessibilityLiveRegion="polite" style={s.exportMessage}>{message}</Text>}
-    </SellerPage>
-  );
-}
-
 const toolLinks = [
   ['Commandes', 'receipt-outline', 'SellerTransactions'],
   ['Transactions et retraits', 'wallet-outline', 'SellerWallet'],
@@ -744,7 +576,7 @@ const toolLinks = [
   ['Stockage et médias', 'images-outline', 'SellerStorage'],
   ['Codes de réduction', 'pricetag-outline', 'SellerCodes'],
   ['Inviter des amis', 'person-add-outline', 'Invite'],
-  ['Rapport mensuel', 'document-text-outline', 'SellerReports'],
+  ['Statistiques', 'stats-chart-outline', 'SellerAnalytics'],
   ['Publicités', 'megaphone-outline', 'SellerAds'],
   ['Avis clients', 'star-outline', 'SellerReviews'],
   ['Certification', 'ribbon-outline', 'Certification'],
@@ -892,27 +724,6 @@ const s = StyleSheet.create({
   cardAmount: { color: colors.forest, fontSize: 17, fontWeight: '900' },
   cardFoot: { color: colors.muted, fontSize: 10, lineHeight: 15 },
   inlineTitle: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  reportTopBar: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  reportBackButton: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 13, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
-  reportHeaderCopy: { flex: 1, minWidth: 0, alignItems: 'center', gap: 2 },
-  reportHeaderTitle: { color: colors.forest, fontSize: 20, fontWeight: '900' },
-  reportHeaderSubtitle: { color: colors.muted, fontSize: 10, fontWeight: '700' },
-  reportCalendarIcon: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 13, backgroundColor: colors.softGreen },
-  reportTabs: { flexDirection: 'row', alignItems: 'center', gap: 4, padding: 4, borderRadius: 15, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
-  reportTab: { flex: 1, minWidth: 0, minHeight: 47, alignItems: 'center', justifyContent: 'center', gap: 2, paddingHorizontal: 5, borderRadius: 12 },
-  reportTabActive: { backgroundColor: colors.softGreen },
-  reportTabText: { color: colors.muted, fontSize: 11, fontWeight: '800' },
-  reportTabActiveText: { maxWidth: '100%', color: colors.forest, fontSize: 12, fontWeight: '900', textTransform: 'capitalize' },
-  reportTabCount: { color: colors.muted, fontSize: 9, fontWeight: '700' },
-  reportTotal: { gap: 5, padding: 15, borderRadius: 18, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
-  reportAmount: { color: colors.forest, fontSize: 23, fontWeight: '900' },
-  reportEmpty: { minHeight: 232, alignItems: 'center', justifyContent: 'center', gap: 8, padding: 20, borderRadius: 21, backgroundColor: '#EAE9EE' },
-  reportEmptyTitle: { color: '#555A61', fontSize: 19, fontWeight: '900', textAlign: 'center' },
-  reportEmptyText: { maxWidth: 300, color: colors.muted, fontSize: 13, fontWeight: '600', lineHeight: 18, textAlign: 'center' },
-  reportFooterAction: { minHeight: 62, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12 },
-  reportFooterActionDisabled: { opacity: 0.48 },
-  reportFooterLabel: { overflow: 'hidden', paddingHorizontal: 17, paddingVertical: 12, borderRadius: 24, backgroundColor: colors.forest, color: colors.white, fontSize: 14, fontWeight: '900' },
-  reportFooterIcon: { width: 58, height: 58, alignItems: 'center', justifyContent: 'center', borderRadius: 29, backgroundColor: colors.green, elevation: 3, shadowColor: colors.forest, shadowOpacity: 0.15, shadowRadius: 6, shadowOffset: { width: 0, height: 3 } },
   exportMessage: { color: colors.forest, fontSize: 12, lineHeight: 18 },
   toolsGrid: { gap: 8 },
   toolTile: { minHeight: 58, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, borderRadius: 15, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },

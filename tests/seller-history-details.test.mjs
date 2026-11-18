@@ -8,7 +8,7 @@ test('seller order and transaction histories share the reference search header',
   assert.equal((financeSource.match(/<HistoryHeader/g) || []).length, 2);
   assert.match(financeSource, /Rechercher par référence/);
   assert.match(financeSource, /Rechercher une transaction/);
-  assert.match(financeSource, /navigation\.navigate\('SellerReports'\)/);
+  assert.match(financeSource, /navigation\.navigate\('SellerAnalytics'\)/);
 });
 
 test('seller transaction history mixes payments and withdrawals in one chronological list', () => {

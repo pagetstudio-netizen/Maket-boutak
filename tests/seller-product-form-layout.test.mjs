@@ -1,0 +1,32 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+
+const formSource = readFileSync(new URL('../src/screens/SellerProductScreens.js', import.meta.url), 'utf8');
+const appSource = readFileSync(new URL('../App.js', import.meta.url), 'utf8');
+
+test('product form presents the photo and detail cards in the reference order, in French', () => {
+  const photoSection = formSource.indexOf('icon="camera-outline"\n          title="Photos"');
+  const detailsSection = formSource.indexOf('icon="document-text-outline" title="Détails"');
+  assert.ok(photoSection >= 0);
+  assert.ok(detailsSection > photoSection);
+  assert.match(formSource, /photos ajoutées/);
+  assert.match(formSource, /required="Obligatoire"/);
+  assert.match(formSource, /Ajouter une photo/);
+  assert.match(formSource, /Que vendez-vous \?/);
+  assert.match(formSource, /Commencez par votre meilleure photo/);
+  assert.match(formSource, /borderStyle: 'dashed'/);
+  assert.doesNotMatch(formSource, /Create Listing|Add Photo|What are you selling\?|Required/);
+});
+
+test('restyled form keeps existing product save, photo, digital, discount and draft preview behavior', () => {
+  assert.match(formSource, /ImagePicker\.launchImageLibraryAsync/);
+  assert.match(formSource, /DocumentPicker\.getDocumentAsync/);
+  assert.match(formSource, /updateProduct\(existing\.id, next\)/);
+  assert.match(formSource, /addProduct\(next\)/);
+  assert.match(formSource, /status: 'draft'/);
+  assert.match(formSource, /calculateProductPrice/);
+  assert.match(formSource, /setPreviewOpen\(true\)/);
+  assert.match(formSource, /<Pressable\s+onPress={save}/);
+  assert.match(appSource, /name="SellerProductForm"[\s\S]*?options=\{\{ headerShown: false \}\}/);
+});
