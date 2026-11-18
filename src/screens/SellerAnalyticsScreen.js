@@ -28,6 +28,7 @@ import { getShopProducts } from '../sellerShops.mjs';
 import { getSellerOrders } from './SellerFinanceScreens';
 import { getSellerAnalytics, getSellerAnalyticsRange, parseAnalyticsDate } from '../sellerAnalytics.mjs';
 import { SellerPage } from './SellerShared';
+import { EmptyStateIllustration } from '../ui';
 
 const periodOptions = [
   ['today', 'Aujourd’hui'],
@@ -274,6 +275,7 @@ export default function SellerAnalyticsScreen({ navigation }) {
   const metricGap = 10;
   const metricWidth = (availableWidth - metricGap * (columns - 1)) / columns;
   const secondaryWidth = (availableWidth - 10) / 2;
+  const emptyArtWidth = Math.min(220, availableWidth - 64);
   const activePeriodLabel = periodLabel(period, range);
   const activeFilterLabel = orderFilterOptions.find(([key]) => key === orderFilter)?.[1] || 'Toutes les commandes';
   const revenueHasData = stats.revenueOrderCount > 0;
@@ -509,7 +511,7 @@ export default function SellerAnalyticsScreen({ navigation }) {
           <MetricCard
             icon="people-outline"
             label="Visiteurs"
-            value={stats.visitorCount == null ? '—' : String(stats.visitorCount)}
+            value={stats.visitorCount == null ? '0' : String(stats.visitorCount)}
             foot={stats.visitorCount == null ? 'Donnée non collectée' : undefined}
             unavailable={stats.visitorCount == null}
             tone="visitors"
@@ -518,7 +520,7 @@ export default function SellerAnalyticsScreen({ navigation }) {
           <MetricCard
             icon="trending-up-outline"
             label="Bénéfice estimé"
-            value={stats.estimatedProfit == null ? '—' : fcfa(stats.estimatedProfit)}
+            value={stats.estimatedProfit == null ? fcfa(0) : fcfa(stats.estimatedProfit)}
             foot={stats.estimatedProfit == null ? 'Coût d’achat non renseigné' : undefined}
             unavailable={stats.estimatedProfit == null}
             tone="profit"
@@ -541,40 +543,11 @@ export default function SellerAnalyticsScreen({ navigation }) {
             ? <RevenueChart points={stats.revenueSeries} unit={stats.revenueBucketUnit} revenue={stats.revenue} />
             : (
               <View style={s.chartEmpty}>
-                <View style={s.chartEmptyIcon}><Ionicons name="analytics-outline" size={23} color="#28955A" /></View>
-                <Text style={s.chartEmptyTitle}>{range.valid ? 'Aucun revenu confirmé' : 'Période invalide'}</Text>
-                <Text style={s.chartEmptyText}>
-                  {range.valid
-                    ? 'Les revenus apparaîtront après confirmation d’un paiement.'
-                    : 'Choisissez une période personnalisée valide pour afficher les résultats.'}
-                </Text>
+                <EmptyStateIllustration variant="lost" width={emptyArtWidth} height={emptyArtWidth * 0.682} />
               </View>
             )}
-          <Text style={s.chartFootnote}>Seuls les paiements vérifiés sont comptés comme revenus.</Text>
         </View>
 
-        <View style={s.countriesCard}>
-          <View style={s.sectionHeading}>
-            <Ionicons name="earth-outline" size={22} color={colors.forest} />
-            <Text style={s.sectionTitle}>Top pays</Text>
-          </View>
-          {stats.countries.length
-            ? stats.countries.map((country) => (
-              <View key={country.code} style={s.countryRow}>
-                {country.flag
-                  ? <Text style={s.countryFlag}>{country.flag}</Text>
-                  : <View style={s.countryFlagFallback}><Ionicons name="flag-outline" size={18} color={colors.forest} /></View>}
-                <Text style={s.countryName} numberOfLines={1}>{country.name}</Text>
-                <Text style={s.countryCount}>{country.count} commande{country.count === 1 ? '' : 's'}</Text>
-              </View>
-            ))
-            : (
-              <View style={s.countryEmpty}>
-                <Ionicons name="globe-outline" size={22} color={colors.muted} />
-                <Text style={s.countryEmptyText}>Aucun pays n’est renseigné dans les commandes de cette période.</Text>
-              </View>
-            )}
-        </View>
       </View>
     </SellerPage>
   );
@@ -620,19 +593,7 @@ const s = StyleSheet.create({
   periodChip: { maxWidth: 135, minHeight: 35, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 10, borderRadius: 18, backgroundColor: '#F0F3F1' },
   periodChipText: { color: colors.forest, fontSize: 11, fontWeight: '800' },
   chartCanvas: { width: '100%', minHeight: 232 },
-  chartEmpty: { minHeight: 196, alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 22 },
-  chartEmptyIcon: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 15, backgroundColor: '#EAF5ED' },
-  chartEmptyTitle: { color: colors.forest, fontSize: 15, fontWeight: '900', textAlign: 'center' },
-  chartEmptyText: { maxWidth: 280, color: colors.muted, fontSize: 12, lineHeight: 17, textAlign: 'center' },
-  chartFootnote: { color: colors.muted, fontSize: 10, lineHeight: 15, marginTop: 2 },
-  countriesCard: { gap: 12, padding: 16, borderRadius: 21, backgroundColor: colors.white, borderWidth: 1, borderColor: '#E9EEE9' },
-  countryRow: { minHeight: 45, flexDirection: 'row', alignItems: 'center', gap: 10, borderBottomWidth: 1, borderBottomColor: '#EFF2EF' },
-  countryFlag: { width: 32, fontSize: 22, textAlign: 'center' },
-  countryFlagFallback: { width: 32, height: 30, alignItems: 'center', justifyContent: 'center' },
-  countryName: { flex: 1, color: colors.forest, fontSize: 13, fontWeight: '700' },
-  countryCount: { color: colors.muted, fontSize: 11, fontWeight: '700' },
-  countryEmpty: { minHeight: 73, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, paddingHorizontal: 10 },
-  countryEmptyText: { maxWidth: 300, flex: 1, color: colors.muted, fontSize: 12, lineHeight: 17 },
+  chartEmpty: { minHeight: 196, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 22 },
   optionGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   optionPill: { minHeight: 39, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 13, borderRadius: 20, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white },
   optionPillActive: { borderColor: colors.forest, backgroundColor: colors.forest },

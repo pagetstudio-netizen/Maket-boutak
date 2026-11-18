@@ -90,10 +90,11 @@ test('status and date filters update the order metrics and custom dates are vali
 test('statistics replaces the monthly report navigation and shows empty states for unavailable metrics', () => {
   assert.match(source, /Suivez vos performances en temps réel/);
   assert.match(source, /getSellerAnalytics\(\{ orders: sellerOrders, products, ads: activeAds, range, orderFilter \}\)/);
-  assert.match(source, /stats\.visitorCount == null \? '—'/);
-  assert.match(source, /stats\.estimatedProfit == null \? '—'/);
-  assert.match(source, /Aucun revenu confirmé/);
-  assert.match(source, /Aucun pays n’est renseigné/);
+  assert.match(source, /stats\.visitorCount == null \? '0'/);
+  assert.match(source, /stats\.estimatedProfit == null \? fcfa\(0\)/);
+  assert.match(source, /<EmptyStateIllustration variant="lost" width=\{emptyArtWidth\} height=\{emptyArtWidth \* 0\.682\} \/>/);
+  assert.doesNotMatch(source, /Aucun revenu confirmé|Les revenus apparaîtront après confirmation|Seuls les paiements vérifiés sont comptés comme revenus|Aucun pays n’est renseigné/);
+  assert.doesNotMatch(source, /Top pays|countriesCard|countryRow/);
   assert.match(source, /Télécharger les commandes CSV/);
   assert.match(source, /quickFilters/);
   assert.match(source, /togglePanel\('filters'\)/);
