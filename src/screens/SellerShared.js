@@ -92,6 +92,14 @@ export function SellerPage({ children, navigation, active, user, shop, shops = [
           >
             <Ionicons name="headset-outline" size={21} color={colors.forest} />
           </Pressable>
+          <Pressable
+            style={s.dashboardNotificationButton}
+            onPress={() => navigation?.navigate('Notifications')}
+            accessibilityRole="button"
+            accessibilityLabel="Ouvrir les notifications"
+          >
+            <Ionicons name="notifications-outline" size={21} color={colors.forest} />
+          </Pressable>
         </View>
       )}
       <ScrollView
@@ -276,6 +284,7 @@ const s = StyleSheet.create({
   dashboardEyebrow: { color: colors.muted, fontSize: 8, fontWeight: '900', letterSpacing: 0.7 },
   dashboardHeaderTitle: { color: colors.forest, fontSize: 12, fontWeight: '900' },
   dashboardHelpButton: { width: 43, height: 43, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
+  dashboardNotificationButton: { width: 43, height: 43, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
   drawerOverlay: { flex: 1, flexDirection: 'row', backgroundColor: 'rgba(0,0,0,0.48)' },
   drawerPanel: { maxWidth: 320, height: '100%', paddingTop: 48, paddingHorizontal: 18, paddingBottom: 18, backgroundColor: colors.white, borderTopRightRadius: 24, borderBottomRightRadius: 24, elevation: 18, shadowColor: colors.black, shadowOffset: { width: 4, height: 0 }, shadowOpacity: 0.2, shadowRadius: 14 },
   drawerHeading: { flexDirection: 'row', alignItems: 'center', gap: 11, padding: 14, marginBottom: 20, backgroundColor: colors.forest, borderRadius: 18 },

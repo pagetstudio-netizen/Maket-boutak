@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { getShopProducts, getShopRecords } from '../src/sellerShops.mjs';
+import { getSellerDailySales } from '../src/sellerLedger.mjs';
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 const dashboard = read('../src/screens/SellerScreen.js');
@@ -16,16 +17,33 @@ test('dashboard shows available and TEKO-held funds from the verified seller led
   assert.match(dashboard, /getSellerWalletSummary\(sellerOrders, withdrawals\)/);
   assert.match(dashboard, /wallet\.available/);
   assert.match(dashboard, /wallet\.pending/);
-  assert.match(dashboard, /Retirable après confirmation de réception/);
+  assert.match(dashboard, /SOLDE DISPONIBLE/);
+  assert.match(dashboard, /setBalanceHidden/);
+  assert.match(dashboard, /Clipboard\.setStringAsync\(shopReference\)/);
 });
 
-test('seller dashboard uses clean white statistic cards with matching icons and no extra footnotes', () => {
-  assert.match(dashboard, /label: 'Paiements bloqués TEKO'.*icon: 'wallet-outline'/);
-  assert.match(dashboard, /label: 'Ventes confirmées'.*icon: 'trending-up-outline'/);
+test('daily sales include only verified orders created today', () => {
+  const today = new Date(2026, 10, 17, 12, 0);
+  const orders = [
+    { createdAt: new Date(2026, 10, 17, 9, 0).toISOString(), paymentStatus: 'paid', sellerAmount: 1200 },
+    { createdAt: new Date(2026, 10, 17, 10, 0).toISOString(), paymentStatus: 'success', sellerAmount: 800, receivedConfirmedAt: null },
+    { createdAt: new Date(2026, 10, 16, 20, 0).toISOString(), paymentStatus: 'paid', sellerAmount: 700 },
+    { createdAt: new Date(2026, 10, 17, 11, 0).toISOString(), paymentStatus: 'unverified', sellerAmount: 500 },
+    { createdAt: new Date(2026, 10, 17, 11, 30).toISOString(), paymentStatus: 'paid', status: 'Annulée', sellerAmount: 300 },
+  ];
+  assert.equal(getSellerDailySales(orders, today), 2000);
+});
+
+test('seller dashboard follows reference card layout with French labels and brand icons', () => {
+  assert.match(dashboard, /label: 'Paiement bloqué TEKO'.*icon: 'wallet-outline'/);
+  assert.match(dashboard, /const todaySales = getSellerDailySales\(sellerOrders\)/);
+  assert.match(dashboard, /label: 'Ventes du jour'.*value: fcfa\(todaySales\)/);
   assert.match(dashboard, /label: 'Produits'.*icon: 'cube-outline'/);
   assert.match(dashboard, /label: 'Commandes'.*icon: 'receipt-outline'/);
   assert.doesNotMatch(dashboard, /statFoot|fundsNote|foot:/);
   assert.doesNotMatch(dashboard, /En direct/);
+  assert.match(dashboard, /EmptyStateIllustration variant="lost" width=\{280\} height=\{204\}/);
+  assert.match(dashboard, /Dernière commande/);
   assert.match(shared, /pageRoot: \{ flex: 1, backgroundColor: colors\.white \}/);
   assert.match(shared, /style=\{\{ flex: 1, backgroundColor: colors\.white \}\}/);
 });
@@ -43,6 +61,7 @@ test('seller header can select or add stores and opens vendor support', () => {
   assert.match(shared, /'Inviter des amis', 'Invite'/);
   assert.match(finance, /\['Inviter des amis', 'person-add-outline', 'Invite'\]/);
   assert.match(shared, /navigate\('Support', \{ topic: 'Vendeurs' \}\)/);
+  assert.match(shared, /navigate\('Notifications'\)/);
   assert.match(shared, /headset-outline/);
   assert.match(cart, /const selectShop = \(shopId\)/);
   assert.match(support, /Centre d’aide vendeur/);

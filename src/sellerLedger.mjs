@@ -18,6 +18,29 @@ export function sellerNetAmount(order = {}) {
   return Number.isFinite(value) && value > 0 ? value : 0;
 }
 
+function orderCreatedAt(order) {
+  const source = order?.createdAt || order?.date;
+  if (!source) return null;
+  const parsed = new Date(source);
+  if (!Number.isNaN(parsed.getTime())) return parsed;
+  const frenchDate = String(source).match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (!frenchDate) return null;
+  return new Date(Number(frenchDate[3]), Number(frenchDate[2]) - 1, Number(frenchDate[1]));
+}
+
+export function getSellerDailySales(orders = [], now = new Date()) {
+  return orders
+    .filter((order) => {
+      if (!isVerifiedPayment(order) || String(order.status || '').toLowerCase().includes('annul')) return false;
+      const createdAt = orderCreatedAt(order);
+      return createdAt
+        && createdAt.getFullYear() === now.getFullYear()
+        && createdAt.getMonth() === now.getMonth()
+        && createdAt.getDate() === now.getDate();
+    })
+    .reduce((sum, order) => sum + sellerNetAmount(order), 0);
+}
+
 export function getSellerWalletSummary(orders = [], withdrawals = []) {
   const paid = orders.filter((order) => (
     isVerifiedPayment(order)
