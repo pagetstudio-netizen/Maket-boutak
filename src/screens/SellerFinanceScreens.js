@@ -666,25 +666,56 @@ export function SellerReports({ navigation }) {
   };
 
   return (
-    <SellerPage navigation={navigation} active="more">
-      <View style={s.pageHeader}>
-        <Text style={s.eyebrow}>ACTIVITÉ DE LA BOUTIQUE</Text>
-        <Text style={s.pageTitle}>Rapport mensuel</Text>
-        <Text style={s.pageSubtitle}>Export des commandes enregistrées pour ce mois.</Text>
+    <SellerPage
+      navigation={navigation}
+      active="more"
+      pageBackground={colors.canvas}
+      footer={(
+        <Pressable
+          style={[s.reportFooterAction, (!reportOrders.length || exporting) && s.reportFooterActionDisabled]}
+          onPress={exportReport}
+          disabled={!reportOrders.length || exporting}
+          accessibilityRole="button"
+          accessibilityLabel="Télécharger le rapport mensuel CSV"
+        >
+          <Text style={s.reportFooterLabel}>{exporting ? 'Préparation…' : 'Télécharger le rapport CSV'}</Text>
+          <View style={s.reportFooterIcon}>
+            <Ionicons name="download-outline" size={23} color={colors.forest} />
+          </View>
+        </Pressable>
+      )}
+    >
+      <View style={s.reportTopBar}>
+        <Pressable
+          style={s.reportBackButton}
+          onPress={() => navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Vendeur')}
+          accessibilityRole="button"
+          accessibilityLabel="Retour"
+        >
+          <Ionicons name="arrow-back" size={21} color={colors.forest} />
+        </Pressable>
+        <View style={s.reportHeaderCopy}>
+          <Text style={s.reportHeaderTitle}>Rapport mensuel</Text>
+          <Text style={s.reportHeaderSubtitle}>Activité de la boutique</Text>
+        </View>
+        <View style={s.reportCalendarIcon}>
+          <Ionicons name="calendar-outline" size={21} color={colors.forest} />
+        </View>
       </View>
+      <Text style={s.pageSubtitle}>Export des commandes enregistrées pour ce mois.</Text>
       <SellerNotice title="À propos du rapport" tone="warning">
         Ce rapport récapitule les commandes enregistrées. Il ne confirme pas l’encaissement des paiements.
       </SellerNotice>
-      <View style={s.monthPicker}>
-        <Pressable onPress={() => moveMonth(-1)} style={s.monthArrow} accessibilityRole="button" accessibilityLabel="Mois précédent">
-          <Ionicons name="chevron-back" size={20} color={colors.forest} />
+      <View style={s.reportTabs}>
+        <Pressable onPress={() => moveMonth(-1)} style={s.reportTab} accessibilityRole="button" accessibilityLabel="Mois précédent">
+          <Text style={s.reportTabText}>Précédent</Text>
         </Pressable>
-        <View style={{ flex: 1, alignItems: 'center' }}>
-          <Text style={s.monthLabel}>{label}</Text>
-          <Text style={s.monthCaption}>{reportOrders.length} commande{reportOrders.length === 1 ? '' : 's'}</Text>
+        <View style={[s.reportTab, s.reportTabActive]}>
+          <Text style={s.reportTabActiveText} numberOfLines={1}>{label}</Text>
+          <Text style={s.reportTabCount}>{reportOrders.length} commande{reportOrders.length === 1 ? '' : 's'}</Text>
         </View>
-        <Pressable onPress={() => moveMonth(1)} style={s.monthArrow} accessibilityRole="button" accessibilityLabel="Mois suivant">
-          <Ionicons name="chevron-forward" size={20} color={colors.forest} />
+        <Pressable onPress={() => moveMonth(1)} style={s.reportTab} accessibilityRole="button" accessibilityLabel="Mois suivant">
+          <Text style={s.reportTabText}>Suivant</Text>
         </Pressable>
       </View>
       <View style={s.reportTotal}>
@@ -694,14 +725,12 @@ export function SellerReports({ navigation }) {
       </View>
       {reportOrders.length
         ? reportOrders.map((order) => <OrderRow key={order.id} order={order} />)
-        : <EmptyState title="Aucune commande ce mois-ci" detail="Le rapport sera disponible après l’enregistrement de commandes contenant vos produits." />}
+        : <View style={s.reportEmpty}>
+          <EmptyStateIllustration variant="default" width={136} height={100} />
+          <Text style={s.reportEmptyTitle}>Aucune commande ce mois-ci</Text>
+          <Text style={s.reportEmptyText}>Le rapport sera disponible après l’enregistrement de commandes contenant vos produits.</Text>
+        </View>}
       {!!message && <Text accessibilityLiveRegion="polite" style={s.exportMessage}>{message}</Text>}
-      <Btn
-        t={exporting ? 'Préparation…' : 'Télécharger le rapport CSV'}
-        icon="download-outline"
-        style={{ opacity: reportOrders.length && !exporting ? 1 : 0.45 }}
-        onPress={exportReport}
-      />
     </SellerPage>
   );
 }
@@ -863,12 +892,27 @@ const s = StyleSheet.create({
   cardAmount: { color: colors.forest, fontSize: 17, fontWeight: '900' },
   cardFoot: { color: colors.muted, fontSize: 10, lineHeight: 15 },
   inlineTitle: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  monthPicker: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 16 },
-  monthArrow: { width: 38, height: 38, borderRadius: 12, backgroundColor: colors.softGreen, alignItems: 'center', justifyContent: 'center' },
-  monthLabel: { color: colors.forest, fontSize: 15, fontWeight: '900', textTransform: 'capitalize' },
-  monthCaption: { color: colors.muted, fontSize: 11, marginTop: 2 },
-  reportTotal: { padding: 16, borderRadius: 18, backgroundColor: colors.forest, gap: 5 },
-  reportAmount: { color: colors.green, fontSize: 23, fontWeight: '900' },
+  reportTopBar: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  reportBackButton: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 13, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
+  reportHeaderCopy: { flex: 1, minWidth: 0, alignItems: 'center', gap: 2 },
+  reportHeaderTitle: { color: colors.forest, fontSize: 20, fontWeight: '900' },
+  reportHeaderSubtitle: { color: colors.muted, fontSize: 10, fontWeight: '700' },
+  reportCalendarIcon: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 13, backgroundColor: colors.softGreen },
+  reportTabs: { flexDirection: 'row', alignItems: 'center', gap: 4, padding: 4, borderRadius: 15, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
+  reportTab: { flex: 1, minWidth: 0, minHeight: 47, alignItems: 'center', justifyContent: 'center', gap: 2, paddingHorizontal: 5, borderRadius: 12 },
+  reportTabActive: { backgroundColor: colors.softGreen },
+  reportTabText: { color: colors.muted, fontSize: 11, fontWeight: '800' },
+  reportTabActiveText: { maxWidth: '100%', color: colors.forest, fontSize: 12, fontWeight: '900', textTransform: 'capitalize' },
+  reportTabCount: { color: colors.muted, fontSize: 9, fontWeight: '700' },
+  reportTotal: { gap: 5, padding: 15, borderRadius: 18, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
+  reportAmount: { color: colors.forest, fontSize: 23, fontWeight: '900' },
+  reportEmpty: { minHeight: 232, alignItems: 'center', justifyContent: 'center', gap: 8, padding: 20, borderRadius: 21, backgroundColor: '#EAE9EE' },
+  reportEmptyTitle: { color: '#555A61', fontSize: 19, fontWeight: '900', textAlign: 'center' },
+  reportEmptyText: { maxWidth: 300, color: colors.muted, fontSize: 13, fontWeight: '600', lineHeight: 18, textAlign: 'center' },
+  reportFooterAction: { minHeight: 62, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12 },
+  reportFooterActionDisabled: { opacity: 0.48 },
+  reportFooterLabel: { overflow: 'hidden', paddingHorizontal: 17, paddingVertical: 12, borderRadius: 24, backgroundColor: colors.forest, color: colors.white, fontSize: 14, fontWeight: '900' },
+  reportFooterIcon: { width: 58, height: 58, alignItems: 'center', justifyContent: 'center', borderRadius: 29, backgroundColor: colors.green, elevation: 3, shadowColor: colors.forest, shadowOpacity: 0.15, shadowRadius: 6, shadowOffset: { width: 0, height: 3 } },
   exportMessage: { color: colors.forest, fontSize: 12, lineHeight: 18 },
   toolsGrid: { gap: 8 },
   toolTile: { minHeight: 58, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, borderRadius: 15, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },

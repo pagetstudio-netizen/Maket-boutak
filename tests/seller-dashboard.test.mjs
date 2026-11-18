@@ -48,7 +48,8 @@ test('seller dashboard follows reference card layout with French labels and bran
   assert.match(dashboard, /EmptyStateIllustration variant="lost" width=\{280\} height=\{204\}/);
   assert.match(dashboard, /Dernière commande/);
   assert.match(shared, /pageRoot: \{ flex: 1, backgroundColor: colors\.white \}/);
-  assert.match(shared, /style=\{\{ flex: 1, backgroundColor: colors\.white \}\}/);
+  assert.match(shared, /pageBackground = colors\.white/);
+  assert.match(shared, /style=\{\{ flex: 1, backgroundColor: pageBackground \}\}/);
 });
 
 test('onboarding contains four attainable shop tasks and hides when all are complete', () => {

@@ -25,7 +25,7 @@ const drawerLinks = [
   ['apps-outline', 'Tous les outils', 'SellerTools'],
 ];
 
-export function SellerPage({ children, navigation, active, user, shop, shops = [], onSelectShop, onAddShop }) {
+export function SellerPage({ children, navigation, active, user, shop, shops = [], onSelectShop, onAddShop, footer, pageBackground = colors.white }) {
   const { width } = useWindowDimensions();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [shopPickerOpen, setShopPickerOpen] = useState(false);
@@ -57,7 +57,7 @@ export function SellerPage({ children, navigation, active, user, shop, shops = [
   return (
     <SafeAreaView
       edges={isDashboard ? ['top', 'bottom'] : ['bottom']}
-      style={s.pageRoot}
+      style={[s.pageRoot, { backgroundColor: pageBackground }]}
     >
       {isDashboard && (
         <View style={s.dashboardHeader}>
@@ -103,12 +103,13 @@ export function SellerPage({ children, navigation, active, user, shop, shops = [
         </View>
       )}
       <ScrollView
-        style={{ flex: 1, backgroundColor: colors.white }}
-        contentContainerStyle={s.page}
+        style={{ flex: 1, backgroundColor: pageBackground }}
+        contentContainerStyle={[s.page, { backgroundColor: pageBackground, paddingBottom: footer ? 14 : 26 }]}
         keyboardShouldPersistTaps="handled"
       >
         {children}
       </ScrollView>
+      {footer && <View style={[s.pageFooter, { backgroundColor: pageBackground }]}>{footer}</View>}
       {isDashboard && (
         <Modal
           visible={drawerOpen}
@@ -276,6 +277,7 @@ export function SellerSectionTitle({ children }) {
 const s = StyleSheet.create({
   pageRoot: { flex: 1, backgroundColor: colors.white },
   page: { padding: 16, gap: 14, paddingBottom: 26, flexGrow: 1 },
+  pageFooter: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 12, borderTopWidth: 1, borderTopColor: colors.line },
   dashboardHeader: { flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 14, paddingVertical: 9, backgroundColor: colors.white, borderBottomWidth: 1, borderBottomColor: colors.line },
   dashboardMenuButton: { width: 43, height: 43, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
   shopPickerButton: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 43, paddingHorizontal: 9, borderRadius: 15, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
