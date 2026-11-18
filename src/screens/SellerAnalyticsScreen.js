@@ -1,10 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
-  Image,
-  Modal,
   Pressable,
   Platform,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -230,26 +227,6 @@ function MetricCard({ icon, label, value, foot, width, unavailable = false, tone
   );
 }
 
-function SheetFrame({ visible, onClose, title, children }) {
-  return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={s.sheetOverlay}>
-        <Pressable style={StyleSheet.absoluteFillObject} onPress={onClose} accessibilityRole="button" accessibilityLabel="Fermer" />
-        <View style={s.sheet}>
-          <View style={s.sheetHandle} />
-          <View style={s.sheetHeader}>
-            <Text style={s.sheetTitle}>{title}</Text>
-            <Pressable style={s.sheetClose} onPress={onClose} accessibilityRole="button" accessibilityLabel="Fermer">
-              <Ionicons name="close" size={20} color={colors.forest} />
-            </Pressable>
-          </View>
-          {children}
-        </View>
-      </View>
-    </Modal>
-  );
-}
-
 export default function SellerAnalyticsScreen({ navigation }) {
   const { orders, sv, showActionFeedback } = useCart();
   const { width: screenWidth } = useWindowDimensions();
@@ -261,9 +238,7 @@ export default function SellerAnalyticsScreen({ navigation }) {
   const [draftEnd, setDraftEnd] = useState('');
   const [rangeError, setRangeError] = useState('');
   const [orderFilter, setOrderFilter] = useState('all');
-  const [periodSheetOpen, setPeriodSheetOpen] = useState(false);
-  const [filterSheetOpen, setFilterSheetOpen] = useState(false);
-  const [infoSheetOpen, setInfoSheetOpen] = useState(false);
+  const [openPanel, setOpenPanel] = useState(null);
   const [exporting, setExporting] = useState(false);
   const shopCount = Math.max(sv.shops?.length || 0, 1);
   const products = useMemo(
@@ -303,13 +278,15 @@ export default function SellerAnalyticsScreen({ navigation }) {
   const activeFilterLabel = orderFilterOptions.find(([key]) => key === orderFilter)?.[1] || 'Toutes les commandes';
   const revenueHasData = stats.revenueOrderCount > 0;
 
-  const openPeriodSheet = () => {
+  const togglePanel = (panel) => setOpenPanel((current) => current === panel ? null : panel);
+
+  const openPeriodPanel = () => {
     setDraftPeriod(period);
     const defaultRange = getSellerAnalyticsRange('7days', now);
     setDraftStart(customStart || dateInputValue(defaultRange.start));
     setDraftEnd(customEnd || dateInputValue(defaultRange.end));
     setRangeError('');
-    setPeriodSheetOpen(true);
+    setOpenPanel((current) => current === 'period' ? null : 'period');
   };
 
   const applyPeriod = () => {
@@ -324,7 +301,7 @@ export default function SellerAnalyticsScreen({ navigation }) {
     }
     setPeriod(draftPeriod);
     setRangeError('');
-    setPeriodSheetOpen(false);
+    setOpenPanel(null);
   };
 
   const exportOrders = async () => {
@@ -360,36 +337,166 @@ export default function SellerAnalyticsScreen({ navigation }) {
   };
 
   return (
-    <SellerPage navigation={navigation} active="more" pageBackground={colors.canvas}>
-      <View style={[s.pageContent, { width: availableWidth }]}>
-        <View style={s.header}>
-          <Pressable
-            style={s.headerIconButton}
-            onPress={() => navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Vendeur')}
-            accessibilityRole="button"
-            accessibilityLabel="Retour"
-          >
-            <Ionicons name="arrow-back" size={21} color={colors.forest} />
-          </Pressable>
-          <Image source={require('../../assets/teko-logo.png')} style={s.headerLogo} resizeMode="contain" accessibilityLabel="TEKO MARKET" />
-          <View style={s.headerTitleWrap}>
+    <SellerPage
+      navigation={navigation}
+      active="more"
+      pageBackground={colors.white}
+      safeAreaEdges={['top', 'bottom']}
+      header={(
+        <View style={s.fixedHeader}>
+          <View style={s.header}>
+            <View style={s.headerSide}>
+              <Pressable
+                style={s.headerBackButton}
+                onPress={() => navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Vendeur')}
+                accessibilityRole="button"
+                accessibilityLabel="Retour"
+              >
+                <Ionicons name="chevron-back" size={23} color="#525B56" />
+              </Pressable>
+            </View>
             <Text style={s.headerTitle}>Statistiques</Text>
+            <View style={s.headerActions}>
+              <Pressable style={s.headerIconButton} onPress={openPeriodPanel} accessibilityRole="button" accessibilityLabel="Choisir la période">
+                <Ionicons name="calendar-outline" size={22} color="#525B56" />
+              </Pressable>
+              <Pressable style={s.headerIconButton} onPress={() => togglePanel('filters')} accessibilityRole="button" accessibilityLabel="Filtrer les commandes">
+                <Ionicons name="options-outline" size={22} color="#525B56" />
+              </Pressable>
+              <Pressable style={s.headerIconButton} onPress={() => togglePanel('info')} accessibilityRole="button" accessibilityLabel="Plus d’options">
+                <Ionicons name="settings-outline" size={22} color="#525B56" />
+              </Pressable>
+            </View>
           </View>
-          <Pressable style={s.headerIconButton} onPress={openPeriodSheet} accessibilityRole="button" accessibilityLabel="Choisir la période">
-            <Ionicons name="calendar-outline" size={20} color={colors.forest} />
-          </Pressable>
-          <Pressable style={s.headerIconButton} onPress={() => setFilterSheetOpen(true)} accessibilityRole="button" accessibilityLabel="Filtrer les commandes">
-            <Ionicons name="options-outline" size={20} color={colors.forest} />
-          </Pressable>
-          <Pressable style={s.headerIconButton} onPress={() => setInfoSheetOpen(true)} accessibilityRole="button" accessibilityLabel="Comprendre les statistiques">
-            <Ionicons name="settings-outline" size={20} color={colors.forest} />
-          </Pressable>
+          <View style={s.quickFilters}>
+            {[
+              ['today', 'Aujourd’hui'],
+              ['7days', '7 jours'],
+              ['30days', '30 jours'],
+            ].map(([key, label]) => (
+              <Pressable
+                key={key}
+                style={s.quickFilter}
+                onPress={() => { setPeriod(key); setOpenPanel(null); }}
+                accessibilityRole="button"
+                accessibilityState={{ selected: period === key }}
+              >
+                <Text style={[s.quickFilterText, period === key && s.quickFilterTextActive]}>{label}</Text>
+                {period === key && <View style={s.quickFilterIndicator} />}
+              </Pressable>
+            ))}
+            <Pressable
+              style={s.quickFilterMenu}
+              onPress={() => togglePanel('filters')}
+              accessibilityRole="button"
+              accessibilityLabel="Afficher les filtres"
+            >
+              <Ionicons name="list-outline" size={23} color="#525B56" />
+            </Pressable>
+          </View>
         </View>
-
+      )}
+    >
+      <View style={[s.pageContent, { width: availableWidth }]}>
         <View style={s.intro}>
           <Text style={s.subtitle}>Suivez vos performances en temps réel</Text>
           <Text style={s.periodCaption}>{activePeriodLabel} · {activeFilterLabel}</Text>
         </View>
+
+        {openPanel === 'period' && (
+          <View style={s.inlinePanel}>
+            <Text style={s.inlinePanelTitle}>Période</Text>
+            <View style={s.optionGrid}>
+              {periodOptions.map(([key, label]) => (
+                <Pressable
+                  key={key}
+                  style={[s.optionPill, draftPeriod === key && s.optionPillActive]}
+                  onPress={() => { setDraftPeriod(key); setRangeError(''); }}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: draftPeriod === key }}
+                >
+                  <Text style={[s.optionPillText, draftPeriod === key && s.optionPillTextActive]}>{label}</Text>
+                </Pressable>
+              ))}
+            </View>
+            {draftPeriod === 'custom' && (
+              <View style={s.customDateFields}>
+                <View style={s.dateField}>
+                  <Text style={s.dateLabel}>Du</Text>
+                  <TextInput
+                    value={draftStart}
+                    onChangeText={setDraftStart}
+                    placeholder="AAAA-MM-JJ"
+                    placeholderTextColor={colors.muted}
+                    keyboardType="numbers-and-punctuation"
+                    autoCapitalize="none"
+                    style={s.dateInput}
+                    accessibilityLabel="Date de début au format année-mois-jour"
+                  />
+                </View>
+                <View style={s.dateField}>
+                  <Text style={s.dateLabel}>Au</Text>
+                  <TextInput
+                    value={draftEnd}
+                    onChangeText={setDraftEnd}
+                    placeholder="AAAA-MM-JJ"
+                    placeholderTextColor={colors.muted}
+                    keyboardType="numbers-and-punctuation"
+                    autoCapitalize="none"
+                    style={s.dateInput}
+                    accessibilityLabel="Date de fin au format année-mois-jour"
+                  />
+                </View>
+              </View>
+            )}
+            {!!rangeError && <Text style={s.sheetError} accessibilityLiveRegion="polite">{rangeError}</Text>}
+            <Pressable style={s.inlineApplyButton} onPress={applyPeriod} accessibilityRole="button">
+              <Text style={s.inlineApplyText}>Appliquer</Text>
+            </Pressable>
+          </View>
+        )}
+
+        {openPanel === 'filters' && (
+          <View style={s.inlinePanel}>
+            <Text style={s.inlinePanelTitle}>Commandes à afficher</Text>
+            <View style={s.filterOptions}>
+              {orderFilterOptions.map(([key, label]) => {
+                const selected = orderFilter === key;
+                return (
+                  <Pressable
+                    key={key}
+                    style={[s.filterOption, selected && s.filterOptionSelected]}
+                    onPress={() => { setOrderFilter(key); setOpenPanel(null); }}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected }}
+                  >
+                    <Text style={[s.filterOptionText, selected && s.filterOptionTextSelected]}>{label}</Text>
+                    <Ionicons name={selected ? 'checkmark-circle' : 'ellipse-outline'} size={20} color={selected ? colors.forest : colors.muted} />
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+        )}
+
+        {openPanel === 'info' && (
+          <View style={s.inlinePanel}>
+            <Text style={s.inlinePanelTitle}>À propos des statistiques</Text>
+            <Text style={s.infoParagraph}>Les statistiques sont calculées à partir des produits, commandes et publicités enregistrés pour la boutique sélectionnée.</Text>
+            <Text style={s.infoParagraph}>Le volume des commandes exclut les commandes annulées. Les revenus ne comptent que les paiements vérifiés.</Text>
+            <Text style={s.infoParagraph}>Les visites et le bénéfice restent indisponibles tant que l’application ne collecte pas les visites et les coûts d’achat.</Text>
+            <Text style={s.infoParagraph}>Le classement des pays apparaît uniquement si les commandes contiennent un pays renseigné.</Text>
+            <Pressable
+              style={[s.inlineApplyButton, (!stats.filteredOrders.length || exporting) && s.exportDisabled]}
+              onPress={exportOrders}
+              disabled={!stats.filteredOrders.length || exporting}
+              accessibilityRole="button"
+            >
+              <Ionicons name="download-outline" size={18} color={colors.white} />
+              <Text style={s.inlineApplyText}>{exporting ? 'Préparation…' : 'Télécharger les commandes CSV'}</Text>
+            </Pressable>
+          </View>
+        )}
 
         <View style={s.metricsGrid}>
           <MetricCard icon="cube-outline" label="Produits" value={String(stats.productCount)} width={metricWidth} />
@@ -425,7 +532,7 @@ export default function SellerAnalyticsScreen({ navigation }) {
               <Ionicons name="stats-chart" size={22} color="#20A75A" />
               <Text style={s.sectionTitle}>Graphique des revenus</Text>
             </View>
-            <Pressable style={s.periodChip} onPress={openPeriodSheet} accessibilityRole="button" accessibilityLabel={`Période : ${activePeriodLabel}`}>
+            <Pressable style={s.periodChip} onPress={openPeriodPanel} accessibilityRole="button" accessibilityLabel={`Période : ${activePeriodLabel}`}>
               <Text style={s.periodChipText} numberOfLines={1}>{activePeriodLabel}</Text>
               <Ionicons name="chevron-down" size={15} color={colors.forest} />
             </Pressable>
@@ -469,118 +576,40 @@ export default function SellerAnalyticsScreen({ navigation }) {
             )}
         </View>
       </View>
-
-      <SheetFrame visible={periodSheetOpen} onClose={() => setPeriodSheetOpen(false)} title="Choisir une période">
-        <View style={s.optionGrid}>
-          {periodOptions.map(([key, label]) => (
-            <Pressable
-              key={key}
-              style={[s.optionPill, draftPeriod === key && s.optionPillActive]}
-              onPress={() => { setDraftPeriod(key); setRangeError(''); }}
-              accessibilityRole="button"
-              accessibilityState={{ selected: draftPeriod === key }}
-            >
-              <Text style={[s.optionPillText, draftPeriod === key && s.optionPillTextActive]}>{label}</Text>
-            </Pressable>
-          ))}
-        </View>
-        {draftPeriod === 'custom' && (
-          <View style={s.customDateFields}>
-            <View style={s.dateField}>
-              <Text style={s.dateLabel}>Du</Text>
-              <TextInput
-                value={draftStart}
-                onChangeText={setDraftStart}
-                placeholder="AAAA-MM-JJ"
-                placeholderTextColor={colors.muted}
-                keyboardType="numbers-and-punctuation"
-                autoCapitalize="none"
-                style={s.dateInput}
-                accessibilityLabel="Date de début au format année-mois-jour"
-              />
-            </View>
-            <View style={s.dateField}>
-              <Text style={s.dateLabel}>Au</Text>
-              <TextInput
-                value={draftEnd}
-                onChangeText={setDraftEnd}
-                placeholder="AAAA-MM-JJ"
-                placeholderTextColor={colors.muted}
-                keyboardType="numbers-and-punctuation"
-                autoCapitalize="none"
-                style={s.dateInput}
-                accessibilityLabel="Date de fin au format année-mois-jour"
-              />
-            </View>
-          </View>
-        )}
-        {!!rangeError && <Text style={s.sheetError} accessibilityLiveRegion="polite">{rangeError}</Text>}
-        <Pressable style={s.sheetPrimaryButton} onPress={applyPeriod} accessibilityRole="button">
-          <Text style={s.sheetPrimaryText}>Appliquer la période</Text>
-        </Pressable>
-      </SheetFrame>
-
-      <SheetFrame visible={filterSheetOpen} onClose={() => setFilterSheetOpen(false)} title="Filtrer les commandes">
-        <View style={s.filterOptions}>
-          {orderFilterOptions.map(([key, label]) => {
-            const selected = orderFilter === key;
-            return (
-              <Pressable
-                key={key}
-                style={[s.filterOption, selected && s.filterOptionSelected]}
-                onPress={() => { setOrderFilter(key); setFilterSheetOpen(false); }}
-                accessibilityRole="button"
-                accessibilityState={{ selected }}
-              >
-                <Text style={[s.filterOptionText, selected && s.filterOptionTextSelected]}>{label}</Text>
-                <Ionicons name={selected ? 'checkmark-circle' : 'ellipse-outline'} size={20} color={selected ? colors.forest : colors.muted} />
-              </Pressable>
-            );
-          })}
-        </View>
-      </SheetFrame>
-
-      <SheetFrame visible={infoSheetOpen} onClose={() => setInfoSheetOpen(false)} title="À propos des statistiques">
-        <ScrollView style={s.infoScroll} contentContainerStyle={s.infoContent}>
-          <Text style={s.infoParagraph}>Les statistiques sont calculées à partir des produits, commandes et publicités enregistrés pour la boutique sélectionnée.</Text>
-          <Text style={s.infoParagraph}>Le volume des commandes exclut les commandes annulées. Les revenus ne comptent que les paiements vérifiés.</Text>
-          <Text style={s.infoParagraph}>Les visites et le bénéfice restent indisponibles tant que l’application ne collecte pas les visites et les coûts d’achat.</Text>
-          <Text style={s.infoParagraph}>Le classement des pays apparaît uniquement si les commandes contiennent un pays renseigné.</Text>
-        </ScrollView>
-        <Pressable
-          style={[s.sheetPrimaryButton, (!stats.filteredOrders.length || exporting) && s.exportDisabled]}
-          onPress={exportOrders}
-          disabled={!stats.filteredOrders.length || exporting}
-          accessibilityRole="button"
-        >
-          <Ionicons name="download-outline" size={18} color={colors.white} />
-          <Text style={s.sheetPrimaryText}>{exporting ? 'Préparation…' : 'Télécharger les commandes CSV'}</Text>
-        </Pressable>
-      </SheetFrame>
     </SellerPage>
   );
 }
 
 const s = StyleSheet.create({
+  fixedHeader: { backgroundColor: colors.white, borderBottomWidth: 1, borderBottomColor: '#E4E6E5' },
   pageContent: { alignSelf: 'center', gap: 14, paddingBottom: 24 },
-  header: { minHeight: 46, flexDirection: 'row', alignItems: 'center', gap: 6 },
-  headerIconButton: { width: 34, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: colors.white },
-  headerLogo: { width: 48, height: 28 },
-  headerTitleWrap: { flex: 1, minWidth: 0 },
-  headerTitle: { color: colors.forest, fontSize: 18, fontWeight: '900' },
+  header: { minHeight: 62, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 2 },
+  headerBackButton: { width: 38, height: 42, alignItems: 'flex-start', justifyContent: 'center' },
+  headerSide: { width: 106, flexDirection: 'row', alignItems: 'center' },
+  headerActions: { width: 106, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 3 },
+  headerIconButton: { width: 32, height: 38, alignItems: 'center', justifyContent: 'center' },
+  headerTitle: { flex: 1, color: colors.forest, fontSize: 21, fontWeight: '800', textAlign: 'center' },
+  quickFilters: { minHeight: 52, flexDirection: 'row', alignItems: 'stretch', borderTopWidth: 1, borderTopColor: '#F0F1F0' },
+  quickFilter: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3, borderRightWidth: 1, borderRightColor: '#E3E5E4' },
+  quickFilterText: { color: '#666B68', fontSize: 13, fontWeight: '700', textAlign: 'center' },
+  quickFilterTextActive: { color: '#229E62' },
+  quickFilterIndicator: { position: 'absolute', right: 0, bottom: 0, left: 0, height: 2, backgroundColor: '#229E62' },
+  quickFilterMenu: { width: 40, alignItems: 'center', justifyContent: 'center' },
   intro: { gap: 3, paddingBottom: 2 },
   subtitle: { color: colors.forest, fontSize: 15, fontWeight: '800' },
   periodCaption: { color: colors.muted, fontSize: 12 },
+  inlinePanel: { gap: 10, padding: 13, borderRadius: 14, borderWidth: 1, borderColor: '#E2E7E3', backgroundColor: '#F8FAF8' },
+  inlinePanelTitle: { color: colors.forest, fontSize: 14, fontWeight: '900' },
   metricsGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 10 },
-  metricCard: { minHeight: 128, justifyContent: 'space-between', padding: 16, borderRadius: 22, backgroundColor: colors.forest },
+  metricCard: { minHeight: 130, justifyContent: 'space-between', padding: 16, borderRadius: 22, backgroundColor: colors.forest },
   metricCardTop: { height: 29, justifyContent: 'center' },
   metricValue: { color: colors.white, fontSize: 21, fontWeight: '900' },
   unavailableValue: { color: '#58615D' },
   metricLabel: { color: '#9FB4A7', fontSize: 13, fontWeight: '600' },
   metricFoot: { color: '#B9C9BF', fontSize: 10, marginTop: 2 },
   secondaryMetrics: { flexDirection: 'row', gap: 10 },
-  visitorCard: { minHeight: 113, justifyContent: 'space-between', padding: 15, borderRadius: 21, backgroundColor: '#FFF0D7', borderWidth: 1, borderColor: '#F6E4C6' },
-  profitCard: { minHeight: 113, justifyContent: 'space-between', padding: 15, borderRadius: 21, backgroundColor: '#F0E9FF', borderWidth: 1, borderColor: '#E5D9FA' },
+  visitorCard: { minHeight: 146, justifyContent: 'space-between', padding: 15, borderRadius: 21, backgroundColor: '#FFF0D7', borderWidth: 1, borderColor: '#F6E4C6' },
+  profitCard: { minHeight: 146, justifyContent: 'space-between', padding: 15, borderRadius: 21, backgroundColor: '#F0E9FF', borderWidth: 1, borderColor: '#E5D9FA' },
   lightMetricValue: { color: '#28342E' },
   lightMetricLabel: { color: '#4F5A53' },
   lightMetricFoot: { color: '#7D867F' },
@@ -604,13 +633,7 @@ const s = StyleSheet.create({
   countryCount: { color: colors.muted, fontSize: 11, fontWeight: '700' },
   countryEmpty: { minHeight: 73, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, paddingHorizontal: 10 },
   countryEmptyText: { maxWidth: 300, flex: 1, color: colors.muted, fontSize: 12, lineHeight: 17 },
-  sheetOverlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(13,35,27,0.38)' },
-  sheet: { width: '100%', maxWidth: 560, alignSelf: 'center', maxHeight: '86%', paddingHorizontal: 20, paddingTop: 10, paddingBottom: 24, borderTopLeftRadius: 25, borderTopRightRadius: 25, backgroundColor: colors.white },
-  sheetHandle: { alignSelf: 'center', width: 42, height: 4, borderRadius: 3, backgroundColor: '#D7DED9', marginBottom: 15 },
-  sheetHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 16 },
-  sheetTitle: { color: colors.forest, fontSize: 18, fontWeight: '900' },
-  sheetClose: { width: 35, height: 35, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: colors.softGreen },
-  optionGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 16 },
+  optionGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   optionPill: { minHeight: 39, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 13, borderRadius: 20, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white },
   optionPillActive: { borderColor: colors.forest, backgroundColor: colors.forest },
   optionPillText: { color: colors.forest, fontSize: 12, fontWeight: '700' },
@@ -619,16 +642,14 @@ const s = StyleSheet.create({
   dateField: { flex: 1, gap: 6 },
   dateLabel: { color: colors.forest, fontSize: 12, fontWeight: '800' },
   dateInput: { minHeight: 47, paddingHorizontal: 12, borderRadius: 13, borderWidth: 1, borderColor: colors.line, color: colors.forest, fontSize: 14 },
-  sheetError: { color: '#B33D43', fontSize: 12, marginBottom: 10 },
-  sheetPrimaryButton: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 15, backgroundColor: colors.forest, marginTop: 5 },
+  sheetError: { color: '#B33D43', fontSize: 12 },
+  inlineApplyButton: { minHeight: 42, alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 16, borderRadius: 12, backgroundColor: colors.forest },
   exportDisabled: { opacity: 0.48 },
-  sheetPrimaryText: { color: colors.white, fontSize: 14, fontWeight: '900' },
+  inlineApplyText: { color: colors.white, fontSize: 13, fontWeight: '900' },
   filterOptions: { gap: 6 },
   filterOption: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12, borderRadius: 13, backgroundColor: '#F7F9F7' },
   filterOptionSelected: { backgroundColor: '#EAF4ED' },
   filterOptionText: { color: colors.forest, fontSize: 13, fontWeight: '600' },
   filterOptionTextSelected: { fontWeight: '900' },
-  infoScroll: { maxHeight: 350 },
-  infoContent: { gap: 12, paddingBottom: 8 },
   infoParagraph: { color: '#526159', fontSize: 13, lineHeight: 20 },
 });

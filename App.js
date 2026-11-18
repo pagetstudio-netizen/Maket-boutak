@@ -129,7 +129,7 @@ export default function App() {
           <Stack.Screen name="SellerReviews" component={SellerReviews} options={T('Avis clients')} />
           <Stack.Screen name="SellerTransactions" component={SellerTransactions} options={T('Mes commandes')} />
           <Stack.Screen name="SellerWallet" component={SellerWallet} options={T('Transactions et retraits')} />
-          <Stack.Screen name="SellerAnalytics" component={SellerAnalyticsScreen} options={T('Statistiques')} />
+          <Stack.Screen name="SellerAnalytics" component={SellerAnalyticsScreen} options={NH} />
           <Stack.Screen name="SellerTools" component={SellerTools} options={T('Menu vendeur')} />
           <Stack.Screen name="Livreur" component={CourierScreen} options={T('Espace livreur')} />
         </Stack.Navigator>

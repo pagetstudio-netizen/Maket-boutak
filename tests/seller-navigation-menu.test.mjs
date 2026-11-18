@@ -39,11 +39,12 @@ test('seller menu groups existing links and keeps responsive drawer sizing and r
   assert.match(source, /drawerLinks\.slice\(0, 8\)/);
   assert.match(source, /drawerLinks\.slice\(8, 13\)/);
   assert.match(source, /drawerLinks\.slice\(13\)/);
-  assert.match(source, /Math\.min\(width \* 0\.82, 380\)/);
+  assert.match(source, /Math\.min\(width \* 0\.72, 420\)/);
   assert.match(source, /import \{ Ionicons \} from '@expo\/vector-icons'/);
   assert.match(source, /source=\{require\('\.\.\/\.\.\/assets\/teko-logo\.png'\)\}/);
   assert.match(source, /selected && s\.drawerItemSelected/);
-  assert.match(source, /drawerOverlay:.*rgba\(18,20,22,0\.66\)/);
-  assert.match(source, /drawerItemSelected: \{ borderColor: colors\.green, backgroundColor: colors\.green \}/);
-  assert.match(source, /android_ripple=\{\{ color: selected \? '#A7E853' : '#E8ECEE' \}\}/);
+  assert.match(source, /drawerOverlay:.*rgba\(18,24,21,0\.38\)/);
+  assert.match(source, /drawerItemSelected: \{ backgroundColor: '#EAF4ED' \}/);
+  assert.match(source, /drawerItem: \{ minHeight: 47, flexDirection: 'row', alignItems: 'center', gap: 13, paddingHorizontal: 12, borderRadius: 12, backgroundColor: 'transparent' \}/);
+  assert.match(source, /android_ripple=\{\{ color: selected \? '#D5EADC' : '#EEF1EF' \}\}/);
 });

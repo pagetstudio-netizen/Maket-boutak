@@ -95,6 +95,9 @@ test('statistics replaces the monthly report navigation and shows empty states f
   assert.match(source, /Aucun revenu confirmé/);
   assert.match(source, /Aucun pays n’est renseigné/);
   assert.match(source, /Télécharger les commandes CSV/);
-  assert.match(appSource, /name="SellerAnalytics" component=\{SellerAnalyticsScreen\} options=\{T\('Statistiques'\)\}/);
+  assert.match(source, /quickFilters/);
+  assert.match(source, /togglePanel\('filters'\)/);
+  assert.doesNotMatch(source, /<Modal|SheetFrame/);
+  assert.match(appSource, /name="SellerAnalytics" component=\{SellerAnalyticsScreen\} options=\{NH\}/);
   assert.doesNotMatch(appSource, /SellerReports|Rapport mensuel/);
 });

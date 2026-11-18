@@ -37,7 +37,7 @@ export function SellerPage({ children, navigation, active, user, shop, shops = [
   const [shopPickerOpen, setShopPickerOpen] = useState(false);
   const drawerX = useRef(new Animated.Value(-380)).current;
   const isDashboard = active === 'dashboard';
-  const drawerWidth = Math.min(width * 0.82, 380);
+  const drawerWidth = Math.min(width * 0.72, 420);
   const navigationState = navigation?.getState?.();
   const currentRoute = navigationState?.routes?.[navigationState.index]?.name;
 
@@ -144,7 +144,7 @@ export function SellerPage({ children, navigation, active, user, shop, shops = [
               <View style={s.drawerBrandBar}>
                 <Image source={require('../../assets/teko-logo.png')} style={s.drawerLogo} resizeMode="contain" accessibilityLabel="TEKO MARKET" />
                 <Pressable style={s.drawerCloseButton} onPress={closeDrawer} accessibilityRole="button" accessibilityLabel="Fermer le menu">
-                  <Ionicons name="close" size={22} color={colors.white} />
+                  <Ionicons name="close" size={23} color={colors.forest} />
                 </Pressable>
               </View>
               <View style={s.drawerShopCard}>
@@ -170,7 +170,7 @@ export function SellerPage({ children, navigation, active, user, shop, shops = [
                             selected && s.drawerItemSelected,
                             pressed && (selected ? s.drawerItemSelectedPressed : s.drawerItemPressed),
                           ]}
-                          android_ripple={{ color: selected ? '#A7E853' : '#E8ECEE' }}
+                          android_ripple={{ color: selected ? '#D5EADC' : '#EEF1EF' }}
                           onPress={() => navigateFromDrawer(route)}
                           accessibilityRole="button"
                           accessibilityLabel={label}
@@ -316,26 +316,26 @@ const s = StyleSheet.create({
   dashboardHeaderTitle: { color: colors.forest, fontSize: 12, fontWeight: '900' },
   dashboardHelpButton: { width: 43, height: 43, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
   dashboardNotificationButton: { width: 43, height: 43, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
-  drawerOverlay: { flex: 1, flexDirection: 'row', backgroundColor: 'rgba(18,20,22,0.66)' },
-  drawerPanel: { maxWidth: 380, height: '100%', paddingBottom: 8, borderTopRightRadius: 22, borderBottomRightRadius: 22, backgroundColor: '#F5F6F7', elevation: 20, shadowColor: '#101214', shadowOffset: { width: 5, height: 0 }, shadowOpacity: 0.28, shadowRadius: 18 },
-  drawerTopAccent: { height: 5, borderTopRightRadius: 22, backgroundColor: '#1C1F22' },
-  drawerBrandBar: { minHeight: 80, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 17, paddingTop: 5, paddingBottom: 5, backgroundColor: colors.white },
-  drawerLogo: { width: 145, height: 70 },
-  drawerCloseButton: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 19, backgroundColor: '#1C1F22' },
-  drawerShopCard: { minHeight: 70, flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 14, marginTop: 13, marginBottom: 8, padding: 11, borderRadius: 17, borderWidth: 1, borderColor: '#E5E8EA', backgroundColor: colors.white, elevation: 1, shadowColor: '#131719', shadowOpacity: 0.06, shadowRadius: 5, shadowOffset: { width: 0, height: 2 } },
+  drawerOverlay: { flex: 1, flexDirection: 'row', backgroundColor: 'rgba(18,24,21,0.38)' },
+  drawerPanel: { maxWidth: 420, height: '100%', paddingBottom: 8, borderBottomRightRadius: 21, backgroundColor: colors.white, elevation: 18, shadowColor: '#101814', shadowOffset: { width: 5, height: 0 }, shadowOpacity: 0.2, shadowRadius: 15 },
+  drawerTopAccent: { height: 5, backgroundColor: '#36B56A' },
+  drawerBrandBar: { minHeight: 83, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 19, paddingTop: 4, paddingBottom: 4, backgroundColor: colors.white },
+  drawerLogo: { width: 170, height: 58 },
+  drawerCloseButton: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 19, backgroundColor: colors.white },
+  drawerShopCard: { minHeight: 72, flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 14, marginTop: 8, marginBottom: 13, paddingHorizontal: 12, paddingVertical: 9, borderRadius: 15, borderWidth: 1, borderColor: '#E8EBE9', backgroundColor: '#FBFCFB' },
   drawerMark: { width: 42, height: 42, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.softGreen },
   drawerHeadingCopy: { flex: 1, minWidth: 0, gap: 3 },
   drawerEyebrow: { color: '#7C8589', fontSize: 9, fontWeight: '900', letterSpacing: 1.05 },
   drawerTitle: { color: '#1D2225', fontSize: 15, fontWeight: '800' },
-  drawerContent: { paddingHorizontal: 13, paddingTop: 2, paddingBottom: 22 },
-  drawerSection: { gap: 5, marginBottom: 10 },
-  drawerSectionTitle: { color: '#767F83', fontSize: 10, fontWeight: '800', letterSpacing: 1.15, marginTop: 9, marginBottom: 4, paddingHorizontal: 11 },
-  drawerItem: { minHeight: 47, flexDirection: 'row', alignItems: 'center', gap: 13, marginBottom: 1, paddingHorizontal: 12, borderRadius: 14, borderWidth: 1, borderColor: '#EAECED', backgroundColor: colors.white },
-  drawerItemSelected: { borderColor: colors.green, backgroundColor: colors.green },
-  drawerItemPressed: { backgroundColor: '#E8ECEE' },
-  drawerItemSelectedPressed: { backgroundColor: '#A7E853' },
-  drawerItemLabel: { flex: 1, color: '#465156', fontSize: 14, fontWeight: '600' },
-  drawerItemLabelSelected: { color: '#17211A', fontWeight: '800' },
+  drawerContent: { paddingHorizontal: 15, paddingTop: 0, paddingBottom: 22 },
+  drawerSection: { gap: 1, marginBottom: 14 },
+  drawerSectionTitle: { color: '#858D89', fontSize: 10, fontWeight: '700', letterSpacing: 1.05, marginTop: 8, marginBottom: 7, paddingHorizontal: 12 },
+  drawerItem: { minHeight: 47, flexDirection: 'row', alignItems: 'center', gap: 13, paddingHorizontal: 12, borderRadius: 12, backgroundColor: 'transparent' },
+  drawerItemSelected: { backgroundColor: '#EAF4ED' },
+  drawerItemPressed: { backgroundColor: '#F3F6F4' },
+  drawerItemSelectedPressed: { backgroundColor: '#DFEFE3' },
+  drawerItemLabel: { flex: 1, color: '#4E5C55', fontSize: 14, fontWeight: '500' },
+  drawerItemLabelSelected: { color: '#27754B', fontWeight: '700' },
   shopModalRoot: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(10,24,18,0.42)' },
   shopSheet: { maxHeight: '78%', paddingHorizontal: 18, paddingTop: 10, paddingBottom: 24, borderTopLeftRadius: 26, borderTopRightRadius: 26, backgroundColor: colors.white },
   sheetHandle: { alignSelf: 'center', width: 42, height: 4, borderRadius: 3, backgroundColor: '#CFD8D1', marginBottom: 14 },
