@@ -59,14 +59,14 @@ export function SellerAds({ navigation }) {
   );
   return (
     <Page navigation={navigation}>
-      <View style={s.hero}><Ionicons name="megaphone" size={34} color={colors.green} /><Text style={{ color: colors.white, fontSize: 20, fontWeight: '800' }}>TEKO Ads</Text><Text style={{ color: colors.muted, textAlign: 'center' }}>Mettez vos produits en avant sur l'accueil.</Text></View>
+      <View style={s.hero}><Ionicons name="megaphone" size={34} color={colors.green} /><Text style={{ color: colors.white, fontSize: 20, fontWeight: '800' }}>TEKO Ads</Text><Text style={{ color: '#DDE9E1', textAlign: 'center' }}>Mettez vos produits en avant sur l'accueil.</Text></View>
       {mine.length === 0 ? <View style={{ alignItems: 'center', gap: 8 }}><EmptyStateIllustration variant="default" width={160} height={120} /><Note t="Publiez d'abord un produit pour le promouvoir." /></View> : <>
         <SelectField label="Produit à promouvoir" value={pid} options={mine.map((product) => ({ value: product.id, label: product.name }))} onChange={setPid} placeholder="Choisir un produit" searchable />
         <SelectField label="Durée de la campagne" value={plan} options={plans.map(([duration, price], index) => ({ value: index, label: duration, description: fcfa(price) }))} onChange={setPlan} />
         <Pay m={m} setM={setM} n={n} setN={setN} />
         <Btn t={`Payer ${fcfa(plans[plan][1])}`} icon="rocket-outline" style={{ opacity: pid && n.length >= 8 ? 1 : 0.4 }} onPress={() => pid && n.length >= 8 && promote(pid, plans[plan][2], plans[plan][1])} /></>}
       {sv.ads.length > 0 && <Text style={s.lab}>Campagnes actives</Text>}
-      {sv.ads.map((a) => <View key={a.id} style={s.card}><Ionicons name="megaphone-outline" size={22} /><View style={{ flex: 1 }}><Text style={{ fontWeight: '700' }}>{a.name}</Text><Text style={{ color: colors.muted }}>{a.days} jours • {fcfa(a.price)}</Text></View><Pressable onPress={() => confirmAction({ title: 'Arrêter cette publicité ?', message: `La campagne « ${a.name} » sera retirée des publicités actives.`, confirmLabel: 'Arrêter', icon: 'megaphone-outline', onConfirm: () => stopAd(a.id) })} accessibilityRole="button" accessibilityLabel={`Arrêter la publicité ${a.name}`}><Text style={{ fontWeight: '700', color: '#E11D48' }}>Arrêter</Text></Pressable></View>)}
+      {sv.ads.map((a) => <View key={a.id} style={s.card}><Ionicons name="megaphone-outline" size={22} color={colors.forest} /><View style={{ flex: 1 }}><Text style={{ fontWeight: '700', color: colors.forest }}>{a.name}</Text><Text style={{ color: colors.muted }}>{a.days} jours • {fcfa(a.price)}</Text></View><Pressable onPress={() => confirmAction({ title: 'Arrêter cette publicité ?', message: `La campagne « ${a.name} » sera retirée des publicités actives.`, confirmLabel: 'Arrêter', icon: 'megaphone-outline', onConfirm: () => stopAd(a.id) })} accessibilityRole="button" accessibilityLabel={`Arrêter la publicité ${a.name}`}><Text style={{ fontWeight: '700', color: '#B33D43' }}>Arrêter</Text></Pressable></View>)}
     </Page>
   );
 }
@@ -78,12 +78,12 @@ export function SellerCert({ navigation }) {
   const ready = checks.every((c) => c[1]);
   return (
     <Page navigation={navigation}>
-      <View style={s.hero}><MaterialIcons name="verified" size={44} color="#60A5FA" /><Text style={{ color: colors.white, fontSize: 20, fontWeight: '800' }}>Vendeur certifié</Text><Text style={{ color: colors.green, fontSize: 22, fontWeight: '900' }}>5 000 FCFA / mois</Text></View>
+      <View style={s.hero}><MaterialIcons name="verified" size={44} color={colors.green} /><Text style={{ color: colors.white, fontSize: 20, fontWeight: '800' }}>Vendeur certifié</Text><Text style={{ color: colors.green, fontSize: 22, fontWeight: '900' }}>5 000 FCFA / mois</Text></View>
       {sv.cert ? <>
-        <View style={[s.card, { backgroundColor: '#EFF6FF', borderColor: '#BFDBFE' }]}><MaterialIcons name="verified" size={28} color="#2563EB" /><View style={{ flex: 1 }}><Text style={{ fontWeight: '800', color: '#1D4ED8' }}>Certification active</Text><Text style={{ color: colors.muted }}>Prochain renouvellement : {sv.cert}</Text></View></View>
+        <View style={[s.card, { backgroundColor: colors.softGreen, borderColor: '#D5E8C8' }]}><MaterialIcons name="verified" size={28} color={colors.forest} /><View style={{ flex: 1 }}><Text style={{ fontWeight: '800', color: colors.forest }}>Certification active</Text><Text style={{ color: colors.muted }}>Prochain renouvellement : {sv.cert}</Text></View></View>
         <Btn light t="Résilier l'abonnement" icon="close-circle-outline" onPress={cancelCert} /></> : <>
         <Text style={s.lab}>Conditions requises</Text>
-        {checks.map(([t, ok]) => <View key={t} style={s.card}><Ionicons name={ok ? 'checkmark-circle' : 'ellipse-outline'} size={24} color={ok ? '#0BBE55' : colors.muted} /><Text style={{ flex: 1 }}>{t}</Text></View>)}
+        {checks.map(([t, ok]) => <View key={t} style={s.card}><Ionicons name={ok ? 'checkmark-circle' : 'ellipse-outline'} size={24} color={ok ? '#188B62' : colors.muted} /><Text style={{ flex: 1, color: colors.forest }}>{t}</Text></View>)}
         <Pay m={m} setM={setM} n={n} setN={setN} />
         <Btn t="Payer 5 000 FCFA" icon="card-outline" style={{ opacity: ready && n.length >= 8 ? 1 : 0.4 }} onPress={() => ready && n.length >= 8 && subscribeCert()} /></>}
     </Page>
@@ -99,7 +99,7 @@ export function SellerReviews({ navigation }) {
     .map((review) => ({ p: sellerProducts.get(String(review.productId)), review }));
   return (
     <Page navigation={navigation}>{list.length === 0 && <View style={{ alignItems: 'center', gap: 8, paddingVertical: 12 }}><EmptyStateIllustration variant="default" width={170} height={125} /><Note t="Aucun avis client pour le moment. Les avis de vos acheteurs apparaîtront ici." /></View>}
-      {list.map(({ p, review }) => <View key={review.id} style={s.card}><View style={{ flex: 1, gap: 4 }}><Text style={{ fontWeight: '700' }}>{review.buyerName} • {review.rating}/5</Text><Text style={{ color: colors.muted }}>{review.comment || 'Note laissée sans commentaire.'}</Text><Text style={{ fontSize: 12 }}>{p.name} · Achat vérifié · {review.orderId}</Text></View></View>)}</Page>
+      {list.map(({ p, review }) => <View key={review.id} style={s.card}><View style={{ flex: 1, gap: 4 }}><Text style={{ fontWeight: '700', color: colors.forest }}>{review.buyerName} • {review.rating}/5</Text><Text style={{ color: colors.muted }}>{review.comment || 'Note laissée sans commentaire.'}</Text><Text style={{ fontSize: 12, color: colors.forest }}>{p.name} · Achat vérifié · {review.orderId}</Text></View></View>)}</Page>
   );
 }
 const s = StyleSheet.create({
