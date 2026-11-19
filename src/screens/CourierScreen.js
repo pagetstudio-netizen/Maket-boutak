@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { View, Text, TextInput, Switch, Pressable, ScrollView, StyleSheet, AppState } from 'react-native';
+import { View, Text, TextInput, Switch, ScrollView, StyleSheet, AppState } from 'react-native';
+import { Pressable } from '../TekoPressable';
 import { Ionicons } from '@expo/vector-icons';
 import * as Location from 'expo-location';
 import { useFocusEffect } from '@react-navigation/native';

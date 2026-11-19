@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
-import { Animated, Image, Modal, ScrollView, Text, TextInput, View, Pressable, StyleSheet, useWindowDimensions } from 'react-native';
+import { Animated, Image, Modal, ScrollView, Text, TextInput, View, StyleSheet, useWindowDimensions } from 'react-native';
+import { Pressable } from '../TekoPressable';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme';
@@ -7,7 +8,7 @@ import { colors } from '../theme';
 const drawerLinks = [
   ['grid-outline', 'Tableau de bord', 'Vendeur'],
   ['receipt-outline', 'Commandes', 'SellerTransactions'],
-  ['wallet-outline', 'Transactions et retraits', 'SellerWallet'],
+  ['wallet-outline', 'Historique des transactions', 'SellerWallet'],
   ['storefront-outline', 'Ma boutique', 'SellerShop'],
   ['location-outline', 'Localisations', 'SellerLocations'],
   ['options-outline', 'Compléter ma boutique', 'SellerShopDetails'],

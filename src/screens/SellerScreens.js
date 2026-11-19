@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { View, Text, TextInput, Pressable, StyleSheet } from 'react-native';
+import { View, Text, TextInput, StyleSheet } from 'react-native';
+import { Pressable } from '../TekoPressable';
 import { Ionicons, MaterialIcons } from '@expo/vector-icons';
 import { colors, accent } from '../theme';
 import { products, fcfa } from '../demo';

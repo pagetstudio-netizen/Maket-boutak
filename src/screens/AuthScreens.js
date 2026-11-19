@@ -4,7 +4,6 @@ import {
   Image,
   Modal,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -12,6 +11,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import { Pressable } from '../TekoPressable';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -167,8 +167,8 @@ function GoogleButton({ navigation }) {
         <Text style={g.btnText}>Continuer avec Google</Text>
       </Pressable>
       <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
-        <Pressable style={g.backdrop} onPress={() => setOpen(false)}>
-          <Pressable style={[g.sheet, { paddingBottom: Math.max(24, insets.bottom + 18) }]} onPress={(event) => event.stopPropagation()}>
+        <Pressable style={g.backdrop} onPress={() => setOpen(false)} feedback={false}>
+          <Pressable style={[g.sheet, { paddingBottom: Math.max(24, insets.bottom + 18) }]} onPress={(event) => event.stopPropagation()} feedback={false}>
             <View style={g.grip} />
             <Text style={g.kicker}>CONNEXION LOCALE</Text>
             <Text style={g.title}>Choisir un compte</Text>

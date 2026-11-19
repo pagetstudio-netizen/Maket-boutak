@@ -1,6 +1,5 @@
 import React, { useMemo, useState } from 'react';
 import {
-  Pressable,
   Platform,
   StyleSheet,
   Text,
@@ -8,6 +7,7 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
+import { Pressable } from '../TekoPressable';
 import { Ionicons } from '@expo/vector-icons';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';

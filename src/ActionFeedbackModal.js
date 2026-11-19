@@ -1,5 +1,6 @@
 import React from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, StyleSheet, Text, View } from 'react-native';
+import { Pressable } from './TekoPressable';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from './theme';
 

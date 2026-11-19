@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { View, Text, TextInput, FlatList, Pressable, ScrollView, Switch, StyleSheet, Platform, Linking } from 'react-native';
+import { View, Text, TextInput, FlatList, ScrollView, Switch, StyleSheet, Platform, Linking } from 'react-native';
+import { Pressable } from '../TekoPressable';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as Notifications from 'expo-notifications';

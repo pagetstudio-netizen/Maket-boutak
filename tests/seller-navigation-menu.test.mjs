@@ -7,7 +7,7 @@ const source = readFileSync(new URL('../src/screens/SellerShared.js', import.met
 const expectedLinks = [
   ['grid-outline', 'Tableau de bord', 'Vendeur'],
   ['receipt-outline', 'Commandes', 'SellerTransactions'],
-  ['wallet-outline', 'Transactions et retraits', 'SellerWallet'],
+  ['wallet-outline', 'Historique des transactions', 'SellerWallet'],
   ['storefront-outline', 'Ma boutique', 'SellerShop'],
   ['location-outline', 'Localisations', 'SellerLocations'],
   ['options-outline', 'Compléter ma boutique', 'SellerShopDetails'],

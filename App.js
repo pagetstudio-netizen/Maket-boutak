@@ -127,8 +127,8 @@ export default function App() {
           <Stack.Screen name="SellerAds" component={SellerAds} options={T('TEKO Ads')} />
           <Stack.Screen name="SellerCodes" component={SellerCodes} options={T('Codes de réduction')} />
           <Stack.Screen name="SellerReviews" component={SellerReviews} options={T('Avis clients')} />
-          <Stack.Screen name="SellerTransactions" component={SellerTransactions} options={T('Mes commandes')} />
-          <Stack.Screen name="SellerWallet" component={SellerWallet} options={T('Transactions et retraits')} />
+          <Stack.Screen name="SellerTransactions" component={SellerTransactions} options={NH} />
+          <Stack.Screen name="SellerWallet" component={SellerWallet} options={NH} />
           <Stack.Screen name="SellerAnalytics" component={SellerAnalyticsScreen} options={NH} />
           <Stack.Screen name="SellerTools" component={SellerTools} options={T('Menu vendeur')} />
           <Stack.Screen name="Livreur" component={CourierScreen} options={T('Espace livreur')} />

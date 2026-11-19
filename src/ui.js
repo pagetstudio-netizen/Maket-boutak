@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, TextInput, Image, Modal, Pressable, ScrollView, StyleSheet } from 'react-native';
+import { View, Text, TextInput, Image, Modal, ScrollView, StyleSheet } from 'react-native';
+import { Pressable } from './TekoPressable';
 import { Ionicons, MaterialIcons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
