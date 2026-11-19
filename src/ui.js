@@ -104,12 +104,31 @@ export function Img({ uri, icon = 'image-outline', style, size = 44, n = 0, prev
     </>
   );
 }
-export const Btn = ({ t, onPress, light, icon, style }) => (
-  <Pressable onPress={onPress} style={[u.btn, light && u.light, style]}>
-    {icon && <Ionicons name={icon} size={18} color={light ? colors.black : colors.green} />}
-    <Text style={[u.btnT, light && { color: colors.black }]}>{t}</Text>
-  </Pressable>
-);
+const buttonTones = {
+  blue: { solid: '#477A86', solidText: colors.white, light: '#E2EEF0', lightText: '#315F69' },
+  orange: { solid: '#B9622C', solidText: colors.white, light: '#FBE8D9', lightText: '#965020' },
+  red: { solid: '#B8434A', solidText: colors.white, light: '#FCE8E9', lightText: '#9F3339' },
+  violet: { solid: '#716194', solidText: colors.white, light: '#EEE9F5', lightText: '#5D4D7B' },
+};
+
+export const Btn = ({ t, onPress, light, icon, style, tone }) => {
+  const palette = buttonTones[tone];
+  const foreground = palette ? (light ? palette.lightText : palette.solidText) : light ? colors.black : colors.green;
+  return (
+    <Pressable
+      onPress={onPress}
+      style={[
+        u.btn,
+        light && u.light,
+        palette && { backgroundColor: light ? palette.light : palette.solid },
+        style,
+      ]}
+    >
+      {icon && <Ionicons name={icon} size={18} color={foreground} />}
+      <Text style={[u.btnT, { color: foreground }]}>{t}</Text>
+    </Pressable>
+  );
+};
 export function confirmAction({
   title,
   message,

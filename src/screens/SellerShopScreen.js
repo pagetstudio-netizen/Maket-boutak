@@ -239,12 +239,13 @@ export function SellerShop({ navigation, route }) {
           t={stepIndex === steps.length - 1 ? (shop ? 'Enregistrer' : 'Créer la boutique') : 'Continuer'}
           icon={stepIndex === steps.length - 1 ? 'checkmark' : 'arrow-forward'}
           onPress={continueStep}
+          tone="blue"
           style={s.actionButton}
         />
       </View>
       <Text style={s.footer}>La région, les villes et les réseaux sociaux se règlent après la création.</Text>
       {shop && (
-        <Btn light t="Configurer les localisations et les réseaux" icon="location-outline" onPress={() => navigation.navigate('SellerShopDetails')} />
+        <Btn light tone="blue" t="Configurer les localisations et les réseaux" icon="location-outline" onPress={() => navigation.navigate('SellerShopDetails')} />
       )}
     </SellerPage>
   );

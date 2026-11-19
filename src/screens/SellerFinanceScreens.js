@@ -457,22 +457,22 @@ export function SellerWallet({ navigation }) {
         <Text style={s.walletHeroHint}>Uniquement après paiement vérifié et confirmation de réception.</Text>
       </View>
       <View style={s.walletCards}>
-        <View style={s.walletCard}>
+        <View style={[s.walletCard, s.walletCardGreen]}>
           <Text style={s.cardLabel}>Paiements vérifiés</Text>
           <Text style={s.cardAmount}>{fcfa(summary.paid)}</Text>
           <Text style={s.cardFoot}>{summary.paidCount} commande{summary.paidCount === 1 ? '' : 's'}</Text>
         </View>
-        <View style={s.walletCard}>
+        <View style={[s.walletCard, s.walletCardOrange]}>
           <Text style={s.cardLabel}>En attente du client</Text>
           <Text style={s.cardAmount}>{fcfa(summary.pending)}</Text>
           <Text style={s.cardFoot}>{summary.pendingCount} paiement{summary.pendingCount === 1 ? '' : 's'} payé{summary.pendingCount === 1 ? '' : 's'}</Text>
         </View>
-        <View style={s.walletCard}>
+        <View style={[s.walletCard, s.walletCardBlue]}>
           <Text style={s.cardLabel}>Demandes en cours</Text>
           <Text style={s.cardAmount}>{fcfa(summary.reserved)}</Text>
           <Text style={s.cardFoot}>Montant réservé</Text>
         </View>
-        <View style={s.walletCard}>
+        <View style={[s.walletCard, s.walletCardRed]}>
           <Text style={s.cardLabel}>Déjà retiré</Text>
           <Text style={s.cardAmount}>{fcfa(summary.withdrawn)}</Text>
           <Text style={s.cardFoot}>{summary.withdrawalCount} opération{summary.withdrawalCount === 1 ? '' : 's'} enregistrée{summary.withdrawalCount === 1 ? '' : 's'}</Text>
@@ -482,9 +482,9 @@ export function SellerWallet({ navigation }) {
         Une commande seule ne prouve pas qu’un paiement a été reçu. Les fonds restent en attente jusqu’à la confirmation explicite du client; aucun rappel ne libère l’argent automatiquement.
       </SellerNotice>
       <Pressable disabled={summary.available <= 0} onPress={requestWithdrawal} style={[s.withdrawButton, summary.available <= 0 && s.withdrawDisabled]} accessibilityRole="button">
-        <Ionicons name="arrow-up-circle-outline" size={20} color={summary.available > 0 ? colors.green : colors.muted} />
+        <Ionicons name="arrow-up-circle-outline" size={20} color={summary.available > 0 ? colors.white : colors.muted} />
         <Text style={[s.withdrawText, summary.available <= 0 && { color: colors.muted }]}>Demander un retrait</Text>
-        <Ionicons name="chevron-forward" size={18} color={summary.available > 0 ? colors.green : colors.muted} />
+        <Ionicons name="chevron-forward" size={18} color={summary.available > 0 ? colors.white : colors.muted} />
       </Pressable>
       {!!message && <Text style={s.exportMessage} accessibilityLiveRegion="polite">{message}</Text>}
 
@@ -527,7 +527,7 @@ export function SellerWallet({ navigation }) {
         title={normalizedQuery ? 'Aucune transaction trouvée' : 'Aucune transaction'}
         detail={normalizedQuery ? 'Essayez une autre référence ou un autre terme.' : 'Les paiements et les retraits apparaîtront ici.'}
       />}
-      <Btn t="Statistiques" icon="stats-chart-outline" onPress={() => navigation.navigate('SellerAnalytics')} />
+      <Btn light tone="blue" t="Statistiques" icon="stats-chart-outline" onPress={() => navigation.navigate('SellerAnalytics')} />
       <DetailSheet
         visible={Boolean(selectedTransaction)}
         title={selectedTransaction?.type === 'payment' ? 'Détails de la transaction' : 'Détails du retrait'}
@@ -586,6 +586,28 @@ const toolLinks = [
   ['Retour à la marketplace', 'storefront-outline', 'Client'],
 ];
 
+function toolAccent(route) {
+  const accents = {
+    SellerTransactions: { color: '#477A86', background: '#E2EEF0' },
+    SellerWallet: { color: '#B9622C', background: '#FBE8D9' },
+    SellerLocations: { color: '#477A86', background: '#E2EEF0' },
+    SellerShopDetails: { color: '#716194', background: '#EEE9F5' },
+    SellerProducts: { color: '#B9622C', background: '#FBE8D9' },
+    SellerStorage: { color: '#477A86', background: '#E2EEF0' },
+    SellerCodes: { color: '#B9622C', background: '#FBE8D9' },
+    Invite: { color: '#716194', background: '#EEE9F5' },
+    SellerAnalytics: { color: '#477A86', background: '#E2EEF0' },
+    SellerAds: { color: '#B9622C', background: '#FBE8D9' },
+    SellerReviews: { color: '#B9622C', background: '#FBE8D9' },
+    Certification: { color: '#477A86', background: '#E2EEF0' },
+    SellerKyc: { color: '#716194', background: '#EEE9F5' },
+    Settings: { color: '#477A86', background: '#E2EEF0' },
+    SellerPersonalInfo: { color: '#716194', background: '#EEE9F5' },
+    Client: { color: '#B9622C', background: '#FBE8D9' },
+  };
+  return accents[route] || { color: colors.forest, background: colors.softGreen };
+}
+
 export function SellerTools({ navigation }) {
   return (
     <SellerPage navigation={navigation} active="more">
@@ -605,7 +627,7 @@ export function SellerTools({ navigation }) {
             accessibilityRole="button"
             accessibilityLabel={label}
           >
-            <View style={s.toolIcon}><Ionicons name={icon} size={22} color={colors.forest} /></View>
+            <View style={[s.toolIcon, { backgroundColor: toolAccent(route).background }]}><Ionicons name={icon} size={22} color={toolAccent(route).color} /></View>
             <Text style={s.toolLabel}>{label}</Text>
             <Ionicons name="chevron-forward" size={16} color={colors.muted} />
           </Pressable>
@@ -710,8 +732,12 @@ const s = StyleSheet.create({
   walletHint: { color: colors.muted, fontSize: 12, lineHeight: 17 },
   walletHeroHint: { color: '#DDE9E1', fontSize: 10, lineHeight: 15, textAlign: 'center', maxWidth: 260 },
   walletCards: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  walletCard: { flexGrow: 1, flexBasis: '48%', minWidth: 140, gap: 6, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 16, padding: 14 },
-  withdrawButton: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 14, borderRadius: 14, backgroundColor: colors.forest },
+  walletCard: { flexGrow: 1, flexBasis: '48%', minWidth: 140, gap: 6, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 16, padding: 14, borderTopWidth: 3 },
+  walletCardGreen: { borderTopColor: '#4A9B6A' },
+  walletCardOrange: { borderTopColor: '#C8783E' },
+  walletCardBlue: { borderTopColor: '#477A86' },
+  walletCardRed: { borderTopColor: '#B8434A' },
+  withdrawButton: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 14, borderRadius: 14, backgroundColor: '#B9622C' },
   withdrawDisabled: { backgroundColor: '#E8ECE9' },
   withdrawText: { flex: 1, color: colors.white, fontSize: 13, fontWeight: '800' },
   transactionCard: { flexDirection: 'row', alignItems: 'center', gap: 9, padding: 11, borderRadius: 15, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },

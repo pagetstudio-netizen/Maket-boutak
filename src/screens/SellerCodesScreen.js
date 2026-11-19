@@ -80,7 +80,7 @@ export function SellerCodes({ navigation }) {
         <SellerNotice title="Boutique requise" tone="warning">
           Créez votre boutique avant de préparer un code de réduction.
         </SellerNotice>
-        <Btn t="Configurer ma boutique" icon="storefront-outline" onPress={() => navigation.navigate('SellerShop')} />
+        <Btn tone="blue" t="Configurer ma boutique" icon="storefront-outline" onPress={() => navigation.navigate('SellerShop')} />
       </SellerPage>
     );
   }
@@ -139,9 +139,10 @@ export function SellerCodes({ navigation }) {
       <Btn
         t={editingId ? 'Enregistrer les modifications' : 'Enregistrer le code'}
         icon="save-outline"
+        tone="orange"
         onPress={save}
       />
-      {editingId && <Btn light t="Annuler la modification" icon="close-outline" onPress={reset} />}
+      {editingId && <Btn light tone="red" t="Annuler la modification" icon="close-outline" onPress={reset} />}
 
       <SellerSectionTitle>Mes codes · {sellerCodes.length}</SellerSectionTitle>
       {sellerCodes.length === 0 ? (
@@ -161,7 +162,7 @@ export function SellerCodes({ navigation }) {
           : 'Toute la boutique';
         return (
           <View key={coupon.id} style={s.couponCard}>
-            <View style={s.tagIcon}><Ionicons name="pricetag-outline" size={20} color={colors.forest} /></View>
+            <View style={s.tagIcon}><Ionicons name="pricetag-outline" size={20} color="#965020" /></View>
             <View style={s.couponCopy}>
               <Text style={s.couponCode}>{coupon.code}</Text>
               <Text style={s.couponMeta}>{description} · {coverage}</Text>
@@ -171,7 +172,7 @@ export function SellerCodes({ navigation }) {
             </View>
             <Pressable
               onPress={() => updateCode(coupon.id, { status: coupon.status === 'active' ? 'draft' : 'active' })}
-              style={[s.statusButton, coupon.status === 'active' && s.statusButtonActive]}
+              style={[s.statusButton, coupon.status === 'active' ? s.statusButtonActive : s.statusButtonDraft]}
               accessibilityRole="button"
               accessibilityLabel={coupon.status === 'active' ? `Désactiver le code ${coupon.code}` : `Activer le code ${coupon.code}`}
             >
@@ -182,7 +183,7 @@ export function SellerCodes({ navigation }) {
             </Pressable>
             <Pressable
               onPress={() => edit(coupon)}
-              style={s.iconButton}
+              style={[s.iconButton, s.iconButtonBlue]}
               accessibilityRole="button"
               accessibilityLabel={`Modifier le code ${coupon.code}`}
             >
@@ -196,7 +197,7 @@ export function SellerCodes({ navigation }) {
                 icon: 'pricetag-outline',
                 onConfirm: () => removeCode(coupon.id),
               })}
-              style={s.iconButton}
+              style={[s.iconButton, s.iconButtonRed]}
               accessibilityRole="button"
               accessibilityLabel={`Supprimer le code ${coupon.code}`}
             >
@@ -214,15 +215,18 @@ const s = StyleSheet.create({
   error: { padding: 10, borderRadius: 10, color: '#9B3539', backgroundColor: '#F8E9E6', fontSize: 12, lineHeight: 17 },
   empty: { alignItems: 'center', gap: 7, padding: 18, borderRadius: 15, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
   couponCard: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 11, borderRadius: 16, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
-  tagIcon: { width: 38, height: 38, borderRadius: 12, backgroundColor: '#EAF4D9', alignItems: 'center', justifyContent: 'center' },
+  tagIcon: { width: 38, height: 38, borderRadius: 12, backgroundColor: '#FBE8D9', alignItems: 'center', justifyContent: 'center' },
   couponCopy: { flex: 1, minWidth: 0, gap: 3 },
   couponCode: { color: colors.forest, fontSize: 13, fontWeight: '900', letterSpacing: 0.8 },
   couponMeta: { color: colors.muted, fontSize: 10, lineHeight: 14 },
   draft: { color: '#8A701F', fontSize: 9, fontWeight: '700' },
   activeStatus: { color: '#16844A', fontSize: 9, fontWeight: '800' },
-  statusButton: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 7, minHeight: 32, borderRadius: 10, backgroundColor: colors.forest },
+  statusButton: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 7, minHeight: 32, borderRadius: 10, backgroundColor: '#477A86' },
+  statusButtonDraft: { backgroundColor: '#477A86' },
   statusButtonActive: { backgroundColor: colors.softGreen },
   statusButtonText: { color: colors.white, fontSize: 9, fontWeight: '800' },
   statusButtonTextActive: { color: colors.forest },
   iconButton: { width: 30, height: 36, alignItems: 'center', justifyContent: 'center' },
+  iconButtonBlue: { backgroundColor: '#E2EEF0', borderRadius: 10 },
+  iconButtonRed: { backgroundColor: '#FCE8E9', borderRadius: 10 },
 });

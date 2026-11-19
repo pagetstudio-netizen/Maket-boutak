@@ -4,7 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system/legacy';
-import { colors } from '../theme';
+import { colors, accent } from '../theme';
 import { categories, fcfa } from '../demo';
 import { useCart } from '../cart';
 import { Btn, confirmAction, EmptyStateIllustration, Img, SelectField } from '../ui';
@@ -41,13 +41,14 @@ export function SellerProducts({ navigation }) {
           <EmptyStateIllustration variant="default" width={180} height={132} />
           <Text style={s.emptyTitle}>Créez d’abord votre boutique</Text>
           <Text style={s.emptyText}>Les produits seront rattachés à cette boutique.</Text>
-          <Btn t="Configurer ma boutique" icon="arrow-forward" onPress={() => navigation.navigate('SellerShop')} />
+          <Btn tone="blue" t="Configurer ma boutique" icon="arrow-forward" onPress={() => navigation.navigate('SellerShop')} />
         </View>
       ) : (
         <>
           <Btn
             t="Ajouter un produit"
             icon="add-circle-outline"
+            tone="blue"
             onPress={() => navigation.push('SellerProductForm')}
           />
           <SellerSectionTitle>Mes produits · {products.length}</SellerSectionTitle>
@@ -78,7 +79,7 @@ export function SellerProducts({ navigation }) {
                 accessibilityRole="button"
                 accessibilityLabel={`Aperçu de ${product.name}`}
               >
-                <Ionicons name="eye-outline" size={21} color={colors.forest} />
+                <Ionicons name="eye-outline" size={21} color="#477A86" />
               </Pressable>
               <Pressable
                 onPress={() => navigation.push('SellerProductForm', { productId: product.id })}
@@ -86,7 +87,7 @@ export function SellerProducts({ navigation }) {
                 accessibilityRole="button"
                 accessibilityLabel={`Modifier ${product.name}`}
               >
-                <Ionicons name="create-outline" size={21} color={colors.forest} />
+                <Ionicons name="create-outline" size={21} color="#B9622C" />
               </Pressable>
               <Pressable
                 onPress={() => remove(product)}
@@ -105,11 +106,23 @@ export function SellerProducts({ navigation }) {
 }
 
 function ProductFormSection({ icon, title, subtitle, required, children }) {
+  const sectionAccent = {
+    'camera-outline': { color: '#477A86', background: '#E2EEF0' },
+    'document-text-outline': { color: '#716194', background: '#EEE9F5' },
+    'cube-outline': { color: '#477A86', background: '#E2EEF0' },
+    'cloud-download-outline': { color: '#477A86', background: '#E2EEF0' },
+    'pricetag-outline': { color: '#B9622C', background: '#FBE8D9' },
+    'navigate-outline': { color: '#477A86', background: '#E2EEF0' },
+    'color-palette-outline': { color: '#716194', background: '#EEE9F5' },
+    'list-outline': { color: '#B9622C', background: '#FBE8D9' },
+    'eye-outline': { color: colors.forest, background: colors.softGreen },
+    'storefront-outline': { color: '#B9622C', background: '#FBE8D9' },
+  }[icon] || { color: colors.forest, background: colors.softGreen };
   return (
     <View style={s.formSection}>
       <View style={s.formSectionHeader}>
-        <View style={s.formSectionIcon}>
-          <Ionicons name={icon} size={21} color="#26A77A" />
+        <View style={[s.formSectionIcon, { backgroundColor: sectionAccent.background }]}>
+          <Ionicons name={icon} size={21} color={sectionAccent.color} />
         </View>
         <View style={s.formSectionHeading}>
           <Text style={s.formSectionTitle}>{title}</Text>
@@ -383,7 +396,7 @@ export function SellerProductForm({ navigation, route }) {
         accessibilityRole="button"
         accessibilityLabel={existing ? 'Enregistrer les modifications' : 'Enregistrer le produit'}
       >
-        <Text style={s.headerSaveText}>Enregistrer</Text>
+        <Text style={[s.headerSaveText, !ready && s.headerSaveTextDisabled]}>Enregistrer</Text>
       </Pressable>
     </View>
   );
@@ -400,7 +413,7 @@ export function SellerProductForm({ navigation, route }) {
             <View style={s.headerButtonSpacer} />
           </View>
           <ProductFormSection icon="storefront-outline" title="Boutique requise" subtitle="Créez votre boutique avant d’ajouter un produit.">
-            <Pressable style={s.primaryFormButton} onPress={() => navigation.navigate('SellerShop')} accessibilityRole="button">
+            <Pressable style={[s.primaryFormButton, s.primaryFormButtonBlue]} onPress={() => navigation.navigate('SellerShop')} accessibilityRole="button">
               <Ionicons name="storefront-outline" size={19} color={colors.white} />
               <Text style={s.primaryFormButtonText}>Configurer ma boutique</Text>
             </Pressable>
@@ -429,7 +442,7 @@ export function SellerProductForm({ navigation, route }) {
               accessibilityLabel={images.length >= MAX_IMAGES ? 'Maximum de photos atteint' : 'Ajouter une photo'}
             >
               <View style={s.photoPlus}>
-                <Ionicons name={images.length >= MAX_IMAGES ? 'checkmark' : 'add'} size={28} color="#26A77A" />
+                <Ionicons name={images.length >= MAX_IMAGES ? 'checkmark' : 'add'} size={28} color="#B9622C" />
               </View>
               <Text style={s.photoDropTitle}>{images.length >= MAX_IMAGES ? 'Maximum atteint' : 'Ajouter une photo'}</Text>
               <Text style={s.photoDropHelp}>Commencez par votre meilleure photo</Text>
@@ -812,9 +825,10 @@ const s = StyleSheet.create({
   formHeaderTitle: { color: '#202327', fontSize: 16, fontWeight: '800', textAlign: 'center' },
   formHeaderSubtitle: { maxWidth: '100%', color: colors.muted, fontSize: 10 },
   headerButtonSpacer: { width: 40 },
-  headerSaveButton: { minWidth: 84, minHeight: 36, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 13, borderRadius: 20, backgroundColor: colors.green },
+  headerSaveButton: { minWidth: 84, minHeight: 36, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 13, borderRadius: 20, backgroundColor: '#477A86' },
   headerSaveButtonDisabled: { backgroundColor: '#E7E9EC' },
-  headerSaveText: { color: colors.forest, fontSize: 12, fontWeight: '800' },
+  headerSaveText: { color: colors.white, fontSize: 12, fontWeight: '800' },
+  headerSaveTextDisabled: { color: colors.muted },
   formSection: { gap: 14, padding: 16, borderRadius: 19, borderWidth: 1, borderColor: '#ECEDEF', backgroundColor: colors.white, elevation: 1, shadowColor: '#18201C', shadowOpacity: 0.045, shadowRadius: 7, shadowOffset: { width: 0, height: 2 } },
   formSectionHeader: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 11 },
   formSectionIcon: { width: 46, height: 46, alignItems: 'center', justifyContent: 'center', borderRadius: 15, backgroundColor: '#E9F7F2' },
@@ -826,18 +840,19 @@ const s = StyleSheet.create({
   photosContent: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   photosContentStacked: { flexDirection: 'column' },
   photosScroll: { flex: 1, minWidth: 0 },
-  photoDropZone: { width: 148, minHeight: 174, alignItems: 'center', justifyContent: 'center', gap: 7, padding: 11, borderRadius: 19, borderWidth: 2, borderStyle: 'dashed', borderColor: '#5DBA9B', backgroundColor: '#F1FAF7' },
+  photoDropZone: { width: 148, minHeight: 174, alignItems: 'center', justifyContent: 'center', gap: 7, padding: 11, borderRadius: 19, borderWidth: 2, borderStyle: 'dashed', borderColor: accent.blue, backgroundColor: '#F2F8F9' },
   photoDropZoneFull: { opacity: 0.68 },
   photoPlus: { width: 56, height: 56, alignItems: 'center', justifyContent: 'center', borderRadius: 28, backgroundColor: colors.white },
-  photoDropTitle: { color: '#3C9F7E', fontSize: 13, fontWeight: '700', textAlign: 'center' },
+  photoDropTitle: { color: '#477A86', fontSize: 13, fontWeight: '700', textAlign: 'center' },
   photoDropHelp: { maxWidth: 120, color: '#87918D', fontSize: 10, lineHeight: 14, textAlign: 'center' },
   listingInput: { minHeight: 54, borderRadius: 15, borderColor: '#E7E5EA', backgroundColor: '#FEFCFF', fontSize: 15 },
   listingTextarea: { minHeight: 126, borderRadius: 16, borderColor: '#E7E5EA', backgroundColor: '#FEFCFF', fontSize: 14 },
   fieldHintRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: -8 },
   characterCount: { color: '#9B9FA4', fontSize: 10 },
-  uploadFileButton: { minHeight: 50, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, borderRadius: 14, borderWidth: 1, borderColor: colors.line, backgroundColor: '#F7F9F7' },
+  uploadFileButton: { minHeight: 50, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, borderRadius: 14, borderWidth: 1, borderColor: '#C6DDE1', backgroundColor: '#F2F8F9' },
   uploadFileText: { flex: 1, color: colors.forest, fontSize: 13, fontWeight: '800' },
   primaryFormButton: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 14, backgroundColor: colors.forest },
+  primaryFormButtonBlue: { backgroundColor: '#477A86' },
   primaryFormButtonText: { color: colors.white, fontSize: 13, fontWeight: '800' },
   empty: { alignItems: 'center', gap: 9, padding: 22, borderRadius: 18, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
   emptyTitle: { color: colors.forest, fontSize: 16, fontWeight: '900', textAlign: 'center' },
@@ -879,11 +894,11 @@ const s = StyleSheet.create({
   addAttributeText: { color: colors.forest, fontSize: 12, fontWeight: '800' },
   errorText: { color: '#9B3539', fontSize: 12, lineHeight: 17 },
   digitalFileCard: { flexDirection: 'row', alignItems: 'center', gap: 9, padding: 11, borderRadius: 13, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white },
-  digitalFileIcon: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: colors.softGreen },
+  digitalFileIcon: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: '#E2EEF0' },
   digitalFileCopy: { flex: 1, minWidth: 0, gap: 3 },
   digitalFileName: { color: colors.forest, fontSize: 11, fontWeight: '800' },
   digitalFileSize: { color: colors.muted, fontSize: 9 },
-  digitalSecurityNote: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, padding: 11, borderRadius: 12, backgroundColor: colors.softGreen },
+  digitalSecurityNote: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, padding: 11, borderRadius: 12, backgroundColor: '#FBE8D9' },
   digitalSecurityText: { flex: 1, color: colors.forest, fontSize: 10, lineHeight: 15 },
   previewCard: { flexDirection: 'row', gap: 11, padding: 12, borderRadius: 16, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
   previewImage: { width: 72, height: 82, borderRadius: 12, overflow: 'hidden' },
@@ -896,7 +911,7 @@ const s = StyleSheet.create({
   previewOldPrice: { color: colors.muted, fontSize: 10, textDecorationLine: 'line-through' },
   previewDiscount: { color: '#B52D55', fontSize: 10, fontWeight: '800' },
   previewMeta: { color: colors.muted, fontSize: 10, lineHeight: 14 },
-  previewButton: { minHeight: 42, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, borderRadius: 12, backgroundColor: '#EAF4D9' },
+  previewButton: { minHeight: 42, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, borderRadius: 12, backgroundColor: '#E2EEF0' },
   previewButtonText: { flex: 1, color: colors.forest, fontSize: 12, fontWeight: '800' },
   modalRoot: { flex: 1, backgroundColor: colors.canvas },
   modalContent: { padding: 16, paddingBottom: 30, gap: 12 },

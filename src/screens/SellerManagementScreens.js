@@ -78,7 +78,7 @@ export function SellerPersonalInfoScreen({ navigation }) {
       {!user ? (
         <>
           <SellerNotice title="Connexion nécessaire">Connectez-vous pour consulter ou modifier vos informations.</SellerNotice>
-          <Btn t="Se connecter" icon="log-in-outline" onPress={() => navigation.navigate('Login')} />
+          <Btn tone="blue" t="Se connecter" icon="log-in-outline" onPress={() => navigation.navigate('Login')} />
         </>
       ) : (
         <>
@@ -104,7 +104,7 @@ export function SellerPersonalInfoScreen({ navigation }) {
           <SellerNotice title="Enregistrement local">
             Les modifications sont conservées dans l’application pendant cette session; elles ne sont pas encore synchronisées avec un serveur.
           </SellerNotice>
-          <Btn t="Enregistrer les informations" icon="checkmark" onPress={save} />
+          <Btn t="Enregistrer les informations" icon="checkmark" tone="blue" onPress={save} />
         </>
       )}
     </SellerPage>
@@ -168,7 +168,7 @@ export function SellerShopDetailsScreen({ navigation }) {
       {!shop ? (
         <>
           <SellerNotice title="Créez d’abord votre boutique">Vous pourrez ensuite ajouter plusieurs localisations et vos réseaux sociaux.</SellerNotice>
-          <Btn t="Créer ma boutique" icon="storefront-outline" onPress={() => navigation.navigate('SellerShop')} />
+          <Btn tone="blue" t="Créer ma boutique" icon="storefront-outline" onPress={() => navigation.navigate('SellerShop')} />
         </>
       ) : (
         <>
@@ -204,7 +204,7 @@ export function SellerShopDetailsScreen({ navigation }) {
           ))}
           {!!error && <Text style={s.error} accessibilityRole="alert">{error}</Text>}
           {!!message && <Text style={s.successText} accessibilityLiveRegion="polite">{message}</Text>}
-          <Btn light t="Enregistrer les liens" icon="save-outline" onPress={saveSocial} />
+          <Btn light tone="blue" t="Enregistrer les liens" icon="save-outline" onPress={saveSocial} />
 
           <SellerSectionTitle>Lien de la boutique</SellerSectionTitle>
           <View style={s.linkCard}>
@@ -217,7 +217,7 @@ export function SellerShopDetailsScreen({ navigation }) {
           <SellerNotice title="Lien provisoire">
             Le lien utilise l’adresse actuelle de l’application. Le domaine public sera défini plus tard; les données de boutique restent locales à cette session.
           </SellerNotice>
-          <Btn t={sharing ? 'Préparation en cours…' : 'Copier ou partager le lien'} icon="share-outline" onPress={shareLink} />
+          <Btn t={sharing ? 'Préparation en cours…' : 'Copier ou partager le lien'} icon="share-outline" tone="orange" onPress={shareLink} />
         </>
       )}
     </SellerPage>
@@ -319,7 +319,7 @@ export function SellerLocationsScreen({ navigation }) {
     return (
       <SellerPage navigation={navigation} active="shop">
         <SellerNotice title="Boutique requise">Créez votre boutique avant d’ajouter des lieux de vente.</SellerNotice>
-        <Btn t="Créer ma boutique" icon="storefront-outline" onPress={() => navigation.navigate('SellerShop')} />
+        <Btn tone="blue" t="Créer ma boutique" icon="storefront-outline" onPress={() => navigation.navigate('SellerShop')} />
       </SellerPage>
     );
   }
@@ -342,10 +342,10 @@ export function SellerLocationsScreen({ navigation }) {
                 <Text style={s.actionSub}>{location.place}{location.label ? ` · ${location.placeType}` : ''}, région {location.region}</Text>
                 {!!location.address && <Text style={s.actionSub}>{location.address}</Text>}
               </View>
-              <Pressable onPress={() => editLocation(location)} style={s.miniButton} accessibilityRole="button" accessibilityLabel={`Modifier ${location.place}`}>
+              <Pressable onPress={() => editLocation(location)} style={[s.miniButton, s.miniButtonBlue]} accessibilityRole="button" accessibilityLabel={`Modifier ${location.place}`}>
                 <Ionicons name="create-outline" size={18} color={colors.forest} />
               </Pressable>
-              <Pressable onPress={() => removeLocation(location)} style={s.miniButton} accessibilityRole="button" accessibilityLabel={`Supprimer ${location.place}`}>
+              <Pressable onPress={() => removeLocation(location)} style={[s.miniButton, s.miniButtonRed]} accessibilityRole="button" accessibilityLabel={`Supprimer ${location.place}`}>
                 <Ionicons name="trash-outline" size={18} color="#A33B3B" />
               </Pressable>
             </View>
@@ -376,12 +376,12 @@ export function SellerLocationsScreen({ navigation }) {
       />
       <SellerField label="Nom du point de vente (facultatif)" placeholder="Ex. Boutique principale" value={form.label} onChangeText={(value) => setValue('label', value)} maxLength={60} />
       <SellerField label="Quartier, adresse ou repère (facultatif)" placeholder="Ex. Bè-Kpota, près du marché" value={form.address} onChangeText={(value) => setValue('address', value)} maxLength={160} />
-      <Btn light t={gpsBusy ? 'Recherche GPS…' : 'Ajouter une position GPS (facultatif)'} icon="navigate-outline" onPress={captureGps} style={gpsBusy && { opacity: 0.65 }} />
+      <Btn light tone="blue" t={gpsBusy ? 'Recherche GPS…' : 'Ajouter une position GPS (facultatif)'} icon="navigate-outline" onPress={captureGps} style={gpsBusy && { opacity: 0.65 }} />
       {!!gpsMessage && <Text style={s.helperText} accessibilityLiveRegion="polite">{gpsMessage}</Text>}
       {!!error && <Text style={s.error} accessibilityRole="alert">{error}</Text>}
       <View style={s.buttonRow}>
-        {editingId && <Btn light t="Annuler" icon="close-outline" onPress={() => { setEditingId(null); setForm(emptyLocationForm()); setError(''); }} style={{ flex: 1 }} />}
-        <Btn t={editingId ? 'Enregistrer le lieu' : 'Ajouter ce lieu'} icon={editingId ? 'checkmark' : 'add'} onPress={saveLocation} style={{ flex: 1 }} />
+        {editingId && <Btn light tone="red" t="Annuler" icon="close-outline" onPress={() => { setEditingId(null); setForm(emptyLocationForm()); setError(''); }} style={{ flex: 1 }} />}
+        <Btn tone="orange" t={editingId ? 'Enregistrer le lieu' : 'Ajouter ce lieu'} icon={editingId ? 'checkmark' : 'add'} onPress={saveLocation} style={{ flex: 1 }} />
       </View>
       <SellerNotice title="Sélection obligatoire">
         Pour chaque adresse, choisissez une région puis renseignez une ville, un village ou un lieu personnalisé. Le GPS reste facultatif.
@@ -403,15 +403,17 @@ const s = StyleSheet.create({
   shopName: { color: colors.forest, fontSize: 14, fontWeight: '900' },
   shopMeta: { color: colors.muted, fontSize: 11, marginTop: 3 },
   actionCard: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 15, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
-  actionIcon: { width: 41, height: 41, alignItems: 'center', justifyContent: 'center', borderRadius: 13, backgroundColor: colors.softGreen },
+  actionIcon: { width: 41, height: 41, alignItems: 'center', justifyContent: 'center', borderRadius: 13, backgroundColor: '#E2EEF0' },
   actionTitle: { color: colors.forest, fontSize: 12, fontWeight: '800' },
   actionSub: { color: colors.muted, fontSize: 10, lineHeight: 14 },
   linkCard: { flexDirection: 'row', alignItems: 'center', gap: 9, padding: 11, borderRadius: 14, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
-  linkIcon: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: 11, backgroundColor: colors.softGreen },
+  linkIcon: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: 11, backgroundColor: '#FBE8D9' },
   linkText: { flex: 1, color: colors.forest, fontSize: 11 },
-  copyButton: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: '#F0F5E9' },
+  copyButton: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: '#E2EEF0' },
   locationCard: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 11, borderRadius: 15, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
-  miniButton: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center', borderRadius: 11, backgroundColor: colors.canvas },
+  miniButton: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center', borderRadius: 11 },
+  miniButtonBlue: { backgroundColor: '#E2EEF0' },
+  miniButtonRed: { backgroundColor: '#FCE8E9' },
   helperText: { color: colors.muted, fontSize: 11, lineHeight: 16 },
   buttonRow: { flexDirection: 'row', gap: 8 },
 });

@@ -122,7 +122,7 @@ export default function SellerStorageScreen({ navigation }) {
 
       <View style={s.summaryCard}>
         <View style={s.summaryTop}>
-          <View style={s.summaryIcon}><Ionicons name="images-outline" size={23} color={colors.green} /></View>
+          <View style={s.summaryIcon}><Ionicons name="images-outline" size={23} color="#F0B36D" /></View>
           <View style={{ flex: 1 }}>
             <Text style={s.summaryLabel}>Cache d’images</Text>
             <Text style={s.summaryValue}>{Platform.OS === 'web' ? 'Géré par le navigateur' : loading ? 'Calcul…' : error ? 'Indisponible' : formatBytes(totalBytes)}</Text>
@@ -151,7 +151,7 @@ export default function SellerStorageScreen({ navigation }) {
             <Ionicons name="ellipsis-horizontal" size={20} color={colors.muted} />
           </View>
           <View style={s.fileCard}>
-            <View style={[s.fileIcon, { backgroundColor: '#EAF4D9' }]}><Ionicons name="shield-checkmark-outline" size={20} color={colors.forest} /></View>
+          <View style={[s.fileIcon, { backgroundColor: '#E2EEF0' }]}><Ionicons name="shield-checkmark-outline" size={20} color="#477A86" /></View>
             <View style={{ flex: 1 }}>
               <Text style={s.fileTitle}>Images référencées par les produits</Text>
               <Text style={s.fileSub}>{cachedProductImages.length} image{cachedProductImages.length === 1 ? '' : 's'} trouvée{cachedProductImages.length === 1 ? '' : 's'} dans le cache · conservées</Text>
@@ -159,6 +159,7 @@ export default function SellerStorageScreen({ navigation }) {
           </View>
           <Btn
             light
+            tone="red"
             t={cleaning ? 'Nettoyage…' : 'Nettoyer les images inutilisées'}
             icon="trash-outline"
             onPress={() => {
@@ -172,7 +173,7 @@ export default function SellerStorageScreen({ navigation }) {
 
       {!!error && <Text style={s.error} accessibilityRole="alert">{error}</Text>}
       {!!message && <Text style={s.success} accessibilityLiveRegion="polite">{message}</Text>}
-      <Btn light t={loading ? 'Actualisation…' : 'Actualiser le relevé'} icon="refresh-outline" onPress={refresh} style={{ opacity: loading ? 0.6 : 1 }} />
+      <Btn light tone="blue" t={loading ? 'Actualisation…' : 'Actualiser le relevé'} icon="refresh-outline" onPress={refresh} style={{ opacity: loading ? 0.6 : 1 }} />
       <SellerNotice title="Images des produits protégées">
         Le nettoyage ne touche pas aux photos actuellement utilisées par les produits. Les fichiers du téléphone ne sont pas envoyés vers un serveur.
       </SellerNotice>
@@ -188,15 +189,15 @@ const s = StyleSheet.create({
   subtitle: { color: colors.muted, fontSize: 12, lineHeight: 18 },
   summaryCard: { padding: 15, borderRadius: 18, backgroundColor: colors.forest, gap: 14 },
   summaryTop: { flexDirection: 'row', alignItems: 'center', gap: 11 },
-  summaryIcon: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: '#294B3D' },
+  summaryIcon: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: '#5B4433' },
   summaryLabel: { color: '#D9E4DC', fontSize: 11, fontWeight: '700' },
-  summaryValue: { marginTop: 3, color: colors.green, fontSize: 20, fontWeight: '900' },
+  summaryValue: { marginTop: 3, color: '#F0B36D', fontSize: 20, fontWeight: '900' },
   metrics: { flexDirection: 'row', borderTopWidth: 1, borderTopColor: '#3A594A', paddingTop: 12 },
   metric: { flex: 1, gap: 4, paddingHorizontal: 7 },
   metricValue: { color: colors.white, fontSize: 16, fontWeight: '900' },
   metricLabel: { color: '#D9E4DC', fontSize: 9, lineHeight: 13 },
   fileCard: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 15, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
-  fileIcon: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 13, backgroundColor: colors.softGreen },
+  fileIcon: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 13, backgroundColor: '#FBE8D9' },
   fileTitle: { color: colors.forest, fontSize: 12, fontWeight: '800' },
   fileSub: { color: colors.muted, fontSize: 10, lineHeight: 14, marginTop: 3 },
   helper: { color: colors.muted, fontSize: 11, lineHeight: 16, textAlign: 'center' },
