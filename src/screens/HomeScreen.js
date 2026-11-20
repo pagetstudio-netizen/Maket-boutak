@@ -159,7 +159,7 @@ const s = StyleSheet.create({
   categoryScrollButton: { minHeight: 30, flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 9, borderRadius: 15, backgroundColor: colors.softGreen },
   categoryScrollButtonText: { color: colors.forest, fontSize: 10, fontWeight: '800' },
   categoryStrip: { flexGrow: 0 },
-  categoryItem: { minHeight: 95, alignItems: 'center', paddingHorizontal: 2, borderRightWidth: 1, borderRightColor: colors.line },
+  categoryItem: { minHeight: 95, alignItems: 'center', paddingHorizontal: 2 },
   categoryTile: { width: 52, height: 52, borderRadius: 18, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.line },
   categoryIcon: { width: 34, height: 34 },
   categoryLabel: { maxWidth: '100%', color: colors.forest, fontSize: 10, lineHeight: 12, fontWeight: '700', marginTop: 5, textAlign: 'center' },

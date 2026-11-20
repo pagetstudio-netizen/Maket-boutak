@@ -46,8 +46,8 @@ export function Pressable({
       sweep.setValue(0);
       Animated.timing(sweep, {
         toValue: 1,
-        duration: 320,
-        easing: Easing.out(Easing.quad),
+        duration: 600,
+        easing: Easing.inOut(Easing.quad),
         useNativeDriver: Platform.OS !== 'web',
       }).start(({ finished }) => {
         if (finished) sweep.setValue(0);

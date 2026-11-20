@@ -12,7 +12,7 @@ const productForm = readFileSync(new URL('../src/screens/SellerProductScreens.js
 test('customer home sizes category tiles for five visible items per row', () => {
   assert.match(home, /const categoryItemWidth = \(width - 32\) \/ 5/);
   assert.match(home, /horizontal/);
-  assert.match(home, /borderRightWidth: 1/);
+  assert.doesNotMatch(home, /categoryItem: \{[^}]*borderRightWidth/);
 });
 
 test('customer home has an accessible button to advance and return through categories', () => {

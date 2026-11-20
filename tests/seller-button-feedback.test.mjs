@@ -17,6 +17,8 @@ function listJavaScriptFiles(directory) {
 test('application buttons use the shared ripple and left-to-right sweep feedback', () => {
   assert.match(sharedSource, /android_ripple=\{Platform\.OS === 'android' && !noFeedback \? ripple : undefined\}/);
   assert.match(sharedSource, /Animated\.timing\(sweep/);
+  assert.match(sharedSource, /duration: 600/);
+  assert.match(sharedSource, /Easing\.inOut\(Easing\.quad\)/);
   assert.match(sharedSource, /translateX: sweep\.interpolate/);
   assert.match(sharedSource, /function isBackdropStyle/);
 
