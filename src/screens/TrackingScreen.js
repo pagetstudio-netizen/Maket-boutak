@@ -7,6 +7,7 @@ import { useCart } from '../cart';
 import { Btn, EmptyStateIllustration } from '../ui';
 import TrackingMap from '../components/TrackingMap';
 import { getTrackingSession } from '../trackingApi';
+import { getReadableAddressLabel } from '../locationDisplay.mjs';
 
 const steps = [
   'Commande enregistrée',
@@ -62,6 +63,7 @@ export default function TrackingScreen({ route, navigation }) {
     setSelectingOrder(!orderId);
   }, [route?.params?.orderId]);
   const order = orders.find((item) => item.id === selectedOrderId) || null;
+  const readableAddress = getReadableAddressLabel(order?.address);
   const selectableOrders = orders.filter((item) => {
     const value = normalizeStatus(item.status);
     return !value.includes('livr') && !value.includes('annul');
@@ -120,7 +122,8 @@ export default function TrackingScreen({ route, navigation }) {
     if (!query) return;
     const mapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
     try {
-      const result = await Share.share({ message: `Adresse de livraison de la commande ${order.id} : ${order.address || query}\n${mapUrl}` });
+      const label = getReadableAddressLabel(order.address) || 'Position de livraison enregistrée';
+      const result = await Share.share({ message: `Adresse de livraison de la commande ${order.id} : ${label}\n${mapUrl}` });
       if (result.action === Share.sharedAction) showActionFeedback('Adresse partagée', `Les détails de la commande ${order.id} ont été partagés.`, 'share-social-outline');
     } catch {
       showActionFeedback('Partage indisponible', 'Vous pouvez ouvrir l’adresse dans votre application de cartes.', 'alert-circle-outline', 'error');
@@ -199,13 +202,11 @@ export default function TrackingScreen({ route, navigation }) {
               <View style={s.pin}><Ionicons name="location" size={19} color={colors.forest} /></View>
               <View style={{ flex: 1 }}>
                 <Text style={s.sectionTitle}>Point de livraison</Text>
-                <Text style={s.address}>{order.address || 'Adresse non renseignée'}</Text>
+                <Text style={s.address}>{readableAddress || (coordinates ? 'Position enregistrée — quartier ou ville à préciser' : 'Adresse non renseignée')}</Text>
               </View>
             </View>
             {coordinates ? (
-              <Text style={s.coordinates}>
-                GPS {coordinates.latitude.toFixed(5)}, {coordinates.longitude.toFixed(5)}
-              </Text>
+              <Text style={s.coordinates}>Position précise enregistrée pour la carte</Text>
             ) : (
               <Text style={s.note}>Aucune coordonnée GPS n’a été enregistrée pour cette commande.</Text>
             )}

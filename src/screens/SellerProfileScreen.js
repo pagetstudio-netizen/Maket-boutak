@@ -19,6 +19,7 @@ import { products, sellers } from '../demo';
 import { useCart } from '../cart';
 import { EmptyStateIllustration, ImagePreviewModal, PCard, Rating, SelectField } from '../ui';
 import { getShopProducts } from '../sellerShops.mjs';
+import { formatShopLocations } from '../locationDisplay.mjs';
 
 export default function SellerProfileScreen({ route, navigation }) {
   const { sv, followedShops, toggleFollowShop, showActionFeedback } = useCart();
@@ -29,7 +30,7 @@ export default function SellerProfileScreen({ route, navigation }) {
       ...sv.shop,
       id: sv.shop.id,
       desc: sv.shop.description || sv.shop.desc,
-      city: (sv.shop.locations || []).map((location) => `${location.place}, ${location.region}`).join(' · ') || sv.shop.city || '',
+      city: formatShopLocations(sv.shop.locations, sv.shop.city),
     }
     : sellers.find((seller) => seller.id === requestedId);
   const [category, setCategory] = useState('Tout');

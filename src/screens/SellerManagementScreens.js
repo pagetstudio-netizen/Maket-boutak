@@ -7,6 +7,7 @@ import { colors } from '../theme';
 import { useCart } from '../cart';
 import { Btn, confirmAction, SelectField } from '../ui';
 import { SellerField, SellerNotice, SellerPage, SellerSectionTitle } from './SellerShared';
+import { formatReverseGeocodeAddress, getReadableAddressLabel } from '../locationDisplay.mjs';
 
 const regions = ['Maritime', 'Plateaux', 'Centrale', 'Kara', 'Savanes'];
 const socialFields = [
@@ -254,11 +255,32 @@ export function SellerLocationsScreen({ navigation }) {
         return;
       }
       const position = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+      const coordinates = { latitude: position.coords.latitude, longitude: position.coords.longitude };
+      let place = null;
+      try {
+        [place] = await Location.reverseGeocodeAsync(coordinates);
+      } catch {}
+      const city = getReadableAddressLabel(place?.city) || getReadableAddressLabel(place?.subregion);
+      const district = getReadableAddressLabel(place?.district);
+      const detectedRegion = getReadableAddressLabel(place?.region)
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLocaleLowerCase('fr');
+      const matchingRegion = regions.find((region) => detectedRegion.includes(
+        region.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('fr'),
+      )) || '';
+      const locationLabel = formatReverseGeocodeAddress(place);
       setForm((current) => ({
         ...current,
-        coordinates: { latitude: position.coords.latitude, longitude: position.coords.longitude },
+        coordinates,
+        region: current.region || matchingRegion,
+        placeType: current.placeType || (city ? 'Ville ou village' : ''),
+        place: current.place || city,
+        address: current.address || district,
       }));
-      setGpsMessage('Coordonnées GPS ajoutées. La région et le nom du lieu restent à sélectionner.');
+      setGpsMessage(locationLabel
+        ? `Lieu détecté : ${locationLabel}. Vérifiez les informations avant d’enregistrer.`
+        : 'Position enregistrée. Renseignez manuellement la région, la ville et le quartier.');
     } catch {
       setGpsMessage('Position indisponible. Vous pouvez enregistrer le lieu sans GPS.');
     } finally {

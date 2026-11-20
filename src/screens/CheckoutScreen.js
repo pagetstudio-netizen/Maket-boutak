@@ -8,6 +8,7 @@ import { fcfa } from '../demo';
 import { useCart } from '../cart';
 import { Btn, EmptyStateIllustration, SelectField } from '../ui';
 import { createTrackingSession } from '../trackingApi';
+import { formatReverseGeocodeAddress } from '../locationDisplay.mjs';
 import { couponLabel, discountForCoupon, eligibleCouponsForItems } from '../coupons';
 
 // PARCOURS FICTIF : aucun paiement réel, aucun débit Mobile Money.
@@ -213,13 +214,14 @@ export default function CheckoutScreen({ navigation, route }) {
       let readableAddress = '';
       try {
         const [place] = await Location.reverseGeocodeAsync(coordinates);
-        readableAddress = [place?.name, place?.street, place?.district, place?.city]
-          .filter(Boolean)
-          .filter((part, index, parts) => parts.indexOf(part) === index)
-          .join(', ');
+        readableAddress = formatReverseGeocodeAddress(place);
       } catch {}
-      setAddr(readableAddress || `GPS ${coordinates.latitude.toFixed(5)}, ${coordinates.longitude.toFixed(5)}`);
-      setLocationMessage('Position GPS ajoutée. Vérifiez l’adresse avant de confirmer.');
+      setAddr((current) => readableAddress || current);
+      setLocationMessage(readableAddress
+        ? `Position détectée : ${readableAddress}. Vérifiez l’adresse avant de confirmer.`
+        : addr.trim()
+          ? 'Position détectée. Votre adresse saisie a été conservée.'
+          : 'Position détectée, mais le quartier ou la ville n’a pas été identifié. Saisissez le lieu dans le champ ci-dessus.');
     } catch {
       setLocationMessage('Position indisponible. Vérifiez que le GPS est activé ou saisissez votre adresse manuellement.');
     } finally {

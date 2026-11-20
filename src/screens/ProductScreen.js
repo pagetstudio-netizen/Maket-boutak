@@ -11,6 +11,7 @@ import { couponLabel, eligibleCouponsForProduct } from '../coupons';
 import { hasProductDiscount, productDiscountLabel } from '../productPricing';
 import { getBuyerIdentity, getEligibleReviewOrder, getReceiptPendingOrder } from '../productReviews.mjs';
 import { DIGITAL_PRODUCT_FORMATS } from '../digitalProducts.mjs';
+import { formatShopLocations } from '../locationDisplay.mjs';
 
 export default function ProductScreen({ route, navigation }) {
   const { sv, favs, toggleFav, add, user, orders, productReviews, addProductReview } = useCart();
@@ -21,7 +22,7 @@ export default function ProductScreen({ route, navigation }) {
       ...sv.shop,
       id: 'me',
       desc: sv.shop.description || sv.shop.desc,
-      city: (sv.shop.locations || []).map((location) => `${location.place}, ${location.region}`).join(' · ') || sv.shop.city || '',
+      city: formatShopLocations(sv.shop.locations, sv.shop.city),
       rating: 0,
     }
     : sellers.find((x) => x.id === p?.seller);
