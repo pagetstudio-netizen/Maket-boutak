@@ -13,6 +13,7 @@ test('customer home sizes category tiles for five visible items per row', () => 
   assert.match(home, /const categoryItemWidth = \(width - 32\) \/ 5/);
   assert.match(home, /horizontal/);
   assert.doesNotMatch(home, /categoryItem: \{[^}]*borderRightWidth/);
+  assert.doesNotMatch(home, /categoryHeader: \{[^}]*borderBottomWidth/);
 });
 
 test('customer home has an accessible button to advance and return through categories', () => {

@@ -154,7 +154,7 @@ export default function HomeScreen({ navigation }) {
 }
 const s = StyleSheet.create({
   tile: { width: 70, height: 70, borderRadius: 24, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.line }, ic: { width: 42, height: 42 },
-  categoryHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 24, marginBottom: 11, paddingBottom: 8, borderBottomWidth: 1, borderBottomColor: colors.line },
+  categoryHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 24, marginBottom: 11, paddingBottom: 8 },
   categoryHeaderTitle: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   categoryScrollButton: { minHeight: 30, flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 9, borderRadius: 15, backgroundColor: colors.softGreen },
   categoryScrollButtonText: { color: colors.forest, fontSize: 10, fontWeight: '800' },
