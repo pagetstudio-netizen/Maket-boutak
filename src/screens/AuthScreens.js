@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   KeyboardAvoidingView,
+  Dimensions,
   Image,
   Modal,
   Platform,
@@ -8,7 +9,6 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  useWindowDimensions,
   View,
 } from 'react-native';
 import { Pressable } from '../TekoPressable';
@@ -22,7 +22,8 @@ import { useCart } from '../cart';
 const authBlack = '#000000';
 const authGreen = '#13E875';
 
-const useCompactAuth = () => useWindowDimensions().height < 780;
+const authWindowHeight = Dimensions.get('window').height;
+const useCompactAuth = () => authWindowHeight < 780;
 
 // Authentification locale : aucun SMS n'est envoyé et rien n'est stocké en ligne.
 const Field = ({ icon, secureTextEntry, onFocus, onBlur, ...props }) => {
@@ -110,7 +111,7 @@ const Wrap = ({ title, sub, children, eyebrow, subtitleStyle, contentStyle }) =>
             contentStyle,
           ]}
           keyboardShouldPersistTaps="handled"
-          keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+          keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'none'}
           showsVerticalScrollIndicator={false}
         >
           {!!eyebrow && <Text style={h.eyebrow}>{eyebrow}</Text>}
