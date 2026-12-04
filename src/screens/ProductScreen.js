@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, FlatList, ScrollView, StyleSheet, useWindowDimensions, Modal, TextInput, Linking } from 'react-native';
+import { View, Text, FlatList, ScrollView, StyleSheet, useWindowDimensions, Modal, TextInput } from 'react-native';
 import { Pressable } from '../TekoPressable';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -14,7 +14,7 @@ import { DIGITAL_PRODUCT_FORMATS } from '../digitalProducts.mjs';
 import { formatShopLocations } from '../locationDisplay.mjs';
 
 export default function ProductScreen({ route, navigation }) {
-  const { sv, favs, toggleFav, add, user, orders, productReviews, addProductReview, showActionFeedback } = useCart();
+  const { sv, favs, toggleFav, add, user, orders, productReviews, addProductReview } = useCart();
   const p = products.find((x) => x.id === route.params.id)
     || (sv.products || []).find((item) => item.id === route.params.id && item.status === 'published');
   const sel = p?.seller === 'me' && sv.shop
@@ -69,15 +69,6 @@ export default function ProductScreen({ route, navigation }) {
   const productCoupon = eligibleCouponsForProduct(sv.sellerCodes, p)[0];
   const isDigitalProduct = p.productType === 'digital';
   const hasSellerDeliveryInfo = !isDigitalProduct && Boolean(p.deliveryTime || p.deliveryInstructions || p.deliveryFee != null);
-  const openSellerMap = async () => {
-    if (!sel.city) return;
-    const query = encodeURIComponent(`${sel.name} ${sel.city}`);
-    try {
-      await Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${query}`);
-    } catch {
-      showActionFeedback('Carte indisponible', 'La carte de la boutique ne peut pas être ouverte sur cet appareil.', 'map-outline', 'error');
-    }
-  };
   return (
     <SafeAreaView edges={['bottom']} style={{ flex: 1, backgroundColor: colors.canvas }}>
       <ScrollView>
@@ -216,27 +207,14 @@ export default function ProductScreen({ route, navigation }) {
                 {sel.cert && <CertBadge />}
               </View>
             </View>
-            <View style={s.sellerActions}>
-              {!!sel.city && (
-                <Pressable
-                  style={s.mapButton}
-                  onPress={openSellerMap}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Voir la carte de la boutique ${sel.name}`}
-                >
-                  <Ionicons name="map-outline" size={17} color={colors.forest} />
-                  <Text style={s.mapButtonText}>Voir la carte</Text>
-                </Pressable>
-              )}
-              <Pressable
-                style={s.sellerButton}
-                onPress={() => navigation.navigate('SellerProfile', { id: sel.id })}
-                accessibilityRole="button"
-                accessibilityLabel={`Voir la boutique ${sel.name}`}>
-                <Text style={s.sellerButtonText}>Voir la boutique</Text>
-                <Ionicons name="arrow-forward" size={17} color={colors.white} />
-              </Pressable>
-            </View>
+            <Pressable
+              style={s.sellerButton}
+              onPress={() => navigation.navigate('SellerProfile', { id: sel.id })}
+              accessibilityRole="button"
+              accessibilityLabel={`Voir la boutique ${sel.name}`}>
+              <Text style={s.sellerButtonText}>Voir la boutique</Text>
+              <Ionicons name="arrow-forward" size={17} color={colors.white} />
+            </Pressable>
           </View>
           <View style={s.reviewHeading}>
             <Text style={s.h}>Avis vérifiés · {reviews.length}</Text>
@@ -348,7 +326,7 @@ export default function ProductScreen({ route, navigation }) {
       </Modal>
       <View style={s.bar}>
         <Btn light t="Ajouter" icon="cart-outline" style={s.actionButton} onPress={() => { add(p); navigation.navigate('Client', { screen: 'Panier' }); }} />
-        <Btn tone="red" t="Envoyer une demande" style={s.actionButton} onPress={() => { add(p); navigation.navigate('Checkout'); }} />
+        <Btn tone="red" t="Commander maintenant" style={s.actionButton} onPress={() => { add(p); navigation.navigate('Checkout'); }} />
       </View>
     </SafeAreaView>
   );
@@ -375,9 +353,6 @@ const s = StyleSheet.create({
   description: { color: colors.muted, fontSize: 13, lineHeight: 20 },
   spec: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 10, borderBottomWidth: 1, borderColor: colors.line },
   sellerCard: { gap: 14, backgroundColor: colors.white, borderColor: colors.line, borderWidth: 1, borderRadius: 18, padding: 14 },
-  sellerActions: { flexDirection: 'row', gap: 8 },
-  mapButton: { minHeight: 44, flex: 0.85, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 8, borderRadius: 14, backgroundColor: colors.softGreen, borderWidth: 1, borderColor: '#D7E8C3' },
-  mapButtonText: { color: colors.forest, fontSize: 11, fontWeight: '800' },
   sellerInfo: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   sellerCopy: { flex: 1, minWidth: 0, gap: 5 },
   sellerName: { color: colors.forest, fontSize: 14, fontWeight: '800' },

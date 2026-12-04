@@ -9,16 +9,16 @@ test('product details keep the reference layout and its existing purchase action
   assert.match(screen, /Text style=\{s\.h\}>Caractéristiques<\/Text>/);
   assert.match(screen, /p\.description \|\| p\.desc/);
   assert.match(screen, /Btn light t="Ajouter" icon="cart-outline"/);
-  assert.match(screen, /Btn tone="red" t="Envoyer une demande"/);
+  assert.match(screen, /Btn tone="red" t="Commander maintenant"/);
   assert.match(screen, /navigation\.navigate\('Checkout'\)/);
 });
 
-test('product details keep verified reviews, the seller profile and the map action', () => {
+test('product details keep verified reviews and the seller profile without a map button', () => {
   assert.match(screen, /getEligibleReviewOrder/);
   assert.match(screen, /Avis vérifiés/);
   assert.match(screen, /navigation\.navigate\('SellerProfile', \{ id: sel\.id \}\)/);
-  assert.match(screen, /Voir la carte/);
-  assert.match(screen, /Linking\.openURL/);
+  assert.match(screen, /Voir la boutique/);
+  assert.doesNotMatch(screen, /Voir la carte|Linking\.openURL/);
 });
 
 test('favorite control is a compact round red heart button', () => {
