@@ -22,7 +22,7 @@ export default function CartScreen({ navigation }) {
   });
   const Q = ({ ic, onPress, label }) => <Pressable style={s.q} onPress={onPress} accessibilityRole="button" accessibilityLabel={label}><Ionicons name={ic} size={16} color={colors.black} /></Pressable>;
   return (
-    <SafeAreaView edges={['top', 'bottom']} style={s.root}>
+    <SafeAreaView edges={['top']} style={s.root}>
       <View style={s.header}>
         <View style={s.headerTop}>
           <View><Text style={s.eyebrow}>VOTRE SÉLECTION</Text><Text style={s.h1}>Mon panier</Text></View>
@@ -42,7 +42,7 @@ export default function CartScreen({ navigation }) {
           <FlatList data={items} keyExtractor={(i) => i.p.id} contentContainerStyle={s.list} onScroll={onScroll} scrollEventThrottle={16}
             renderItem={({ item: { p, q } }) => (
               <View style={s.item}>
-                <Img uri={p.image} icon={p.icon} n={parseInt(p.id, 10) || 1} size={24} style={s.ico} />
+                <Img uri={p.image || p.gallery?.[0] || p.images?.[0]} icon={p.icon} n={parseInt(p.id, 10) || 1} size={24} style={s.ico} />
                 <View style={s.details}>
                   <View style={s.itemTop}>
                     <View style={{ flex: 1, gap: 4 }}>

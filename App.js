@@ -50,7 +50,10 @@ function ClientTabs() {
   return (
     <ClientTabScrollProvider value={reportScroll}>
       <Tab.Navigator
-        screenOptions={{ headerShown: false }}
+        screenOptions={{
+          headerShown: false,
+          sceneStyle: { paddingBottom: 82 + insets.bottom },
+        }}
         tabBar={(props) => (
           <ClientTabBar
             {...props}
@@ -58,7 +61,6 @@ function ClientTabs() {
             compact={scrolling}
           />
         )}
-        sceneContainerStyle={{ paddingBottom: 82 + insets.bottom }}
       >
       <Tab.Screen name="Accueil" component={HomeScreen} />
       <Tab.Screen name="Panier" component={CartScreen} options={{ tabBarBadge: count || undefined, tabBarBadgeStyle: { backgroundColor: colors.green, color: colors.black } }} />

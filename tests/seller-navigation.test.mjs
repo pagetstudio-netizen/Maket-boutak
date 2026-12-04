@@ -38,7 +38,7 @@ test('client tabs float above the bottom and hide only the selected tab label', 
   }
   assert.match(clientTabs, /tabBar=\{\(props\) =>/);
   assert.match(clientTabs, /compact=\{scrolling\}/);
-  assert.match(clientTabs, /sceneContainerStyle=\{\{ paddingBottom: 82 \+ insets\.bottom \}\}/);
+  assert.match(clientTabs, /sceneStyle: \{ paddingBottom: 82 \+ insets\.bottom \}/);
 });
 
 test('floating client tab capsule is light, inset and shrinks while a tab screen scrolls', () => {
