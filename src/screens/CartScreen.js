@@ -67,7 +67,7 @@ export default function CartScreen({ navigation }) {
             )} />
           <View style={s.footer}>
             <View style={s.totalRow}><View><Text style={s.totalLabel}>Sous-total</Text>{hasSellerTerms && <Text style={s.deliveryNote}>Modalités indiquées par la boutique à l’étape suivante</Text>}</View><Text style={s.total}>{fcfa(total)}</Text></View>
-            <Btn t="Continuer vers la commande" icon="arrow-forward" onPress={() => navigation.navigate('Checkout')} />
+            <Btn t="Continuer vers la commande" icon="arrow-forward" numberOfLines={1} textStyle={s.checkoutText} style={s.checkoutButton} onPress={() => navigation.navigate('Checkout')} />
           </View>
         </>
       )}
@@ -76,34 +76,36 @@ export default function CartScreen({ navigation }) {
 }
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.canvas },
-  header: { paddingHorizontal: 18, paddingTop: 12, paddingBottom: 16, gap: 5 },
+  header: { paddingHorizontal: 18, paddingTop: 8, paddingBottom: 12, gap: 4 },
   headerTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   eyebrow: { color: colors.muted, fontSize: 10, fontWeight: '800', letterSpacing: 1.35 },
-  h1: { fontSize: 29, fontWeight: '900', color: colors.forest, marginTop: 4 },
-  subtitle: { color: colors.muted, fontSize: 13 },
+  h1: { fontSize: 24, fontWeight: '900', color: colors.forest, marginTop: 3 },
+  subtitle: { color: colors.muted, fontSize: 11 },
   count: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.forest, borderRadius: 16, paddingHorizontal: 13, paddingVertical: 9 },
   countText: { color: colors.white, fontWeight: '800', fontSize: 13 },
   emptyWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 28 },
   emptyIcon: { width: 82, height: 82, borderRadius: 28, backgroundColor: colors.forest, alignItems: 'center', justifyContent: 'center', marginBottom: 18 },
   emptyTitle: { fontSize: 20, fontWeight: '800', color: colors.black },
   emptyText: { color: colors.muted, marginVertical: 10, textAlign: 'center', lineHeight: 20 },
-  list: { paddingHorizontal: 16, paddingBottom: 12, gap: 12 },
-  item: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.white, borderRadius: 20, borderWidth: 1, borderColor: colors.line, padding: 11, shadowColor: '#294B3D', shadowOpacity: 0.05, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 1 },
-  ico: { width: 78, height: 86, borderRadius: 13, overflow: 'hidden' },
-  details: { flex: 1, minWidth: 0, gap: 10 },
-  itemTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
-  name: { fontSize: 14, lineHeight: 19, fontWeight: '700', color: colors.black },
-  unitPrice: { color: colors.muted, fontSize: 12 },
+  list: { paddingHorizontal: 10, paddingBottom: 10, gap: 8 },
+  item: { flexDirection: 'row', alignItems: 'center', gap: 9, backgroundColor: colors.white, borderRadius: 15, borderWidth: 1, borderColor: colors.line, padding: 8, shadowColor: '#294B3D', shadowOpacity: 0.05, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 1 },
+  ico: { width: 52, height: 52, borderRadius: 10, overflow: 'hidden' },
+  details: { flex: 1, minWidth: 0, gap: 5 },
+  itemTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 5 },
+  name: { fontSize: 12, lineHeight: 16, fontWeight: '700', color: colors.black },
+  unitPrice: { color: colors.muted, fontSize: 10 },
   digitalTag: { color: colors.forest, fontSize: 10, fontWeight: '800' },
-  remove: { width: 34, height: 34, borderRadius: 12, backgroundColor: '#FFF0F1', alignItems: 'center', justifyContent: 'center' },
-  itemBottom: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
-  stepper: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.surface, borderRadius: 20, paddingHorizontal: 5, paddingVertical: 4 },
-  quantity: { minWidth: 16, textAlign: 'center', fontWeight: '800', color: colors.black },
-  q: { width: 28, height: 28, borderRadius: 14, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center' },
-  lineTotal: { fontSize: 14, fontWeight: '900', color: colors.black },
-  footer: { backgroundColor: colors.white, paddingHorizontal: 18, paddingTop: 16, paddingBottom: 8, borderTopWidth: 1, borderColor: colors.line, gap: 12 },
+  remove: { width: 26, height: 26, borderRadius: 9, backgroundColor: '#FFF0F1', alignItems: 'center', justifyContent: 'center' },
+  itemBottom: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 5 },
+  stepper: { flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: colors.surface, borderRadius: 16, paddingHorizontal: 4, paddingVertical: 3 },
+  quantity: { minWidth: 14, textAlign: 'center', fontWeight: '800', fontSize: 11, color: colors.black },
+  q: { width: 22, height: 22, borderRadius: 11, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center' },
+  lineTotal: { fontSize: 11, fontWeight: '900', color: colors.black },
+  footer: { backgroundColor: colors.white, paddingHorizontal: 14, paddingTop: 9, paddingBottom: 6, borderTopWidth: 1, borderColor: colors.line, gap: 8 },
   totalRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  totalLabel: { color: colors.muted, fontSize: 13, fontWeight: '600' },
-  deliveryNote: { color: colors.muted, fontSize: 11, marginTop: 3 },
-  total: { fontSize: 20, fontWeight: '900', color: colors.black },
+  totalLabel: { color: colors.muted, fontSize: 11, fontWeight: '600' },
+  deliveryNote: { color: colors.muted, fontSize: 9, marginTop: 2 },
+  total: { fontSize: 16, fontWeight: '900', color: colors.black },
+  checkoutButton: { height: 42, borderRadius: 16, paddingHorizontal: 10 },
+  checkoutText: { fontSize: 12, lineHeight: 15 },
 });

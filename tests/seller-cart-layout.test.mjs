@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+
+const cart = readFileSync(new URL('../src/screens/CartScreen.js', import.meta.url), 'utf8');
+
+test('cart uses a compact product card and keeps quantity, removal, subtotal and checkout actions', () => {
+  assert.match(cart, /ico: \{ width: 52, height: 52/);
+  assert.match(cart, /stepper:/);
+  assert.match(cart, /confirmRemove\(p\)/);
+  assert.match(cart, /Text style=\{s\.totalLabel\}>Sous-total/);
+  assert.match(cart, /navigation\.navigate\('Checkout'\)/);
+  assert.match(cart, /Continuer vers la commande.*numberOfLines=\{1\}/);
+});
