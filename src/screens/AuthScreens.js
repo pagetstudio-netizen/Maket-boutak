@@ -38,6 +38,11 @@ const Field = ({ icon, secureTextEntry, onFocus, onBlur, ...props }) => {
         style={[s.input, compact && s.inputCompact]}
         accessibilityLabel={props.accessibilityLabel || props.placeholder}
         placeholderTextColor={colors.muted}
+        selectionColor={authGreen}
+        cursorColor={authGreen}
+        underlineColorAndroid="transparent"
+        textAlignVertical="center"
+        showSoftInputOnFocus
         secureTextEntry={secureTextEntry ? hide : false}
         autoCapitalize={props.autoCapitalize || 'none'}
         autoCorrect={false}

@@ -12,6 +12,7 @@
     },
     "android": {
       "package": "tg.teko.app",
+      "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#FFFFFF"
