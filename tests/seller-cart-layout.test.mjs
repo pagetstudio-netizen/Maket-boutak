@@ -12,5 +12,7 @@ test('cart uses a compact product card and keeps quantity, removal, subtotal and
   assert.match(cart, /Text style=\{s\.totalLabel\}>Sous-total/);
   assert.match(cart, /navigation\.navigate\('Checkout'\)/);
   assert.match(cart, /Continuer vers la commande.*numberOfLines=\{1\}/);
+  assert.match(cart, /h1: \{ fontSize: 28/);
+  assert.match(cart, /header: \{ paddingHorizontal: 18, paddingTop: 12, paddingBottom: 17 \}/);
   assert.match(cart, /<SafeAreaView edges=\{\['top'\]\}/);
 });
