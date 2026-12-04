@@ -53,12 +53,12 @@ function ClientTabs() {
       headerShown: false,
       tabBarStyle: {
         position: 'absolute',
-        left: scrolling ? 28 : 22,
-        right: scrolling ? 28 : 22,
-        bottom: Math.max(14, insets.bottom + 10),
-        height: scrolling ? 54 : 66,
-        paddingTop: scrolling ? 4 : 7,
-        paddingBottom: scrolling ? 4 : 7,
+        left: scrolling ? 42 : 22,
+        right: scrolling ? 42 : 22,
+        bottom: Math.max(14, insets.bottom + 10) + (scrolling ? 13 : 0),
+        height: scrolling ? 40 : 66,
+        paddingTop: scrolling ? 1 : 7,
+        paddingBottom: scrolling ? 1 : 7,
         borderTopWidth: 0,
         borderRadius: 26,
         borderWidth: 1,
@@ -72,20 +72,24 @@ function ClientTabs() {
       },
       tabBarActiveTintColor: colors.black,
       tabBarInactiveTintColor: colors.black,
-      tabBarLabel: ({ focused }) => focused ? null : route.name,
+      tabBarLabel: ({ focused }) => focused ? null : (
+        <Text style={{ color: colors.black, fontSize: scrolling ? 8 : 10, fontWeight: '700' }}>
+          {route.name}
+        </Text>
+      ),
       tabBarAccessibilityLabel: route.name,
-      tabBarLabelStyle: { fontSize: scrolling ? 9 : 10, fontWeight: '700', color: colors.black },
-      tabBarItemStyle: { paddingVertical: 1 },
+      tabBarLabelStyle: { color: colors.black },
+      tabBarItemStyle: { paddingVertical: scrolling ? 0 : 1 },
       tabBarIcon: ({ focused }) => (
         <View style={{
-          width: focused ? (scrolling ? 32 : 38) : (scrolling ? 28 : 32),
-          height: focused ? (scrolling ? 32 : 38) : (scrolling ? 28 : 32),
-          borderRadius: 15,
+          width: focused ? (scrolling ? 24 : 38) : (scrolling ? 18 : 32),
+          height: focused ? (scrolling ? 24 : 38) : (scrolling ? 18 : 32),
+          borderRadius: 12,
           backgroundColor: focused ? '#DDF2BE' : 'transparent',
           alignItems: 'center',
           justifyContent: 'center',
         }}>
-          <Ionicons name={icons[route.name]} size={focused ? (scrolling ? 23 : 27) : (scrolling ? 19 : 21)} color={colors.black} />
+          <Ionicons name={icons[route.name]} size={focused ? (scrolling ? 20 : 27) : (scrolling ? 15 : 21)} color={colors.black} />
         </View>
       ),
     })}

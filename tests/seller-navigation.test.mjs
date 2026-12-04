@@ -37,17 +37,20 @@ test('client tabs float above the bottom and hide only the selected tab label', 
   }
   assert.match(clientTabs, /tabBarStyle/);
   assert.match(clientTabs, /position: 'absolute'/);
-  assert.match(clientTabs, /tabBarLabel: \(\{ focused \}\) => focused \? null : route\.name/);
+  assert.match(clientTabs, /tabBarLabel: \(\{ focused \}\) => focused \? null : \(/);
   assert.match(clientTabs, /tabBarAccessibilityLabel: route\.name/);
   assert.match(clientTabs, /sceneContainerStyle=\{\{ paddingBottom: 82 \+ insets\.bottom \}\}/);
 });
 
 test('floating client tab capsule is light, inset and shrinks while a tab screen scrolls', () => {
   const clientTabs = appSource.match(/function ClientTabs\(\)[\s\S]*?\n}\n\nconst T/)?.[0];
-  assert.match(clientTabs, /left: scrolling \? 28 : 22/);
-  assert.match(clientTabs, /height: scrolling \? 54 : 66/);
+  assert.match(clientTabs, /left: scrolling \? 42 : 22/);
+  assert.match(clientTabs, /right: scrolling \? 42 : 22/);
+  assert.match(clientTabs, /height: scrolling \? 40 : 66/);
+  assert.match(clientTabs, /bottom: Math\.max\(14, insets\.bottom \+ 10\) \+ \(scrolling \? 13 : 0\)/);
   assert.match(clientTabs, /backgroundColor: '#F5F5EF'/);
-  assert.match(clientTabs, /focused \? \(scrolling \? 23 : 27\)/);
+  assert.match(clientTabs, /color: colors\.black, fontSize: scrolling \? 8 : 10/);
+  assert.match(clientTabs, /focused \? \(scrolling \? 20 : 27\)/);
   for (const source of [homeSource, cartScreenSource, ordersScreenSource, profileScreenSource]) {
     assert.match(source, /useClientTabScroll/);
     assert.match(source, /onScroll=\{onScroll\}/);
