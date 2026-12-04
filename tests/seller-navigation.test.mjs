@@ -18,6 +18,7 @@ const ordersScreenSource = readFileSync(new URL('../src/screens/OrdersScreen.js'
 const profileScreenSource = readFileSync(new URL('../src/screens/InfoScreens.js', import.meta.url), 'utf8');
 const clientTabBarSource = readFileSync(new URL('../src/ClientTabBar.js', import.meta.url), 'utf8');
 const appConfigSource = readFileSync(new URL('../app.json', import.meta.url), 'utf8');
+const navigationDividerPluginSource = readFileSync(new URL('../plugins/withTransparentNavigationBarDivider.js', import.meta.url), 'utf8');
 
 test('seller pages keep the side drawer without a bottom seller navigation bar', () => {
   const sellerPage = sellerSharedSource.match(
@@ -39,13 +40,17 @@ test('client tabs float above the bottom and hide only the selected tab label', 
   }
   assert.match(clientTabs, /tabBar=\{\(props\) =>/);
   assert.match(clientTabs, /compact=\{scrolling\}/);
-  assert.match(clientTabs, /sceneStyle: \{ paddingBottom: 82 \+ insets\.bottom \}/);
-  assert.match(clientTabs, /const contentUnderSystemBar = Platform\.OS === 'android'[\s\S]*paddingBottom: 0/);
+  assert.match(clientTabs, /sceneStyle: \{ paddingBottom: 82 \+ insets\.bottom, backgroundColor: colors\.canvas \}/);
+  assert.match(clientTabs, /const contentUnderSystemBar = \{ sceneStyle: \{ paddingBottom: 0 \} \}/);
   assert.match(clientTabs, /name="Accueil" component=\{HomeScreen\} options=\{contentUnderSystemBar\}/);
   assert.match(clientTabs, /name="Profil" component=\{ProfileScreen\} options=\{contentUnderSystemBar\}/);
   assert.match(homeSource, /contentContainerStyle=\{\{ padding: 16, paddingBottom: 132 \}\}/);
   assert.match(profileScreenSource, /contentContainerStyle=\{\{ padding: 16, paddingBottom: 132 \}\}/);
   assert.match(appConfigSource, /"expo-navigation-bar"[\s\S]*"enforceContrast": false[\s\S]*"style": "light"/);
+  assert.match(appConfigSource, /withTransparentNavigationBarDivider/);
+  assert.match(navigationDividerPluginSource, /android:navigationBarDividerColor/);
+  assert.match(navigationDividerPluginSource, /#00000000/);
+  assert.match(clientTabs, /sceneStyle: \{ paddingBottom: 82 \+ insets\.bottom, backgroundColor: colors\.canvas \}/);
 });
 
 test('floating client tab capsule is light, inset and shrinks while a tab screen scrolls', () => {
@@ -113,4 +118,6 @@ test('application safe-area provider protects fixed bottom actions on phones', (
   assert.match(appSource, /<SafeAreaProvider initialMetrics=\{initialWindowMetrics\}>[\s\S]*?<CartProvider>[\s\S]*?<NavigationContainer/);
   assert.match(productDetailSource, /<SafeAreaView edges=\{\['bottom'\]\}/);
   assert.match(productDetailSource, /<View style=\{s\.bar\}>/);
+  assert.match(checkoutSource, /const insets = useSafeAreaInsets\(\)/);
+  assert.match(checkoutSource, /s\.locationSheet, \{ paddingBottom: Math\.max\(24, insets\.bottom \+ 24\) \}/);
 });

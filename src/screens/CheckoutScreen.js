@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { View, Text, TextInput, ScrollView, Modal, StyleSheet, Share } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Pressable } from '../TekoPressable';
 import { Ionicons } from '@expo/vector-icons';
 import * as Location from 'expo-location';
@@ -19,6 +20,7 @@ const pays = [
 ];
 
 export default function CheckoutScreen({ navigation, route }) {
+  const insets = useSafeAreaInsets();
   const { items, total, placeOrder, updateOrder, sv, showActionFeedback } = useCart();
   const availableCodes = useMemo(() => eligibleCouponsForItems(sv.sellerCodes, items), [sv.sellerCodes, items]);
   const [addr, setAddr] = useState(''); const [pay, setPay] = useState('mixx'); const [num, setNum] = useState(''); const [err, setErr] = useState(''); const [done, setDone] = useState(null);
@@ -325,7 +327,7 @@ export default function CheckoutScreen({ navigation, route }) {
         }}
       >
         <View style={s.locationBackdrop}>
-          <View style={s.locationSheet}>
+          <View style={[s.locationSheet, { paddingBottom: Math.max(24, insets.bottom + 24) }]}>
             <View style={s.locationHandle} />
             <View style={s.locationSheetHeading}>
               <View style={s.locationSheetIcon}><Ionicons name="location-outline" size={24} color={colors.green} /></View>

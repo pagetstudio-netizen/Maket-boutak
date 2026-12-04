@@ -40,7 +40,8 @@
           "enforceContrast": false,
           "style": "light"
         }
-      ]
+      ],
+      "./plugins/withTransparentNavigationBarDivider"
     ],
     "extra": {
       "eas": {
