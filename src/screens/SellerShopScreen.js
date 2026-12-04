@@ -1,12 +1,15 @@
 import React, { useRef, useState } from 'react';
-import { Animated, View, Text, StyleSheet } from 'react-native';
+import { Animated, Image, TextInput, View, Text, StyleSheet } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
+import { Pressable } from '../TekoPressable';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, accent } from '../theme';
 import { useCart } from '../cart';
-import { Btn, SelectField } from '../ui';
-import { SellerField, SellerPage, SellerSectionTitle } from './SellerShared';
+import { Btn } from '../ui';
+import { SellerField, SellerPage } from './SellerShared';
 import { categories as productCategories } from '../demo';
 import { DIGITAL_STORE_CATEGORY } from '../digitalProducts.mjs';
+import { SHOP_DELIVERY_CITIES, SHOP_SETUP_STEPS, SHOP_THEMES } from '../sellerShopSetup.mjs';
 
 const logoIcons = [
   ['storefront', 'Boutique'],
@@ -21,11 +24,6 @@ const defaults = { facebook: '', instagram: '', tiktok: '', youtube: '' };
 const storeCategoryOptions = [
   ...productCategories.filter((category) => category.name !== DIGITAL_STORE_CATEGORY).map((category) => category.name),
   DIGITAL_STORE_CATEGORY,
-];
-const steps = [
-  { title: 'Présentation', subtitle: 'Présentez votre boutique aux clients.', icon: 'storefront-outline' },
-  { title: 'Identité visuelle', subtitle: 'Choisissez un symbole et une couleur.', icon: 'color-palette-outline' },
-  { title: 'Coordonnées', subtitle: 'Ajoutez les moyens de vous contacter.', icon: 'call-outline' },
 ];
 
 export function SellerShop({ navigation, route }) {
@@ -43,13 +41,111 @@ export function SellerShop({ navigation, route }) {
   );
   const [icon, setIcon] = useState(shop?.logo?.icon || 'storefront');
   const [logoColor, setLogoColor] = useState(shop?.logo?.color || colors.green);
+  const [logoUri, setLogoUri] = useState(shop?.logo?.uri || shop?.logo?.image || '');
+  const [themeId, setThemeId] = useState(shop?.theme?.id || 'teko');
+  const [deliveryAreas, setDeliveryAreas] = useState(shop?.deliveryAreas || []);
+  const [deliveryRates, setDeliveryRates] = useState(shop?.deliveryRates || []);
+  const [cityQuery, setCityQuery] = useState('');
+  const [customCity, setCustomCity] = useState('');
   const [error, setError] = useState('');
   const [stepIndex, setStepIndex] = useState(0);
   const transition = useRef(new Animated.Value(1)).current;
   const [transitioning, setTransitioning] = useState(false);
+  const selectedTheme = SHOP_THEMES.find((theme) => theme.id === themeId) || SHOP_THEMES[0];
+
+  const toggleCategory = (category) => {
+    setError('');
+    setSelectedCategories((current) => {
+      if (current.includes(category)) return current.filter((item) => item !== category);
+      if (current.length >= 3) {
+        setError('Choisissez au maximum trois catégories.');
+        return current;
+      }
+      return [...current, category];
+    });
+  };
+
+  const toggleDeliveryArea = (area) => {
+    setError('');
+    const next = deliveryAreas.includes(area)
+      ? deliveryAreas.filter((item) => item !== area)
+      : [...deliveryAreas, area];
+    setDeliveryAreas(next);
+    setDeliveryRates((rates) => rates.filter((rate) => next.includes(rate.area)));
+  };
+
+  const addCustomCity = () => {
+    const value = customCity.trim();
+    if (!value) return;
+    if (deliveryAreas.some((area) => area.toLocaleLowerCase() === value.toLocaleLowerCase())) {
+      setError('Cette localité est déjà sélectionnée.');
+      return;
+    }
+    setDeliveryAreas((current) => [...current, value]);
+    setCustomCity('');
+    setError('');
+  };
+
+  const addRateZone = () => {
+    const value = customCity.trim();
+    if (!value) return;
+    if (deliveryRates.some((rate) => rate.area.toLocaleLowerCase() === value.toLocaleLowerCase())) {
+      setError('Cette zone existe déjà dans la liste.');
+      return;
+    }
+    setDeliveryRates((current) => [...current, { area: value, amount: '' }]);
+    setDeliveryAreas((current) => current.includes(value) ? current : [...current, value]);
+    setCustomCity('');
+    setError('');
+  };
+
+  const prepareDeliveryRates = () => {
+    setDeliveryRates((current) => deliveryAreas.map((area) => (
+      current.find((rate) => rate.area === area) || { area, amount: '' }
+    )));
+  };
+
+  const pickLogo = async () => {
+    setError('');
+    try {
+      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permission.granted) {
+        setError('Autorisez l’accès à vos photos pour ajouter un logo.');
+        return;
+      }
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.75,
+      });
+      if (result.canceled) return;
+      const asset = result.assets?.[0];
+      if (!asset?.uri) {
+        setError('Le fichier sélectionné ne peut pas être lu.');
+        return;
+      }
+      const mimeType = String(asset.mimeType || '').toLowerCase();
+      const imagePath = String(asset.fileName || asset.uri).toLowerCase();
+      if (
+        (mimeType && !['image/png', 'image/jpeg', 'image/webp'].includes(mimeType))
+        || (!mimeType && !/\.(png|jpe?g|webp)(?:$|[?#])/i.test(imagePath))
+      ) {
+        setError('Choisissez une image PNG, JPG ou WEBP.');
+        return;
+      }
+      if (asset.fileSize > 1024 * 1024) {
+        setError('Choisissez une image de 1 Mo maximum.');
+        return;
+      }
+      setLogoUri(asset.uri);
+    } catch {
+      setError('La galerie photo n’a pas pu être ouverte. Réessayez depuis votre téléphone.');
+    }
+  };
 
   const moveToStep = (nextStep) => {
-    if (transitioning || nextStep < 0 || nextStep >= steps.length) return;
+    if (transitioning || nextStep < 0 || nextStep >= SHOP_SETUP_STEPS.length) return;
     setTransitioning(true);
     Animated.timing(transition, { toValue: 0, duration: 120, useNativeDriver: false }).start(({ finished }) => {
       if (!finished) {
@@ -83,7 +179,17 @@ export function SellerShop({ navigation, route }) {
       address: shop?.address || {},
       locations: shop?.locations || [],
       social: shop?.social || { ...defaults },
-      logo: { icon, color: logoColor },
+      logo: { icon, color: logoColor, ...(logoUri ? { uri: logoUri } : {}) },
+      theme: {
+        id: selectedTheme.id,
+        primaryColor: selectedTheme.primaryColor,
+        accentColor: selectedTheme.accentColor,
+        backgroundColor: selectedTheme.backgroundColor,
+      },
+      deliveryAreas,
+      deliveryRates: deliveryRates
+        .filter((rate) => rate.area.trim() && String(rate.amount).trim())
+        .map((rate) => ({ area: rate.area.trim(), amount: Number(rate.amount) })),
     });
     navigation.goBack();
   };
@@ -94,14 +200,27 @@ export function SellerShop({ navigation, route }) {
       setError('Saisissez le nom de votre boutique avant de continuer.');
       return;
     }
-    if (stepIndex === 0 && !selectedCategories.length) {
+    if (stepIndex === 1 && !selectedCategories.length) {
       setError('Choisissez au moins une catégorie pour votre boutique.');
       return;
     }
-    if (stepIndex === steps.length - 1) {
+    if (stepIndex === 1 && selectedCategories.length > 3) {
+      setError('Retirez des catégories pour en garder trois au maximum.');
+      return;
+    }
+    if (stepIndex === 5 && deliveryRates.some((rate) => (
+      (rate.area.trim() && !String(rate.amount).trim())
+      || (!rate.area.trim() && String(rate.amount).trim())
+      || (String(rate.amount).trim() && (!/^\d+$/.test(String(rate.amount)) || Number(rate.amount) < 0))
+    ))) {
+      setError('Complétez chaque zone avec un tarif entier, ou supprimez la ligne.');
+      return;
+    }
+    if (stepIndex === SHOP_SETUP_STEPS.length - 1) {
       save();
       return;
     }
+    if (stepIndex === 4) prepareDeliveryRates();
     moveToStep(stepIndex + 1);
   };
 
@@ -136,6 +255,10 @@ export function SellerShop({ navigation, route }) {
             style={s.descriptionInput}
           />
           <Text style={s.counter}>{description.length}/800</Text>
+          <View style={s.tipCard}>
+            <Ionicons name="sparkles-outline" size={19} color={selectedTheme.accentColor} />
+            <Text style={s.tipText}>Un nom facile à retenir et une description précise aident les clients à découvrir votre boutique.</Text>
+          </View>
         </View>
       );
     }
@@ -143,19 +266,34 @@ export function SellerShop({ navigation, route }) {
     if (stepIndex === 1) {
       return (
         <View style={s.stepBody}>
-          <SelectField
-            label="Icône de la boutique"
-            value={icon}
-            options={logoIcons.map(([value, label]) => ({ value, label, icon: value }))}
-            onChange={setIcon}
-            placeholder="Choisir un symbole"
-          />
-          <SelectField
-            label="Couleur principale"
-            value={logoColor}
-            options={logoColors.map((color, index) => ({ value: color, label: `Couleur ${index + 1}`, color }))}
-            onChange={setLogoColor}
-          />
+          <Text style={s.sectionLead}>Sélectionnez jusqu’à trois catégories pour présenter vos produits.</Text>
+          <View style={s.categoryGrid}>
+            {storeCategoryOptions.map((category, index) => {
+              const selected = selectedCategories.includes(category);
+              const categoryIcon = productCategories.find((item) => item.name === category)?.icon || 'grid-outline';
+              const tileColor = logoColors[index % logoColors.length];
+              return (
+                <Pressable
+                  key={category}
+                  style={[s.categoryTile, selected && s.categoryTileSelected]}
+                  onPress={() => toggleCategory(category)}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: selected }}
+                >
+                  <View style={[s.categoryIcon, { backgroundColor: selected ? selectedTheme.accentColor : `${tileColor}30` }]}>
+                    <Ionicons name={categoryIcon} size={19} color={selected ? colors.white : colors.forest} />
+                  </View>
+                  <Text style={[s.categoryLabel, selected && s.categoryLabelSelected]}>{category}</Text>
+                  <Ionicons
+                    name={selected ? 'checkmark-circle' : 'ellipse-outline'}
+                    size={18}
+                    color={selected ? selectedTheme.accentColor : colors.muted}
+                  />
+                </Pressable>
+              );
+            })}
+          </View>
+          <Text style={s.selectionCount}>{selectedCategories.length}/3 catégories sélectionnées</Text>
         </View>
       );
     }
@@ -163,11 +301,197 @@ export function SellerShop({ navigation, route }) {
     if (stepIndex === 2) {
       return (
         <View style={s.stepBody}>
-          <SellerField label="Téléphone (facultatif)" placeholder="+228…" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
-          <SellerField label="WhatsApp (facultatif)" placeholder="+228…" value={whatsapp} onChangeText={setWhatsapp} keyboardType="phone-pad" />
-          <SellerField label="Adresse e-mail (facultative)" placeholder="boutique@exemple.tg" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" />
-          <View style={s.finalPreview}>
-            <View style={[s.reviewLogo, { backgroundColor: logoColor }]}><Ionicons name={icon} size={25} color={colors.black} /></View>
+          <Text style={s.sectionLead}>Choisissez l’ambiance de votre boutique. Vous pourrez la modifier plus tard.</Text>
+          <View style={s.themeGrid}>
+            {SHOP_THEMES.map((theme) => {
+              const selected = theme.id === themeId;
+              return (
+                <Pressable
+                  key={theme.id}
+                  style={[s.themeCard, { backgroundColor: theme.backgroundColor }, selected && s.themeCardSelected]}
+                  onPress={() => { setThemeId(theme.id); setLogoColor(theme.primaryColor); }}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected }}
+                >
+                  <View style={[s.themePreview, { backgroundColor: theme.primaryColor }]}>
+                    <Text style={s.themePreviewName} numberOfLines={1}>{name.trim() || 'Ma boutique'}</Text>
+                    <View style={s.themeSwatches}>
+                      {[theme.primaryColor, theme.accentColor, theme.backgroundColor].map((color) => (
+                        <View key={color} style={[s.themeSwatch, { backgroundColor: color }]} />
+                      ))}
+                    </View>
+                  </View>
+                  <View style={s.themeNameRow}>
+                    <Text style={s.themeName}>{theme.name}</Text>
+                    {selected && <Ionicons name="checkmark-circle" size={19} color={theme.accentColor} />}
+                  </View>
+                  <Text style={s.themeDescription}>{theme.description}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+      );
+    }
+
+    if (stepIndex === 3) {
+      return (
+        <View style={s.stepBody}>
+          <Text style={s.sectionLead}>Ajoutez un logo ou gardez le symbole TEKO généré avec le nom de votre boutique.</Text>
+          <View style={s.logoUploadCard}>
+            <View style={[s.logoTile, { backgroundColor: logoColor }]}>
+              {logoUri
+                ? <Image source={{ uri: logoUri }} style={s.logoImage} resizeMode="cover" />
+                : <Ionicons name={icon} size={31} color={colors.black} />}
+            </View>
+            <View style={s.logoUploadCopy}>
+              <Text style={s.logoUploadTitle}>{logoUri ? 'Logo ajouté' : 'Votre identité visuelle'}</Text>
+              <Text style={s.logoUploadSub}>{logoUri ? 'Vous pouvez remplacer cette image.' : 'Le logo est facultatif. Vous pourrez le changer plus tard.'}</Text>
+              <Pressable style={s.uploadButton} onPress={pickLogo} accessibilityRole="button">
+                <Ionicons name="image-outline" size={18} color={colors.white} />
+                <Text style={s.uploadButtonText}>{logoUri ? 'Changer mon logo' : 'Ajouter mon logo'}</Text>
+              </Pressable>
+            </View>
+          </View>
+          <Text style={s.helperNote}>PNG, JPG ou WEBP · 1 Mo maximum · fond transparent conseillé</Text>
+          {!!logoUri && (
+            <Pressable style={s.removeLogoButton} onPress={() => setLogoUri('')} accessibilityRole="button">
+              <Ionicons name="trash-outline" size={16} color="#A33B3B" />
+              <Text style={s.removeLogoText}>Retirer le logo</Text>
+            </Pressable>
+          )}
+          <View style={s.iconPicker}>
+            <Text style={s.fieldLabel}>Ou choisissez un symbole</Text>
+            <View style={s.iconRow}>
+              {logoIcons.map(([value, label]) => (
+                <Pressable
+                  key={value}
+                  style={[s.iconOption, icon === value && s.iconOptionSelected]}
+                  onPress={() => { setIcon(value); setLogoUri(''); }}
+                  accessibilityRole="radio"
+                  accessibilityLabel={label}
+                  accessibilityState={{ selected: icon === value }}
+                >
+                  <Ionicons name={value} size={20} color={icon === value ? selectedTheme.primaryColor : colors.muted} />
+                </Pressable>
+              ))}
+            </View>
+          </View>
+        </View>
+      );
+    }
+
+    if (stepIndex === 4) {
+      const visibleCities = SHOP_DELIVERY_CITIES.filter((city) => city.toLocaleLowerCase().includes(cityQuery.trim().toLocaleLowerCase()));
+      return (
+        <View style={s.stepBody}>
+          <Text style={s.sectionLead}>Choisissez les villes et localités du Togo où vous livrez.</Text>
+          <View style={s.searchBox}>
+            <Ionicons name="search-outline" size={19} color={colors.muted} />
+            <TextInput
+              style={s.searchInput}
+              value={cityQuery}
+              onChangeText={setCityQuery}
+              placeholder="Chercher une ville ou localité…"
+              placeholderTextColor={colors.muted}
+              accessibilityLabel="Chercher une ville ou localité"
+            />
+          </View>
+          <Text style={s.selectionCount}>{deliveryAreas.length} zone{deliveryAreas.length === 1 ? '' : 's'} sélectionnée{deliveryAreas.length === 1 ? '' : 's'}</Text>
+          <View style={s.cityGrid}>
+            {visibleCities.map((city) => {
+              const selected = deliveryAreas.includes(city);
+              return (
+                <Pressable
+                  key={city}
+                  style={[s.cityTile, selected && s.cityTileSelected]}
+                  onPress={() => toggleDeliveryArea(city)}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: selected }}
+                >
+                  <Text style={[s.cityLabel, selected && s.cityLabelSelected]}>{city}</Text>
+                  <Ionicons name={selected ? 'checkmark-circle' : 'ellipse-outline'} size={18} color={selected ? selectedTheme.accentColor : colors.muted} />
+                </Pressable>
+              );
+            })}
+          </View>
+          <View style={s.customCityRow}>
+            <View style={s.customCityInput}>
+              <SellerField label="Autre localité" placeholder="Nom de la ville ou du quartier" value={customCity} onChangeText={setCustomCity} returnKeyType="done" onSubmitEditing={addCustomCity} />
+            </View>
+            <Pressable style={s.addCityButton} onPress={addCustomCity} accessibilityRole="button" accessibilityLabel="Ajouter cette localité">
+              <Ionicons name="add" size={23} color={colors.white} />
+            </Pressable>
+          </View>
+        </View>
+      );
+    }
+
+    if (stepIndex === 5) {
+      const updateRate = (index, key, value) => setDeliveryRates((current) => current.map((rate, itemIndex) => (
+        itemIndex === index ? { ...rate, [key]: value } : rate
+      )));
+      const removeRate = (index) => setDeliveryRates((current) => current.filter((_, itemIndex) => itemIndex !== index));
+      return (
+        <View style={s.stepBody}>
+          <Text style={s.sectionLead}>Définissez les frais par ville ou quartier. Vous pourrez en ajouter ou en modifier après.</Text>
+          {deliveryRates.map((rate, index) => (
+            <View key={`${rate.area}-${index}`} style={s.rateRow}>
+              <View style={s.rateArea}><Text style={s.rateAreaText} numberOfLines={1}>{rate.area}</Text></View>
+              <View style={s.rateAmount}>
+                <TextInput
+                  style={s.rateInput}
+                  value={String(rate.amount ?? '')}
+                  onChangeText={(value) => updateRate(index, 'amount', value.replace(/[^\d]/g, ''))}
+                  placeholder="0"
+                  placeholderTextColor={colors.muted}
+                  keyboardType="number-pad"
+                  accessibilityLabel={`Frais de livraison pour ${rate.area}`}
+                />
+                <Text style={s.currency}>FCFA</Text>
+              </View>
+              <Pressable onPress={() => removeRate(index)} style={s.removeRateButton} accessibilityRole="button" accessibilityLabel={`Supprimer la zone ${rate.area}`}>
+                <Ionicons name="close" size={19} color={colors.muted} />
+              </Pressable>
+            </View>
+          ))}
+          <View style={s.addRateForm}>
+            <SellerField
+              label="Ajouter une zone"
+              placeholder="Ville, quartier ou commune"
+              value={customCity}
+              onChangeText={setCustomCity}
+              onSubmitEditing={() => {
+                addRateZone();
+              }}
+              returnKeyType="done"
+            />
+            <Pressable
+              style={s.addRateButton}
+              onPress={addRateZone}
+              accessibilityRole="button"
+            >
+              <Ionicons name="add" size={18} color={selectedTheme.primaryColor} />
+              <Text style={s.addRateText}>Ajouter une zone</Text>
+            </Pressable>
+          </View>
+          <Text style={s.helperNote}>0 FCFA = livraison offerte. Les tarifs sont facultatifs.</Text>
+          <View style={s.deliverySummary}>
+            <Ionicons name="location-outline" size={18} color={selectedTheme.primaryColor} />
+            <Text style={s.deliverySummaryText}>{deliveryAreas.length} zone{deliveryAreas.length === 1 ? '' : 's'} sélectionnée{deliveryAreas.length === 1 ? '' : 's'} à l’étape précédente</Text>
+          </View>
+        </View>
+      );
+    }
+
+    if (stepIndex === 6) {
+      return (
+        <View style={s.stepBody}>
+          <Text style={s.sectionLead}>Vérifiez les informations de votre boutique avant de l’enregistrer.</Text>
+          <View style={[s.finalPreview, { borderColor: selectedTheme.accentColor }]}>
+            <View style={[s.reviewLogo, { backgroundColor: logoColor }]}>
+              {logoUri ? <Image source={{ uri: logoUri }} style={s.logoImage} resizeMode="cover" /> : <Ionicons name={icon} size={25} color={colors.black} />}
+            </View>
             <View style={s.finalPreviewCopy}>
               <Text style={s.finalPreviewEyebrow}>APERÇU DE LA BOUTIQUE</Text>
               <Text style={s.finalPreviewName}>{name.trim() || 'Nom de la boutique'}</Text>
@@ -175,9 +499,22 @@ export function SellerShop({ navigation, route }) {
               <Text style={s.finalPreviewDescription} numberOfLines={3}>{description.trim() || 'Description à compléter après la création.'}</Text>
             </View>
           </View>
+          <View style={s.reviewLine}>
+            <Ionicons name="color-palette-outline" size={18} color={selectedTheme.primaryColor} />
+            <Text style={s.reviewLineText}>Thème · {selectedTheme.name}</Text>
+          </View>
+          <View style={s.reviewLine}>
+            <Ionicons name="location-outline" size={18} color={selectedTheme.primaryColor} />
+            <Text style={s.reviewLineText}>{deliveryAreas.length ? deliveryAreas.join(' · ') : 'Zones de livraison à configurer plus tard'}</Text>
+          </View>
+          {!!deliveryRates.length && <Text style={s.reviewRates}>{deliveryRates.filter((rate) => String(rate.amount).trim()).length} tarif(s) de livraison renseigné(s)</Text>}
+          <Text style={s.reviewSectionTitle}>Coordonnées (facultatif)</Text>
+          <SellerField label="Téléphone" placeholder="+228…" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
+          <SellerField label="WhatsApp" placeholder="+228…" value={whatsapp} onChangeText={setWhatsapp} keyboardType="phone-pad" />
+          <SellerField label="Adresse e-mail" placeholder="boutique@exemple.tg" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" />
           <View style={s.helperCard}>
-            <Ionicons name="lock-closed-outline" size={17} color={colors.forest} />
-            <Text style={s.helperText}>Les lieux, réseaux sociaux et autres informations se configurent après la création.</Text>
+            <Ionicons name="shield-checkmark-outline" size={17} color={selectedTheme.primaryColor} />
+            <Text style={s.helperText}>Les adresses physiques et les réseaux sociaux pourront être ajoutés après la création.</Text>
           </View>
         </View>
       );
@@ -185,36 +522,65 @@ export function SellerShop({ navigation, route }) {
   };
 
   return (
-    <SellerPage navigation={navigation} active="shop">
+    <SellerPage
+      navigation={navigation}
+      active="shop"
+      footer={(
+        <View style={s.footerWrap}>
+          {!!error && <Text style={s.error} accessibilityRole="alert">{error}</Text>}
+          <View style={s.actions}>
+            <Btn
+              light
+              t={stepIndex === 0 ? 'Annuler' : 'Retour'}
+              icon={stepIndex === 0 ? 'close-outline' : 'arrow-back-outline'}
+              onPress={() => stepIndex === 0 ? navigation.goBack() : moveToStep(stepIndex - 1)}
+              style={s.actionButton}
+            />
+            <Btn
+              t={stepIndex === SHOP_SETUP_STEPS.length - 1 ? (shop ? 'Enregistrer' : 'Créer ma boutique') : 'Continuer'}
+              icon={stepIndex === SHOP_SETUP_STEPS.length - 1 ? 'checkmark' : 'arrow-forward'}
+              onPress={continueStep}
+              tone="blue"
+              style={s.actionButton}
+            />
+          </View>
+          <Text style={s.footer}>ÉTAPE {stepIndex + 1} SUR {SHOP_SETUP_STEPS.length} · Vous pourrez modifier ces informations plus tard.</Text>
+        </View>
+      )}
+    >
+      <View style={s.brandRow}>
+        <View style={s.brandMark}><Ionicons name="storefront" size={18} color={colors.white} /></View>
+        <Text style={s.brandName}>TEKO <Text style={s.brandAccent}>MARKET</Text></Text>
+      </View>
       <View style={s.wizardMeta}>
         <View style={s.metaRow}>
           <Text style={s.eyebrow}>{shop ? 'MODIFIER LA BOUTIQUE' : 'CRÉATION DE LA BOUTIQUE'}</Text>
-          <Text style={s.stepCount}>Étape {stepIndex + 1} sur {steps.length}</Text>
+          <Text style={s.stepCount}>{stepIndex + 1} / {SHOP_SETUP_STEPS.length}</Text>
         </View>
         <View style={s.progressRow}>
-          {steps.map((step, index) => (
+          {SHOP_SETUP_STEPS.map((step, index) => (
             <View key={step.title} style={[s.progressSegment, index <= stepIndex && s.progressActive]} />
           ))}
         </View>
         <View style={s.titleRow}>
-          <View style={s.titleIcon}><Ionicons name={steps[stepIndex].icon} size={22} color={colors.forest} /></View>
+          <View style={[s.titleIcon, { backgroundColor: `${selectedTheme.accentColor}20` }]}><Ionicons name={SHOP_SETUP_STEPS[stepIndex].icon} size={22} color={selectedTheme.primaryColor} /></View>
           <View style={s.titleCopy}>
-            <Text style={s.stepTitle}>{steps[stepIndex].title}</Text>
-            <Text style={s.stepSubtitle}>{steps[stepIndex].subtitle}</Text>
+            <Text style={s.stepTitle}>{SHOP_SETUP_STEPS[stepIndex].title}</Text>
+            <Text style={s.stepSubtitle}>{SHOP_SETUP_STEPS[stepIndex].subtitle}</Text>
           </View>
         </View>
       </View>
 
-      <View style={s.preview}>
+      <View style={s.livePreview}>
         <View style={[s.logoPreview, { backgroundColor: logoColor }]}>
-          <Ionicons name={icon} size={22} color={colors.black} />
+          {logoUri ? <Image source={{ uri: logoUri }} style={s.logoImage} resizeMode="cover" /> : <Ionicons name={icon} size={21} color={colors.black} />}
         </View>
         <View style={s.previewCopy}>
-          <Text style={s.previewEyebrow}>APERÇU</Text>
+          <Text style={s.previewEyebrow}>VOTRE BOUTIQUE TEKO</Text>
           <Text style={s.previewTitle} numberOfLines={1}>{name.trim() || 'Nom de la boutique'}</Text>
-          <Text style={s.previewSub} numberOfLines={1}>{shop?.city || 'Localisations après création'}</Text>
+          <Text style={s.previewSub} numberOfLines={1}>{selectedCategories.join(' · ') || 'Choisissez vos catégories'}</Text>
         </View>
-        <Ionicons name="eye-outline" size={19} color={colors.muted} />
+        <View style={[s.themeDot, { backgroundColor: selectedTheme.accentColor }]} />
       </View>
 
       <Animated.View
@@ -225,25 +591,6 @@ export function SellerShop({ navigation, route }) {
       >
         {renderStep()}
       </Animated.View>
-
-      {!!error && <Text style={s.error} accessibilityRole="alert">{error}</Text>}
-      <View style={s.actions}>
-        <Btn
-          light
-          t={stepIndex === 0 ? 'Annuler' : 'Retour'}
-          icon={stepIndex === 0 ? 'close-outline' : 'arrow-back-outline'}
-          onPress={() => stepIndex === 0 ? navigation.goBack() : moveToStep(stepIndex - 1)}
-          style={s.actionButton}
-        />
-        <Btn
-          t={stepIndex === steps.length - 1 ? (shop ? 'Enregistrer' : 'Créer la boutique') : 'Continuer'}
-          icon={stepIndex === steps.length - 1 ? 'checkmark' : 'arrow-forward'}
-          onPress={continueStep}
-          tone="blue"
-          style={s.actionButton}
-        />
-      </View>
-      <Text style={s.footer}>La région, les villes et les réseaux sociaux se règlent après la création.</Text>
       {shop && (
         <Btn light tone="blue" t="Configurer les localisations et les réseaux" icon="location-outline" onPress={() => navigation.navigate('SellerShopDetails')} />
       )}
@@ -252,39 +599,106 @@ export function SellerShop({ navigation, route }) {
 }
 
 const s = StyleSheet.create({
+  brandRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 3 },
+  brandMark: { width: 31, height: 31, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: '#E95F00' },
+  brandName: { color: colors.black, fontSize: 14, fontWeight: '900', letterSpacing: 0.8 },
+  brandAccent: { color: '#276EF1' },
   wizardMeta: { gap: 10 },
   metaRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   eyebrow: { color: colors.muted, fontSize: 9, fontWeight: '900', letterSpacing: 0.9 },
-  stepCount: { color: colors.forest, fontSize: 11, fontWeight: '800' },
-  progressRow: { flexDirection: 'row', gap: 5 },
-  progressSegment: { flex: 1, height: 4, borderRadius: 4, backgroundColor: '#E5E8E7' },
-  progressActive: { backgroundColor: colors.forest },
+  stepCount: { color: '#276EF1', fontSize: 11, fontWeight: '900' },
+  progressRow: { flexDirection: 'row', gap: 4 },
+  progressSegment: { flex: 1, height: 5, borderRadius: 4, backgroundColor: '#E9EAF0' },
+  progressActive: { backgroundColor: '#276EF1' },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 11, marginTop: 2 },
-  titleIcon: { width: 44, height: 44, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.softGreen },
+  titleIcon: { width: 46, height: 46, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   titleCopy: { flex: 1, gap: 3 },
-  stepTitle: { color: colors.forest, fontSize: 19, fontWeight: '900' },
+  stepTitle: { color: colors.black, fontSize: 21, fontWeight: '900' },
   stepSubtitle: { color: colors.muted, fontSize: 11, lineHeight: 16 },
-  preview: { flexDirection: 'row', alignItems: 'center', gap: 11, padding: 12, borderRadius: 17, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
-  logoPreview: { width: 46, height: 46, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  livePreview: { flexDirection: 'row', alignItems: 'center', gap: 11, padding: 12, borderRadius: 17, backgroundColor: '#F8F8FA', borderWidth: 1, borderColor: '#ECECF0' },
+  logoPreview: { width: 46, height: 46, borderRadius: 15, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  logoImage: { width: '100%', height: '100%' },
   previewCopy: { flex: 1, minWidth: 0, gap: 2 },
-  previewEyebrow: { color: colors.muted, fontSize: 8, fontWeight: '900', letterSpacing: 0.8 },
-  previewTitle: { color: colors.forest, fontSize: 14, fontWeight: '900' },
+  previewEyebrow: { color: '#276EF1', fontSize: 8, fontWeight: '900', letterSpacing: 0.8 },
+  previewTitle: { color: colors.black, fontSize: 14, fontWeight: '900' },
   previewSub: { color: colors.muted, fontSize: 10 },
-  stepBody: { gap: 12 },
-  categoryHelp: { color: colors.muted, fontSize: 11, lineHeight: 16, marginTop: -7 },
+  themeDot: { width: 12, height: 12, borderRadius: 6, borderWidth: 2, borderColor: colors.white },
+  stepBody: { gap: 13 },
+  sectionLead: { color: colors.muted, fontSize: 12, lineHeight: 18 },
   descriptionInput: { marginTop: 1 },
   counter: { alignSelf: 'flex-end', marginTop: -9, color: colors.muted, fontSize: 10 },
-  helperCard: { flexDirection: 'row', alignItems: 'flex-start', gap: 9, padding: 12, borderRadius: 14, backgroundColor: colors.softGreen },
+  tipCard: { flexDirection: 'row', alignItems: 'flex-start', gap: 9, padding: 13, borderRadius: 15, backgroundColor: '#FFF5EC', borderWidth: 1, borderColor: '#F8E4D3' },
+  tipText: { flex: 1, color: '#5F4A3A', fontSize: 11, lineHeight: 17 },
+  categoryGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 9 },
+  categoryTile: { width: '48.5%', minHeight: 66, flexDirection: 'row', alignItems: 'center', gap: 7, padding: 9, borderRadius: 16, backgroundColor: '#F8F8FA', borderWidth: 1, borderColor: '#ECECF0' },
+  categoryTileSelected: { backgroundColor: '#FFF8F2', borderColor: '#E95F00' },
+  categoryIcon: { width: 32, height: 32, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  categoryLabel: { flex: 1, color: colors.black, fontSize: 11, lineHeight: 15, fontWeight: '700' },
+  categoryLabelSelected: { color: '#19352B', fontWeight: '900' },
+  selectionCount: { color: '#276EF1', fontSize: 11, fontWeight: '800' },
+  themeGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 10 },
+  themeCard: { width: '48.5%', padding: 9, borderRadius: 17, borderWidth: 1, borderColor: '#E6E7EB' },
+  themeCardSelected: { borderWidth: 2, borderColor: '#276EF1' },
+  themePreview: { height: 86, justifyContent: 'space-between', padding: 10, borderRadius: 11 },
+  themePreviewName: { color: colors.white, fontSize: 12, fontWeight: '900' },
+  themeSwatches: { flexDirection: 'row', gap: 6 },
+  themeSwatch: { width: 24, height: 24, borderRadius: 7, borderWidth: 1, borderColor: 'rgba(255,255,255,0.65)' },
+  themeNameRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 4, marginTop: 8 },
+  themeName: { flex: 1, color: colors.black, fontSize: 12, fontWeight: '900' },
+  themeDescription: { color: colors.muted, fontSize: 10, lineHeight: 14, marginTop: 3 },
+  logoUploadCard: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 14, borderRadius: 20, backgroundColor: '#FAFAFB', borderWidth: 1, borderColor: '#ECECF0' },
+  logoTile: { width: 78, height: 78, borderRadius: 19, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  logoUploadCopy: { flex: 1, gap: 5 },
+  logoUploadTitle: { color: colors.black, fontSize: 14, fontWeight: '900' },
+  logoUploadSub: { color: colors.muted, fontSize: 10, lineHeight: 15 },
+  uploadButton: { minHeight: 38, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, alignSelf: 'flex-start', paddingHorizontal: 12, borderRadius: 12, backgroundColor: '#276EF1' },
+  uploadButtonText: { color: colors.white, fontSize: 11, fontWeight: '800' },
+  helperNote: { color: colors.muted, fontSize: 10, lineHeight: 15 },
+  removeLogoButton: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', paddingVertical: 5 },
+  removeLogoText: { color: '#A33B3B', fontSize: 11, fontWeight: '700' },
+  iconPicker: { gap: 9, padding: 12, borderRadius: 16, backgroundColor: '#F8F8FA' },
+  fieldLabel: { color: colors.forest, fontSize: 12, fontWeight: '800' },
+  iconRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  iconOption: { width: 39, height: 39, alignItems: 'center', justifyContent: 'center', borderRadius: 12, borderWidth: 1, borderColor: '#E5E6EA', backgroundColor: colors.white },
+  iconOptionSelected: { borderColor: '#276EF1', backgroundColor: '#EEF4FF' },
+  searchBox: { minHeight: 46, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, borderRadius: 14, borderWidth: 1, borderColor: '#E3E4E8', backgroundColor: colors.white },
+  searchInput: { flex: 1, paddingVertical: 9, color: colors.black, fontSize: 12 },
+  cityGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8 },
+  cityTile: { width: '48.5%', minHeight: 49, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 5, paddingHorizontal: 11, borderRadius: 15, borderWidth: 1, borderColor: '#ECECF0', backgroundColor: '#F8F8FA' },
+  cityTileSelected: { backgroundColor: '#19352B', borderColor: '#19352B' },
+  cityLabel: { flex: 1, color: colors.black, fontSize: 12, fontWeight: '700' },
+  cityLabelSelected: { color: colors.white },
+  customCityRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
+  customCityInput: { flex: 1 },
+  addCityButton: { width: 46, height: 46, marginBottom: 1, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: '#276EF1' },
+  rateRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  rateArea: { flex: 1.2, minHeight: 48, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 13, backgroundColor: '#F4F5F7', borderWidth: 1, borderColor: '#E7E8EB' },
+  rateAreaText: { color: colors.black, fontSize: 12, fontWeight: '700' },
+  rateAmount: { flex: 1, minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, borderRadius: 13, backgroundColor: '#F4F5F7', borderWidth: 1, borderColor: '#E7E8EB' },
+  rateInput: { flex: 1, paddingVertical: 10, color: colors.black, fontSize: 13, fontWeight: '800', textAlign: 'right' },
+  currency: { color: colors.muted, fontSize: 10, fontWeight: '800' },
+  removeRateButton: { width: 32, height: 44, alignItems: 'center', justifyContent: 'center' },
+  addRateForm: { gap: 4, marginTop: 3 },
+  addRateButton: { flexDirection: 'row', alignItems: 'center', gap: 5, alignSelf: 'flex-start', paddingVertical: 6 },
+  addRateText: { color: '#276EF1', fontSize: 12, fontWeight: '900' },
+  deliverySummary: { flexDirection: 'row', alignItems: 'center', gap: 7, padding: 11, borderRadius: 13, backgroundColor: '#EEF4FF' },
+  deliverySummaryText: { flex: 1, color: '#354867', fontSize: 11, lineHeight: 16 },
+  finalPreview: { flexDirection: 'row', alignItems: 'center', gap: 11, padding: 13, borderRadius: 16, backgroundColor: colors.white, borderWidth: 1 },
   helperText: { flex: 1, color: colors.forest, fontSize: 11, lineHeight: 16 },
-  finalPreview: { flexDirection: 'row', alignItems: 'center', gap: 11, padding: 13, borderRadius: 16, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
   finalPreviewCopy: { flex: 1, minWidth: 0, gap: 3 },
   finalPreviewEyebrow: { color: colors.muted, fontSize: 8, fontWeight: '900', letterSpacing: 0.8 },
   finalPreviewName: { color: colors.forest, fontSize: 14, fontWeight: '900' },
   finalPreviewDescription: { color: colors.muted, fontSize: 10, lineHeight: 14 },
   finalPreviewCategories: { color: colors.forest, fontSize: 10, fontWeight: '800' },
-  reviewLogo: { width: 48, height: 48, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  reviewLogo: { width: 52, height: 52, borderRadius: 16, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  reviewLine: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, paddingVertical: 5 },
+  reviewLineText: { flex: 1, color: colors.forest, fontSize: 11, lineHeight: 16 },
+  reviewRates: { color: colors.muted, fontSize: 10 },
+  reviewSectionTitle: { color: colors.black, fontSize: 13, fontWeight: '900', marginTop: 3 },
+  helperCard: { flexDirection: 'row', alignItems: 'flex-start', gap: 9, padding: 12, borderRadius: 14, backgroundColor: '#EEF4FF' },
   error: { padding: 10, borderRadius: 10, color: '#9B3539', backgroundColor: '#F8E9E6', fontSize: 12, lineHeight: 17 },
-  actions: { flexDirection: 'row', gap: 9, marginTop: 3 },
+  footerWrap: { gap: 8, paddingTop: 8 },
+  actions: { flexDirection: 'row', gap: 9 },
   actionButton: { flex: 1, minWidth: 0, paddingHorizontal: 8 },
-  footer: { color: colors.muted, textAlign: 'center', fontSize: 11, lineHeight: 17 },
+  footer: { color: colors.muted, textAlign: 'center', fontSize: 9, lineHeight: 14 },
 });

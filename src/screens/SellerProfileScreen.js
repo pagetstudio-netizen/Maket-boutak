@@ -69,6 +69,9 @@ export default function SellerProfileScreen({ route, navigation }) {
     : x?.logo?.uri || x?.logo?.image || x?.avatar || x?.photo;
   const logoIcon = typeof x?.logo === 'object' ? x.logo?.icon || 'storefront-outline' : 'storefront-outline';
   const logoColor = typeof x?.logo === 'object' ? x.logo?.color || colors.softGreen : colors.softGreen;
+  const shopTheme = isOwnShop && typeof x?.theme === 'object' ? x.theme : null;
+  const themePrimary = shopTheme?.primaryColor || colors.forest;
+  const themeAccent = shopTheme?.accentColor || '#E7A4A8';
   const socialValues = { ...(x?.social || {}), ...(x?.whatsapp ? { whatsapp: x.whatsapp } : {}) };
   const socialLinks = [
     ['facebook', 'logo-facebook', 'Facebook'],
@@ -141,15 +144,15 @@ export default function SellerProfileScreen({ route, navigation }) {
   }
 
   return (
-    <View style={s.root}>
+    <View style={[s.root, shopTheme?.backgroundColor && { backgroundColor: shopTheme.backgroundColor }]}>
       <ScrollView
-        style={s.scroll}
+        style={[s.scroll, shopTheme?.backgroundColor && { backgroundColor: shopTheme.backgroundColor }]}
         contentContainerStyle={s.page}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
         <View style={s.identity}>
-          <View style={s.avatarRing}>
+          <View style={[s.avatarRing, { backgroundColor: themeAccent }]}>
             <Pressable
               style={[s.avatar, { backgroundColor: logoColor }]}
               onPress={() => setLogoPreviewOpen(true)}
@@ -170,7 +173,7 @@ export default function SellerProfileScreen({ route, navigation }) {
           </View>
           <View style={s.identityCopy}>
             <View style={s.nameRow}>
-              <Text style={s.name} numberOfLines={2}>{x.name}</Text>
+              <Text style={[s.name, { color: themePrimary }]} numberOfLines={2}>{x.name}</Text>
               {isCertified && (
                 <Pressable
                   onPress={() => setCertificationOpen(true)}
@@ -228,13 +231,18 @@ export default function SellerProfileScreen({ route, navigation }) {
           <Pressable
             onPress={shareShop}
             disabled={sharing}
-            style={[s.actionButton, s.shareButton, isOwnShop && s.shareOnly]}
+            style={[
+              s.actionButton,
+              s.shareButton,
+              isOwnShop && s.shareOnly,
+              isOwnShop && shopTheme?.accentColor && { backgroundColor: shopTheme.accentColor },
+            ]}
             accessibilityRole="button"
             accessibilityLabel="Partager la boutique avec son lien et sa description"
             accessibilityState={{ disabled: sharing }}
           >
             <Ionicons name="share-social-outline" size={18} color="#193B61" />
-            <Text style={s.shareText}>{sharing ? 'Partage en cours…' : 'Partager la boutique'}</Text>
+            <Text style={[s.shareText, isOwnShop && { color: themePrimary }]}>{sharing ? 'Partage en cours…' : 'Partager la boutique'}</Text>
           </Pressable>
         </View>
 
@@ -256,8 +264,8 @@ export default function SellerProfileScreen({ route, navigation }) {
 
         <View style={s.catalog}>
           <View style={s.catalogHeading}>
-            <Text style={s.catalogTitle}>Produits de la boutique</Text>
-            <Text style={s.productCount}>{list.length}</Text>
+            <Text style={[s.catalogTitle, { color: themePrimary }]}>Produits de la boutique</Text>
+            <Text style={[s.productCount, shopTheme?.accentColor && { backgroundColor: `${shopTheme.accentColor}25`, color: themePrimary }]}>{list.length}</Text>
           </View>
 
           {list.length > 0 ? (
