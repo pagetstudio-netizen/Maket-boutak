@@ -27,7 +27,7 @@ test('new seller registration opens the KYC introduction with a draft escape rou
   const app = await readFile(new URL('../App.js', import.meta.url), 'utf8');
   assert.match(auth, /routes: \[\{ name: 'SellerKyc', params: \{ entry: 'signup' \} \}\]/);
   assert.match(app, /name="SellerKyc" component=\{SellerKyc\} options=\{NH\}/);
-  assert.match(screens, /kyc-verification-mascot\.png/);
+  assert.match(screens, /kyc-verification-mascot-transparent\.png/);
   assert.match(screens, /Ignorer pour préparer mes brouillons/);
   assert.match(screens, /Aucun document ne sera demandé ni conservé sur cet appareil/);
   assert.match(screens, /La vérification manuelle par l’équipe TEKO/);

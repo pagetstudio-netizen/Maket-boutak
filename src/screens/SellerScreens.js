@@ -58,7 +58,7 @@ export function SellerKyc({ navigation, route }) {
         showsVerticalScrollIndicator={false}
       >
         <Image
-          source={require('../../assets/kyc-verification-mascot.png')}
+          source={require('../../assets/kyc-verification-mascot-transparent.png')}
           style={k.illustration}
           resizeMode="contain"
           accessibilityLabel="Mascotte TEKO qui accueille le vendeur pour la vérification d’identité"
