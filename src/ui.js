@@ -112,7 +112,7 @@ const buttonTones = {
   violet: { solid: '#716194', solidText: colors.white, light: '#EEE9F5', lightText: '#5D4D7B' },
 };
 
-export const Btn = ({ t, onPress, light, icon, style, tone }) => {
+export const Btn = ({ t, onPress, light, icon, style, tone, vertical = false, numberOfLines, textStyle }) => {
   const palette = buttonTones[tone];
   const foreground = palette ? (light ? palette.lightText : palette.solidText) : light ? colors.black : colors.green;
   return (
@@ -122,11 +122,12 @@ export const Btn = ({ t, onPress, light, icon, style, tone }) => {
         u.btn,
         light && u.light,
         palette && { backgroundColor: light ? palette.light : palette.solid },
+        vertical && u.btnVertical,
         style,
       ]}
     >
-      {icon && <Ionicons name={icon} size={18} color={foreground} />}
-      <Text style={[u.btnT, { color: foreground }]}>{t}</Text>
+      {icon && <Ionicons name={icon} size={vertical ? 15 : 18} color={foreground} />}
+      <Text numberOfLines={numberOfLines} style={[u.btnT, vertical && u.btnTextVertical, { color: foreground }, textStyle]}>{t}</Text>
     </Pressable>
   );
 };
@@ -351,6 +352,8 @@ const u = StyleSheet.create({
   previewCaption: { maxWidth: '82%', marginTop: 10, color: colors.white, fontSize: 13, fontWeight: '700', textAlign: 'center' },
   previewClose: { position: 'absolute', top: 44, right: 18, width: 34, height: 34, alignItems: 'center', justifyContent: 'center', borderRadius: 17, backgroundColor: 'rgba(65,65,65,0.78)' },
   btn: { flexDirection: 'row', gap: 8, height: 52, borderRadius: 16, backgroundColor: colors.forest, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 18, shadowColor: '#19352B', shadowOpacity: 0.15, shadowRadius: 9, shadowOffset: { width: 0, height: 4 }, elevation: 2 },
+  btnVertical: { flexDirection: 'column', gap: 0 },
+  btnTextVertical: { fontSize: 11, lineHeight: 13 },
   light: { backgroundColor: colors.green }, btnT: { color: colors.green, fontWeight: '700', fontSize: 15 },
   cert: { minHeight: 32, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#EFF6FF', borderColor: '#BFDBFE', borderWidth: 1, borderRadius: 16, paddingHorizontal: 10, paddingVertical: 5, alignSelf: 'flex-start' },
   certLarge: { minHeight: 42, gap: 9, paddingHorizontal: 15, paddingVertical: 8, alignSelf: 'center' },

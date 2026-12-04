@@ -325,8 +325,8 @@ export default function ProductScreen({ route, navigation }) {
         </View>
       </Modal>
       <View style={s.bar}>
-        <Btn light t="Ajouter" icon="cart-outline" style={s.actionButton} onPress={() => { add(p); navigation.navigate('Client', { screen: 'Panier' }); }} />
-        <Btn tone="red" t="Commander maintenant" style={s.actionButton} onPress={() => { add(p); navigation.navigate('Checkout'); }} />
+        <Btn light t="Ajouter" icon="cart-outline" vertical style={s.addButton} onPress={() => { add(p); navigation.navigate('Client', { screen: 'Panier' }); }} />
+        <Btn tone="red" t="Commander maintenant" numberOfLines={1} textStyle={s.purchaseButtonText} style={s.purchaseButton} onPress={() => { add(p); navigation.navigate('Checkout'); }} />
       </View>
     </SafeAreaView>
   );
@@ -391,6 +391,8 @@ const s = StyleSheet.create({
   reviewStars: { flexDirection: 'row', justifyContent: 'center', gap: 10, paddingVertical: 3 },
   reviewInput: { minHeight: 92, maxHeight: 150, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: colors.line, color: colors.forest, fontSize: 13, backgroundColor: colors.white },
   reviewLimit: { alignSelf: 'flex-end', marginTop: -8, color: colors.muted, fontSize: 10 },
-  actionButton: { flex: 1, height: 46, borderRadius: 22, paddingHorizontal: 8 },
-  bar: { flexDirection: 'row', gap: 10, padding: 12, backgroundColor: colors.white, borderTopWidth: 1, borderColor: colors.line },
+  addButton: { flex: 0.82, height: 50, borderRadius: 22, paddingHorizontal: 4 },
+  purchaseButton: { flex: 1.5, height: 46, borderRadius: 22, paddingHorizontal: 7 },
+  purchaseButtonText: { flexShrink: 1, fontSize: 12, lineHeight: 15, textAlign: 'center' },
+  bar: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 12, backgroundColor: colors.white, borderTopWidth: 1, borderColor: colors.line },
 });

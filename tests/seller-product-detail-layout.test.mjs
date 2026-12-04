@@ -3,13 +3,16 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
 const screen = await readFile(new URL('../src/screens/ProductScreen.js', import.meta.url), 'utf8');
+const ui = await readFile(new URL('../src/ui.js', import.meta.url), 'utf8');
 
 test('product details keep the reference layout and its existing purchase actions', () => {
   assert.match(screen, /Text style=\{s\.h\}>Description<\/Text>/);
   assert.match(screen, /Text style=\{s\.h\}>Caractéristiques<\/Text>/);
   assert.match(screen, /p\.description \|\| p\.desc/);
-  assert.match(screen, /Btn light t="Ajouter" icon="cart-outline"/);
-  assert.match(screen, /Btn tone="red" t="Commander maintenant"/);
+  assert.match(screen, /Btn light t="Ajouter" icon="cart-outline" vertical/);
+  assert.match(screen, /Btn tone="red" t="Commander maintenant" numberOfLines=\{1\}/);
+  assert.match(screen, /purchaseButton: \{ flex: 1\.5/);
+  assert.match(ui, /btnVertical: \{ flexDirection: 'column'/);
   assert.match(screen, /navigation\.navigate\('Checkout'\)/);
 });
 
