@@ -53,7 +53,9 @@ test('only active campaigns from published seller shops and products are display
 test('home renders the sponsored-shop carousel instead of a duplicate product ad row', () => {
   const source = readFileSync(new URL('../src/screens/HomeScreen.js', import.meta.url), 'utf8');
   const section = readFileSync(new URL('../src/components/SponsoredShopsSection.js', import.meta.url), 'utf8');
+  const demo = readFileSync(new URL('../src/demo.js', import.meta.url), 'utf8');
   assert.match(source, /<SponsoredShopsSection/);
   assert.match(section, /Boutiques sponsorisées/);
   assert.doesNotMatch(source, /<H t="TEKO Ads"/);
+  assert.match(demo, /demoSponsoredProductIds = new Set\(\['1', '8', '20'\]\)/);
 });

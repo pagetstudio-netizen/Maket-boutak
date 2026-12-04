@@ -68,6 +68,8 @@ const P = [
   ['40', 'Natte tressée', 'Maison', 6500, 's4', 4.5, 'grid-outline', 'Natte résistante pour la maison comme en plein air.', ['Dimensions', '180 x 120 cm']],
 ];
 const categoryImageIndexes = new Map();
+// Campagnes fictives réservées à l’aperçu du carrousel avant la connexion d’une base de données.
+const demoSponsoredProductIds = new Set(['1', '8', '20']);
 export const products = P.map(([id, name, cat, price, seller, rating, icon, desc, spec], i) => {
   const gallery = productImagesByCategory[cat] || [];
   const categoryIndex = categoryImageIndexes.get(cat) || 0;
@@ -75,8 +77,7 @@ export const products = P.map(([id, name, cat, price, seller, rating, icon, desc
   const image = gallery.length ? gallery[categoryIndex % gallery.length] : undefined;
   return {
     id, name, cat, price, seller, rating, icon, desc, image,
-    // Produit sponsorisé de démonstration pour prévisualiser le carrousel de boutiques.
-    sponsored: id === '1',
+    sponsored: demoSponsoredProductIds.has(id),
     promo: i % 3 === 2 ? 15 : 0, oldPrice: Math.round(price / 0.85 / 100) * 100,
     specs: [spec, ['Livraison', 'Lomé 24-48 h'], ['Garantie', 'Retour sous 7 jours']],
     gallery: image ? [image] : [],
