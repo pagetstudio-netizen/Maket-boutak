@@ -9,6 +9,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { CartProvider, useCart } from './src/cart';
 import { colors } from './src/theme';
 import { ClientTabScrollProvider } from './src/clientTabScroll';
+import ClientTabBar from './src/ClientTabBar';
 import RoleScreen from './src/screens/RoleScreen';
 import HomeScreen from './src/screens/HomeScreen';
 import CartScreen from './src/screens/CartScreen';
@@ -34,7 +35,6 @@ import { FavoritesScreen, OrdersScreen, NotificationsScreen, SettingsScreen, Cha
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
-const icons = { Accueil: 'home-outline', Panier: 'cart-outline', Commandes: 'receipt-outline', Profil: 'person-outline' };
 
 function ClientTabs() {
   const { count } = useCart();
@@ -49,52 +49,17 @@ function ClientTabs() {
   useEffect(() => () => clearTimeout(scrollEndTimer.current), []);
   return (
     <ClientTabScrollProvider value={reportScroll}>
-      <Tab.Navigator screenOptions={({ route }) => ({
-      headerShown: false,
-      tabBarStyle: {
-        position: 'absolute',
-        left: scrolling ? 42 : 22,
-        right: scrolling ? 42 : 22,
-        bottom: Math.max(14, insets.bottom + 10) + (scrolling ? 13 : 0),
-        height: scrolling ? 40 : 66,
-        paddingTop: scrolling ? 1 : 7,
-        paddingBottom: scrolling ? 1 : 7,
-        borderTopWidth: 0,
-        borderRadius: 26,
-        borderWidth: 1,
-        borderColor: '#E8E9E3',
-        backgroundColor: '#F5F5EF',
-        elevation: 12,
-        shadowColor: colors.black,
-        shadowOpacity: 0.14,
-        shadowRadius: 14,
-        shadowOffset: { width: 0, height: 5 },
-      },
-      tabBarActiveTintColor: colors.black,
-      tabBarInactiveTintColor: colors.black,
-      tabBarLabel: ({ focused }) => focused ? null : (
-        <Text style={{ color: colors.black, fontSize: scrolling ? 8 : 10, fontWeight: '700' }}>
-          {route.name}
-        </Text>
-      ),
-      tabBarAccessibilityLabel: route.name,
-      tabBarLabelStyle: { color: colors.black },
-      tabBarItemStyle: { paddingVertical: scrolling ? 0 : 1 },
-      tabBarIcon: ({ focused }) => (
-        <View style={{
-          width: focused ? (scrolling ? 24 : 38) : (scrolling ? 18 : 32),
-          height: focused ? (scrolling ? 24 : 38) : (scrolling ? 18 : 32),
-          borderRadius: 12,
-          backgroundColor: focused ? '#DDF2BE' : 'transparent',
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}>
-          <Ionicons name={icons[route.name]} size={focused ? (scrolling ? 20 : 27) : (scrolling ? 15 : 21)} color={colors.black} />
-        </View>
-      ),
-    })}
-    sceneContainerStyle={{ paddingBottom: 82 + insets.bottom }}
-    tabBarHideOnKeyboard>
+      <Tab.Navigator
+        screenOptions={{ headerShown: false }}
+        tabBar={(props) => (
+          <ClientTabBar
+            {...props}
+            insets={insets}
+            compact={scrolling}
+          />
+        )}
+        sceneContainerStyle={{ paddingBottom: 82 + insets.bottom }}
+      >
       <Tab.Screen name="Accueil" component={HomeScreen} />
       <Tab.Screen name="Panier" component={CartScreen} options={{ tabBarBadge: count || undefined, tabBarBadgeStyle: { backgroundColor: colors.green, color: colors.black } }} />
       <Tab.Screen name="Commandes" component={OrdersScreen} />

@@ -16,6 +16,7 @@ const checkoutSource = readFileSync(new URL('../src/screens/CheckoutScreen.js', 
 const cartScreenSource = readFileSync(new URL('../src/screens/CartScreen.js', import.meta.url), 'utf8');
 const ordersScreenSource = readFileSync(new URL('../src/screens/OrdersScreen.js', import.meta.url), 'utf8');
 const profileScreenSource = readFileSync(new URL('../src/screens/InfoScreens.js', import.meta.url), 'utf8');
+const clientTabBarSource = readFileSync(new URL('../src/ClientTabBar.js', import.meta.url), 'utf8');
 
 test('seller pages keep the side drawer without a bottom seller navigation bar', () => {
   const sellerPage = sellerSharedSource.match(
@@ -35,22 +36,21 @@ test('client tabs float above the bottom and hide only the selected tab label', 
   for (const screen of ['Accueil', 'Panier', 'Commandes', 'Profil']) {
     assert.match(clientTabs, new RegExp(`<Tab\\.Screen name="${screen}"`));
   }
-  assert.match(clientTabs, /tabBarStyle/);
-  assert.match(clientTabs, /position: 'absolute'/);
-  assert.match(clientTabs, /tabBarLabel: \(\{ focused \}\) => focused \? null : \(/);
-  assert.match(clientTabs, /tabBarAccessibilityLabel: route\.name/);
+  assert.match(clientTabs, /tabBar=\{\(props\) =>/);
+  assert.match(clientTabs, /compact=\{scrolling\}/);
   assert.match(clientTabs, /sceneContainerStyle=\{\{ paddingBottom: 82 \+ insets\.bottom \}\}/);
 });
 
 test('floating client tab capsule is light, inset and shrinks while a tab screen scrolls', () => {
-  const clientTabs = appSource.match(/function ClientTabs\(\)[\s\S]*?\n}\n\nconst T/)?.[0];
-  assert.match(clientTabs, /left: scrolling \? 42 : 22/);
-  assert.match(clientTabs, /right: scrolling \? 42 : 22/);
-  assert.match(clientTabs, /height: scrolling \? 40 : 66/);
-  assert.match(clientTabs, /bottom: Math\.max\(14, insets\.bottom \+ 10\) \+ \(scrolling \? 13 : 0\)/);
-  assert.match(clientTabs, /backgroundColor: '#F5F5EF'/);
-  assert.match(clientTabs, /color: colors\.black, fontSize: scrolling \? 8 : 10/);
-  assert.match(clientTabs, /focused \? \(scrolling \? 20 : 27\)/);
+  assert.match(clientTabBarSource, /left: 22/);
+  assert.match(clientTabBarSource, /right: 22/);
+  assert.match(clientTabBarSource, /backgroundColor: '#F5F5EF'/);
+  assert.match(clientTabBarSource, /color: colors\.black/);
+  assert.match(clientTabBarSource, /!focused && <Text numberOfLines=\{1\} style=\{styles\.label\}>/);
+  assert.match(clientTabBarSource, /toValue: compact \? 0\.74 : 1/);
+  assert.match(clientTabBarSource, /duration: 280/);
+  assert.match(clientTabBarSource, /Easing\.out\(Easing\.cubic\)/);
+  assert.match(clientTabBarSource, /Animated\.View style=\{\[styles\.capsule, \{ transform: \[\{ scale \}\] \}\]\}/);
   for (const source of [homeSource, cartScreenSource, ordersScreenSource, profileScreenSource]) {
     assert.match(source, /useClientTabScroll/);
     assert.match(source, /onScroll=\{onScroll\}/);
