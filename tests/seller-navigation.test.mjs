@@ -17,6 +17,7 @@ const cartScreenSource = readFileSync(new URL('../src/screens/CartScreen.js', im
 const ordersScreenSource = readFileSync(new URL('../src/screens/OrdersScreen.js', import.meta.url), 'utf8');
 const profileScreenSource = readFileSync(new URL('../src/screens/InfoScreens.js', import.meta.url), 'utf8');
 const clientTabBarSource = readFileSync(new URL('../src/ClientTabBar.js', import.meta.url), 'utf8');
+const appConfigSource = readFileSync(new URL('../app.json', import.meta.url), 'utf8');
 
 test('seller pages keep the side drawer without a bottom seller navigation bar', () => {
   const sellerPage = sellerSharedSource.match(
@@ -39,6 +40,12 @@ test('client tabs float above the bottom and hide only the selected tab label', 
   assert.match(clientTabs, /tabBar=\{\(props\) =>/);
   assert.match(clientTabs, /compact=\{scrolling\}/);
   assert.match(clientTabs, /sceneStyle: \{ paddingBottom: 82 \+ insets\.bottom \}/);
+  assert.match(clientTabs, /const contentUnderSystemBar = Platform\.OS === 'android'[\s\S]*paddingBottom: 0/);
+  assert.match(clientTabs, /name="Accueil" component=\{HomeScreen\} options=\{contentUnderSystemBar\}/);
+  assert.match(clientTabs, /name="Profil" component=\{ProfileScreen\} options=\{contentUnderSystemBar\}/);
+  assert.match(homeSource, /contentContainerStyle=\{\{ padding: 16, paddingBottom: 132 \}\}/);
+  assert.match(profileScreenSource, /contentContainerStyle=\{\{ padding: 16, paddingBottom: 132 \}\}/);
+  assert.match(appConfigSource, /"expo-navigation-bar"[\s\S]*"enforceContrast": false[\s\S]*"style": "light"/);
 });
 
 test('floating client tab capsule is light, inset and shrinks while a tab screen scrolls', () => {

@@ -66,7 +66,7 @@ export default function HomeScreen({ navigation }) {
   );
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.canvas }}>
-      <ScrollView contentContainerStyle={{ padding: 16 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" onScroll={onScroll} scrollEventThrottle={16}>
+      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 132 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" onScroll={onScroll} scrollEventThrottle={16}>
         <View style={s.top}>
           <Pressable style={s.menuButton} onPress={() => setMenuOpen(true)} accessibilityRole="button" accessibilityLabel="Ouvrir le menu">
             <Ionicons name="menu-outline" size={28} color={colors.black} />

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { View, Text, Image, Animated } from 'react-native';
+import { View, Text, Image, Animated, Platform } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
@@ -47,6 +47,9 @@ function ClientTabs() {
     scrollEndTimer.current = setTimeout(() => setScrolling(false), 550);
   }, []);
   useEffect(() => () => clearTimeout(scrollEndTimer.current), []);
+  const contentUnderSystemBar = Platform.OS === 'android'
+    ? { sceneStyle: { paddingBottom: 0 } }
+    : {};
   return (
     <ClientTabScrollProvider value={reportScroll}>
       <Tab.Navigator
@@ -62,10 +65,10 @@ function ClientTabs() {
           />
         )}
       >
-      <Tab.Screen name="Accueil" component={HomeScreen} />
+      <Tab.Screen name="Accueil" component={HomeScreen} options={contentUnderSystemBar} />
       <Tab.Screen name="Panier" component={CartScreen} options={{ tabBarBadge: count || undefined, tabBarBadgeStyle: { backgroundColor: colors.green, color: colors.black } }} />
       <Tab.Screen name="Commandes" component={OrdersScreen} />
-      <Tab.Screen name="Profil" component={ProfileScreen} />
+      <Tab.Screen name="Profil" component={ProfileScreen} options={contentUnderSystemBar} />
       </Tab.Navigator>
     </ClientTabScrollProvider>
   );

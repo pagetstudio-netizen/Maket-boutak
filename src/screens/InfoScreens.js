@@ -342,7 +342,7 @@ export function ProfileScreen({ navigation }) {
   const { user, logout, orders, favs } = useCart();
   const onScroll = useClientTabScroll();
   const go = (n, p) => () => navigation.navigate(n, p);
-  return <Top t="Mon profil"><ScrollView contentContainerStyle={{ padding: 16 }} onScroll={onScroll} scrollEventThrottle={16}>
+  return <Top t="Mon profil"><ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 132 }} onScroll={onScroll} scrollEventThrottle={16}>
     <View style={s.head}><View style={[s.av, { backgroundColor: user?.avatar?.color || colors.green }]}><Ionicons name={user?.avatar?.icon || 'person'} size={32} color={colors.black} /></View>
       <View><Text style={{ color: colors.white, fontSize: 18, fontWeight: '800' }}>{user ? user.name : 'Invité'}</Text><Text style={{ color: colors.green }}>{user ? `${user.role} • ${user.phone || user.email}` : 'Non connecté'}</Text></View></View>
     <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
