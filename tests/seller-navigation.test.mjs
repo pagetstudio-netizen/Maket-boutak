@@ -25,7 +25,7 @@ test('seller pages keep the side drawer without a bottom seller navigation bar',
   assert.doesNotMatch(sellerPage, /SellerMenu|sellerBottomNav|sellerTabBar/);
 });
 
-test('client bottom tabs remain available and unchanged', () => {
+test('client tabs float above the bottom and hide only the selected tab label', () => {
   const clientTabs = appSource.match(/function ClientTabs\(\)[\s\S]*?\n}\n\nconst T/)?.[0];
 
   assert.ok(clientTabs, 'ClientTabs navigator should be present');
@@ -33,6 +33,10 @@ test('client bottom tabs remain available and unchanged', () => {
     assert.match(clientTabs, new RegExp(`<Tab\\.Screen name="${screen}"`));
   }
   assert.match(clientTabs, /tabBarStyle/);
+  assert.match(clientTabs, /position: 'absolute'/);
+  assert.match(clientTabs, /tabBarLabel: \(\{ focused \}\) => focused \? null : route\.name/);
+  assert.match(clientTabs, /tabBarAccessibilityLabel: route\.name/);
+  assert.match(clientTabs, /sceneContainerStyle=\{\{ paddingBottom: 82 \+ insets\.bottom \}\}/);
 });
 
 test('seller tools include personal information, locations and storage screens', () => {

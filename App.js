@@ -4,7 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { initialWindowMetrics, SafeAreaProvider } from 'react-native-safe-area-context';
+import { initialWindowMetrics, SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { CartProvider, useCart } from './src/cart';
 import { colors } from './src/theme';
@@ -37,12 +37,37 @@ const icons = { Accueil: 'home-outline', Panier: 'cart-outline', Commandes: 'rec
 
 function ClientTabs() {
   const { count } = useCart();
+  const insets = useSafeAreaInsets();
   return (
     <Tab.Navigator screenOptions={({ route }) => ({
-      headerShown: false, tabBarStyle: { backgroundColor: colors.black },
-      tabBarActiveTintColor: colors.green, tabBarInactiveTintColor: colors.white,
+      headerShown: false,
+      tabBarStyle: {
+        position: 'absolute',
+        left: 12,
+        right: 12,
+        bottom: Math.max(12, insets.bottom + 8),
+        height: 66,
+        paddingTop: 7,
+        paddingBottom: 7,
+        borderTopWidth: 0,
+        borderRadius: 24,
+        backgroundColor: colors.black,
+        elevation: 14,
+        shadowColor: colors.black,
+        shadowOpacity: 0.18,
+        shadowRadius: 16,
+        shadowOffset: { width: 0, height: 6 },
+      },
+      tabBarActiveTintColor: colors.green,
+      tabBarInactiveTintColor: colors.white,
+      tabBarLabel: ({ focused }) => focused ? null : route.name,
+      tabBarAccessibilityLabel: route.name,
+      tabBarLabelStyle: { fontSize: 10, fontWeight: '700' },
+      tabBarItemStyle: { paddingVertical: 2 },
       tabBarIcon: ({ color, size }) => <Ionicons name={icons[route.name]} size={size} color={color} />,
-    })}>
+    })}
+    sceneContainerStyle={{ paddingBottom: 82 + insets.bottom }}
+    tabBarHideOnKeyboard>
       <Tab.Screen name="Accueil" component={HomeScreen} />
       <Tab.Screen name="Panier" component={CartScreen} options={{ tabBarBadge: count || undefined, tabBarBadgeStyle: { backgroundColor: colors.green, color: colors.black } }} />
       <Tab.Screen name="Commandes" component={OrdersScreen} />
