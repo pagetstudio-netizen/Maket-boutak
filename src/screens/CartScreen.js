@@ -7,9 +7,11 @@ import { colors } from '../theme';
 import { fcfa } from '../demo';
 import { useCart } from '../cart';
 import { EmptyStateIllustration, Img, Btn, confirmAction } from '../ui';
+import { useClientTabScroll } from '../clientTabScroll';
 
 export default function CartScreen({ navigation }) {
   const { items, setQty, remove, total, count } = useCart();
+  const onScroll = useClientTabScroll();
   const hasSellerTerms = items.some(({ p }) => p.productType !== 'digital' && (p.deliveryTime || p.deliveryInstructions || p.deliveryFee != null));
   const confirmRemove = (product) => confirmAction({
     title: 'Retirer cet article ?',
@@ -37,7 +39,7 @@ export default function CartScreen({ navigation }) {
         </View>
       ) : (
         <>
-          <FlatList data={items} keyExtractor={(i) => i.p.id} contentContainerStyle={s.list}
+          <FlatList data={items} keyExtractor={(i) => i.p.id} contentContainerStyle={s.list} onScroll={onScroll} scrollEventThrottle={16}
             renderItem={({ item: { p, q } }) => (
               <View style={s.item}>
                 <Img uri={p.image} icon={p.icon} n={parseInt(p.id, 10) || 1} size={24} style={s.ico} />

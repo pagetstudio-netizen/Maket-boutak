@@ -13,6 +13,9 @@ const shopSource = readFileSync(new URL('../src/screens/SellerShopScreen.js', im
 const financeSource = readFileSync(new URL('../src/screens/SellerFinanceScreens.js', import.meta.url), 'utf8');
 const productFormSource = readFileSync(new URL('../src/screens/SellerProductScreens.js', import.meta.url), 'utf8');
 const checkoutSource = readFileSync(new URL('../src/screens/CheckoutScreen.js', import.meta.url), 'utf8');
+const cartScreenSource = readFileSync(new URL('../src/screens/CartScreen.js', import.meta.url), 'utf8');
+const ordersScreenSource = readFileSync(new URL('../src/screens/OrdersScreen.js', import.meta.url), 'utf8');
+const profileScreenSource = readFileSync(new URL('../src/screens/InfoScreens.js', import.meta.url), 'utf8');
 
 test('seller pages keep the side drawer without a bottom seller navigation bar', () => {
   const sellerPage = sellerSharedSource.match(
@@ -37,6 +40,18 @@ test('client tabs float above the bottom and hide only the selected tab label', 
   assert.match(clientTabs, /tabBarLabel: \(\{ focused \}\) => focused \? null : route\.name/);
   assert.match(clientTabs, /tabBarAccessibilityLabel: route\.name/);
   assert.match(clientTabs, /sceneContainerStyle=\{\{ paddingBottom: 82 \+ insets\.bottom \}\}/);
+});
+
+test('floating client tab capsule is light, inset and shrinks while a tab screen scrolls', () => {
+  const clientTabs = appSource.match(/function ClientTabs\(\)[\s\S]*?\n}\n\nconst T/)?.[0];
+  assert.match(clientTabs, /left: scrolling \? 28 : 22/);
+  assert.match(clientTabs, /height: scrolling \? 54 : 66/);
+  assert.match(clientTabs, /backgroundColor: '#F5F5EF'/);
+  assert.match(clientTabs, /focused \? \(scrolling \? 23 : 27\)/);
+  for (const source of [homeSource, cartScreenSource, ordersScreenSource, profileScreenSource]) {
+    assert.match(source, /useClientTabScroll/);
+    assert.match(source, /onScroll=\{onScroll\}/);
+  }
 });
 
 test('seller tools include personal information, locations and storage screens', () => {

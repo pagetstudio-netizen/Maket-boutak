@@ -8,6 +8,7 @@ import { colors } from '../theme';
 import { products, fcfa } from '../demo';
 import { useCart } from '../cart';
 import { EmptyStateIllustration, PCard, Row, Btn, SelectField, confirmAction } from '../ui';
+import { useClientTabScroll } from '../clientTabScroll';
 
 const Empty = ({ icon, t }) => <View style={s.c}><Ionicons name={icon} size={60} color={colors.muted} /><Text style={{ color: colors.muted, marginTop: 10 }}>{t}</Text></View>;
 const Top = ({ t, children }) => <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.canvas }}><Text style={s.h1}>{t}</Text>{children}</SafeAreaView>;
@@ -339,8 +340,9 @@ export function ChangePasswordScreen({ navigation }) {
 
 export function ProfileScreen({ navigation }) {
   const { user, logout, orders, favs } = useCart();
+  const onScroll = useClientTabScroll();
   const go = (n, p) => () => navigation.navigate(n, p);
-  return <Top t="Mon profil"><ScrollView contentContainerStyle={{ padding: 16 }}>
+  return <Top t="Mon profil"><ScrollView contentContainerStyle={{ padding: 16 }} onScroll={onScroll} scrollEventThrottle={16}>
     <View style={s.head}><View style={[s.av, { backgroundColor: user?.avatar?.color || colors.green }]}><Ionicons name={user?.avatar?.icon || 'person'} size={32} color={colors.black} /></View>
       <View><Text style={{ color: colors.white, fontSize: 18, fontWeight: '800' }}>{user ? user.name : 'Invité'}</Text><Text style={{ color: colors.green }}>{user ? `${user.role} • ${user.phone || user.email}` : 'Non connecté'}</Text></View></View>
     <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>

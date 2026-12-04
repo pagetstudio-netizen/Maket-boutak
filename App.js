@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { View, Text, Image, Animated } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { NavigationContainer } from '@react-navigation/native';
@@ -8,6 +8,7 @@ import { initialWindowMetrics, SafeAreaProvider, useSafeAreaInsets } from 'react
 import { Ionicons } from '@expo/vector-icons';
 import { CartProvider, useCart } from './src/cart';
 import { colors } from './src/theme';
+import { ClientTabScrollProvider } from './src/clientTabScroll';
 import RoleScreen from './src/screens/RoleScreen';
 import HomeScreen from './src/screens/HomeScreen';
 import CartScreen from './src/screens/CartScreen';
@@ -38,33 +39,55 @@ const icons = { Accueil: 'home-outline', Panier: 'cart-outline', Commandes: 'rec
 function ClientTabs() {
   const { count } = useCart();
   const insets = useSafeAreaInsets();
+  const [scrolling, setScrolling] = useState(false);
+  const scrollEndTimer = useRef(null);
+  const reportScroll = useCallback(() => {
+    setScrolling(true);
+    clearTimeout(scrollEndTimer.current);
+    scrollEndTimer.current = setTimeout(() => setScrolling(false), 550);
+  }, []);
+  useEffect(() => () => clearTimeout(scrollEndTimer.current), []);
   return (
-    <Tab.Navigator screenOptions={({ route }) => ({
+    <ClientTabScrollProvider value={reportScroll}>
+      <Tab.Navigator screenOptions={({ route }) => ({
       headerShown: false,
       tabBarStyle: {
         position: 'absolute',
-        left: 12,
-        right: 12,
-        bottom: Math.max(12, insets.bottom + 8),
-        height: 66,
-        paddingTop: 7,
-        paddingBottom: 7,
+        left: scrolling ? 28 : 22,
+        right: scrolling ? 28 : 22,
+        bottom: Math.max(14, insets.bottom + 10),
+        height: scrolling ? 54 : 66,
+        paddingTop: scrolling ? 4 : 7,
+        paddingBottom: scrolling ? 4 : 7,
         borderTopWidth: 0,
-        borderRadius: 24,
-        backgroundColor: colors.black,
-        elevation: 14,
+        borderRadius: 26,
+        borderWidth: 1,
+        borderColor: '#E8E9E3',
+        backgroundColor: '#F5F5EF',
+        elevation: 12,
         shadowColor: colors.black,
-        shadowOpacity: 0.18,
-        shadowRadius: 16,
-        shadowOffset: { width: 0, height: 6 },
+        shadowOpacity: 0.14,
+        shadowRadius: 14,
+        shadowOffset: { width: 0, height: 5 },
       },
-      tabBarActiveTintColor: colors.green,
-      tabBarInactiveTintColor: colors.white,
+      tabBarActiveTintColor: colors.black,
+      tabBarInactiveTintColor: colors.black,
       tabBarLabel: ({ focused }) => focused ? null : route.name,
       tabBarAccessibilityLabel: route.name,
-      tabBarLabelStyle: { fontSize: 10, fontWeight: '700' },
-      tabBarItemStyle: { paddingVertical: 2 },
-      tabBarIcon: ({ color, size }) => <Ionicons name={icons[route.name]} size={size} color={color} />,
+      tabBarLabelStyle: { fontSize: scrolling ? 9 : 10, fontWeight: '700', color: colors.black },
+      tabBarItemStyle: { paddingVertical: 1 },
+      tabBarIcon: ({ focused }) => (
+        <View style={{
+          width: focused ? (scrolling ? 32 : 38) : (scrolling ? 28 : 32),
+          height: focused ? (scrolling ? 32 : 38) : (scrolling ? 28 : 32),
+          borderRadius: 15,
+          backgroundColor: focused ? '#DDF2BE' : 'transparent',
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}>
+          <Ionicons name={icons[route.name]} size={focused ? (scrolling ? 23 : 27) : (scrolling ? 19 : 21)} color={colors.black} />
+        </View>
+      ),
     })}
     sceneContainerStyle={{ paddingBottom: 82 + insets.bottom }}
     tabBarHideOnKeyboard>
@@ -72,7 +95,8 @@ function ClientTabs() {
       <Tab.Screen name="Panier" component={CartScreen} options={{ tabBarBadge: count || undefined, tabBarBadgeStyle: { backgroundColor: colors.green, color: colors.black } }} />
       <Tab.Screen name="Commandes" component={OrdersScreen} />
       <Tab.Screen name="Profil" component={ProfileScreen} />
-    </Tab.Navigator>
+      </Tab.Navigator>
+    </ClientTabScrollProvider>
   );
 }
 

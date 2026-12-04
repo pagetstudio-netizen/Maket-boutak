@@ -11,9 +11,11 @@ import { PCard } from '../ui';
 import { getNextCategoryScrollOffset, isCategoryScrollAtEnd } from '../categoryScroll.mjs';
 import { getSponsoredShopCards } from '../sponsoredShops.mjs';
 import SponsoredShopsSection from '../components/SponsoredShopsSection';
+import { useClientTabScroll } from '../clientTabScroll';
 
 export default function HomeScreen({ navigation }) {
   const { user, followedShops, sv } = useCart();
+  const onScroll = useClientTabScroll();
   const { width } = useWindowDimensions();
   const [q, setQ] = useState('');
   const [page, setPage] = useState(0);
@@ -64,7 +66,7 @@ export default function HomeScreen({ navigation }) {
   );
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.canvas }}>
-      <ScrollView contentContainerStyle={{ padding: 16 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={{ padding: 16 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" onScroll={onScroll} scrollEventThrottle={16}>
         <View style={s.top}>
           <Pressable style={s.menuButton} onPress={() => setMenuOpen(true)} accessibilityRole="button" accessibilityLabel="Ouvrir le menu">
             <Ionicons name="menu-outline" size={28} color={colors.black} />

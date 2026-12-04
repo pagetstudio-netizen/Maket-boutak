@@ -9,6 +9,7 @@ import { fcfa } from '../demo';
 import { Btn, confirmAction, EmptyStateIllustration, Img, SelectField } from '../ui';
 import { canConfirmReceipt, getBuyerIdentity } from '../productReviews.mjs';
 import { hasBuyerConfirmedReceipt } from '../sellerLedger.mjs';
+import { useClientTabScroll } from '../clientTabScroll';
 
 const filters = ['Toutes', 'En cours', 'Livrées'];
 const statusIconColors = {
@@ -156,6 +157,7 @@ function EmptyState({ hasOrders, onDiscover, onReset }) {
 }
 
 export function OrdersScreen({ navigation }) {
+  const onScroll = useClientTabScroll();
   const { orders, submitOrderReport, user, confirmReceipt } = useCart();
   const buyerId = getBuyerIdentity(user);
   const customerOrders = useMemo(
@@ -295,6 +297,8 @@ export function OrdersScreen({ navigation }) {
             ListEmptyComponent={<EmptyState hasOrders onReset={resetFilters} />}
             contentContainerStyle={s.listContent}
             showsVerticalScrollIndicator={false}
+            onScroll={onScroll}
+            scrollEventThrottle={16}
           />
         </>
       )}
