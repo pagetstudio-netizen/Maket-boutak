@@ -1,0 +1,27 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import test from 'node:test';
+
+const screen = await readFile(new URL('../src/screens/ProductScreen.js', import.meta.url), 'utf8');
+
+test('product details keep the reference layout and its existing purchase actions', () => {
+  assert.match(screen, /Text style=\{s\.h\}>Description<\/Text>/);
+  assert.match(screen, /Text style=\{s\.h\}>Caractéristiques<\/Text>/);
+  assert.match(screen, /p\.description \|\| p\.desc/);
+  assert.match(screen, /Btn light t="Ajouter" icon="cart-outline"/);
+  assert.match(screen, /Btn tone="red" t="Envoyer une demande"/);
+  assert.match(screen, /navigation\.navigate\('Checkout'\)/);
+});
+
+test('product details keep verified reviews, the seller profile and the map action', () => {
+  assert.match(screen, /getEligibleReviewOrder/);
+  assert.match(screen, /Avis vérifiés/);
+  assert.match(screen, /navigation\.navigate\('SellerProfile', \{ id: sel\.id \}\)/);
+  assert.match(screen, /Voir la carte/);
+  assert.match(screen, /Linking\.openURL/);
+});
+
+test('favorite control is a compact round red heart button', () => {
+  assert.match(screen, /fav: \{ width: 36, height: 36, borderRadius: 18/);
+  assert.match(screen, /color="#E11D48"/);
+});

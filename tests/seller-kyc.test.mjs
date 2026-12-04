@@ -1,0 +1,48 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import test from 'node:test';
+import { canPublishSellerProduct, canPublishSellerShop } from '../src/sellerKyc.mjs';
+
+test('a seller shop stays private until the account has an actual KYC approval', () => {
+  const shop = { id: 'shop-1', status: 'draft' };
+  assert.equal(canPublishSellerShop(shop, false), false);
+  assert.equal(canPublishSellerShop(null, true), false);
+  assert.equal(canPublishSellerShop(shop, true), true);
+});
+
+test('a product can be public only inside an approved and published shop', () => {
+  const shop = { id: 'shop-1', status: 'published' };
+  const product = { id: 'product-1', shopId: 'shop-1' };
+  assert.equal(canPublishSellerProduct(shop, product, false), false);
+  assert.equal(canPublishSellerProduct({ ...shop, status: 'draft' }, product, true), false);
+  assert.equal(canPublishSellerProduct(shop, { ...product, shopId: 'shop-2' }, true), false);
+  assert.equal(canPublishSellerProduct(shop, product, true), true);
+});
+
+test('new seller registration opens the KYC introduction with a draft escape route', async () => {
+  const [auth, screens] = await Promise.all([
+    readFile(new URL('../src/screens/AuthScreens.js', import.meta.url), 'utf8'),
+    readFile(new URL('../src/screens/SellerScreens.js', import.meta.url), 'utf8'),
+  ]);
+  const app = await readFile(new URL('../App.js', import.meta.url), 'utf8');
+  assert.match(auth, /routes: \[\{ name: 'SellerKyc', params: \{ entry: 'signup' \} \}\]/);
+  assert.match(app, /name="SellerKyc" component=\{SellerKyc\} options=\{NH\}/);
+  assert.match(screens, /kyc-verification-mascot\.png/);
+  assert.match(screens, /Ignorer pour préparer mes brouillons/);
+  assert.match(screens, /Aucun document ne sera demandé ni conservé sur cet appareil/);
+  assert.match(screens, /La vérification manuelle par l’équipe TEKO/);
+});
+
+test('shop and product publishing both enforce the KYC gate', async () => {
+  const [cart, dashboard, products] = await Promise.all([
+    readFile(new URL('../src/cart.js', import.meta.url), 'utf8'),
+    readFile(new URL('../src/screens/SellerScreen.js', import.meta.url), 'utf8'),
+    readFile(new URL('../src/screens/SellerProductScreens.js', import.meta.url), 'utf8'),
+  ]);
+  assert.match(cart, /if \(!canPublishSellerShop\(sv\.shop, hasVerifiedKyc\)\)/);
+  assert.match(cart, /if \(patch\?\.status === 'published' && !canPublishSellerShop/);
+  assert.match(cart, /canPublishSellerProduct\(sv\.shop, product, hasVerifiedKyc\)/);
+  assert.match(dashboard, /Vérifier mon identité/);
+  assert.match(products, /else if \(!hasVerifiedKyc\) navigation\.navigate\('SellerKyc'\)/);
+  assert.match(products, /else publishProduct\(product\.id\)/);
+});

@@ -4,11 +4,13 @@ import { Pressable } from '../TekoPressable';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, catTint } from '../theme';
-import { categories, products, ads } from '../demo';
+import { categories, products, ads, sellers } from '../demo';
 import { useCart } from '../cart';
 import { icons } from '../icons';
 import { PCard } from '../ui';
 import { getNextCategoryScrollOffset, isCategoryScrollAtEnd } from '../categoryScroll.mjs';
+import { getSponsoredShopCards } from '../sponsoredShops.mjs';
+import SponsoredShopsSection from '../components/SponsoredShopsSection';
 
 export default function HomeScreen({ navigation }) {
   const { user, followedShops, sv } = useCart();
@@ -27,6 +29,14 @@ export default function HomeScreen({ navigation }) {
     : followedShops;
   const followedProducts = [...products, ...(sv.products || []).filter((product) => product.status === 'published')]
     .filter((product) => followedIds.includes(product.seller));
+  const sponsoredShops = getSponsoredShopCards({
+    campaigns: sv.ads || [],
+    demoProducts: products,
+    demoSellers: sellers,
+    sellerShops: sv.shops || [],
+    currentShop: sv.shop,
+    sellerProducts: sv.products || [],
+  });
   const go = (p) => navigation.navigate('Category', p);
   const submitSearch = () => go({ q: q.trim() });
   const scrollCategories = () => {
@@ -134,6 +144,10 @@ export default function HomeScreen({ navigation }) {
             </Pressable>
           ))}
         </ScrollView>
+        <SponsoredShopsSection
+          shops={sponsoredShops}
+          onOpenShop={(id) => navigation.navigate('SellerProfile', { id })}
+        />
         {followedProducts.length > 0 && (
           <>
             <H t="Produits de vos boutiques suivies" />
@@ -141,8 +155,6 @@ export default function HomeScreen({ navigation }) {
               ItemSeparatorComponent={() => <View style={{ width: 12 }} />} renderItem={({ item }) => <PCard p={item} w={160} />} />
           </>
         )}
-        {products.some((p) => p.sponsored) && <><H t="TEKO Ads" /><FlatList horizontal data={products.filter((p) => p.sponsored)} keyExtractor={(p) => p.id} showsHorizontalScrollIndicator={false}
-          ItemSeparatorComponent={() => <View style={{ width: 12 }} />} renderItem={({ item }) => <PCard p={item} w={160} />} /></>}
         <H t="Produits populaires" onPress={() => go({})} />
         <FlatList horizontal data={[...products].sort((a, b) => b.rating - a.rating).slice(0, 8)} keyExtractor={(p) => p.id} showsHorizontalScrollIndicator={false}
           ItemSeparatorComponent={() => <View style={{ width: 12 }} />} renderItem={({ item }) => <PCard p={item} w={160} />} />

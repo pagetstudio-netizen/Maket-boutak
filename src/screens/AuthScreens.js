@@ -298,7 +298,7 @@ export function RegisterScreen({ navigation }) {
       if (!referral.ok) return setErr(referral.error);
       if (!register({ name: name.trim(), phone: phone.trim(), pass, role, referralCode: referralCode.trim() })) return setErr('Ce numéro est déjà utilisé.');
       if (role === 'Vendeur') {
-        navigation.reset({ index: 0, routes: [{ name: 'Vendeur' }] });
+        navigation.reset({ index: 0, routes: [{ name: 'SellerKyc', params: { entry: 'signup' } }] });
         return;
       }
     }

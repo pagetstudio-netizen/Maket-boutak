@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { Animated, Image, TextInput, View, Text, StyleSheet } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
+import * as FileSystem from 'expo-file-system/legacy';
 import { Pressable } from '../TekoPressable';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, accent } from '../theme';
@@ -9,7 +10,13 @@ import { Btn } from '../ui';
 import { SellerField, SellerPage } from './SellerShared';
 import { categories as productCategories } from '../demo';
 import { DIGITAL_STORE_CATEGORY } from '../digitalProducts.mjs';
-import { SHOP_DELIVERY_CITIES, SHOP_SETUP_STEPS, SHOP_THEMES } from '../sellerShopSetup.mjs';
+import {
+  areShopDeliveryRatesValid,
+  normalizeShopDeliveryRates,
+  SHOP_DELIVERY_CITIES,
+  SHOP_SETUP_STEPS,
+  SHOP_THEMES,
+} from '../sellerShopSetup.mjs';
 
 const logoIcons = [
   ['storefront', 'Boutique'],
@@ -40,11 +47,13 @@ export function SellerShop({ navigation, route }) {
       : shop?.category ? [shop.category] : [],
   );
   const [icon, setIcon] = useState(shop?.logo?.icon || 'storefront');
-  const [logoColor, setLogoColor] = useState(shop?.logo?.color || colors.green);
+  const [logoColor, setLogoColor] = useState(shop?.logo?.color || SHOP_THEMES[0].primaryColor);
   const [logoUri, setLogoUri] = useState(shop?.logo?.uri || shop?.logo?.image || '');
   const [themeId, setThemeId] = useState(shop?.theme?.id || 'teko');
-  const [deliveryAreas, setDeliveryAreas] = useState(shop?.deliveryAreas || []);
-  const [deliveryRates, setDeliveryRates] = useState(shop?.deliveryRates || []);
+  const [deliveryAreas, setDeliveryAreas] = useState(
+    Array.isArray(shop?.deliveryAreas) ? shop.deliveryAreas : (shop?.deliveryRates || []).map((rate) => rate.area).filter(Boolean),
+  );
+  const [deliveryRates, setDeliveryRates] = useState(Array.isArray(shop?.deliveryRates) ? shop.deliveryRates : []);
   const [cityQuery, setCityQuery] = useState('');
   const [customCity, setCustomCity] = useState('');
   const [error, setError] = useState('');
@@ -55,14 +64,15 @@ export function SellerShop({ navigation, route }) {
 
   const toggleCategory = (category) => {
     setError('');
-    setSelectedCategories((current) => {
-      if (current.includes(category)) return current.filter((item) => item !== category);
-      if (current.length >= 3) {
-        setError('Choisissez au maximum trois catégories.');
-        return current;
-      }
-      return [...current, category];
-    });
+    if (selectedCategories.includes(category)) {
+      setSelectedCategories(selectedCategories.filter((item) => item !== category));
+      return;
+    }
+    if (selectedCategories.length >= 3) {
+      setError('Choisissez au maximum trois catégories.');
+      return;
+    }
+    setSelectedCategories([...selectedCategories, category]);
   };
 
   const toggleDeliveryArea = (area) => {
@@ -134,7 +144,14 @@ export function SellerShop({ navigation, route }) {
         setError('Choisissez une image PNG, JPG ou WEBP.');
         return;
       }
-      if (asset.fileSize > 1024 * 1024) {
+      let fileSize = asset.fileSize;
+      if (!Number.isFinite(fileSize)) {
+        try {
+          const fileInfo = await FileSystem.getInfoAsync(asset.uri);
+          fileSize = fileInfo?.size;
+        } catch {}
+      }
+      if (Number.isFinite(fileSize) && fileSize > 1024 * 1024) {
         setError('Choisissez une image de 1 Mo maximum.');
         return;
       }
@@ -187,9 +204,7 @@ export function SellerShop({ navigation, route }) {
         backgroundColor: selectedTheme.backgroundColor,
       },
       deliveryAreas,
-      deliveryRates: deliveryRates
-        .filter((rate) => rate.area.trim() && String(rate.amount).trim())
-        .map((rate) => ({ area: rate.area.trim(), amount: Number(rate.amount) })),
+      deliveryRates: normalizeShopDeliveryRates(deliveryRates),
     });
     navigation.goBack();
   };
@@ -208,12 +223,12 @@ export function SellerShop({ navigation, route }) {
       setError('Retirez des catégories pour en garder trois au maximum.');
       return;
     }
-    if (stepIndex === 5 && deliveryRates.some((rate) => (
-      (rate.area.trim() && !String(rate.amount).trim())
-      || (!rate.area.trim() && String(rate.amount).trim())
-      || (String(rate.amount).trim() && (!/^\d+$/.test(String(rate.amount)) || Number(rate.amount) < 0))
-    ))) {
+    if (stepIndex === 5 && !areShopDeliveryRatesValid(deliveryRates)) {
       setError('Complétez chaque zone avec un tarif entier, ou supprimez la ligne.');
+      return;
+    }
+    if (stepIndex === 6 && email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setError('Vérifiez le format de votre adresse e-mail.');
       return;
     }
     if (stepIndex === SHOP_SETUP_STEPS.length - 1) {
@@ -234,16 +249,6 @@ export function SellerShop({ navigation, route }) {
             value={name}
             onChangeText={(value) => { setName(value); setError(''); }}
             maxLength={60}
-          />
-          <Text style={s.categoryHelp}>Sélectionnez une ou plusieurs catégories. Choisissez aussi « Produits digitaux » pour proposer des fichiers numériques.</Text>
-          <SelectField
-            label="Catégories de la boutique *"
-            value={selectedCategories}
-            options={storeCategoryOptions}
-            onChange={(value) => { setSelectedCategories(value); setError(''); }}
-            multiple
-            searchable
-            placeholder="Choisir une ou plusieurs catégories"
           />
           <SellerField
             label="Description de la boutique"
@@ -267,6 +272,7 @@ export function SellerShop({ navigation, route }) {
       return (
         <View style={s.stepBody}>
           <Text style={s.sectionLead}>Sélectionnez jusqu’à trois catégories pour présenter vos produits.</Text>
+          <Text style={s.helperNote}>Sélectionnez « Produits digitaux » si vous proposez des fichiers ou formations en ligne.</Text>
           <View style={s.categoryGrid}>
             {storeCategoryOptions.map((category, index) => {
               const selected = selectedCategories.includes(category);

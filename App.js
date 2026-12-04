@@ -4,6 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import { initialWindowMetrics, SafeAreaProvider } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { CartProvider, useCart } from './src/cart';
 import { colors } from './src/theme';
@@ -19,6 +20,7 @@ import SellerProfileScreen from './src/screens/SellerProfileScreen';
 import { SellerKyc, SellerShop, SellerProducts, SellerProductForm, SellerAds, SellerCodes, SellerCert, SellerReviews } from './src/screens/SellerScreens';
 import { SellerTools, SellerTransactions, SellerWallet } from './src/screens/SellerFinanceScreens';
 import SellerAnalyticsScreen from './src/screens/SellerAnalyticsScreen';
+import { SellerWithdrawal, SellerWithdrawalAccount } from './src/screens/SellerWithdrawalScreens';
 import { SellerLocationsScreen, SellerPersonalInfoScreen, SellerShopDetailsScreen } from './src/screens/SellerManagementScreens';
 import SellerStorageScreen from './src/screens/SellerStorageScreen';
 import CheckoutScreen from './src/screens/CheckoutScreen';
@@ -82,10 +84,11 @@ export default function App() {
   const [ready, setReady] = useState(false);
   if (!ready) return <><StatusBar style="light" /><Splash onDone={() => setReady(true)} /></>;
   return (
-    <CartProvider>
-      <NavigationContainer linking={linking}>
-        <StatusBar style="auto" />
-        <Stack.Navigator initialRouteName="Client">
+    <SafeAreaProvider initialMetrics={initialWindowMetrics}>
+      <CartProvider>
+        <NavigationContainer linking={linking}>
+          <StatusBar style="auto" />
+          <Stack.Navigator initialRouteName="Client">
           <Stack.Screen name="Role" component={RoleScreen} options={{ headerShown: false }} />
           <Stack.Screen name="Login" component={LoginScreen} options={NH} />
           <Stack.Screen name="Register" component={RegisterScreen} options={NH} />
@@ -112,7 +115,7 @@ export default function App() {
           <Stack.Screen name="ReferralWallet" component={ReferralWalletScreen} options={NH} />
           <Stack.Screen name="Contact" component={ContactScreen} options={T('Contact')} />
           <Stack.Screen name="Vendeur" component={SellerScreen} options={{ headerShown: false }} />
-          <Stack.Screen name="SellerKyc" component={SellerKyc} options={T('Vérification KYC')} />
+          <Stack.Screen name="SellerKyc" component={SellerKyc} options={NH} />
           <Stack.Screen name="SellerShop" component={SellerShop} options={T('Ma boutique')} />
           <Stack.Screen name="SellerShopDetails" component={SellerShopDetailsScreen} options={T('Compléter ma boutique')} />
           <Stack.Screen name="SellerLocations" component={SellerLocationsScreen} options={T('Localisations')} />
@@ -129,11 +132,14 @@ export default function App() {
           <Stack.Screen name="SellerReviews" component={SellerReviews} options={T('Avis clients')} />
           <Stack.Screen name="SellerTransactions" component={SellerTransactions} options={NH} />
           <Stack.Screen name="SellerWallet" component={SellerWallet} options={NH} />
+          <Stack.Screen name="SellerWithdrawal" component={SellerWithdrawal} options={NH} />
+          <Stack.Screen name="SellerWithdrawalAccount" component={SellerWithdrawalAccount} options={NH} />
           <Stack.Screen name="SellerAnalytics" component={SellerAnalyticsScreen} options={NH} />
           <Stack.Screen name="SellerTools" component={SellerTools} options={T('Menu vendeur')} />
           <Stack.Screen name="Livreur" component={CourierScreen} options={T('Espace livreur')} />
-        </Stack.Navigator>
-      </NavigationContainer>
-    </CartProvider>
+          </Stack.Navigator>
+        </NavigationContainer>
+      </CartProvider>
+    </SafeAreaProvider>
   );
 }

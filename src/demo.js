@@ -75,6 +75,8 @@ export const products = P.map(([id, name, cat, price, seller, rating, icon, desc
   const image = gallery.length ? gallery[categoryIndex % gallery.length] : undefined;
   return {
     id, name, cat, price, seller, rating, icon, desc, image,
+    // Produit sponsorisé de démonstration pour prévisualiser le carrousel de boutiques.
+    sponsored: id === '1',
     promo: i % 3 === 2 ? 15 : 0, oldPrice: Math.round(price / 0.85 / 100) * 100,
     specs: [spec, ['Livraison', 'Lomé 24-48 h'], ['Garantie', 'Retour sous 7 jours']],
     gallery: image ? [image] : [],

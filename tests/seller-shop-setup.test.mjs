@@ -1,0 +1,67 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import test from 'node:test';
+import {
+  areShopDeliveryRatesValid,
+  normalizeShopDeliveryRates,
+  SHOP_DELIVERY_CITIES,
+  SHOP_SETUP_STEPS,
+  SHOP_THEMES,
+} from '../src/sellerShopSetup.mjs';
+
+test('shop onboarding has seven distinct steps and keeps the name first', () => {
+  assert.equal(SHOP_SETUP_STEPS.length, 7);
+  assert.equal(SHOP_SETUP_STEPS[0].title, 'Votre boutique');
+  assert.equal(SHOP_SETUP_STEPS[4].title, 'Vos zones');
+  assert.equal(SHOP_SETUP_STEPS[5].title, 'Vos tarifs');
+  assert.equal(new Set(SHOP_SETUP_STEPS.map((step) => step.title)).size, 7);
+});
+
+test('shop themes and delivery city suggestions are available for the Togo storefront', () => {
+  assert.ok(SHOP_THEMES.length >= 4);
+  assert.ok(SHOP_THEMES.every((theme) => theme.id && theme.primaryColor && theme.accentColor));
+  assert.ok(SHOP_DELIVERY_CITIES.includes('Lomé'));
+  assert.ok(SHOP_DELIVERY_CITIES.includes('Kara'));
+  assert.ok(SHOP_DELIVERY_CITIES.includes('Dapaong'));
+  assert.equal(new Set(SHOP_DELIVERY_CITIES).size, SHOP_DELIVERY_CITIES.length);
+});
+
+test('delivery tariffs accept explicit free delivery and reject incomplete or invalid rows', () => {
+  assert.equal(areShopDeliveryRatesValid([]), true);
+  assert.equal(areShopDeliveryRatesValid([{ area: 'Lomé', amount: '0' }]), true);
+  assert.equal(areShopDeliveryRatesValid([{ area: 'Kara', amount: '1500' }]), true);
+  assert.equal(areShopDeliveryRatesValid([{ area: 'Lomé', amount: '' }]), false);
+  assert.equal(areShopDeliveryRatesValid([{ area: '', amount: '500' }]), false);
+  assert.equal(areShopDeliveryRatesValid([{ area: 'Lomé', amount: '-1' }]), false);
+  assert.deepEqual(
+    normalizeShopDeliveryRates([
+      { area: ' Lomé ', amount: '0' },
+      { area: 'Kara', amount: '' },
+      { area: '', amount: '' },
+    ]),
+    [{ area: 'Lomé', amount: 0 }],
+  );
+});
+
+test('the form saves a selected theme, logo, delivery areas, and optional tariffs', async () => {
+  const [form, profile] = await Promise.all([
+    readFile(new URL('../src/screens/SellerShopScreen.js', import.meta.url), 'utf8'),
+    readFile(new URL('../src/screens/SellerProfileScreen.js', import.meta.url), 'utf8'),
+  ]);
+  assert.match(form, /ImagePicker\.launchImageLibraryAsync/);
+  assert.match(form, /1 Mo maximum/);
+  assert.match(form, /theme: \{/);
+  assert.match(form, /deliveryAreas,/);
+  assert.match(form, /normalizeShopDeliveryRates\(deliveryRates\)/);
+  assert.match(profile, /themePrimary/);
+  assert.match(profile, /themeAccent/);
+});
+
+test('the first screen asks only for the shop name and description before moving to categories', async () => {
+  const form = await readFile(new URL('../src/screens/SellerShopScreen.js', import.meta.url), 'utf8');
+  const firstStep = form.match(/if \(stepIndex === 0\) \{([\s\S]*?)\n    \}\n\n    if \(stepIndex === 1\)/)?.[1] || '';
+  assert.match(firstStep, /label="Nom de la boutique \*"/);
+  assert.match(firstStep, /label="Description de la boutique"/);
+  assert.doesNotMatch(firstStep, /Catégorie|SelectField/);
+  assert.match(form, /Sélectionnez jusqu’à trois catégories/);
+});

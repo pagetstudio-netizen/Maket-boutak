@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { SHOP_SETUP_STEPS } from '../src/sellerShopSetup.mjs';
 
 const appSource = readFileSync(new URL('../App.js', import.meta.url), 'utf8');
 const cartSource = readFileSync(new URL('../src/cart.js', import.meta.url), 'utf8');
@@ -43,10 +44,14 @@ test('seller tools include personal information, locations and storage screens',
   }
 });
 
-test('shop creation has three steps and leaves locations for after creation', () => {
-  const stepDefinitions = shopSource.match(/\{ title: /g) || [];
-  assert.equal(stepDefinitions.length, 3);
-  assert.match(shopSource, /Localisations après création/);
+test('shop creation follows the seven-step TEKO flow and keeps physical addresses optional', () => {
+  assert.equal(SHOP_SETUP_STEPS.length, 7);
+  assert.equal(SHOP_SETUP_STEPS[0].title, 'Votre boutique');
+  assert.equal(SHOP_SETUP_STEPS[4].title, 'Vos zones');
+  assert.equal(SHOP_SETUP_STEPS[5].title, 'Vos tarifs');
+  assert.match(shopSource, /deliveryAreas/);
+  assert.match(shopSource, /deliveryRates/);
+  assert.match(shopSource, /locations: shop\?\.locations \|\| \[\]/);
   assert.doesNotMatch(shopSource, /requestForegroundPermissionsAsync/);
 });
 
@@ -73,4 +78,10 @@ test('product details let buyers select thumbnails and swipe through the gallery
   assert.match(productDetailSource, /gallery\.length > 1/);
   assert.match(productDetailSource, /scrollToIndex\(\{ index, animated: true \}\)/);
   assert.match(productDetailSource, /onMomentumScrollEnd/);
+});
+
+test('application safe-area provider protects fixed bottom actions on phones', () => {
+  assert.match(appSource, /<SafeAreaProvider initialMetrics=\{initialWindowMetrics\}>[\s\S]*?<CartProvider>[\s\S]*?<NavigationContainer/);
+  assert.match(productDetailSource, /<SafeAreaView edges=\{\['bottom'\]\}/);
+  assert.match(productDetailSource, /<View style=\{s\.bar\}>/);
 });

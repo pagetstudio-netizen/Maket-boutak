@@ -1,0 +1,59 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import { getSponsoredShopCards } from '../src/sponsoredShops.mjs';
+
+test('sponsored demo products group into a shop card with up to three products', () => {
+  const shop = { id: 'shop-a', name: 'Boutique A', cert: true, rating: 4.8 };
+  const products = [
+    { id: 'p1', seller: 'shop-a', sponsored: true },
+    { id: 'p2', seller: 'shop-a' },
+    { id: 'p3', seller: 'shop-a' },
+    { id: 'p4', seller: 'shop-a' },
+    { id: 'p5', seller: 'shop-b', sponsored: true },
+  ];
+
+  const cards = getSponsoredShopCards({
+    demoProducts: products,
+    demoSellers: [shop, { id: 'shop-b', name: 'Boutique B' }],
+  });
+
+  assert.equal(cards.length, 2);
+  assert.equal(cards[0].shop.name, 'Boutique A');
+  assert.deepEqual(cards[0].products.map((product) => product.id), ['p1', 'p2', 'p3']);
+});
+
+test('only active campaigns from published seller shops and products are displayed', () => {
+  const now = Date.parse('2026-12-04T12:00:00.000Z');
+  const cards = getSponsoredShopCards({
+    now,
+    sellerShops: [
+      { id: 'live-shop', name: 'Boutique publique', status: 'published', cert: false },
+      { id: 'draft-shop', name: 'Brouillon', status: 'draft' },
+    ],
+    sellerProducts: [
+      { id: 'live-1', shopId: 'live-shop', status: 'published' },
+      { id: 'live-2', shopId: 'live-shop', status: 'published' },
+      { id: 'live-3', shopId: 'live-shop', status: 'published' },
+      { id: 'draft-product', shopId: 'draft-shop', status: 'draft' },
+    ],
+    campaigns: [
+      { id: 'live-1', shopId: 'live-shop', status: 'active', startedAt: '2026-12-01T12:00:00.000Z', days: 7 },
+      { id: 'draft-product', shopId: 'draft-shop', status: 'active', days: 7 },
+      { id: 'expired', productId: 'live-2', shopId: 'live-shop', status: 'active', startedAt: '2026-11-01T12:00:00.000Z', days: 2 },
+      { id: 'paused', productId: 'live-3', shopId: 'live-shop', status: 'paused', days: 7 },
+    ],
+  });
+
+  assert.equal(cards.length, 1);
+  assert.equal(cards[0].shop.name, 'Boutique publique');
+  assert.deepEqual(cards[0].products.map((product) => product.id), ['live-1', 'live-2', 'live-3']);
+});
+
+test('home renders the sponsored-shop carousel instead of a duplicate product ad row', () => {
+  const source = readFileSync(new URL('../src/screens/HomeScreen.js', import.meta.url), 'utf8');
+  const section = readFileSync(new URL('../src/components/SponsoredShopsSection.js', import.meta.url), 'utf8');
+  assert.match(source, /<SponsoredShopsSection/);
+  assert.match(section, /Boutiques sponsorisées/);
+  assert.doesNotMatch(source, /<H t="TEKO Ads"/);
+});

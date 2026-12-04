@@ -25,12 +25,11 @@ test('digital file import validates formats and a 100 MB maximum', () => {
   assert.equal(formatFileSize(2 * 1024 * 1024), '2,0 Mo');
 });
 
-test('shop categories remain multi-select inside the existing three-step setup', async () => {
+test('shop categories support digital products and enforce the three-category limit', async () => {
   const shop = await readFile(new URL('../src/screens/SellerShopScreen.js', import.meta.url), 'utf8');
-  assert.match(shop, /const steps = \[/);
   assert.match(shop, /selectedCategories/);
-  assert.match(shop, /multiple\s+searchable/);
-  assert.match(shop, /<SelectField/);
+  assert.match(shop, /toggleCategory/);
+  assert.match(shop, /au maximum trois catégories/);
   assert.match(shop, /categories: selectedCategories/);
   assert.match(shop, /digitalSalesEnabled: selectedCategories\.includes\(DIGITAL_STORE_CATEGORY\)/);
 });

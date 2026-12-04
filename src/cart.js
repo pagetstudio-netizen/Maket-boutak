@@ -6,6 +6,9 @@ import ActionFeedbackModal from './ActionFeedbackModal';
 import ActionFeedbackToast from './ActionFeedbackToast';
 import { canConfirmReceipt, getBuyerIdentity, getEligibleReviewOrder } from './productReviews.mjs';
 import { createUniqueShopId } from './sellerShops.mjs';
+import { canPublishSellerProduct, canPublishSellerShop } from './sellerKyc.mjs';
+import { getSellerWalletSummary } from './sellerLedger.mjs';
+import { prepareWithdrawalAccount, validateSellerWithdrawal } from './sellerWithdrawal.mjs';
 import {
   addReferralReward,
   generateUniqueReferralCode,
@@ -61,6 +64,7 @@ export function CartProvider({ children }) {
     codes: [],
     sellerCodes: [],
     withdrawals: [],
+    withdrawalAccounts: [],
   });
   // Aucun service de vérification sécurisé n'est connecté : l'état local ne peut jamais valider un KYC.
   const hasVerifiedKyc = false;
@@ -218,11 +222,14 @@ export function CartProvider({ children }) {
       ? sv.shops
       : sv.shop ? [sv.shop] : [];
     const id = shop.id || createUniqueShopId(existingShops);
+    const existingShop = existingShops.find((item) => item.id === id);
     const draft = {
       ...shop,
       id,
       reference: shop.reference || id,
-      status: 'draft',
+      status: (shop.status || existingShop?.status) === 'published' && !hasVerifiedKyc
+        ? 'draft'
+        : shop.status || existingShop?.status || 'draft',
       createdAt: shop.createdAt || now,
       updatedAt: now,
     };
@@ -253,6 +260,15 @@ export function CartProvider({ children }) {
   };
   const updateShop = (patch) => {
     if (!sv.shop) return false;
+    if (patch?.status === 'published' && !canPublishSellerShop(sv.shop, hasVerifiedKyc)) {
+      showActionFeedback(
+        'Vérification requise',
+        'La boutique ne peut pas être publique avant l’approbation réelle du KYC.',
+        'shield-checkmark-outline',
+        'warning',
+      );
+      return false;
+    }
     setSv((current) => {
       if (!current.shop) return current;
       const updatedShop = { ...current.shop, ...patch, updatedAt: new Date().toISOString() };
@@ -263,6 +279,65 @@ export function CartProvider({ children }) {
       return { ...current, shop: updatedShop, shops };
     });
     showActionFeedback('Boutique mise à jour', 'Les informations de la boutique ont été enregistrées.', 'storefront-outline');
+    return true;
+  };
+  const publishShop = () => {
+    if (!canPublishSellerShop(sv.shop, hasVerifiedKyc)) {
+      showActionFeedback(
+        'Vérification requise',
+        'Votre boutique reste en brouillon jusqu’à l’approbation réelle de votre identité par TEKO.',
+        'shield-checkmark-outline',
+        'warning',
+      );
+      return false;
+    }
+    const now = new Date().toISOString();
+    setSv((current) => {
+      if (!canPublishSellerShop(current.shop, hasVerifiedKyc)) return current;
+      const publishedShop = { ...current.shop, status: 'published', updatedAt: now };
+      const currentShops = current.shops?.length ? current.shops : [current.shop];
+      return {
+        ...current,
+        shop: publishedShop,
+        shops: currentShops.map((item) => item.id === publishedShop.id ? publishedShop : item),
+      };
+    });
+    showActionFeedback('Boutique publiée', 'Votre boutique TEKO est maintenant publique.', 'storefront-outline');
+    return true;
+  };
+  const publishProduct = (id) => {
+    const product = sv.products.find((item) => item.id === id);
+    if (!canPublishSellerProduct(sv.shop, product, hasVerifiedKyc)) {
+      showActionFeedback(
+        'Publication indisponible',
+        'La boutique doit être publiée et l’identité du vendeur approuvée avant de rendre un produit public.',
+        'shield-checkmark-outline',
+        'warning',
+      );
+      return false;
+    }
+    const updatedAt = new Date().toISOString();
+    setSv((current) => ({
+      ...current,
+      products: current.products.map((item) => (
+        item.id === id && item.shopId === current.shop?.id
+          ? { ...item, status: 'published', updatedAt }
+          : item
+      )),
+    }));
+    showActionFeedback('Produit publié', 'Le produit est maintenant visible dans votre boutique.', 'cube-outline');
+    return true;
+  };
+  const unpublishProduct = (id) => {
+    setSv((current) => ({
+      ...current,
+      products: current.products.map((item) => (
+        item.id === id && item.shopId === current.shop?.id
+          ? { ...item, status: 'draft', updatedAt: new Date().toISOString() }
+          : item
+      )),
+    }));
+    showActionFeedback('Produit retiré', 'Le produit est de nouveau enregistré en brouillon.', 'cube-outline');
     return true;
   };
   const selectShop = (shopId) => {
@@ -328,11 +403,59 @@ export function CartProvider({ children }) {
   };
   const cancelCert = () => { updSv({ cert: null }); const s = sellers.find((x) => x.id === 'me'); if (s) s.cert = false; bump((n) => n + 1); showActionFeedback('Certification arrêtée', 'Le renouvellement de la certification a été arrêté.', 'ribbon-outline', 'warning'); };
   const promote = (id, days, price) => {
-    const p = products.find((x) => x.id === id); if (!p) return; p.sponsored = true;
-    updSv({ ads: [...sv.ads.filter((a) => a.id !== id), { id, name: p.name, days, price }] }); bump((n) => n + 1);
-    notify('TEKO Ads lancée', `${p.name} pendant ${days} jours.`, 'megaphone-outline');
+    const sellerProduct = sv.products.find((item) => String(item.id) === String(id));
+    const demoProduct = products.find((item) => String(item.id) === String(id));
+    const product = sellerProduct || demoProduct;
+    if (!product) return false;
+    const shopId = sellerProduct
+      ? sellerProduct.shopId || sv.shop?.id
+      : demoProduct.shopId || demoProduct.seller;
+    const shop = sv.shops.find((item) => String(item.id) === String(shopId))
+      || (String(sv.shop?.id) === String(shopId) ? sv.shop : null);
+    if (sellerProduct && (!hasVerifiedKyc || shop?.status !== 'published' || sellerProduct.status !== 'published')) {
+      showActionFeedback(
+        'Publicité indisponible',
+        'La boutique doit être publique et le KYC approuvé avant de sponsoriser ses produits.',
+        'shield-checkmark-outline',
+        'warning',
+      );
+      return false;
+    }
+    if (demoProduct) demoProduct.sponsored = true;
+    const startedAt = new Date().toISOString();
+    const campaign = {
+      id: String(id),
+      productId: String(id),
+      shopId: String(shopId || ''),
+      name: product.name,
+      days: Number(days),
+      price: Number(price),
+      startedAt,
+      status: 'active',
+    };
+    setSv((current) => ({
+      ...current,
+      ads: [
+        ...current.ads.filter((ad) => String(ad.productId || ad.id) !== String(id)),
+        campaign,
+      ],
+    }));
+    bump((n) => n + 1);
+    notify('TEKO Ads lancée', `${product.name} pendant ${days} jours.`, 'megaphone-outline');
+    return true;
   };
-  const stopAd = (id) => { const p = products.find((x) => x.id === id); if (p) p.sponsored = false; updSv({ ads: sv.ads.filter((a) => a.id !== id) }); bump((n) => n + 1); showActionFeedback('Publicité arrêtée', p?.name || 'La campagne a été retirée.', 'megaphone-outline', 'warning'); };
+  const stopAd = (id) => {
+    const sellerProduct = sv.products.find((item) => String(item.id) === String(id));
+    const demoProduct = products.find((item) => String(item.id) === String(id));
+    const product = sellerProduct || demoProduct;
+    if (demoProduct) demoProduct.sponsored = false;
+    setSv((current) => ({
+      ...current,
+      ads: current.ads.filter((ad) => String(ad.productId || ad.id) !== String(id)),
+    }));
+    bump((n) => n + 1);
+    showActionFeedback('Publicité arrêtée', product?.name || 'La campagne a été retirée.', 'megaphone-outline', 'warning');
+  };
   const addCode = (code) => {
     const now = new Date().toISOString();
     const draft = { ...code, id: code.id || `coupon-${Date.now()}`, shopId: code.shopId || sv.shop?.id || null, status: 'draft', createdAt: code.createdAt || now, updatedAt: now };
@@ -359,18 +482,64 @@ export function CartProvider({ children }) {
     }));
     showActionFeedback('Code supprimé', 'Le code de réduction a été retiré.', 'trash-outline', 'warning');
   };
-  const addWithdrawal = ({ amount, phone }) => {
+  const saveWithdrawalAccount = (input) => {
+    const result = prepareWithdrawalAccount(input, sv.withdrawalAccounts);
+    if (!result.ok) {
+      showActionFeedback('Compte non enregistré', result.error, 'alert-circle-outline', 'error');
+      return result;
+    }
+    const saved = { ...result.account, updatedAt: new Date().toISOString() };
+    setSv((current) => ({
+      ...current,
+      withdrawalAccounts: [
+        ...(current.withdrawalAccounts || []).filter((account) => account.operatorId !== saved.operatorId),
+        saved,
+      ],
+    }));
+    showActionFeedback('Compte de retrait enregistré', 'Vous pourrez modifier ce numéro à tout moment.', 'phone-portrait-outline');
+    return { ok: true, account: saved };
+  };
+  const addWithdrawal = ({ amount, accountId }) => {
+    const accounts = sv.withdrawalAccounts || [];
+    const account = accounts.find((item) => item.id === accountId);
+    const shopCount = Math.max(sv.shops?.length || 0, 1);
+    const productIds = new Set((sv.products || [])
+      .filter((product) => product.shopId === sv.shop?.id || (shopCount === 1 && !product.shopId))
+      .map((product) => String(product.id)));
+    const sellerOrders = orders.flatMap((order) => {
+      const sellerItems = (Array.isArray(order.items) ? order.items : [])
+        .filter((item) => item?.p?.seller === 'me' && productIds.has(String(item.p?.id)));
+      if (!sellerItems.length) return [];
+      return [{
+        ...order,
+        sellerAmount: sellerItems.reduce(
+          (sum, item) => sum + (Number(item.p?.price) || 0) * (Number(item.q) || 1),
+          0,
+        ),
+      }];
+    });
+    const currentWithdrawals = (sv.withdrawals || []).filter((item) => (
+      item.shopId === sv.shop?.id || (shopCount === 1 && !item.shopId)
+    ));
+    const available = getSellerWalletSummary(sellerOrders, currentWithdrawals).available;
+    const validation = validateSellerWithdrawal({ hasVerifiedKyc, amount, available, account });
+    if (!validation.ok) {
+      showActionFeedback('Demande de retrait impossible', validation.error, 'alert-circle-outline', 'error');
+      return validation;
+    }
     const withdrawal = {
       id: `withdrawal-${Date.now()}`,
       shopId: sv.shop?.id || null,
-      amount: Number(amount) || 0,
-      phone: String(phone || '').trim(),
+      amount: validation.amount,
+      accountId: account.id,
+      operatorId: account.operatorId,
+      phone: account.phone,
       status: 'requested',
       createdAt: new Date().toISOString(),
     };
     setSv((current) => ({ ...current, withdrawals: [withdrawal, ...(current.withdrawals || [])] }));
     showActionFeedback('Demande enregistrée', 'La demande de retrait est notée localement; aucun virement n’a été effectué.', 'wallet-outline', 'warning');
-    return withdrawal;
+    return { ok: true, withdrawal };
   };
   const add = (p, { feedback = true, incrementExisting = true } = {}) => {
     setItems((list) => {
@@ -564,7 +733,7 @@ export function CartProvider({ children }) {
     showActionFeedback('Avis publié', 'Votre avis est associé à une commande reçue et vérifiée.', 'star');
     return true;
   };
-  const value = { items, favs, followedShops, orders, productReviews, referralTransactions, orderReports, submitOrderReport, confirmReceipt, addProductReview, user, add, setQty, remove, toggleFav, toggleFollowShop, total, count, login, loginGoogle, register, resetPass, changePassword, logout, updateProfile, checkReferralCode, ensureReferralCode, updateReferralCode, convertReferralCoins, requestReferralWithdrawal, settings, updateSettings, placeOrder, updateOrder, sv, hasVerifiedKyc, notifs, notify, showActionFeedback, saveShop, updateShop, selectShop, addWithdrawal, addProduct, updateProduct, deleteProduct, subscribeCert, cancelCert, promote, stopAd, addCode, updateCode, removeCode };
+  const value = { items, favs, followedShops, orders, productReviews, referralTransactions, orderReports, submitOrderReport, confirmReceipt, addProductReview, user, add, setQty, remove, toggleFav, toggleFollowShop, total, count, login, loginGoogle, register, resetPass, changePassword, logout, updateProfile, checkReferralCode, ensureReferralCode, updateReferralCode, convertReferralCoins, requestReferralWithdrawal, settings, updateSettings, placeOrder, updateOrder, sv, hasVerifiedKyc, notifs, notify, showActionFeedback, saveShop, updateShop, publishShop, publishProduct, unpublishProduct, selectShop, saveWithdrawalAccount, addWithdrawal, addProduct, updateProduct, deleteProduct, subscribeCert, cancelCert, promote, stopAd, addCode, updateCode, removeCode };
   return (
     <Ctx.Provider value={value}>
       <View style={{ flex: 1 }}>

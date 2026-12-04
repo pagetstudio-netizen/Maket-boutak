@@ -13,7 +13,7 @@ import { getSellerDailySales, getSellerWalletSummary } from '../sellerLedger.mjs
 import { getShopProducts, getShopRecords } from '../sellerShops.mjs';
 
 export default function SellerScreen({ navigation }) {
-  const { user, sv, orders, selectShop, showActionFeedback } = useCart();
+  const { user, sv, orders, selectShop, showActionFeedback, hasVerifiedKyc, publishShop } = useCart();
   const [balanceHidden, setBalanceHidden] = useState(false);
   const [balanceRefresh, setBalanceRefresh] = useState(0);
   const shop = sv.shop;
@@ -71,21 +71,50 @@ export default function SellerScreen({ navigation }) {
         <Text style={s.pageTitle}>Tableau de bord</Text>
       </View>
 
-      <Pressable
-        style={s.balanceCard}
-        onPress={() => navigation.navigate('SellerWallet')}
-        accessibilityRole="button"
-        accessibilityLabel={`Solde disponible ${fcfa(wallet.available)}. Ouvrir les transactions et retraits.`}
-      >
+      {shop && shop.status !== 'published' && (
+        <View style={s.publishGate}>
+          <View style={s.publishGateHeading}>
+            <View style={s.publishGateIcon}>
+              <Ionicons name={hasVerifiedKyc ? 'storefront-outline' : 'shield-checkmark-outline'} size={21} color={hasVerifiedKyc ? '#B9622C' : '#477A86'} />
+            </View>
+            <View style={s.publishGateCopy}>
+              <Text style={s.publishGateTitle}>Votre boutique est en brouillon</Text>
+              <Text style={s.publishGateText}>
+                {hasVerifiedKyc
+                  ? 'Votre identité est approuvée. Vous pouvez rendre votre boutique publique.'
+                  : 'L’approbation KYC par TEKO est nécessaire avant toute publication.'}
+              </Text>
+            </View>
+          </View>
+          <Pressable
+            style={s.publishGateButton}
+            onPress={() => hasVerifiedKyc ? publishShop() : navigation.navigate('SellerKyc')}
+            accessibilityRole="button"
+          >
+            <Text style={s.publishGateButtonText}>{hasVerifiedKyc ? 'Publier ma boutique' : 'Vérifier mon identité'}</Text>
+            <Ionicons name={hasVerifiedKyc ? 'arrow-up-circle-outline' : 'arrow-forward'} size={18} color={colors.white} />
+          </Pressable>
+        </View>
+      )}
+
+      <View style={s.balanceCard}>
         <View pointerEvents="none" style={s.balanceDecoration}>
           <View style={s.balanceOrb} />
           <View style={s.balanceOrbSmall} />
         </View>
         <View style={s.balanceTop}>
-          <View style={s.balanceLabelRow}>
-            <View style={s.balanceDot} />
-            <Text style={s.balanceLabel}>Solde disponible</Text>
-          </View>
+          <Pressable
+            style={s.balanceInfo}
+            onPress={() => navigation.navigate('SellerWallet')}
+            accessibilityRole="button"
+            accessibilityLabel={`Solde disponible ${fcfa(wallet.available)}. Ouvrir les transactions et retraits.`}
+          >
+            <View style={s.balanceLabelRow}>
+              <View style={s.balanceDot} />
+              <Text style={s.balanceLabel}>Solde disponible</Text>
+            </View>
+            <Text style={s.balanceAmount}>{balanceHidden ? '•••••• FCFA' : fcfa(wallet.available)}</Text>
+          </Pressable>
           <View style={s.balanceActions}>
             <Pressable
               style={s.balanceActionButton}
@@ -111,7 +140,18 @@ export default function SellerScreen({ navigation }) {
             </Pressable>
           </View>
         </View>
-        <Text style={s.balanceAmount}>{balanceHidden ? '•••••• FCFA' : fcfa(wallet.available)}</Text>
+        <Pressable
+          style={s.withdrawAction}
+          onPress={(event) => {
+            event.stopPropagation();
+            navigation.navigate('SellerWithdrawal');
+          }}
+          accessibilityRole="button"
+          accessibilityLabel="Retirer de l'argent"
+        >
+          <Text style={s.withdrawActionText}>Retirer de l’argent</Text>
+          <Ionicons name="arrow-down" size={19} color={colors.forest} />
+        </Pressable>
         <Pressable
           style={s.shopIdPill}
           onPress={copyShopReference}
@@ -124,7 +164,26 @@ export default function SellerScreen({ navigation }) {
           </Text>
           {shopReference && <Ionicons name="copy-outline" size={16} color={colors.white} />}
         </Pressable>
-      </Pressable>
+      </View>
+
+      {!hasVerifiedKyc && (
+        <View style={s.withdrawalKycNotice}>
+          <View style={s.withdrawalKycIcon}>
+            <Ionicons name="id-card-outline" size={21} color="#80611B" />
+          </View>
+          <View style={s.withdrawalKycCopy}>
+            <Text style={s.withdrawalKycTitle}>Vérification d’identité obligatoire</Text>
+            <Text style={s.withdrawalKycText}>La vérification KYC est obligatoire pour demander un retrait.</Text>
+          </View>
+          <Pressable
+            style={s.withdrawalKycButton}
+            onPress={() => navigation.navigate('SellerKyc')}
+            accessibilityRole="button"
+          >
+            <Text style={s.withdrawalKycButtonText}>Vérifier</Text>
+          </Pressable>
+        </View>
+      )}
 
       {showOnboarding && (
         <View style={s.onboardingCard}>
@@ -210,19 +269,37 @@ export default function SellerScreen({ navigation }) {
 const s = StyleSheet.create({
   heading: { paddingTop: 1 },
   pageTitle: { color: colors.black, fontSize: 23, lineHeight: 30, fontWeight: '900', letterSpacing: -0.4 },
-  balanceCard: { position: 'relative', overflow: 'hidden', gap: 11, minHeight: 166, padding: 18, borderRadius: 23, backgroundColor: '#E95F00' },
+  publishGate: { gap: 12, padding: 14, borderRadius: 18, backgroundColor: '#FFF8F1', borderWidth: 1, borderColor: '#F1DDC9' },
+  publishGateHeading: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+  publishGateIcon: { width: 39, height: 39, alignItems: 'center', justifyContent: 'center', borderRadius: 13, backgroundColor: '#FBE8D9' },
+  publishGateCopy: { flex: 1, gap: 4 },
+  publishGateTitle: { color: colors.forest, fontSize: 13, fontWeight: '900' },
+  publishGateText: { color: colors.muted, fontSize: 11, lineHeight: 16 },
+  publishGateButton: { minHeight: 43, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, paddingHorizontal: 13, borderRadius: 14, backgroundColor: colors.forest },
+  publishGateButtonText: { color: colors.white, fontSize: 12, fontWeight: '900' },
+  balanceCard: { position: 'relative', overflow: 'hidden', gap: 11, minHeight: 166, padding: 18, borderRadius: 23, backgroundColor: colors.forest },
   balanceDecoration: { ...StyleSheet.absoluteFillObject, overflow: 'hidden' },
   balanceOrb: { position: 'absolute', width: 142, height: 142, top: 34, right: -22, borderRadius: 72, borderWidth: 22, borderColor: 'rgba(255,255,255,0.075)' },
-  balanceOrbSmall: { position: 'absolute', width: 88, height: 88, top: -46, right: 75, borderRadius: 44, borderWidth: 15, borderColor: 'rgba(138,47,0,0.11)' },
+  balanceOrbSmall: { position: 'absolute', width: 88, height: 88, top: -46, right: 75, borderRadius: 44, borderWidth: 15, borderColor: 'rgba(185,243,106,0.13)' },
   balanceTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  balanceInfo: { flex: 1, gap: 11 },
   balanceLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   balanceDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.green },
-  balanceLabel: { color: '#FCE2D3', fontSize: 12, fontWeight: '700' },
+  balanceLabel: { color: '#E0ECE4', fontSize: 12, fontWeight: '700' },
   balanceActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   balanceActionButton: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center', borderRadius: 17, backgroundColor: 'rgba(255,255,255,0.12)' },
   balanceAmount: { color: colors.white, fontSize: 31, lineHeight: 38, fontWeight: '900', letterSpacing: -0.5 },
+  withdrawAction: { minHeight: 45, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9, borderRadius: 24, backgroundColor: colors.green },
+  withdrawActionText: { color: colors.forest, fontSize: 14, fontWeight: '900' },
   shopIdPill: { alignSelf: 'flex-start', maxWidth: '100%', minHeight: 30, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 11, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.11)' },
   shopIdText: { flexShrink: 1, color: '#E0ECE4', fontSize: 10, fontWeight: '700' },
+  withdrawalKycNotice: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 13, borderRadius: 17, backgroundColor: '#FFF4C9', borderWidth: 1, borderColor: '#F1D779' },
+  withdrawalKycIcon: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 19, backgroundColor: '#FFFFFF' },
+  withdrawalKycCopy: { flex: 1, gap: 3 },
+  withdrawalKycTitle: { color: '#594719', fontSize: 12, fontWeight: '900' },
+  withdrawalKycText: { color: '#67582D', fontSize: 10, lineHeight: 15 },
+  withdrawalKycButton: { minHeight: 36, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 18, backgroundColor: colors.white },
+  withdrawalKycButtonText: { color: colors.forest, fontSize: 11, fontWeight: '900' },
   onboardingCard: { padding: 14, borderRadius: 19, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
   onboardingHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   onboardingHeadingCopy: { flex: 1, gap: 3 },

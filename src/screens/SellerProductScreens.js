@@ -22,7 +22,7 @@ const MAX_IMAGES = 5;
 const deliveryOptions = ['À convenir', '24 à 48 h', '2 à 3 jours', '3 à 5 jours', 'Personnalisé'];
 
 export function SellerProducts({ navigation }) {
-  const { sv, deleteProduct } = useCart();
+  const { sv, deleteProduct, publishProduct, unpublishProduct, hasVerifiedKyc } = useCart();
   const products = getShopProducts(sv.products, sv.shop?.id, Math.max(sv.shops?.length || 0, 1));
   const remove = (product) => confirmAction({
     title: 'Supprimer ce produit ?',
@@ -72,8 +72,26 @@ export function SellerProducts({ navigation }) {
                 <Text style={s.productMeta} numberOfLines={1}>{product.category || product.cat} · {fcfa(product.price)}</Text>
                 {product.productType === 'digital' && <Text style={s.digitalProductMeta} numberOfLines={1}>Numérique · {product.digitalFile?.name || 'Fichier à vérifier'}</Text>}
                 {hasProductDiscount(product) && <Text style={s.productDiscountMeta}>{fcfa(product.oldPrice)} · {productDiscountLabel(product)}</Text>}
-                <Text style={s.productMeta}>Stock : {product.stock ?? product.qty ?? 0} · Non publié</Text>
+                <Text style={[s.productMeta, product.status === 'published' && s.productPublished]}>
+                  Stock : {product.stock ?? product.qty ?? 0} · {product.status === 'published' ? 'Publié' : 'Brouillon'}
+                </Text>
               </View>
+              <Pressable
+                onPress={() => {
+                  if (product.status === 'published') unpublishProduct(product.id);
+                  else if (!hasVerifiedKyc) navigation.navigate('SellerKyc');
+                  else publishProduct(product.id);
+                }}
+                style={s.action}
+                accessibilityRole="button"
+                accessibilityLabel={product.status === 'published' ? `Retirer ${product.name} de la boutique publique` : `Publier ${product.name}`}
+              >
+                <Ionicons
+                  name={product.status === 'published' ? 'eye-off-outline' : 'cloud-upload-outline'}
+                  size={20}
+                  color={product.status === 'published' ? '#477A86' : '#B9622C'}
+                />
+              </Pressable>
               <Pressable
                 onPress={() => navigation.push('SellerProductForm', { productId: product.id, openPreview: true })}
                 style={s.action}
@@ -863,6 +881,7 @@ const s = StyleSheet.create({
   productCopy: { flex: 1, minWidth: 0, gap: 3 },
   productName: { color: colors.forest, fontSize: 13, fontWeight: '800' },
   productMeta: { color: colors.muted, fontSize: 10 },
+  productPublished: { color: '#16844A', fontWeight: '800' },
   digitalProductMeta: { color: colors.forest, fontSize: 9, fontWeight: '800' },
   productDiscountMeta: { color: '#B52D55', fontSize: 10, fontWeight: '800' },
   action: { width: 34, height: 36, alignItems: 'center', justifyContent: 'center' },

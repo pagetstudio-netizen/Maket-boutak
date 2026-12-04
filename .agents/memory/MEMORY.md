@@ -10,3 +10,4 @@
 - [App action feedback](app-action-feedback.md) — use a branded modal with an action icon and button for user-facing results and confirmations.
 - [EAS package lock portability](eas-package-lock-portability.md) — check Expo package tarball URLs after Replit installs; EAS needs public registry URLs, not workspace-internal hosts.
 - [Seller analytics truthfulness](seller-analytics-truthfulness.md) — never invent seller visits, profit, countries, or income; show unavailable data until real records support it.
+- [Seller KYC approval](seller-kyc-workflow.md) — TEKO admin approval is planned; never collect identity documents locally or mark a seller verified without real approval.

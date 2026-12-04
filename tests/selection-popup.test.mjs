@@ -20,9 +20,9 @@ test('payment, shop setup, and seller product forms use the shared selection pop
   const product = source('screens/SellerProductScreens.js');
   const profile = source('screens/InfoScreens.js');
   assert.match(checkout, /<SelectField[\s\S]*?label="Moyen de paiement"/);
-  assert.match(shop, /label="Catégories de la boutique \*"/);
-  assert.match(shop, /label="Couleur principale"/);
-  assert.match(shop, /multiple\s+searchable/);
+  assert.match(shop, /SHOP_THEMES/);
+  assert.match(shop, /toggleCategory/);
+  assert.match(shop, /label="Nom de la boutique \*"/);
   assert.match(profile, /label="Couleur de l’avatar"/);
   assert.match(product, /label="Type de produit"/);
   assert.match(product, /label="Catégorie"/);

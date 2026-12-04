@@ -70,3 +70,19 @@ export const SHOP_DELIVERY_CITIES = [
   'Mango',
   'Dapaong',
 ];
+
+export function areShopDeliveryRatesValid(rates = []) {
+  return rates.every((rate) => {
+    const area = String(rate?.area || '').trim();
+    const amount = String(rate?.amount ?? '').trim();
+    if (!area && !amount) return true;
+    if (!area || !/^\d+$/.test(amount)) return false;
+    return Number.isSafeInteger(Number(amount)) && Number(amount) >= 0;
+  });
+}
+
+export function normalizeShopDeliveryRates(rates = []) {
+  return rates
+    .filter((rate) => String(rate?.area || '').trim() && String(rate?.amount ?? '').trim())
+    .map((rate) => ({ area: String(rate.area).trim(), amount: Number(rate.amount) }));
+}

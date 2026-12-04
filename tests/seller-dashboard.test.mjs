@@ -42,7 +42,9 @@ test('seller dashboard follows reference card layout with French labels and bran
   assert.match(dashboard, /label: 'Ventes du jour'.*icon: 'chart-line'/);
   assert.match(dashboard, /label: 'Produits'.*icon: 'cubes'/);
   assert.match(dashboard, /label: 'Commandes'.*icon: 'file-invoice'.*iconColor: '#C69A4E'/);
-  assert.match(dashboard, /backgroundColor: '#E95F00'/);
+  assert.match(dashboard, /backgroundColor: colors\.forest/);
+  assert.match(dashboard, /Retirer de l’argent/);
+  assert.match(dashboard, /vérification KYC est obligatoire pour demander un retrait/);
   assert.doesNotMatch(dashboard, /statFoot|fundsNote|foot:/);
   assert.doesNotMatch(dashboard, /En direct/);
   assert.match(dashboard, /EmptyStateIllustration variant="lost" width=\{280\} height=\{204\}/);
@@ -71,7 +73,7 @@ test('seller header can select or add stores and opens vendor support', () => {
   assert.match(support, /Centre d’aide vendeur/);
 });
 
-test('another store opens a fresh three-step shop form and gets a separate identifier', () => {
+test('another store opens a fresh seven-step shop form and gets a separate identifier', () => {
   assert.match(dashboard, /navigation\.push\('SellerShop', \{ createNew: true \}\)/);
   assert.match(shopForm, /route\?\.params\?\.createNew \? null : sv\.shop/);
   assert.match(shopForm, /reference: shop\?\.reference/);

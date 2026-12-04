@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, FlatList, ScrollView, StyleSheet, useWindowDimensions, Modal, TextInput } from 'react-native';
+import { View, Text, FlatList, ScrollView, StyleSheet, useWindowDimensions, Modal, TextInput, Linking } from 'react-native';
 import { Pressable } from '../TekoPressable';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -14,7 +14,7 @@ import { DIGITAL_PRODUCT_FORMATS } from '../digitalProducts.mjs';
 import { formatShopLocations } from '../locationDisplay.mjs';
 
 export default function ProductScreen({ route, navigation }) {
-  const { sv, favs, toggleFav, add, user, orders, productReviews, addProductReview } = useCart();
+  const { sv, favs, toggleFav, add, user, orders, productReviews, addProductReview, showActionFeedback } = useCart();
   const p = products.find((x) => x.id === route.params.id)
     || (sv.products || []).find((item) => item.id === route.params.id && item.status === 'published');
   const sel = p?.seller === 'me' && sv.shop
@@ -69,6 +69,15 @@ export default function ProductScreen({ route, navigation }) {
   const productCoupon = eligibleCouponsForProduct(sv.sellerCodes, p)[0];
   const isDigitalProduct = p.productType === 'digital';
   const hasSellerDeliveryInfo = !isDigitalProduct && Boolean(p.deliveryTime || p.deliveryInstructions || p.deliveryFee != null);
+  const openSellerMap = async () => {
+    if (!sel.city) return;
+    const query = encodeURIComponent(`${sel.name} ${sel.city}`);
+    try {
+      await Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${query}`);
+    } catch {
+      showActionFeedback('Carte indisponible', 'La carte de la boutique ne peut pas être ouverte sur cet appareil.', 'map-outline', 'error');
+    }
+  };
   return (
     <SafeAreaView edges={['bottom']} style={{ flex: 1, backgroundColor: colors.canvas }}>
       <ScrollView>
@@ -90,7 +99,7 @@ export default function ProductScreen({ route, navigation }) {
               icon={p.icon}
               n={(parseInt(p.id, 10) || 1) + index}
               size={90}
-              style={{ width, height: 280 }}
+               style={{ width, height: Math.min(280, Math.max(220, width * 0.67)) }}
               previewTitle={p.name}
             />
           )}
@@ -131,10 +140,10 @@ export default function ProductScreen({ route, navigation }) {
               onPress={() => f
                 ? confirmAction({ title: 'Retirer des favoris ?', message: p.name, confirmLabel: 'Retirer', icon: 'heart-dislike-outline', onConfirm: () => toggleFav(p.id) })
                 : toggleFav(p.id)}
-              style={s.fav}
+              style={[s.fav, f && s.favActive]}
               accessibilityRole="button"
               accessibilityLabel={f ? 'Retirer des favoris' : 'Ajouter aux favoris'}
-            ><Ionicons name={f ? 'heart' : 'heart-outline'} size={22} color={f ? '#E11D48' : colors.black} /></Pressable></View>
+            ><Ionicons name={f ? 'heart' : 'heart-outline'} size={19} color="#E11D48" /></Pressable></View>
           {averageRating != null && <Rating r={averageRating} />}
           <Text style={s.price}>{fcfa(p.price)}</Text>
           {hasProductDiscount(p) && (
@@ -175,7 +184,8 @@ export default function ProductScreen({ route, navigation }) {
               </View>
             </View>
           )}
-          <Text style={{ color: colors.muted, lineHeight: 21 }}>{p.desc}</Text>
+          <Text style={s.h}>Description</Text>
+          <Text style={s.description}>{p.description || p.desc || 'La boutique n’a pas encore ajouté de description.'}</Text>
           {hasSellerDeliveryInfo && (
             <View style={s.deliveryCard}>
               <View style={s.deliveryTitleRow}>
@@ -202,18 +212,31 @@ export default function ProductScreen({ route, navigation }) {
               <View style={s.sellerCopy}>
                 <Text numberOfLines={1} style={s.sellerName}>{sel.name}</Text>
                 <Text style={s.sellerCity}>{sel.city}</Text>
-                <View style={s.sellerRating}><Rating r={sel.rating} /></View>
+                {Number.isFinite(Number(sel.rating)) && Number(sel.rating) > 0 && <View style={s.sellerRating}><Rating r={Number(sel.rating)} /></View>}
                 {sel.cert && <CertBadge />}
               </View>
             </View>
-            <Pressable
-              style={s.sellerButton}
-              onPress={() => navigation.navigate('SellerProfile', { id: sel.id })}
-              accessibilityRole="button"
-              accessibilityLabel={`Voir le détail de la boutique ${sel.name}`}>
-              <Text style={s.sellerButtonText}>Voir le détail de la boutique</Text>
-              <Ionicons name="arrow-forward" size={18} color={colors.green} />
-            </Pressable>
+            <View style={s.sellerActions}>
+              {!!sel.city && (
+                <Pressable
+                  style={s.mapButton}
+                  onPress={openSellerMap}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Voir la carte de la boutique ${sel.name}`}
+                >
+                  <Ionicons name="map-outline" size={17} color={colors.forest} />
+                  <Text style={s.mapButtonText}>Voir la carte</Text>
+                </Pressable>
+              )}
+              <Pressable
+                style={s.sellerButton}
+                onPress={() => navigation.navigate('SellerProfile', { id: sel.id })}
+                accessibilityRole="button"
+                accessibilityLabel={`Voir la boutique ${sel.name}`}>
+                <Text style={s.sellerButtonText}>Voir la boutique</Text>
+                <Ionicons name="arrow-forward" size={17} color={colors.white} />
+              </Pressable>
+            </View>
           </View>
           <View style={s.reviewHeading}>
             <Text style={s.h}>Avis vérifiés · {reviews.length}</Text>
@@ -324,8 +347,8 @@ export default function ProductScreen({ route, navigation }) {
         </View>
       </Modal>
       <View style={s.bar}>
-        <Btn light t="Ajouter" icon="cart-outline" style={{ flex: 1 }} onPress={() => { add(p); navigation.navigate('Client', { screen: 'Panier' }); }} />
-        <Btn t="Acheter" icon="cash-outline" style={{ flex: 1 }} onPress={() => { add(p); navigation.navigate('Checkout'); }} />
+        <Btn light t="Ajouter" icon="cart-outline" style={s.actionButton} onPress={() => { add(p); navigation.navigate('Client', { screen: 'Panier' }); }} />
+        <Btn tone="red" t="Envoyer une demande" style={s.actionButton} onPress={() => { add(p); navigation.navigate('Checkout'); }} />
       </View>
     </SafeAreaView>
   );
@@ -346,17 +369,22 @@ const s = StyleSheet.create({
   productDiscountRow: { flexDirection: 'row', alignItems: 'center', gap: 9, marginBottom: 8 },
   productOldPrice: { color: colors.muted, fontSize: 12, textDecorationLine: 'line-through' },
   productDiscountLabel: { color: '#B52D55', fontSize: 12, fontWeight: '800' },
-  fav: { width: 44, height: 44, borderRadius: 16, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, alignItems: 'center', justifyContent: 'center' },
+  fav: { width: 36, height: 36, borderRadius: 18, backgroundColor: '#FFF1F2', borderWidth: 1, borderColor: '#FBCBD3', alignItems: 'center', justifyContent: 'center' },
+  favActive: { backgroundColor: '#FFE4E8', borderColor: '#F5A3B1' },
   price: { fontSize: 26, fontWeight: '900', color: colors.forest, marginVertical: 10 }, h: { fontSize: 18, fontWeight: '800', color: colors.forest, marginTop: 23, marginBottom: 10 },
+  description: { color: colors.muted, fontSize: 13, lineHeight: 20 },
   spec: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 10, borderBottomWidth: 1, borderColor: colors.line },
   sellerCard: { gap: 14, backgroundColor: colors.white, borderColor: colors.line, borderWidth: 1, borderRadius: 18, padding: 14 },
+  sellerActions: { flexDirection: 'row', gap: 8 },
+  mapButton: { minHeight: 44, flex: 0.85, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 8, borderRadius: 14, backgroundColor: colors.softGreen, borderWidth: 1, borderColor: '#D7E8C3' },
+  mapButtonText: { color: colors.forest, fontSize: 11, fontWeight: '800' },
   sellerInfo: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   sellerCopy: { flex: 1, minWidth: 0, gap: 5 },
   sellerName: { color: colors.forest, fontSize: 14, fontWeight: '800' },
   sellerCity: { color: colors.muted, fontSize: 12 },
   sellerRating: { alignSelf: 'flex-start' },
-  sellerButton: { minHeight: 46, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingHorizontal: 14, borderRadius: 14, backgroundColor: colors.forest },
-  sellerButtonText: { color: colors.white, fontSize: 13, fontWeight: '800' },
+  sellerButton: { minHeight: 44, flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, paddingHorizontal: 9, borderRadius: 14, backgroundColor: colors.forest },
+  sellerButtonText: { color: colors.white, fontSize: 11, fontWeight: '800' },
   deliveryCard: { gap: 6, marginTop: 13, padding: 13, borderRadius: 15, backgroundColor: colors.softGreen, borderWidth: 1, borderColor: '#D7E8C3' },
   digitalInfo: { flexDirection: 'row', alignItems: 'flex-start', gap: 9, marginBottom: 12, padding: 12, borderRadius: 14, backgroundColor: colors.softGreen, borderWidth: 1, borderColor: '#D7E8C3' },
   digitalInfoCopy: { flex: 1, gap: 3 },
@@ -388,5 +416,6 @@ const s = StyleSheet.create({
   reviewStars: { flexDirection: 'row', justifyContent: 'center', gap: 10, paddingVertical: 3 },
   reviewInput: { minHeight: 92, maxHeight: 150, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: colors.line, color: colors.forest, fontSize: 13, backgroundColor: colors.white },
   reviewLimit: { alignSelf: 'flex-end', marginTop: -8, color: colors.muted, fontSize: 10 },
-  bar: { flexDirection: 'row', gap: 12, padding: 16, backgroundColor: colors.canvas, borderTopWidth: 1, borderColor: colors.line },
+  actionButton: { flex: 1, height: 46, borderRadius: 22, paddingHorizontal: 8 },
+  bar: { flexDirection: 'row', gap: 10, padding: 12, backgroundColor: colors.white, borderTopWidth: 1, borderColor: colors.line },
 });

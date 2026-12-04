@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Modal, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Pressable } from '../TekoPressable';
 import { Ionicons } from '@expo/vector-icons';
 import { useCart } from '../cart';
@@ -73,7 +74,7 @@ export default function ReferralWalletScreen({ navigation }) {
 
   if (!user) {
     return (
-      <View style={s.screen}>
+      <SafeAreaView style={s.screen} edges={['top', 'bottom']}>
         <TopBar onBack={() => navigation.goBack()} />
         <View style={s.authEmpty}>
           <Ionicons name="lock-closed-outline" size={34} color={colors.forest} />
@@ -83,12 +84,12 @@ export default function ReferralWalletScreen({ navigation }) {
             <Text style={s.primaryText}>Se connecter</Text>
           </Pressable>
         </View>
-      </View>
+      </SafeAreaView>
     );
   }
 
   return (
-    <View style={s.screen}>
+    <SafeAreaView style={s.screen} edges={['top', 'bottom']}>
       <TopBar onBack={() => navigation.goBack()} />
       <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
         <View style={s.headingRow}>
@@ -218,7 +219,7 @@ export default function ReferralWalletScreen({ navigation }) {
           </View>
         </View>
       </Modal>
-    </View>
+    </SafeAreaView>
   );
 }
 
@@ -236,7 +237,7 @@ function TopBar({ onBack }) {
 
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.canvas },
-  topBar: { minHeight: 58, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: colors.white, borderBottomWidth: 1, borderBottomColor: colors.line },
+  topBar: { minHeight: 68, paddingTop: 8, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: colors.white, borderBottomWidth: 1, borderBottomColor: colors.line },
   backButton: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
   topTitle: { color: colors.black, fontSize: 16, fontWeight: '800' },
   content: { padding: 17, gap: 15, paddingBottom: 36 },
