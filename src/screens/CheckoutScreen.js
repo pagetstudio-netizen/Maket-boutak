@@ -245,7 +245,7 @@ export default function CheckoutScreen({ navigation, route }) {
           <Text style={s.eyebrow}>FINALISATION</Text>
           <Text style={s.pageTitle}>Paiement de la commande</Text>
           <Text style={s.pageSubtitle}>Vérifiez les articles et choisissez un moyen de paiement.</Text>
-          <Text style={s.pageProtectionText}>Après confirmation du paiement, le montant reste en attente chez Tekomarket jusqu’à la remise de votre commande ou de chacun de ses articles.</Text>
+          <Text style={s.pageProtectionText}>Après la confirmation du paiement, le montant reste en attente chez Teko Market jusqu'à la remise de votre commande.</Text>
         </View>
       </View>
       <View style={s.stepRow}>
