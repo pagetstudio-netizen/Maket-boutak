@@ -45,6 +45,7 @@ test('seller dashboard follows reference card layout with French labels and bran
   assert.match(dashboard, /backgroundColor: colors\.forest/);
   assert.match(dashboard, /Retirer de l’argent/);
   assert.match(dashboard, /vérification KYC est obligatoire pour demander un retrait/);
+  assert.match(dashboard, /\{!shop && !hasVerifiedKyc && \(\s*<View style=\{s\.withdrawalKycNotice\}/);
   assert.doesNotMatch(dashboard, /statFoot|fundsNote|foot:/);
   assert.doesNotMatch(dashboard, /En direct/);
   assert.match(dashboard, /EmptyStateIllustration variant="lost" width=\{280\} height=\{204\}/);

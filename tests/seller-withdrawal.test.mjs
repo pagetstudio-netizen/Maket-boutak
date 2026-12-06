@@ -35,12 +35,13 @@ test('withdrawal requests require approved KYC, a saved account, and an availabl
   assert.deepEqual(validateSellerWithdrawal({ hasVerifiedKyc: true, amount: 1000, available: 5000, account }), { ok: true, amount: 1000 });
 });
 
-test('seller balance card opens the withdrawal page and advertises the KYC requirement', async () => {
+test('withdrawal KYC reminder disappears once the shop publish gate is available', async () => {
   const dashboard = await readFile(new URL('../src/screens/SellerScreen.js', import.meta.url), 'utf8');
   assert.match(dashboard, /navigation\.navigate\('SellerWithdrawal'\)/);
   assert.match(dashboard, /Retirer de l’argent/);
+  assert.match(dashboard, /\{!shop && !hasVerifiedKyc && \(\s*<View style=\{s\.withdrawalKycNotice\}/);
+  assert.match(dashboard, /shop && shop\.status !== 'published'/);
   assert.match(dashboard, /Vérification d’identité obligatoire/);
-  assert.match(dashboard, /navigation\.navigate\('SellerKyc'\)/);
 });
 
 test('withdrawal and account pages show both operators with their bundled logos', async () => {

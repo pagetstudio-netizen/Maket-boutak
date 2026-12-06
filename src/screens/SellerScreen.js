@@ -203,7 +203,7 @@ export default function SellerScreen({ navigation }) {
         </Pressable>
       </View>
 
-      {!hasVerifiedKyc && (
+      {!shop && !hasVerifiedKyc && (
         <View style={s.withdrawalKycNotice}>
           <View style={s.withdrawalKycIcon}>
             <Ionicons name="id-card-outline" size={21} color="#80611B" />
