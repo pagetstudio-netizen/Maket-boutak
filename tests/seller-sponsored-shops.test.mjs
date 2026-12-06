@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { getSponsoredShopCards } from '../src/sponsoredShops.mjs';
+import { getSponsoredCarouselNavigation } from '../src/sponsoredCarousel.mjs';
 
 test('sponsored demo products group into a shop card with up to three products', () => {
   const shop = { id: 'shop-a', name: 'Boutique A', cert: true, rating: 4.8 };
@@ -58,4 +59,29 @@ test('home renders the sponsored-shop carousel instead of a duplicate product ad
   assert.match(section, /Boutiques sponsorisées/);
   assert.doesNotMatch(source, /<H t="TEKO Ads"/);
   assert.match(demo, /demoSponsoredProductIds = new Set\(\['1', '8', '20'\]\)/);
+  assert.match(section, /onContentSizeChange/);
+  assert.match(section, /navigationControl\?\.side === 'left'/);
+  assert.match(section, /navigationControl\?\.side === 'right'/);
+});
+
+test('sponsored shop arrow advances right until the end, then moves left to go back', () => {
+  assert.deepEqual(getSponsoredCarouselNavigation(0, 700, 300), {
+    visible: true,
+    side: 'right',
+    direction: 'forward',
+    target: 300,
+  });
+  assert.deepEqual(getSponsoredCarouselNavigation(700, 700, 300), {
+    visible: true,
+    side: 'left',
+    direction: 'back',
+    target: 400,
+  });
+  assert.deepEqual(getSponsoredCarouselNavigation(400, 700, 300), {
+    visible: true,
+    side: 'right',
+    direction: 'forward',
+    target: 700,
+  });
+  assert.equal(getSponsoredCarouselNavigation(0, 0, 300).visible, false);
 });

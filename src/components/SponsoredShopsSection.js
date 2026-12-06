@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useRef, useState } from 'react';
 import { Image, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Ionicons, MaterialIcons } from '@expo/vector-icons';
 import { Pressable } from '../TekoPressable';
 import { colors } from '../theme';
+import { getSponsoredCarouselNavigation } from '../sponsoredCarousel.mjs';
 
 function imageSource(image) {
   if (!image) return null;
@@ -19,15 +20,30 @@ function shopLogo(shop) {
   return null;
 }
 
-function SponsoredShopCard({ item, width, onOpenShop }) {
+function SponsoredShopCard({ item, width, onOpenShop, navigationControl }) {
   const { shop, products } = item;
   const logo = shopLogo(shop);
   const rating = Number(shop.rating);
   const hasRating = Number.isFinite(rating) && rating > 0;
+  const carouselButton = navigationControl && (
+    <Pressable
+      style={s.carouselArrowButton}
+      onPress={navigationControl.onPress}
+      accessibilityRole="button"
+      accessibilityLabel={navigationControl.direction === 'back' ? 'Revenir aux boutiques précédentes' : 'Afficher la boutique suivante'}
+    >
+      <Ionicons
+        name={navigationControl.direction === 'back' ? 'chevron-back' : 'chevron-forward'}
+        size={18}
+        color={colors.forest}
+      />
+    </Pressable>
+  );
 
   return (
     <View style={[s.card, { width }]}>
       <View style={s.heading}>
+        {navigationControl?.side === 'left' && carouselButton}
         <View style={s.avatar}>
           {logo
             ? <Image source={logo} style={s.avatarImage} />
@@ -52,7 +68,7 @@ function SponsoredShopCard({ item, width, onOpenShop }) {
             {!shop.cert && <Text style={s.notCertified}>Non certifiée</Text>}
           </View>
         </View>
-        <Ionicons name="chevron-forward" size={19} color={colors.muted} />
+        {navigationControl?.side === 'right' && carouselButton}
       </View>
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.products}>
@@ -93,7 +109,18 @@ function SponsoredShopCard({ item, width, onOpenShop }) {
 export default function SponsoredShopsSection({ shops, onOpenShop }) {
   const { width: screenWidth } = useWindowDimensions();
   const cardWidth = Math.min(350, Math.max(260, screenWidth - 76));
+  const scrollStep = cardWidth + 12;
+  const carouselRef = useRef(null);
+  const [scrollMetrics, setScrollMetrics] = useState({ offset: 0, viewportWidth: 0, contentWidth: 0 });
   if (!shops.length) return null;
+  const maxOffset = Math.max(0, scrollMetrics.contentWidth - scrollMetrics.viewportWidth);
+  const navigation = getSponsoredCarouselNavigation(scrollMetrics.offset, maxOffset, scrollStep);
+  const activeIndex = Math.min(shops.length - 1, Math.max(0, Math.round(scrollMetrics.offset / scrollStep)));
+  const updateOffset = (event) => {
+    const offset = event.nativeEvent.contentOffset.x;
+    setScrollMetrics((current) => current.offset === offset ? current : { ...current, offset });
+  };
+  const scrollCarousel = () => carouselRef.current?.scrollTo({ x: navigation.target, animated: true });
 
   return (
     <View style={s.section}>
@@ -102,16 +129,27 @@ export default function SponsoredShopsSection({ shops, onOpenShop }) {
         <Text style={s.sectionTitle}>Boutiques sponsorisées</Text>
       </View>
       <ScrollView
+        ref={carouselRef}
         horizontal
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={s.carousel}
+        onLayout={(event) => setScrollMetrics((current) => ({ ...current, viewportWidth: event.nativeEvent.layout.width }))}
+        onContentSizeChange={(contentWidth) => setScrollMetrics((current) => ({ ...current, contentWidth }))}
+        onScroll={updateOffset}
+        onMomentumScrollEnd={updateOffset}
+        scrollEventThrottle={16}
       >
-        {shops.map((item) => (
+        {shops.map((item, index) => (
           <SponsoredShopCard
             key={item.shopId}
             item={item}
             width={cardWidth}
             onOpenShop={onOpenShop}
+            navigationControl={navigation.visible && index === activeIndex ? {
+              side: navigation.side,
+              direction: navigation.direction,
+              onPress: scrollCarousel,
+            } : null}
           />
         ))}
       </ScrollView>
@@ -127,6 +165,7 @@ const s = StyleSheet.create({
   carousel: { gap: 12, paddingRight: 16 },
   card: { padding: 13, borderRadius: 20, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
   heading: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  carouselArrowButton: { width: 29, height: 29, alignItems: 'center', justifyContent: 'center', borderRadius: 15, backgroundColor: colors.softGreen },
   avatar: { width: 42, height: 42, borderRadius: 21, backgroundColor: colors.softGreen, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   avatarImage: { width: '100%', height: '100%' },
   shopDetails: { flex: 1, minWidth: 0, gap: 5 },
