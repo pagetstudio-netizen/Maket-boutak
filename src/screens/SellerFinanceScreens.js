@@ -19,6 +19,7 @@ import { confirmAction, EmptyStateIllustration } from '../ui';
 import { SellerPage, SellerSectionTitle } from './SellerShared';
 import { getShopProducts } from '../sellerShops.mjs';
 import { BackButton } from '../components/BackButton';
+import { goBackOrNavigate } from '../navigation.mjs';
 
 const statusFilters = ['Tout', 'En cours', 'Livrées', 'Annulées'];
 
@@ -114,7 +115,7 @@ function HistoryHeader({ navigation, title, query, onChangeQuery, placeholder, v
     <View style={[s.historyHero, isOrdersHeader && s.ordersHero]}>
       <View style={[s.historyHeroTop, isOrdersHeader && s.ordersHeaderTop]}>
         <BackButton
-          onPress={() => navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Vendeur')}
+          onPress={() => goBackOrNavigate(navigation, 'Vendeur')}
           color={isOrdersHeader ? colors.forest : colors.white}
         />
         <View style={s.historyHeroCopy}>

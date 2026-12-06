@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { SHOP_SETUP_STEPS } from '../src/sellerShopSetup.mjs';
+import { goBackOrNavigate } from '../src/navigation.mjs';
 
 const appSource = readFileSync(new URL('../App.js', import.meta.url), 'utf8');
 const cartSource = readFileSync(new URL('../src/cart.js', import.meta.url), 'utf8');
@@ -126,6 +127,39 @@ test('seller and client back controls share the Statistics chevron without chang
   assert.match(homeSource, /categoriesAtEnd \? 'chevron-back' : 'chevron-forward'/);
   assert.match(shopSource, /stepIndex === SHOP_SETUP_STEPS\.length - 1 \? \(shop \? 'Enregistrer' : 'Créer ma boutique'\) : 'Continuer'/);
   assert.match(shopSource, /icon=\{stepIndex === 0 \? 'close-outline' : 'chevron-back'\}/);
+});
+
+test('back navigation returns to history or uses the screen-specific fallback', () => {
+  const calls = [];
+  const withHistory = {
+    canGoBack: () => true,
+    goBack: () => calls.push('back'),
+    navigate: (...args) => calls.push(['navigate', ...args]),
+  };
+  const directEntry = {
+    canGoBack: () => false,
+    goBack: () => calls.push('unexpected back'),
+    navigate: (...args) => calls.push(['navigate', ...args]),
+  };
+
+  assert.equal(goBackOrNavigate(withHistory, 'Vendeur'), 'back');
+  assert.deepEqual(calls, ['back']);
+  calls.length = 0;
+  assert.equal(goBackOrNavigate(directEntry, 'SellerProducts', { source: 'direct' }), 'fallback');
+  assert.deepEqual(calls, [['navigate', 'SellerProducts', { source: 'direct' }]]);
+});
+
+test('screen-specific back fallbacks preserve seller, customer and authentication destinations', () => {
+  assert.match(analyticsSource, /goBackOrNavigate\(navigation, 'Vendeur'\)/);
+  assert.match(financeSource, /goBackOrNavigate\(navigation, 'Vendeur'\)/);
+  assert.match(productFormSource, /goBackOrNavigate\(navigation, 'SellerProducts'\)/);
+  assert.match(profileScreenSource, /homeRoute = user\?\.role === 'Vendeur' \? 'Vendeur' : 'Client'/);
+  assert.match(referralWalletSource, /goBackOrNavigate\(navigation, 'Client'\)/);
+  assert.match(authScreensSource, /backFallback = 'Client'/);
+  assert.match(authScreensSource, /backFallback="Login"/);
+  assert.match(authScreensSource, /goBackOrNavigate\(navigation, 'Login'\)/);
+  assert.match(authScreensSource, /setStep\(step \+ 1\)/);
+  assert.match(homeSource, /onScroll=\{onScroll\}/);
 });
 
 test('seller orders can be searched by reference and delivery comes from product settings', () => {

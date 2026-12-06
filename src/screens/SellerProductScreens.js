@@ -14,6 +14,7 @@ import { calculateProductPrice, hasProductDiscount, productDiscountLabel } from 
 import { DIGITAL_PRODUCT_FORMATS, DIGITAL_STORE_CATEGORY, formatFileSize, validateDigitalFile } from '../digitalProducts.mjs';
 import { getShopProducts } from '../sellerShops.mjs';
 import { BackButton } from '../components/BackButton';
+import { goBackOrNavigate } from '../navigation.mjs';
 
 const colorsList = [
   ['Noir', '#111827'], ['Blanc', '#E5E7EB'], ['Rouge', '#EF4444'], ['Bleu', '#3B82F6'],
@@ -394,13 +395,13 @@ export function SellerProductForm({ navigation, route }) {
     };
     if (existing) updateProduct(existing.id, next);
     else addProduct(next);
-    navigation.goBack();
+    goBackOrNavigate(navigation, 'SellerProducts');
   };
 
   const productFormHeader = (
     <View style={s.formHeader}>
       <BackButton
-        onPress={() => navigation.canGoBack() ? navigation.goBack() : navigation.navigate('SellerProducts')}
+        onPress={() => goBackOrNavigate(navigation, 'SellerProducts')}
         style={s.formBackButton}
         color={colors.forest}
         size={23}
@@ -425,7 +426,7 @@ export function SellerProductForm({ navigation, route }) {
       <SellerPage navigation={navigation} active="products" pageBackground={colors.canvas} safeAreaEdges={['top', 'bottom']}>
         <View style={s.formContent}>
           <View style={s.formHeader}>
-            <BackButton onPress={() => navigation.goBack()} style={s.formBackButton} color={colors.forest} size={23} />
+            <BackButton onPress={() => goBackOrNavigate(navigation, 'SellerProducts')} style={s.formBackButton} color={colors.forest} size={23} />
             <Text style={s.formHeaderTitle}>Ajouter un produit</Text>
             <View style={s.headerButtonSpacer} />
           </View>

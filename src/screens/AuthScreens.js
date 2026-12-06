@@ -19,6 +19,7 @@ import { StatusBar } from 'expo-status-bar';
 import { colors } from '../theme';
 import { useCart } from '../cart';
 import { BackButton } from '../components/BackButton';
+import { goBackOrNavigate } from '../navigation.mjs';
 
 const authBlack = '#000000';
 const authGreen = '#13E875';
@@ -82,7 +83,7 @@ const AuthButtonContent = ({ t, onPress, light, icon, style }) => {
   );
 };
 
-const Wrap = ({ title, sub, children, eyebrow, subtitleStyle, contentStyle }) => {
+const Wrap = ({ title, sub, children, eyebrow, subtitleStyle, contentStyle, backFallback = 'Client' }) => {
   const nav = useNavigation();
   const insets = useSafeAreaInsets();
   const compact = useCompactAuth();
@@ -91,7 +92,7 @@ const Wrap = ({ title, sub, children, eyebrow, subtitleStyle, contentStyle }) =>
       <StatusBar style="light" />
       <View style={[h.hero, compact && h.heroCompact, { paddingTop: Math.max(compact ? 20 : 24, insets.top + 8) }]}>
         <BackButton
-          onPress={() => nav.goBack()}
+          onPress={() => goBackOrNavigate(nav, backFallback)}
           style={[h.back, { top: Math.max(68, insets.top + 8) }]}
           color={colors.white}
         />
@@ -428,13 +429,14 @@ export function ForgotScreen({ navigation }) {
   const [msg, setMsg] = useState('');
   const submit = () => {
     if (pass.length < 6) return setMsg('Mot de passe trop court.');
-    resetPass(phone.trim(), pass) ? navigation.goBack() : setMsg('Numéro inconnu.');
+    resetPass(phone.trim(), pass) ? goBackOrNavigate(navigation, 'Login') : setMsg('Numéro inconnu.');
   };
   return (
     <Wrap
       title="Mot de passe oublié"
       sub="Saisissez votre numéro et choisissez un mot de passe d’au moins 6 caractères."
       eyebrow="RÉCUPÉRATION DU COMPTE"
+      backFallback="Login"
     >
       <Field
         icon="call-outline"
@@ -457,7 +459,7 @@ export function ForgotScreen({ navigation }) {
       />
       {!!msg && <Text style={s.error} accessibilityRole="alert">{msg}</Text>}
       <AuthButton t="Réinitialiser" onPress={submit} />
-      <Pressable onPress={() => navigation.goBack()} accessibilityRole="button">
+      <Pressable onPress={() => goBackOrNavigate(navigation, 'Login')} accessibilityRole="button">
         <Text style={s.link}>Retour à la connexion</Text>
       </Pressable>
     </Wrap>

@@ -6,6 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useCart } from '../cart';
 import { colors } from '../theme';
 import { BackButton } from '../components/BackButton';
+import { goBackOrNavigate } from '../navigation.mjs';
 import { fcfa } from '../demo';
 import {
   getReferralWalletSummary,
@@ -76,7 +77,7 @@ export default function ReferralWalletScreen({ navigation }) {
   if (!user) {
     return (
       <SafeAreaView style={s.screen} edges={['top', 'bottom']}>
-        <TopBar onBack={() => navigation.goBack()} />
+        <TopBar onBack={() => goBackOrNavigate(navigation, 'Client')} />
         <View style={s.authEmpty}>
           <Ionicons name="lock-closed-outline" size={34} color={colors.forest} />
           <Text style={s.title}>Connectez-vous à votre wallet TEKO</Text>
@@ -91,7 +92,7 @@ export default function ReferralWalletScreen({ navigation }) {
 
   return (
     <SafeAreaView style={s.screen} edges={['top', 'bottom']}>
-      <TopBar onBack={() => navigation.goBack()} />
+      <TopBar onBack={() => goBackOrNavigate(navigation, 'Client')} />
       <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
         <View style={s.headingRow}>
           <View style={{ flex: 1 }}>

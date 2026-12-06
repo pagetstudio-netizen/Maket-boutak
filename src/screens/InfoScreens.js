@@ -10,6 +10,7 @@ import { useCart } from '../cart';
 import { EmptyStateIllustration, PCard, Row, Btn, SelectField, confirmAction } from '../ui';
 import { useClientTabScroll } from '../clientTabScroll';
 import { BackButton } from '../components/BackButton';
+import { goBackOrNavigate } from '../navigation.mjs';
 
 const Empty = ({ icon, t }) => <View style={s.c}><Ionicons name={icon} size={60} color={colors.muted} /><Text style={{ color: colors.muted, marginTop: 10 }}>{t}</Text></View>;
 const Top = ({ t, children }) => <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.canvas }}><Text style={s.h1}>{t}</Text>{children}</SafeAreaView>;
@@ -139,6 +140,7 @@ export function SettingsScreen({ navigation }) {
   };
 
   const personalRoute = user?.role === 'Vendeur' ? 'SellerPersonalInfo' : 'ProfileEdit';
+  const homeRoute = user?.role === 'Vendeur' ? 'Vendeur' : 'Client';
   const supportParams = user?.role === 'Vendeur' ? { topic: 'Vendeurs' } : undefined;
   const signOut = () => confirmAction({
     title: 'Se déconnecter ?',
@@ -155,7 +157,7 @@ export function SettingsScreen({ navigation }) {
     <View style={s.settingsRoot}>
       <SafeAreaView edges={['top']} style={s.settingsHeaderSafe}>
         <View style={s.settingsHeader}>
-          <BackButton onPress={() => navigation.goBack()} style={s.settingsBack} color={colors.white} />
+          <BackButton onPress={() => goBackOrNavigate(navigation, homeRoute)} style={s.settingsBack} color={colors.white} />
           <Text style={s.settingsHeaderTitle}>Paramètres</Text>
           <View style={s.settingsBack} />
         </View>
@@ -283,7 +285,7 @@ export function ChangePasswordScreen({ navigation }) {
     if (!user) return setError('Connectez-vous avant de modifier votre mot de passe.');
     if (password.length < 6) return setError('Le nouveau mot de passe doit contenir au moins 6 caractères.');
     if (password !== confirmation) return setError('Les deux mots de passe ne correspondent pas.');
-    if (changePassword(password)) navigation.goBack();
+    if (changePassword(password)) goBackOrNavigate(navigation, 'Settings');
   };
 
   const passwordField = (label, value, setter, shown, toggle) => (
@@ -313,7 +315,7 @@ export function ChangePasswordScreen({ navigation }) {
     <View style={s.passwordRoot}>
       <SafeAreaView edges={['top']} style={s.passwordHeaderSafe}>
         <View style={s.passwordHeader}>
-          <BackButton onPress={() => navigation.goBack()} style={s.passwordBack} color={colors.white} />
+          <BackButton onPress={() => goBackOrNavigate(navigation, 'Settings')} style={s.passwordBack} color={colors.white} />
           <Text style={s.passwordHeaderTitle}>Modifier mon mot de passe</Text>
           <View style={s.passwordBack} />
         </View>
@@ -433,7 +435,7 @@ export function ProfileEditScreen({ navigation }) {
     </View>
     {!!error && <Text style={s.formError} accessibilityRole="alert">{error}</Text>}
     <View style={s.localNotice}><Ionicons name="information-circle-outline" size={19} color={colors.forest} /><Text style={s.localNoticeText}>Ces changements sont disponibles dans cette session et ne sont pas encore synchronisés en ligne.</Text></View>
-    {success ? <Btn light t="Terminer" icon="chevron-back" onPress={() => navigation.goBack()} /> : <Btn t="Enregistrer les modifications" icon="checkmark" onPress={save} />}
+    {success ? <Btn light t="Terminer" icon="chevron-back" onPress={() => goBackOrNavigate(navigation, 'Client')} /> : <Btn t="Enregistrer les modifications" icon="checkmark" onPress={save} />}
   </ScrollView>;
 }
 

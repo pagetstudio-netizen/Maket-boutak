@@ -31,6 +31,8 @@ import { SellerPage } from './SellerShared';
 import { EmptyStateIllustration } from '../ui';
 import { BackButton } from '../components/BackButton';
 
+import { goBackOrNavigate } from '../navigation.mjs';
+
 const periodOptions = [
   ['today', 'Aujourd’hui'],
   ['7days', '7 jours'],
@@ -350,7 +352,7 @@ export default function SellerAnalyticsScreen({ navigation }) {
         <View style={s.fixedHeader}>
           <View style={s.header}>
             <View style={s.headerSide}>
-              <BackButton onPress={() => navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Vendeur')} />
+              <BackButton onPress={() => goBackOrNavigate(navigation, 'Vendeur')} />
             </View>
             <Text style={s.headerTitle}>Statistiques</Text>
             <View style={s.headerActions}>
