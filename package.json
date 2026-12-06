@@ -13,7 +13,7 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "doctor": "expo-doctor",
-    "test:seller-navigation": "node --test tests/seller-*.test.mjs"
+    "test:seller-navigation": "node --test tests/seller-*.test.mjs tests/offline-screen.test.mjs"
   },
   "dependencies": {
     "@expo/metro-runtime": "~57.0.0",
@@ -30,6 +30,7 @@
     "expo-image-picker": "~57.0.21",
     "expo-location": "~57.0.23",
     "expo-navigation-bar": "~57.0.3",
+    "expo-network": "~57.0.3",
     "expo-notifications": "~57.0.25",
     "expo-sharing": "~57.0.25",
     "expo-status-bar": "~57.0.1",
