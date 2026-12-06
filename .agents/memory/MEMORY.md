@@ -12,6 +12,6 @@
 - [EAS package lock portability](eas-package-lock-portability.md) — check Expo package tarball URLs after Replit installs; EAS needs public registry URLs, not workspace-internal hosts.
 - [Seller analytics truthfulness](seller-analytics-truthfulness.md) — never invent seller visits, profit, countries, or income; show unavailable data until real records support it.
 - [Seller KYC approval](seller-kyc-workflow.md) — TEKO admin approval is planned; never collect identity documents locally or mark a seller verified without real approval.
-- [Consistent back navigation](back-navigation-control.md) — use the Statistics chevron for return controls across seller and client screens; keep action and scrolling arrows distinct.
-- [Seller account shortcut](seller-account-shortcut.md) — keep a plain user icon in seller headers except Statistics, with Invite and Settings actions.
+- [Consistent back navigation](back-navigation-control.md) — use the shared chevron return control across app pages, except seller orders and seller statistics.
+- [Seller account shortcut](seller-account-shortcut.md) — place the plain user icon beside each seller-page title except Dashboard and Statistics.
 - [Shop and product visibility](shop-product-visibility.md) — private shops disappear from public discovery and hide their products; each product keeps its own visibility setting.

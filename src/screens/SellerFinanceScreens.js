@@ -16,7 +16,7 @@ import { fcfa } from '../demo';
 import { useCart } from '../cart';
 import { hasBuyerConfirmedReceipt, isVerifiedPayment, paymentLabel, sellerNetAmount } from '../sellerLedger.mjs';
 import { confirmAction, EmptyStateIllustration } from '../ui';
-import { SellerPage, SellerSectionTitle } from './SellerShared';
+import { SellerPage, SellerPageTitle, SellerSectionTitle } from './SellerShared';
 import { getShopProducts } from '../sellerShops.mjs';
 import { BackButton } from '../components/BackButton';
 import { goBackOrNavigate } from '../navigation.mjs';
@@ -113,7 +113,7 @@ function HistoryHeader({ navigation, title, query, onChangeQuery, placeholder, v
   const isOrdersHeader = variant === 'orders';
   return (
     <View style={[s.historyHero, isOrdersHeader && s.ordersHero]}>
-      <View style={[s.historyHeroTop, isOrdersHeader && s.ordersHeaderTop]}>
+      <SellerPageTitle contentStyle={[s.historyHeroTop, isOrdersHeader && s.ordersHeaderTop]}>
         <BackButton
           onPress={() => goBackOrNavigate(navigation, 'Vendeur')}
           color={isOrdersHeader ? colors.forest : colors.white}
@@ -122,7 +122,7 @@ function HistoryHeader({ navigation, title, query, onChangeQuery, placeholder, v
           {!isOrdersHeader && <Text style={s.historyEyebrow}>ESPACE VENDEUR</Text>}
           <Text style={[s.historyTitle, isOrdersHeader && s.ordersTitle]}>{title}</Text>
         </View>
-      </View>
+      </SellerPageTitle>
       {isOrdersHeader && <View style={s.ordersDivider} />}
       <View style={[s.historySearch, isOrdersHeader && s.ordersSearch]}>
         <Ionicons name="search-outline" size={20} color={isOrdersHeader ? colors.muted : '#D9E6DD'} />

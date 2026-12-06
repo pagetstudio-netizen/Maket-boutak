@@ -9,7 +9,7 @@ import { colors, accent } from '../theme';
 import { categories, fcfa } from '../demo';
 import { useCart } from '../cart';
 import { Btn, confirmAction, EmptyStateIllustration, Img, SelectField } from '../ui';
-import { SellerField, SellerNotice, SellerPage, SellerSectionTitle } from './SellerShared';
+import { SellerField, SellerNotice, SellerPage, SellerPageTitle, SellerSectionTitle } from './SellerShared';
 import { calculateProductPrice, hasProductDiscount, productDiscountLabel } from '../productPricing';
 import { DIGITAL_PRODUCT_FORMATS, DIGITAL_STORE_CATEGORY, formatFileSize, validateDigitalFile } from '../digitalProducts.mjs';
 import { getShopProducts } from '../sellerShops.mjs';
@@ -407,7 +407,9 @@ export function SellerProductForm({ navigation, route }) {
         size={23}
       />
       <View style={s.formHeaderCopy}>
-        <Text style={s.formHeaderTitle}>{existing ? 'Modifier le produit' : 'Ajouter un produit'}</Text>
+        <SellerPageTitle>
+          <Text style={s.formHeaderTitle}>{existing ? 'Modifier le produit' : 'Ajouter un produit'}</Text>
+        </SellerPageTitle>
         <Text style={s.formHeaderSubtitle} numberOfLines={1}>{sv.shop?.name}</Text>
       </View>
       <Pressable
@@ -427,7 +429,7 @@ export function SellerProductForm({ navigation, route }) {
         <View style={s.formContent}>
           <View style={s.formHeader}>
             <BackButton onPress={() => goBackOrNavigate(navigation, 'SellerProducts')} style={s.formBackButton} color={colors.forest} size={23} />
-            <Text style={s.formHeaderTitle}>Ajouter un produit</Text>
+            <SellerPageTitle><Text style={s.formHeaderTitle}>Ajouter un produit</Text></SellerPageTitle>
             <View style={s.headerButtonSpacer} />
           </View>
           <ProductFormSection icon="storefront-outline" title="Boutique requise" subtitle="Créez votre boutique avant d’ajouter un produit.">

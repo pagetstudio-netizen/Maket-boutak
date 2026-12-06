@@ -8,7 +8,7 @@ import { colors } from '../theme';
 import { getSellerWalletSummary } from '../sellerLedger.mjs';
 import { getShopProducts, getShopRecords } from '../sellerShops.mjs';
 import { SELLER_WITHDRAWAL_OPERATORS } from '../sellerWithdrawal.mjs';
-import { SellerPage, SellerSectionTitle } from './SellerShared';
+import { SellerPage, SellerPageTitle, SellerSectionTitle } from './SellerShared';
 import { getSellerOrders } from './SellerFinanceScreens';
 
 const operators = [
@@ -79,7 +79,7 @@ export function SellerWithdrawal({ navigation }) {
     <SellerPage navigation={navigation} active="wallet" safeAreaEdges={['top', 'bottom']}>
       <View style={s.pageHeading}>
         <Text style={s.eyebrow}>ESPACE VENDEUR</Text>
-        <Text style={s.pageTitle}>Retirer de l’argent</Text>
+        <SellerPageTitle><Text style={s.pageTitle}>Retirer de l’argent</Text></SellerPageTitle>
         <Text style={s.pageSubtitle}>Choisissez le compte mobile money qui recevra votre retrait.</Text>
       </View>
 
@@ -233,7 +233,7 @@ export function SellerWithdrawalAccount({ navigation, route }) {
     <SellerPage navigation={navigation} active="wallet" safeAreaEdges={['top', 'bottom']}>
       <View style={s.pageHeading}>
         <Text style={s.eyebrow}>ESPACE VENDEUR</Text>
-        <Text style={s.pageTitle}>Compte de retrait</Text>
+        <SellerPageTitle><Text style={s.pageTitle}>Compte de retrait</Text></SellerPageTitle>
         <Text style={s.pageSubtitle}>Enregistrez un numéro à votre nom. Vous pourrez le modifier à tout moment.</Text>
       </View>
 

@@ -11,6 +11,8 @@ const productDetailSource = readFileSync(new URL('../src/screens/ProductScreen.j
 const shopProfileSource = readFileSync(new URL('../src/screens/SellerProfileScreen.js', import.meta.url), 'utf8');
 const sellerSharedSource = readFileSync(new URL('../src/screens/SellerShared.js', import.meta.url), 'utf8');
 const uiSource = readFileSync(new URL('../src/ui.js', import.meta.url), 'utf8');
+const sellerScreenSource = readFileSync(new URL('../src/screens/SellerScreen.js', import.meta.url), 'utf8');
+const withdrawalSource = readFileSync(new URL('../src/screens/SellerWithdrawalScreens.js', import.meta.url), 'utf8');
 const shopSource = readFileSync(new URL('../src/screens/SellerShopScreen.js', import.meta.url), 'utf8');
 const financeSource = readFileSync(new URL('../src/screens/SellerFinanceScreens.js', import.meta.url), 'utf8');
 const productFormSource = readFileSync(new URL('../src/screens/SellerProductScreens.js', import.meta.url), 'utf8');
@@ -39,12 +41,23 @@ test('seller pages keep the side drawer without a bottom seller navigation bar',
 
 test('seller headers show a neutral account shortcut except on analytics', () => {
   assert.match(sellerSharedSource, /showSellerAccountMenu = true/);
-  assert.match(sellerSharedSource, /<SellerAccountTrigger onPress=\{\(\) => setAccountMenuOpen\(true\)\} \/>/);
-  assert.match(sellerSharedSource, /sellerAccountOnlyHeader/);
+  assert.match(sellerSharedSource, /navigation\.setOptions\(\{\s*headerRight:/);
+  assert.match(sellerSharedSource, /nativeHeaderRoutes/);
+  assert.match(sellerSharedSource, /headerRight:\s*useNativeHeaderAccount\s*\?/);
+  assert.match(sellerSharedSource, /enabled: showAccountMenu && !isDashboard && !useNativeHeaderAccount/);
+  assert.doesNotMatch(sellerSharedSource, /sellerAccountOnlyHeader/);
   assert.doesNotMatch(sellerSharedSource, /sellerPageHeaderTitle|sellerPageHeaderCopy/);
+  const nativeHeaderRoutes = sellerSharedSource.match(/const nativeHeaderRoutes = new Set\(\[([\s\S]*?)\]\)/)?.[1] || '';
+  for (const route of ['SellerShop', 'SellerProducts', 'SellerLocations', 'SellerTools']) {
+    assert.match(nativeHeaderRoutes, new RegExp(route));
+  }
+  assert.doesNotMatch(nativeHeaderRoutes, /Vendeur|SellerAnalytics/);
   assert.match(sellerSharedSource, /navigation\?\.navigate\('Invite'\)/);
   assert.match(sellerSharedSource, /navigation\?\.navigate\('Settings'\)/);
   assert.match(sellerSharedSource, /sellerAccountTrigger:.*backgroundColor: 'transparent'/);
+  assert.doesNotMatch(sellerScreenSource, /SellerAccountTrigger|SellerAccountWidget/);
+  assert.match(financeSource, /SellerPageTitle contentStyle=\{\[s\.historyHeroTop/);
+  assert.match(withdrawalSource, /SellerPageTitle><Text style=\{s\.pageTitle\}>Retirer de l’argent/);
   assert.match(analyticsSource, /showSellerAccountMenu=\{false\}/);
 });
 
@@ -119,6 +132,9 @@ test('shop creation follows the seven-step TEKO flow and keeps physical addresse
 
 test('seller and client back controls share the Statistics chevron without changing forward arrows', () => {
   assert.match(backButtonSource, /name="chevron-back"/);
+  assert.match(appSource, /headerBackVisible: false/);
+  assert.match(appSource, /headerLeft: \(\{ canGoBack \}\)/);
+  assert.match(appSource, /\['SellerTransactions', 'SellerAnalytics'\]\.includes\(route\.name\)/);
   assert.match(analyticsSource, /<BackButton onPress=/);
   for (const source of [financeSource, productFormSource, profileScreenSource, referralWalletSource, authScreensSource]) {
     assert.match(source, /BackButton/);

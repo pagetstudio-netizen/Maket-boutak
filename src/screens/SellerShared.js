@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { createContext, useContext, useLayoutEffect, useRef, useState } from 'react';
 import { Animated, Image, Modal, ScrollView, Text, TextInput, View, StyleSheet, useWindowDimensions } from 'react-native';
 import { Pressable } from '../TekoPressable';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -30,6 +30,20 @@ const drawerSections = [
   { title: 'AUTRES', links: drawerLinks.slice(11) },
 ];
 
+const nativeHeaderRoutes = new Set([
+  'SellerShop',
+  'SellerShopDetails',
+  'SellerLocations',
+  'SellerStorage',
+  'SellerPersonalInfo',
+  'SellerProducts',
+  'SellerAds',
+  'SellerCodes',
+  'SellerReviews',
+  'SellerTools',
+]);
+const SellerAccountContext = createContext({ enabled: false, open: () => {} });
+
 export function SellerPage({ children, navigation, active, user, shop, shops = [], onSelectShop, onAddShop, header, footer, pageBackground = colors.white, safeAreaEdges, showSellerAccountMenu = true }) {
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -38,12 +52,20 @@ export function SellerPage({ children, navigation, active, user, shop, shops = [
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const drawerX = useRef(new Animated.Value(-380)).current;
   const isDashboard = active === 'dashboard';
-  const resolvedSafeAreaEdges = safeAreaEdges || (isDashboard ? ['top', 'bottom'] : ['bottom']);
-  const hasTopSafeArea = resolvedSafeAreaEdges.includes('top');
   const showAccountMenu = showSellerAccountMenu;
   const drawerWidth = Math.min(width * 0.72, 420);
   const navigationState = navigation?.getState?.();
   const currentRoute = navigationState?.routes?.[navigationState.index]?.name;
+  const useNativeHeaderAccount = showAccountMenu && !isDashboard && nativeHeaderRoutes.has(currentRoute);
+
+  useLayoutEffect(() => {
+    if (typeof navigation?.setOptions !== 'function') return;
+    navigation.setOptions({
+      headerRight: useNativeHeaderAccount
+        ? () => <SellerAccountTrigger onPress={() => setAccountMenuOpen(true)} />
+        : undefined,
+    });
+  }, [navigation, useNativeHeaderAccount]);
 
   const openDrawer = () => {
     drawerX.setValue(-drawerWidth);
@@ -67,15 +89,14 @@ export function SellerPage({ children, navigation, active, user, shop, shops = [
   };
 
   return (
+    <SellerAccountContext.Provider value={{
+      enabled: showAccountMenu && !isDashboard && !useNativeHeaderAccount,
+      open: () => setAccountMenuOpen(true),
+    }}>
     <SafeAreaView
       edges={safeAreaEdges || (isDashboard ? ['top', 'bottom'] : ['bottom'])}
       style={[s.pageRoot, { backgroundColor: pageBackground }]}
     >
-      {!isDashboard && showAccountMenu && (
-        <View style={[s.sellerAccountOnlyHeader, { paddingTop: hasTopSafeArea ? 8 : Math.max(8, insets.top) }]}>
-          <SellerAccountTrigger onPress={() => setAccountMenuOpen(true)} />
-        </View>
-      )}
       {isDashboard && (
         <View style={s.dashboardHeader}>
           <Pressable
@@ -117,7 +138,6 @@ export function SellerPage({ children, navigation, active, user, shop, shops = [
           >
             <Ionicons name="notifications-outline" size={21} color={colors.forest} />
           </Pressable>
-          {showAccountMenu && <SellerAccountTrigger onPress={() => setAccountMenuOpen(true)} />}
         </View>
       )}
       {header && <View style={s.customPageHeader}>{header}</View>}
@@ -316,22 +336,38 @@ export function SellerPage({ children, navigation, active, user, shop, shops = [
         </Modal>
       )}
     </SafeAreaView>
+    </SellerAccountContext.Provider>
   );
 }
 
-function SellerAccountTrigger({ onPress }) {
+function SellerAccountTrigger({ onPress, color = colors.forest, style }) {
   return (
     <Pressable
-      style={s.sellerAccountTrigger}
+      style={[s.sellerAccountTrigger, style]}
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel="Ouvrir le menu utilisateur"
       accessibilityHint="Afficher les raccourcis vers Inviter des amis et Paramètres"
       hitSlop={8}
     >
-      <Ionicons name="person-outline" size={23} color={colors.forest} />
-      <Ionicons name="chevron-down" size={15} color={colors.forest} />
+      <Ionicons name="person-outline" size={23} color={color} />
+      <Ionicons name="chevron-down" size={15} color={color} />
     </Pressable>
+  );
+}
+
+export function SellerAccountWidget({ color = colors.forest, style }) {
+  const account = useContext(SellerAccountContext);
+  if (!account?.enabled) return null;
+  return <SellerAccountTrigger onPress={account.open} color={color} style={style} />;
+}
+
+export function SellerPageTitle({ children, contentStyle, style }) {
+  return (
+    <View style={[s.sellerPageTitleRow, style]}>
+      <View style={[s.sellerPageTitleContent, contentStyle]}>{children}</View>
+      <SellerAccountWidget />
+    </View>
   );
 }
 
@@ -374,7 +410,8 @@ export function SellerSectionTitle({ children }) {
 const s = StyleSheet.create({
   pageRoot: { flex: 1, backgroundColor: colors.white },
   page: { padding: 16, gap: 14, paddingBottom: 26, flexGrow: 1 },
-  sellerAccountOnlyHeader: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', paddingHorizontal: 16, paddingBottom: 4, backgroundColor: colors.white },
+  sellerPageTitleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
+  sellerPageTitleContent: { flex: 1, minWidth: 0 },
   sellerAccountTrigger: { minWidth: 45, height: 43, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 2, backgroundColor: 'transparent' },
   accountMenuOverlay: { flex: 1, backgroundColor: 'rgba(18,24,21,0.12)' },
   accountMenuCard: { position: 'absolute', right: 12, width: 224, paddingVertical: 6, borderRadius: 14, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white, elevation: 12, shadowColor: '#101814', shadowOffset: { width: 0, height: 5 }, shadowOpacity: 0.16, shadowRadius: 12 },

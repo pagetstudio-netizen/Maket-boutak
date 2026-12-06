@@ -89,3 +89,12 @@ test('the first screen asks only for the shop name and description before moving
   assert.doesNotMatch(firstStep, /Catégorie|SelectField/);
   assert.match(form, /Sélectionnez jusqu’à trois catégories/);
 });
+
+test('shop creation keeps the native page title without the duplicate TEKO brand row', async () => {
+  const [form, app] = await Promise.all([
+    readFile(new URL('../src/screens/SellerShopScreen.js', import.meta.url), 'utf8'),
+    readFile(new URL('../App.js', import.meta.url), 'utf8'),
+  ]);
+  assert.doesNotMatch(form, /brandRow|brandMark|brandName|brandAccent/);
+  assert.match(app, /name="SellerShop" component=\{SellerShop\} options=\{T\('Ma boutique'\)\}/);
+});

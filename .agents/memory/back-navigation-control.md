@@ -3,8 +3,8 @@ name: Consistent back navigation
 description: TEKO's shared return-button appearance across seller and client screens.
 ---
 
-Use the chevron-back control from the Statistics screen as the consistent return control across seller and client pages. Keep arrows used for forward actions, carousels, and scrolling distinct.
+Use the shared chevron-back control from the Statistics screen as the return control across app pages, except the seller orders and seller statistics pages. Keep arrows used for forward actions, carousels, and scrolling distinct.
 
-**Why:** the user asked for one recognizable return button throughout the app instead of inconsistent back arrows.
+**Why:** the user asked for one recognizable return icon across navigation, and specified that the seller orders and statistics pages should remain untouched.
 
-**How to apply:** Reuse the common back control for new return navigation and preserve the existing behavior of forward, action, and carousel controls.
+**How to apply:** Use the shared BackButton for custom headers and override native stack back buttons with it. Preserve the existing seller orders and statistics headers, and keep forward, action, and carousel controls separate.

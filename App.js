@@ -8,6 +8,7 @@ import { initialWindowMetrics, SafeAreaProvider, useSafeAreaInsets } from 'react
 import { Ionicons } from '@expo/vector-icons';
 import { CartProvider, useCart } from './src/cart';
 import { colors } from './src/theme';
+import { BackButton } from './src/components/BackButton';
 import { ClientTabScrollProvider } from './src/clientTabScroll';
 import ClientTabBar from './src/ClientTabBar';
 import RoleScreen from './src/screens/RoleScreen';
@@ -109,7 +110,16 @@ export default function App() {
       <CartProvider>
         <NavigationContainer linking={linking}>
           <StatusBar style="auto" />
-          <Stack.Navigator initialRouteName="Client">
+          <Stack.Navigator
+            initialRouteName="Client"
+            screenOptions={({ navigation, route }) => ({
+              headerBackVisible: false,
+              headerLeft: ({ canGoBack }) => {
+                if (!canGoBack || ['SellerTransactions', 'SellerAnalytics'].includes(route.name)) return null;
+                return <BackButton onPress={() => navigation.goBack()} />;
+              },
+            })}
+          >
           <Stack.Screen name="Role" component={RoleScreen} options={{ headerShown: false }} />
           <Stack.Screen name="Login" component={LoginScreen} options={NH} />
           <Stack.Screen name="Register" component={RegisterScreen} options={NH} />

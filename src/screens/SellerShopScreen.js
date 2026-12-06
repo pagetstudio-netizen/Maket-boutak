@@ -556,10 +556,6 @@ export function SellerShop({ navigation, route }) {
         </View>
       )}
     >
-      <View style={s.brandRow}>
-        <View style={s.brandMark}><Ionicons name="storefront" size={18} color={colors.white} /></View>
-        <Text style={s.brandName}>TEKO <Text style={s.brandAccent}>MARKET</Text></Text>
-      </View>
       <View style={s.wizardMeta}>
         <View style={s.metaRow}>
           <Text style={s.eyebrow}>{shop ? 'MODIFIER LA BOUTIQUE' : 'CRÉATION DE LA BOUTIQUE'}</Text>
@@ -588,10 +584,6 @@ export function SellerShop({ navigation, route }) {
 }
 
 const s = StyleSheet.create({
-  brandRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 3 },
-  brandMark: { width: 31, height: 31, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: '#E95F00' },
-  brandName: { color: colors.black, fontSize: 14, fontWeight: '900', letterSpacing: 0.8 },
-  brandAccent: { color: '#276EF1' },
   wizardMeta: { gap: 10 },
   metaRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   eyebrow: { color: colors.muted, fontSize: 9, fontWeight: '900', letterSpacing: 0.9 },
