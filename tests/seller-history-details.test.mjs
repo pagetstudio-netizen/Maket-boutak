@@ -27,6 +27,10 @@ test('seller transaction history contains payments only and has no withdrawal co
 
 test('seller order history keeps only the search, useful filters, and order details', () => {
   assert.match(financeSource, /title="Commandes"/);
+  assert.match(financeSource, /isOrdersHeader && <View style=\{s\.ordersDivider\}/);
+  assert.match(financeSource, /<View style=\{s\.ordersToolbar\}>/);
+  assert.match(financeSource, /ordersHero: \{ gap: 8/);
+  assert.match(financeSource, /ordersToolbar: \{ gap: 6/);
   assert.match(financeSource, /<ScrollView\s+horizontal/);
   assert.match(financeSource, /statusFilters\.map\(\(status\)/);
   assert.doesNotMatch(financeSource, /SelectField|label="Filtrer les commandes"/);

@@ -125,6 +125,7 @@ function HistoryHeader({ navigation, title, query, onChangeQuery, placeholder, v
           <Text style={[s.historyTitle, isOrdersHeader && s.ordersTitle]}>{title}</Text>
         </View>
       </View>
+      {isOrdersHeader && <View style={s.ordersDivider} />}
       <View style={[s.historySearch, isOrdersHeader && s.ordersSearch]}>
         <Ionicons name="search-outline" size={20} color={isOrdersHeader ? colors.muted : '#D9E6DD'} />
         <TextInput
@@ -343,35 +344,37 @@ export function SellerTransactions({ navigation }) {
 
   return (
     <SellerPage navigation={navigation} active="transactions" safeAreaEdges={['top', 'bottom']}>
-      <HistoryHeader
-        navigation={navigation}
-        title="Commandes"
-        query={query}
-        onChangeQuery={setQuery}
-        placeholder="Rechercher par référence…"
-        variant="orders"
-      />
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={s.statusFilterRow}
-        accessibilityLabel="Filtres de statut des commandes"
-      >
-        {statusFilters.map((status) => {
-          const selected = filter === status;
-          return (
-            <Pressable
-              key={status}
-              onPress={() => setFilter(status)}
-              style={[s.statusFilter, selected && s.statusFilterSelected]}
-              accessibilityRole="button"
-              accessibilityState={{ selected }}
-            >
-              <Text style={[s.statusFilterText, selected && s.statusFilterTextSelected]}>{status}</Text>
-            </Pressable>
-          );
-        })}
-      </ScrollView>
+      <View style={s.ordersToolbar}>
+        <HistoryHeader
+          navigation={navigation}
+          title="Commandes"
+          query={query}
+          onChangeQuery={setQuery}
+          placeholder="Rechercher par référence…"
+          variant="orders"
+        />
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={s.statusFilterRow}
+          accessibilityLabel="Filtres de statut des commandes"
+        >
+          {statusFilters.map((status) => {
+            const selected = filter === status;
+            return (
+              <Pressable
+                key={status}
+                onPress={() => setFilter(status)}
+                style={[s.statusFilter, selected && s.statusFilterSelected]}
+                accessibilityRole="button"
+                accessibilityState={{ selected }}
+              >
+                <Text style={[s.statusFilterText, selected && s.statusFilterTextSelected]}>{status}</Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      </View>
       <SellerSectionTitle>{filtered.length} commande{filtered.length === 1 ? '' : 's'}</SellerSectionTitle>
       {filtered.length
         ? filtered.map((order) => (
@@ -581,12 +584,14 @@ const s = StyleSheet.create({
   historyTitle: { color: colors.white, fontSize: 19, fontWeight: '900', marginTop: 2 },
   historySearch: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 13, borderRadius: 14, borderWidth: 1, borderColor: '#527262', backgroundColor: '#294B3D' },
   historySearchInput: { flex: 1, minWidth: 0, color: colors.white, fontSize: 13, paddingVertical: 10 },
-  ordersHero: { gap: 12, padding: 0, borderRadius: 0, backgroundColor: 'transparent' },
-  ordersHeaderTop: { minHeight: 42, gap: 8 },
+  ordersHero: { gap: 8, padding: 0, borderRadius: 0, backgroundColor: 'transparent' },
+  ordersHeaderTop: { minHeight: 38, gap: 8 },
+  ordersDivider: { height: 1, backgroundColor: colors.line },
   ordersBack: { width: 34, height: 34, borderRadius: 17, backgroundColor: 'transparent' },
   ordersTitle: { color: colors.forest, fontSize: 21, marginTop: 0 },
   ordersSearch: { borderRadius: 24, borderColor: colors.line, backgroundColor: colors.white },
   ordersSearchInput: { color: colors.black },
+  ordersToolbar: { gap: 6 },
   statusFilterRow: { alignItems: 'center', gap: 12, paddingVertical: 3, paddingRight: 8 },
   statusFilter: { minHeight: 36, justifyContent: 'center', paddingHorizontal: 13, borderRadius: 18 },
   statusFilterSelected: { backgroundColor: colors.softGreen },
