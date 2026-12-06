@@ -23,6 +23,7 @@ test('checkout shows products, protection fees and final total before confirmati
   assert.match(checkoutSource, /fcfa\(payableTotal\)/);
   assert.match(checkoutSource, /deliveryFee,\s*discount,\s*protectionFee/s);
   assert.match(cartSource, /total: Math\.max\(0, subtotal - discount \+ deliveryFee \+ protectionFee\)/);
+  assert.match(checkoutSource, /Après confirmation du paiement, le montant reste en attente chez Tekomarket jusqu’à la remise de votre commande ou de chacun de ses articles/);
 });
 
 test('buyer orders explain when the seller payment is held and label the action Recevoir', () => {

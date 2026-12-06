@@ -245,6 +245,7 @@ export default function CheckoutScreen({ navigation, route }) {
           <Text style={s.eyebrow}>FINALISATION</Text>
           <Text style={s.pageTitle}>Paiement de la commande</Text>
           <Text style={s.pageSubtitle}>Vérifiez les articles et choisissez un moyen de paiement.</Text>
+          <Text style={s.pageProtectionText}>Après confirmation du paiement, le montant reste en attente chez Tekomarket jusqu’à la remise de votre commande ou de chacun de ses articles.</Text>
         </View>
       </View>
       <View style={s.stepRow}>
@@ -469,6 +470,7 @@ const s = StyleSheet.create({
   eyebrow: { color: '#A5D6B6', fontSize: 9, fontWeight: '900', letterSpacing: 1.2 },
   pageTitle: { color: colors.white, fontSize: 19, fontWeight: '900', marginTop: 2 },
   pageSubtitle: { color: '#D0DFD7', fontSize: 11, lineHeight: 16, marginTop: 3 },
+  pageProtectionText: { color: '#E7F0EA', fontSize: 10, lineHeight: 14, fontWeight: '600', marginTop: 5 },
   stepRow: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 2, paddingVertical: 5 },
   stepDone: { color: colors.forest, fontSize: 9, fontWeight: '800' },
   stepCurrent: { color: '#304EDB', fontSize: 9, fontWeight: '900' },
