@@ -9,11 +9,12 @@ export function BackButton({
   size = 23,
   style,
   accessibilityLabel = 'Retour',
+  inset = true,
 }) {
   return (
     <Pressable
       onPress={onPress}
-      style={[styles.button, style]}
+      style={[styles.button, style, inset && styles.insetLayout]}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       hitSlop={8}
@@ -29,5 +30,9 @@ const styles = {
     height: 42,
     alignItems: 'flex-start',
     justifyContent: 'center',
+  },
+  insetLayout: {
+    width: 32,
+    marginLeft: 6,
   },
 };

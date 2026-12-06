@@ -352,7 +352,7 @@ export default function SellerAnalyticsScreen({ navigation }) {
         <View style={s.fixedHeader}>
           <View style={s.header}>
             <View style={s.headerSide}>
-              <BackButton onPress={() => goBackOrNavigate(navigation, 'Vendeur')} />
+              <BackButton onPress={() => goBackOrNavigate(navigation, 'Vendeur')} inset={false} />
             </View>
             <Text style={s.headerTitle}>Statistiques</Text>
             <View style={s.headerActions}>
