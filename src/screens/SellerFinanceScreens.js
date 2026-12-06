@@ -78,6 +78,13 @@ function paymentHistoryStatus(order) {
     : { label: 'En attente', tone: 'pending' };
 }
 
+function sellerPaymentMessage(order) {
+  if (!isVerifiedPayment(order)) return null;
+  return hasBuyerConfirmedReceipt(order)
+    ? 'La réception a été confirmée par le client. Le versement de vos produits est maintenant autorisé.'
+    : 'Nous avons bien reçu le paiement de vos produits. Le montant reste en attente chez Tekomarket jusqu’à la confirmation de réception par le client.';
+}
+
 function transactionTimestamp(record) {
   const parsed = new Date(record?.createdAt || record?.date || '').getTime();
   if (Number.isFinite(parsed)) return parsed;
@@ -228,6 +235,7 @@ function orderReminderMessage(order, shopName) {
 
 function OrderRow({ order, onRemind }) {
   const tone = orderTone(order.status);
+  const paymentMessage = sellerPaymentMessage(order);
   const toneStyle = tone === 'delivered' ? s.badgeDelivered
     : tone === 'cancelled' ? s.badgeCancelled : s.badgePending;
   return (
@@ -253,7 +261,12 @@ function OrderRow({ order, onRemind }) {
         <Text style={s.orderTotalLabel}>Montant des produits</Text>
         <Text style={s.orderTotalValue}>{fcfa(order.sellerAmount)}</Text>
       </View>
-      <Text style={s.notPayment}>Commande enregistrée · paiement réel non vérifié</Text>
+      {paymentMessage && (
+        <View style={s.paymentReceivedNotice}>
+          <Ionicons name="shield-checkmark-outline" size={17} color={colors.forest} />
+          <Text style={s.paymentReceivedText}>{paymentMessage}</Text>
+        </View>
+      )}
       {onRemind && (
         <View style={s.shareGroup}>
           <Pressable
@@ -389,7 +402,7 @@ export function SellerTransactions({ navigation }) {
             <DetailLine label="Référence" value={selectedOrder.id} />
             <DetailLine label="Date" value={displayDate(selectedOrder)} />
             <DetailLine label="État de la commande" value={selectedOrder.status || 'Enregistrée'} />
-            <DetailLine label="Paiement" value={paymentLabel(selectedOrder)} />
+            {isVerifiedPayment(selectedOrder) && <DetailLine label="Paiement" value={paymentLabel(selectedOrder)} />}
             <Text style={s.detailSectionTitle}>Articles</Text>
             {selectedOrder.sellerItems.map((item, index) => (
               <View key={`${selectedOrder.id}-detail-${item.p?.id || index}`} style={s.detailItem}>
@@ -399,6 +412,12 @@ export function SellerTransactions({ navigation }) {
               </View>
             ))}
             <DetailLine label="Montant des produits" value={fcfa(selectedOrder.sellerAmount)} prominent />
+            {sellerPaymentMessage(selectedOrder) && (
+              <View style={s.paymentReceivedNotice}>
+                <Ionicons name="shield-checkmark-outline" size={17} color={colors.forest} />
+                <Text style={s.paymentReceivedText}>{sellerPaymentMessage(selectedOrder)}</Text>
+              </View>
+            )}
             {orderTone(selectedOrder.status) !== 'cancelled' && (
               <Pressable
                 style={s.sheetAction}
@@ -643,7 +662,8 @@ const s = StyleSheet.create({
   orderTotal: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderTopWidth: 1, borderColor: colors.line, paddingTop: 9 },
   orderTotalLabel: { color: colors.forest, fontSize: 12, fontWeight: '800' },
   orderTotalValue: { color: colors.forest, fontSize: 14, fontWeight: '900' },
-  notPayment: { color: '#80510B', fontSize: 10, fontWeight: '700' },
+  paymentReceivedNotice: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, padding: 11, borderRadius: 12, backgroundColor: colors.softGreen },
+  paymentReceivedText: { flex: 1, color: colors.forest, fontSize: 11, lineHeight: 16, fontWeight: '600' },
   remindButton: { minHeight: 42, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 10, borderRadius: 13, backgroundColor: colors.softGreen },
   remindText: { color: colors.forest, fontSize: 12, fontWeight: '800' },
   shareGroup: { gap: 4 },

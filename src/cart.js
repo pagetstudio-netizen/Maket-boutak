@@ -646,14 +646,23 @@ export function CartProvider({ children }) {
     return u;
   };
   const logout = () => { setUser(null); showActionFeedback('Déconnexion réussie', 'Vous avez quitté votre compte.', 'log-out-outline'); };
-  const placeOrder = (info) => {
+  const placeOrder = (info = {}) => {
+    const subtotal = items.reduce((sum, item) => sum + (Number(item.p?.price) || 0) * (Number(item.q) || 1), 0);
+    const discount = Math.min(subtotal, Math.max(0, Number(info.discount) || 0));
+    const deliveryFee = Math.max(0, Number(info.deliveryFee ?? info.fee) || 0);
+    const protectionFee = Math.max(0, Number(info.protectionFee) || 0);
     const o = {
       id: `TK${1000 + orders.length + 1}`,
       date: new Date().toLocaleDateString('fr-FR'),
       createdAt: new Date().toISOString(),
-      items,
-      total: total - (info.discount || 0) + info.fee,
       ...info,
+      items,
+      subtotal,
+      deliveryFee,
+      fee: deliveryFee,
+      discount,
+      protectionFee,
+      total: Math.max(0, subtotal - discount + deliveryFee + protectionFee),
       buyerId: getBuyerIdentity(user),
       status: 'Confirmée',
       paymentStatus: 'unverified',
@@ -703,7 +712,7 @@ export function CartProvider({ children }) {
         createdAt: receivedConfirmedAt,
       }));
     }
-    showActionFeedback('Réception confirmée', 'Vous pouvez maintenant laisser un avis vérifié sur les produits reçus.', 'checkmark-circle-outline');
+    showActionFeedback('Réception confirmée', 'Votre confirmation autorise le versement au vendeur. Vous pouvez aussi laisser un avis vérifié.', 'checkmark-circle-outline');
     return true;
   };
   const addProductReview = ({ orderId, productId, rating, comment = '' }) => {

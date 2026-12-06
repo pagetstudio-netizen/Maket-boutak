@@ -11,6 +11,7 @@ import { Btn, EmptyStateIllustration, SelectField } from '../ui';
 import { createTrackingSession } from '../trackingApi';
 import { formatReverseGeocodeAddress } from '../locationDisplay.mjs';
 import { couponLabel, discountForCoupon, eligibleCouponsForItems } from '../coupons';
+import { calculatePaymentProtectionFee } from '../paymentProtection.mjs';
 
 // PARCOURS FICTIF : aucun paiement réel, aucun débit Mobile Money.
 const pays = [
@@ -32,13 +33,16 @@ export default function CheckoutScreen({ navigation, route }) {
   const digitalItems = items.filter(({ p }) => p.productType === 'digital');
   const deliveryItems = items.filter(({ p }) => p.productType !== 'digital' && (p.deliveryTime || p.deliveryInstructions || p.deliveryFee != null));
   const paymentOptions = deliveryItems.length && digitalItems.length === 0 ? pays : pays.filter(({ key }) => key !== 'cash');
-  const fee = items.reduce((sum, item) => {
+  const deliveryFee = items.reduce((sum, item) => {
     const unitFee = Number(item.p.deliveryFee);
     return sum + (item.p.productType !== 'digital' && item.p.deliveryFee != null && Number.isFinite(unitFee) && unitFee >= 0 ? unitFee * item.q : 0);
   }, 0);
   const [code, setCode] = useState(null); const [inp, setInp] = useState(route?.params?.promoCode || ''); const [show, setShow] = useState(false); const [cerr, setCerr] = useState('');
   const appliedCode = availableCodes.find((item) => item.code === code?.code) || null;
   const discount = discountForCoupon(appliedCode, items);
+  const amountBeforeProtection = Math.max(0, total - discount + deliveryFee);
+  const protectionFee = pay === 'cash' ? 0 : calculatePaymentProtectionFee(amountBeforeProtection);
+  const payableTotal = amountBeforeProtection + protectionFee;
   useEffect(() => {
     if (items.length > 0 && !done && !locationReady) setLocationModalVisible(true);
   }, [items.length, done, locationReady]);
@@ -78,6 +82,10 @@ export default function CheckoutScreen({ navigation, route }) {
   };
   if (done) {
     const itemCount = (done.items || []).reduce((count, item) => count + (Number(item.q) || 1), 0);
+    const doneSubtotal = (done.items || []).reduce((sum, item) => sum + (Number(item.p?.price) || 0) * (Number(item.q) || 1), 0);
+    const doneDeliveryFee = Number(done.deliveryFee ?? done.fee) || 0;
+    const doneDiscount = Number(done.discount) || 0;
+    const doneProtectionFee = Number(done.protectionFee) || 0;
     const doneDigitalItems = (done.items || []).filter((item) => item.p?.productType === 'digital');
     const paymentName = pays.find((option) => option.key === done.pay)?.name || 'Non précisé';
     return (
@@ -116,18 +124,16 @@ export default function CheckoutScreen({ navigation, route }) {
           ))}
           {(done.items || []).length > 3 && <Text style={s.successMore}>+ {(done.items || []).length - 3} autre(s) article(s)</Text>}
           <View style={s.successDivider} />
-          <View style={s.successMetaRow}><Text style={s.successMetaLabel}>Articles</Text><Text style={s.successMetaValue}>{itemCount}</Text></View>
+          <View style={s.successMetaRow}><Text style={s.successMetaLabel}>Nombre d’articles</Text><Text style={s.successMetaValue}>{itemCount}</Text></View>
           <View style={s.successMetaRow}><Text style={s.successMetaLabel}>Date</Text><Text style={s.successMetaValue}>{done.date}</Text></View>
           <View style={s.successMetaRow}><Text style={s.successMetaLabel}>Moyen choisi</Text><Text style={s.successMetaValue}>{paymentName}</Text></View>
+          <View style={s.successMetaRow}><Text style={s.successMetaLabel}>Prix des articles</Text><Text style={s.successMetaValue}>{fcfa(doneSubtotal)}</Text></View>
+          {doneDeliveryFee > 0 && <View style={s.successMetaRow}><Text style={s.successMetaLabel}>Frais indiqués par la boutique</Text><Text style={s.successMetaValue}>{fcfa(doneDeliveryFee)}</Text></View>}
+          {doneDiscount > 0 && <View style={s.successMetaRow}><Text style={s.successMetaLabel}>Réduction</Text><Text style={s.successMetaValue}>-{fcfa(doneDiscount)}</Text></View>}
+          {doneProtectionFee > 0 && <View style={s.successMetaRow}><Text style={s.successMetaLabel}>Frais de protection du paiement</Text><Text style={s.successMetaValue}>{fcfa(doneProtectionFee)}</Text></View>}
           <View style={[s.successMetaRow, s.successTotalRow]}><Text style={s.successTotalLabel}>Total de la commande</Text><Text style={s.successTotalValue}>{fcfa(done.total)}</Text></View>
         </View>
 
-        <View style={s.successNotice}>
-          <Ionicons name="information-circle-outline" size={20} color={colors.forest} />
-          <Text style={s.successNoticeText}>
-            La commande est enregistrée, mais le paiement réel n’est pas encore traité dans l’application. Aucun montant n’a été prélevé.
-          </Text>
-        </View>
         {doneDigitalItems.length > 0 && (
           <View style={s.digitalNotice}>
             <Ionicons name="lock-closed-outline" size={19} color={colors.forest} />
@@ -181,8 +187,9 @@ export default function CheckoutScreen({ navigation, route }) {
       deliveryCoordinates,
       deliveryRequired: deliveryItems.length > 0,
       pay,
-      fee,
+      deliveryFee,
       discount,
+      protectionFee,
     });
     try {
       if (order.deliveryRequired && order.address) {
@@ -311,9 +318,10 @@ export default function CheckoutScreen({ navigation, route }) {
       {pay !== 'cash' && <View style={s.f}><Ionicons name="call-outline" size={20} color={colors.muted} /><TextInput style={{ flex: 1 }} placeholder={`Numéro ${pay === 'mixx' ? 'Mixx by Yas' : 'Moov Money'}`} keyboardType="phone-pad" value={num} onChangeText={setNum} /></View>}
       <View style={s.sum}>
         <View style={s.r}><Text>Articles</Text><Text>{fcfa(total)}</Text></View>
-        {fee > 0 && <View style={s.r}><Text>Frais indiqués par la boutique</Text><Text>{fcfa(fee)}</Text></View>}
+        {deliveryFee > 0 && <View style={s.r}><Text>Frais indiqués par la boutique</Text><Text>{fcfa(deliveryFee)}</Text></View>}
         {discount > 0 && <View style={s.r}><Text style={{ color: '#0BBE55', fontWeight: '700' }}>Réduction {appliedCode.code}</Text><Text style={{ color: '#0BBE55', fontWeight: '700' }}>-{fcfa(discount)}</Text></View>}
-        <View style={s.r}><Text style={{ fontWeight: '800' }}>Total</Text><Text style={{ fontWeight: '900', fontSize: 18 }}>{fcfa(total - discount + fee)}</Text></View>
+        {protectionFee > 0 && <View style={s.r}><Text>Frais de protection du paiement</Text><Text>{fcfa(protectionFee)}</Text></View>}
+        <View style={s.r}><Text style={{ fontWeight: '800' }}>Total</Text><Text style={{ fontWeight: '900', fontSize: 18 }}>{fcfa(payableTotal)}</Text></View>
       </View>
       {!!err && <Text style={{ color: '#E11D48' }}>{err}</Text>}
       <Btn t={submitting ? 'Préparation du suivi…' : 'Confirmer la commande'} icon="shield-checkmark-outline" style={{ opacity: submitting ? 0.6 : 1 }} onPress={submit} />
@@ -411,20 +419,13 @@ export default function CheckoutScreen({ navigation, route }) {
               ))}
               {items.length > 3 && <Text style={s.confirmExtra}>+ {items.length - 3} autre(s) article(s)</Text>}
               <View style={s.confirmDivider} />
-              {fee > 0 && <View style={s.confirmRow}><Text>Frais indiqués par la boutique</Text><Text>{fcfa(fee)}</Text></View>}
+              <View style={s.confirmRow}><Text>Articles</Text><Text>{fcfa(total)}</Text></View>
+              {deliveryFee > 0 && <View style={s.confirmRow}><Text>Frais indiqués par la boutique</Text><Text>{fcfa(deliveryFee)}</Text></View>}
               {discount > 0 && <View style={s.confirmRow}><Text>Réduction</Text><Text>-{fcfa(discount)}</Text></View>}
-              <View style={s.confirmRow}><Text style={s.confirmTotalLabel}>Total</Text><Text style={s.confirmTotal}>{fcfa(total - discount + fee)}</Text></View>
+              {protectionFee > 0 && <View style={s.confirmRow}><Text>Frais de protection du paiement</Text><Text>{fcfa(protectionFee)}</Text></View>}
+              <View style={s.confirmRow}><Text style={s.confirmTotalLabel}>Total</Text><Text style={s.confirmTotal}>{fcfa(payableTotal)}</Text></View>
               <Text style={s.confirmMethod}>Moyen choisi : {paymentOptions.find((option) => option.key === pay)?.name}</Text>
             </View>
-            <View style={s.protectionBox}>
-              <Ionicons name="information-circle-outline" size={21} color={colors.forest} />
-              <Text style={s.protectionText}>{digitalItems.length
-                ? 'Le fichier ne sera pas téléchargé tant que le paiement réel et le stockage sécurisé ne sont pas connectés.'
-                : deliveryItems.length
-                  ? 'Si vous ne recevez pas votre colis, ne confirmez pas sa réception. Contactez l’assistance pour demander un remboursement ; la demande sera examinée.'
-                  : 'Vérifiez les articles et le montant avant de confirmer. Les modalités de remise se discutent avec la boutique si elles ne sont pas indiquées.'}</Text>
-            </View>
-            <Text style={s.paymentNotice}>Le paiement réel n’est pas encore traité dans l’application. Cette confirmation enregistre uniquement la commande : aucun montant ne sera prélevé ici.</Text>
             <Btn t={submitting ? 'Préparation…' : 'Confirmer la commande'} icon="checkmark-circle-outline" onPress={confirmOrder} />
             <Pressable onPress={() => { setConfirmVisible(false); navigation.navigate('Support'); }} accessibilityRole="button">
               <Text style={s.supportLink}>Ouvrir l’assistance</Text>
@@ -543,9 +544,6 @@ const s = StyleSheet.create({
   confirmDivider: { height: 1, backgroundColor: '#DDE1E6', marginVertical: 2 },
   confirmTotalLabel: { fontWeight: '900' }, confirmTotal: { fontSize: 17, fontWeight: '900' },
   confirmMethod: { color: colors.muted, fontSize: 12, marginTop: 2 },
-  protectionBox: { flexDirection: 'row', gap: 8, alignItems: 'flex-start', backgroundColor: colors.softGreen, borderRadius: 14, padding: 12 },
-  protectionText: { flex: 1, color: colors.forest, fontSize: 12, lineHeight: 17, fontWeight: '600' },
-  paymentNotice: { color: colors.muted, fontSize: 11, lineHeight: 16, textAlign: 'center' },
   supportLink: { textAlign: 'center', color: colors.forest, fontWeight: '800', paddingVertical: 4 },
   cancelConfirm: { textAlign: 'center', fontWeight: '700', paddingVertical: 4 },
   successPage: { flex: 1, backgroundColor: colors.canvas },
@@ -576,8 +574,6 @@ const s = StyleSheet.create({
   successTotalRow: { paddingTop: 9, borderTopWidth: 1, borderColor: colors.line },
   successTotalLabel: { color: colors.forest, fontSize: 13, fontWeight: '900' },
   successTotalValue: { color: colors.forest, fontSize: 17, fontWeight: '900' },
-  successNotice: { flexDirection: 'row', alignItems: 'flex-start', gap: 9, padding: 13, borderRadius: 15, backgroundColor: '#F0FAF4', borderWidth: 1, borderColor: '#CBEBD8' },
-  successNoticeText: { flex: 1, color: colors.forest, fontSize: 11, lineHeight: 16, fontWeight: '600' },
   digitalNotice: { flexDirection: 'row', alignItems: 'flex-start', gap: 9, padding: 13, borderRadius: 15, backgroundColor: '#FFF4DD', borderWidth: 1, borderColor: '#F1D99B' },
   digitalNoticeText: { flex: 1, color: colors.forest, fontSize: 11, lineHeight: 16, fontWeight: '700' },
   successTrackingCard: { gap: 10, padding: 14, borderRadius: 17, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },

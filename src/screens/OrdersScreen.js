@@ -8,7 +8,7 @@ import { ORDER_REPORT_REASONS, useCart } from '../cart';
 import { fcfa } from '../demo';
 import { Btn, confirmAction, EmptyStateIllustration, Img, SelectField } from '../ui';
 import { canConfirmReceipt, getBuyerIdentity } from '../productReviews.mjs';
-import { hasBuyerConfirmedReceipt } from '../sellerLedger.mjs';
+import { hasBuyerConfirmedReceipt, isVerifiedPayment } from '../sellerLedger.mjs';
 import { useClientTabScroll } from '../clientTabScroll';
 
 const filters = ['Toutes', 'En cours', 'Livrées'];
@@ -96,6 +96,12 @@ function OrderCard({ order, buyerId, onTrack, onReport, onConfirmReceipt }) {
         </View>
       </View>
 
+      {isVerifiedPayment(order) && !hasBuyerConfirmedReceipt(order) && (
+        <View style={s.receiptHoldNote}>
+          <Ionicons name="shield-checkmark-outline" size={17} color={colors.forest} />
+          <Text style={s.receiptHoldText}>Après la remise du colis, touchez « Recevoir » pour confirmer. Le montant reste en attente chez Tekomarket jusque-là et pourra ensuite être versé au vendeur.</Text>
+        </View>
+      )}
       {tone !== 'delivered' && tone !== 'cancelled' && <Pressable
         style={s.trackButton}
         onPress={() => onTrack(order)}
@@ -109,10 +115,10 @@ function OrderCard({ order, buyerId, onTrack, onReport, onConfirmReceipt }) {
           style={s.receiptButton}
           onPress={() => onConfirmReceipt(order)}
           accessibilityRole="button"
-          accessibilityLabel={`Confirmer la réception de la commande ${order.id}`}
+          accessibilityLabel={`Recevoir et confirmer la commande ${order.id}`}
         >
           <Ionicons name="checkmark-circle-outline" size={17} color={colors.forest} />
-          <Text style={s.receiptButtonText}>Confirmer la réception</Text>
+          <Text style={s.receiptButtonText}>Recevoir</Text>
           <Ionicons name="chevron-forward" size={16} color={colors.forest} />
         </Pressable>
       )}
@@ -121,9 +127,6 @@ function OrderCard({ order, buyerId, onTrack, onReport, onConfirmReceipt }) {
           <Ionicons name="checkmark-circle" size={16} color="#16844A" />
           <Text style={s.receiptConfirmedText}>Réception confirmée · avis vérifié possible</Text>
         </View>
-      )}
-      {tone === 'delivered' && order.buyerId === buyerId && !hasBuyerConfirmedReceipt(order) && !canConfirmReceipt(order, buyerId) && (
-        <Text style={s.receiptPendingNote}>La confirmation et les avis seront disponibles après validation du paiement.</Text>
       )}
       <Pressable
         style={s.reportButton}
@@ -427,7 +430,8 @@ const s = StyleSheet.create({
   receiptButtonText: { flex: 1, color: colors.forest, fontSize: 12, fontWeight: '800' },
   receiptConfirmed: { minHeight: 38, flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 10, borderRadius: 11, backgroundColor: '#E6F1E8' },
   receiptConfirmedText: { color: '#387A4C', fontSize: 11, fontWeight: '800' },
-  receiptPendingNote: { color: colors.muted, fontSize: 10, lineHeight: 15 },
+  receiptHoldNote: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, padding: 11, borderRadius: 12, backgroundColor: colors.softGreen },
+  receiptHoldText: { flex: 1, color: colors.forest, fontSize: 11, lineHeight: 16, fontWeight: '600' },
   reportButton: { minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, borderRadius: 12, backgroundColor: '#FFF5F4' },
   reportButtonText: { flex: 1, color: '#A13D3D', fontSize: 12, fontWeight: '800' },
   reportOverlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(13,23,18,0.5)' },

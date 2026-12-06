@@ -14,10 +14,9 @@ test('order confirmation has a branded summary with its reference, items, date, 
   assert.match(checkout, /Total de la commande/);
 });
 
-test('success copy does not claim a real payment was processed', () => {
-  assert.match(checkout, /le paiement réel n’est pas encore traité dans l’application/);
-  assert.match(checkout, /Aucun montant n’a été prélevé/);
+test('orders stay unverified until an actual payment status is supplied', () => {
   assert.match(cart, /paymentStatus: 'unverified'/);
+  assert.doesNotMatch(checkout, /le paiement réel n’est pas encore traité dans l’application/);
 });
 
 test('confirmation offers order history and preserves conditional delivery tracking', () => {
