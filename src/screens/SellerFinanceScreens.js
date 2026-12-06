@@ -18,6 +18,7 @@ import { hasBuyerConfirmedReceipt, isVerifiedPayment, paymentLabel, sellerNetAmo
 import { confirmAction, EmptyStateIllustration } from '../ui';
 import { SellerPage, SellerSectionTitle } from './SellerShared';
 import { getShopProducts } from '../sellerShops.mjs';
+import { BackButton } from '../components/BackButton';
 
 const statusFilters = ['Tout', 'En cours', 'Livrées', 'Annulées'];
 
@@ -112,14 +113,10 @@ function HistoryHeader({ navigation, title, query, onChangeQuery, placeholder, v
   return (
     <View style={[s.historyHero, isOrdersHeader && s.ordersHero]}>
       <View style={[s.historyHeroTop, isOrdersHeader && s.ordersHeaderTop]}>
-        <Pressable
+        <BackButton
           onPress={() => navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Vendeur')}
-          style={[s.historyBack, isOrdersHeader && s.ordersBack]}
-          accessibilityRole="button"
-          accessibilityLabel="Retour"
-        >
-          <Ionicons name="arrow-back" size={23} color={isOrdersHeader ? colors.forest : colors.white} />
-        </Pressable>
+          color={isOrdersHeader ? colors.forest : colors.white}
+        />
         <View style={s.historyHeroCopy}>
           {!isOrdersHeader && <Text style={s.historyEyebrow}>ESPACE VENDEUR</Text>}
           <Text style={[s.historyTitle, isOrdersHeader && s.ordersTitle]}>{title}</Text>
@@ -509,9 +506,7 @@ const toolLinks = [
   ['Commandes', 'receipt-outline', 'SellerTransactions'],
   ['Historique des transactions', 'wallet-outline', 'SellerWallet'],
   ['Localisations de la boutique', 'location-outline', 'SellerLocations'],
-  ['Compléter ma boutique', 'options-outline', 'SellerShopDetails'],
   ['Produits', 'cube-outline', 'SellerProducts'],
-  ['Stockage et médias', 'images-outline', 'SellerStorage'],
   ['Codes de réduction', 'pricetag-outline', 'SellerCodes'],
   ['Inviter des amis', 'person-add-outline', 'Invite'],
   ['Statistiques', 'stats-chart-outline', 'SellerAnalytics'],
@@ -529,9 +524,7 @@ function toolAccent(route) {
     SellerTransactions: { color: '#477A86', background: '#E2EEF0' },
     SellerWallet: { color: '#B9622C', background: '#FBE8D9' },
     SellerLocations: { color: '#477A86', background: '#E2EEF0' },
-    SellerShopDetails: { color: '#716194', background: '#EEE9F5' },
     SellerProducts: { color: '#B9622C', background: '#FBE8D9' },
-    SellerStorage: { color: '#477A86', background: '#E2EEF0' },
     SellerCodes: { color: '#B9622C', background: '#FBE8D9' },
     Invite: { color: '#716194', background: '#EEE9F5' },
     SellerAnalytics: { color: '#477A86', background: '#E2EEF0' },
@@ -578,7 +571,6 @@ export function SellerTools({ navigation }) {
 const s = StyleSheet.create({
   historyHero: { gap: 15, padding: 16, borderRadius: 21, backgroundColor: colors.forest },
   historyHeroTop: { flexDirection: 'row', alignItems: 'center', gap: 11 },
-  historyBack: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 13, backgroundColor: '#294B3D' },
   historyHeroCopy: { flex: 1, minWidth: 0 },
   historyEyebrow: { color: '#B8D8C4', fontSize: 9, fontWeight: '900', letterSpacing: 1 },
   historyTitle: { color: colors.white, fontSize: 19, fontWeight: '900', marginTop: 2 },
@@ -587,7 +579,6 @@ const s = StyleSheet.create({
   ordersHero: { gap: 8, padding: 0, borderRadius: 0, backgroundColor: 'transparent' },
   ordersHeaderTop: { minHeight: 38, gap: 8 },
   ordersDivider: { height: 1, backgroundColor: colors.line },
-  ordersBack: { width: 34, height: 34, borderRadius: 17, backgroundColor: 'transparent' },
   ordersTitle: { color: colors.forest, fontSize: 21, marginTop: 0 },
   ordersSearch: { borderRadius: 24, borderColor: colors.line, backgroundColor: colors.white },
   ordersSearchInput: { color: colors.black },

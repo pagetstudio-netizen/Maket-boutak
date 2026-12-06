@@ -29,6 +29,7 @@ import { getSellerOrders } from './SellerFinanceScreens';
 import { getSellerAnalytics, getSellerAnalyticsRange, parseAnalyticsDate } from '../sellerAnalytics.mjs';
 import { SellerPage } from './SellerShared';
 import { EmptyStateIllustration } from '../ui';
+import { BackButton } from '../components/BackButton';
 
 const periodOptions = [
   ['today', 'Aujourd’hui'],
@@ -348,14 +349,7 @@ export default function SellerAnalyticsScreen({ navigation }) {
         <View style={s.fixedHeader}>
           <View style={s.header}>
             <View style={s.headerSide}>
-              <Pressable
-                style={s.headerBackButton}
-                onPress={() => navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Vendeur')}
-                accessibilityRole="button"
-                accessibilityLabel="Retour"
-              >
-                <Ionicons name="chevron-back" size={23} color="#525B56" />
-              </Pressable>
+              <BackButton onPress={() => navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Vendeur')} />
             </View>
             <Text style={s.headerTitle}>Statistiques</Text>
             <View style={s.headerActions}>
@@ -557,7 +551,6 @@ const s = StyleSheet.create({
   fixedHeader: { backgroundColor: colors.white, borderBottomWidth: 1, borderBottomColor: '#E4E6E5' },
   pageContent: { alignSelf: 'center', gap: 14, paddingBottom: 24 },
   header: { minHeight: 62, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 2 },
-  headerBackButton: { width: 38, height: 42, alignItems: 'flex-start', justifyContent: 'center' },
   headerSide: { width: 106, flexDirection: 'row', alignItems: 'center' },
   headerActions: { width: 106, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 3 },
   headerIconButton: { width: 32, height: 38, alignItems: 'center', justifyContent: 'center' },

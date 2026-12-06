@@ -18,6 +18,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { colors } from '../theme';
 import { useCart } from '../cart';
+import { BackButton } from '../components/BackButton';
 
 const authBlack = '#000000';
 const authGreen = '#13E875';
@@ -89,15 +90,11 @@ const Wrap = ({ title, sub, children, eyebrow, subtitleStyle, contentStyle }) =>
     <View style={h.screen}>
       <StatusBar style="light" />
       <View style={[h.hero, compact && h.heroCompact, { paddingTop: Math.max(compact ? 20 : 24, insets.top + 8) }]}>
-        <Pressable
+        <BackButton
           onPress={() => nav.goBack()}
           style={[h.back, { top: Math.max(68, insets.top + 8) }]}
-          accessibilityRole="button"
-          accessibilityLabel="Retour"
-          hitSlop={8}
-        >
-          <Ionicons name="arrow-back" size={20} color={colors.white} />
-        </Pressable>
+          color={colors.white}
+        />
         <Image
           source={require('../../assets/teko-auth-logo.png')}
           style={[h.logoImage, compact && h.logoImageCompact]}
@@ -471,7 +468,7 @@ const h = StyleSheet.create({
   screen: { flex: 1, backgroundColor: authBlack },
   hero: { minHeight: 200, alignItems: 'center', paddingBottom: 12 },
   heroCompact: { minHeight: 180, paddingBottom: 8 },
-  back: { position: 'absolute', left: 18, width: 42, height: 42, borderRadius: 21, borderWidth: 1, borderColor: '#26323B', backgroundColor: '#17232D', alignItems: 'center', justifyContent: 'center', zIndex: 2 },
+  back: { position: 'absolute', left: 18, zIndex: 2 },
   logoImage: { width: 185, height: 104, marginTop: 15 },
   logoImageCompact: { width: 160, height: 90, marginTop: 10 },
   tagline: { color: colors.white, fontSize: 13, fontWeight: '500', marginTop: 8 },

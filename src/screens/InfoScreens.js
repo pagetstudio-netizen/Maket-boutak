@@ -9,6 +9,7 @@ import { products, fcfa } from '../demo';
 import { useCart } from '../cart';
 import { EmptyStateIllustration, PCard, Row, Btn, SelectField, confirmAction } from '../ui';
 import { useClientTabScroll } from '../clientTabScroll';
+import { BackButton } from '../components/BackButton';
 
 const Empty = ({ icon, t }) => <View style={s.c}><Ionicons name={icon} size={60} color={colors.muted} /><Text style={{ color: colors.muted, marginTop: 10 }}>{t}</Text></View>;
 const Top = ({ t, children }) => <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.canvas }}><Text style={s.h1}>{t}</Text>{children}</SafeAreaView>;
@@ -154,9 +155,7 @@ export function SettingsScreen({ navigation }) {
     <View style={s.settingsRoot}>
       <SafeAreaView edges={['top']} style={s.settingsHeaderSafe}>
         <View style={s.settingsHeader}>
-          <Pressable onPress={() => navigation.goBack()} style={s.settingsBack} accessibilityRole="button" accessibilityLabel="Retour">
-            <Ionicons name="arrow-back" size={21} color={colors.white} />
-          </Pressable>
+          <BackButton onPress={() => navigation.goBack()} style={s.settingsBack} color={colors.white} />
           <Text style={s.settingsHeaderTitle}>Paramètres</Text>
           <View style={s.settingsBack} />
         </View>
@@ -314,9 +313,7 @@ export function ChangePasswordScreen({ navigation }) {
     <View style={s.passwordRoot}>
       <SafeAreaView edges={['top']} style={s.passwordHeaderSafe}>
         <View style={s.passwordHeader}>
-          <Pressable onPress={() => navigation.goBack()} style={s.passwordBack} accessibilityRole="button" accessibilityLabel="Retour">
-            <Ionicons name="arrow-back" size={21} color={colors.white} />
-          </Pressable>
+          <BackButton onPress={() => navigation.goBack()} style={s.passwordBack} color={colors.white} />
           <Text style={s.passwordHeaderTitle}>Modifier mon mot de passe</Text>
           <View style={s.passwordBack} />
         </View>
@@ -436,7 +433,7 @@ export function ProfileEditScreen({ navigation }) {
     </View>
     {!!error && <Text style={s.formError} accessibilityRole="alert">{error}</Text>}
     <View style={s.localNotice}><Ionicons name="information-circle-outline" size={19} color={colors.forest} /><Text style={s.localNoticeText}>Ces changements sont disponibles dans cette session et ne sont pas encore synchronisés en ligne.</Text></View>
-    {success ? <Btn light t="Terminer" icon="arrow-back" onPress={() => navigation.goBack()} /> : <Btn t="Enregistrer les modifications" icon="checkmark" onPress={save} />}
+    {success ? <Btn light t="Terminer" icon="chevron-back" onPress={() => navigation.goBack()} /> : <Btn t="Enregistrer les modifications" icon="checkmark" onPress={save} />}
   </ScrollView>;
 }
 

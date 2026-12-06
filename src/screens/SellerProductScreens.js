@@ -13,6 +13,7 @@ import { SellerField, SellerNotice, SellerPage, SellerSectionTitle } from './Sel
 import { calculateProductPrice, hasProductDiscount, productDiscountLabel } from '../productPricing';
 import { DIGITAL_PRODUCT_FORMATS, DIGITAL_STORE_CATEGORY, formatFileSize, validateDigitalFile } from '../digitalProducts.mjs';
 import { getShopProducts } from '../sellerShops.mjs';
+import { BackButton } from '../components/BackButton';
 
 const colorsList = [
   ['Noir', '#111827'], ['Blanc', '#E5E7EB'], ['Rouge', '#EF4444'], ['Bleu', '#3B82F6'],
@@ -397,14 +398,12 @@ export function SellerProductForm({ navigation, route }) {
 
   const productFormHeader = (
     <View style={s.formHeader}>
-      <Pressable
+      <BackButton
         onPress={() => navigation.canGoBack() ? navigation.goBack() : navigation.navigate('SellerProducts')}
         style={s.formBackButton}
-        accessibilityRole="button"
-        accessibilityLabel="Retour"
-      >
-        <Ionicons name="arrow-back" size={21} color={colors.forest} />
-      </Pressable>
+        color={colors.forest}
+        size={23}
+      />
       <View style={s.formHeaderCopy}>
         <Text style={s.formHeaderTitle}>{existing ? 'Modifier le produit' : 'Ajouter un produit'}</Text>
         <Text style={s.formHeaderSubtitle} numberOfLines={1}>{sv.shop?.name}</Text>
@@ -425,9 +424,7 @@ export function SellerProductForm({ navigation, route }) {
       <SellerPage navigation={navigation} active="products" pageBackground={colors.canvas} safeAreaEdges={['top', 'bottom']}>
         <View style={s.formContent}>
           <View style={s.formHeader}>
-            <Pressable onPress={() => navigation.goBack()} style={s.formBackButton} accessibilityRole="button" accessibilityLabel="Retour">
-              <Ionicons name="arrow-back" size={21} color={colors.forest} />
-            </Pressable>
+            <BackButton onPress={() => navigation.goBack()} style={s.formBackButton} color={colors.forest} size={23} />
             <Text style={s.formHeaderTitle}>Ajouter un produit</Text>
             <View style={s.headerButtonSpacer} />
           </View>
@@ -839,7 +836,7 @@ export function SellerProductForm({ navigation, route }) {
 const s = StyleSheet.create({
   formContent: { width: '100%', maxWidth: 760, alignSelf: 'center', gap: 13, paddingBottom: 26 },
   formHeader: { minHeight: 58, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 4 },
-  formBackButton: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 20, backgroundColor: '#E8EAED' },
+  formBackButton: { width: 38, height: 42, alignItems: 'flex-start', justifyContent: 'center' },
   formHeaderCopy: { flex: 1, minWidth: 0, alignItems: 'center', gap: 2 },
   formHeaderTitle: { color: '#202327', fontSize: 16, fontWeight: '800', textAlign: 'center' },
   formHeaderSubtitle: { maxWidth: '100%', color: colors.muted, fontSize: 10 },

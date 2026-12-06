@@ -12,3 +12,4 @@
 - [EAS package lock portability](eas-package-lock-portability.md) — check Expo package tarball URLs after Replit installs; EAS needs public registry URLs, not workspace-internal hosts.
 - [Seller analytics truthfulness](seller-analytics-truthfulness.md) — never invent seller visits, profit, countries, or income; show unavailable data until real records support it.
 - [Seller KYC approval](seller-kyc-workflow.md) — TEKO admin approval is planned; never collect identity documents locally or mark a seller verified without real approval.
+- [Consistent back navigation](back-navigation-control.md) — use the Statistics chevron for return controls across seller and client screens; keep action and scrolling arrows distinct.

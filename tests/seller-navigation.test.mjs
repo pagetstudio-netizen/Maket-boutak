@@ -12,6 +12,10 @@ const sellerSharedSource = readFileSync(new URL('../src/screens/SellerShared.js'
 const shopSource = readFileSync(new URL('../src/screens/SellerShopScreen.js', import.meta.url), 'utf8');
 const financeSource = readFileSync(new URL('../src/screens/SellerFinanceScreens.js', import.meta.url), 'utf8');
 const productFormSource = readFileSync(new URL('../src/screens/SellerProductScreens.js', import.meta.url), 'utf8');
+const analyticsSource = readFileSync(new URL('../src/screens/SellerAnalyticsScreen.js', import.meta.url), 'utf8');
+const backButtonSource = readFileSync(new URL('../src/components/BackButton.js', import.meta.url), 'utf8');
+const referralWalletSource = readFileSync(new URL('../src/screens/ReferralWalletScreen.js', import.meta.url), 'utf8');
+const authScreensSource = readFileSync(new URL('../src/screens/AuthScreens.js', import.meta.url), 'utf8');
 const checkoutSource = readFileSync(new URL('../src/screens/CheckoutScreen.js', import.meta.url), 'utf8');
 const cartScreenSource = readFileSync(new URL('../src/screens/CartScreen.js', import.meta.url), 'utf8');
 const ordersScreenSource = readFileSync(new URL('../src/screens/OrdersScreen.js', import.meta.url), 'utf8');
@@ -69,13 +73,16 @@ test('floating client tab capsule is light, inset and shrinks while a tab screen
   }
 });
 
-test('seller tools include personal information, locations and storage screens', () => {
+test('seller tools keep routes registered but remove the two requested menu entries', () => {
   for (const screen of ['SellerPersonalInfo', 'SellerLocations', 'SellerStorage', 'SellerShopDetails']) {
     assert.match(appSource, new RegExp(`<Stack\\.Screen name="${screen}"`));
   }
-  for (const screen of ['SellerPersonalInfo', 'SellerLocations', 'SellerStorage', 'SellerShopDetails']) {
+  for (const screen of ['SellerPersonalInfo', 'SellerLocations']) {
     assert.ok(sellerSharedSource.includes(screen), `${screen} should be reachable from the seller drawer`);
   }
+  assert.doesNotMatch(sellerSharedSource, /Compléter ma boutique|Stockage et médias/);
+  const tools = financeSource.match(/const toolLinks = \[([\s\S]*?)\n\];/)?.[1] || '';
+  assert.doesNotMatch(tools, /Compléter ma boutique|Stockage et médias/);
 });
 
 test('shop creation follows the seven-step TEKO flow and keeps physical addresses optional', () => {
@@ -87,6 +94,21 @@ test('shop creation follows the seven-step TEKO flow and keeps physical addresse
   assert.match(shopSource, /deliveryRates/);
   assert.match(shopSource, /locations: shop\?\.locations \|\| \[\]/);
   assert.doesNotMatch(shopSource, /requestForegroundPermissionsAsync/);
+  assert.doesNotMatch(shopSource, /VOTRE BOUTIQUE TEKO|s\.titleRow|s\.livePreview|s\.stepTitle|s\.stepSubtitle/);
+  assert.match(shopSource, /SHOP_SETUP_STEPS\.map/);
+  assert.match(shopSource, /storeCategoryOptions\.map/);
+});
+
+test('seller and client back controls share the Statistics chevron without changing forward arrows', () => {
+  assert.match(backButtonSource, /name="chevron-back"/);
+  assert.match(analyticsSource, /<BackButton onPress=/);
+  for (const source of [financeSource, productFormSource, profileScreenSource, referralWalletSource, authScreensSource]) {
+    assert.match(source, /BackButton/);
+    assert.doesNotMatch(source, /Ionicons name="arrow-back"/);
+  }
+  assert.match(homeSource, /categoriesAtEnd \? 'chevron-back' : 'chevron-forward'/);
+  assert.match(shopSource, /stepIndex === SHOP_SETUP_STEPS\.length - 1 \? \(shop \? 'Enregistrer' : 'Créer ma boutique'\) : 'Continuer'/);
+  assert.match(shopSource, /icon=\{stepIndex === 0 \? 'close-outline' : 'chevron-back'\}/);
 });
 
 test('seller orders can be searched by reference and delivery comes from product settings', () => {

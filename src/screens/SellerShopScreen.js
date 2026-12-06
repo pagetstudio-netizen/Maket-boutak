@@ -538,7 +538,7 @@ export function SellerShop({ navigation, route }) {
             <Btn
               light
               t={stepIndex === 0 ? 'Annuler' : 'Retour'}
-              icon={stepIndex === 0 ? 'close-outline' : 'arrow-back-outline'}
+              icon={stepIndex === 0 ? 'close-outline' : 'chevron-back'}
               onPress={() => stepIndex === 0 ? navigation.goBack() : moveToStep(stepIndex - 1)}
               style={s.actionButton}
             />
@@ -568,25 +568,6 @@ export function SellerShop({ navigation, route }) {
             <View key={step.title} style={[s.progressSegment, index <= stepIndex && s.progressActive]} />
           ))}
         </View>
-        <View style={s.titleRow}>
-          <View style={[s.titleIcon, { backgroundColor: `${selectedTheme.accentColor}20` }]}><Ionicons name={SHOP_SETUP_STEPS[stepIndex].icon} size={22} color={selectedTheme.primaryColor} /></View>
-          <View style={s.titleCopy}>
-            <Text style={s.stepTitle}>{SHOP_SETUP_STEPS[stepIndex].title}</Text>
-            <Text style={s.stepSubtitle}>{SHOP_SETUP_STEPS[stepIndex].subtitle}</Text>
-          </View>
-        </View>
-      </View>
-
-      <View style={s.livePreview}>
-        <View style={[s.logoPreview, { backgroundColor: logoColor }]}>
-          {logoUri ? <Image source={{ uri: logoUri }} style={s.logoImage} resizeMode="cover" /> : <Ionicons name={icon} size={21} color={colors.black} />}
-        </View>
-        <View style={s.previewCopy}>
-          <Text style={s.previewEyebrow}>VOTRE BOUTIQUE TEKO</Text>
-          <Text style={s.previewTitle} numberOfLines={1}>{name.trim() || 'Nom de la boutique'}</Text>
-          <Text style={s.previewSub} numberOfLines={1}>{selectedCategories.join(' · ') || 'Choisissez vos catégories'}</Text>
-        </View>
-        <View style={[s.themeDot, { backgroundColor: selectedTheme.accentColor }]} />
       </View>
 
       <Animated.View
@@ -616,19 +597,7 @@ const s = StyleSheet.create({
   progressRow: { flexDirection: 'row', gap: 4 },
   progressSegment: { flex: 1, height: 5, borderRadius: 4, backgroundColor: '#E9EAF0' },
   progressActive: { backgroundColor: '#276EF1' },
-  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 11, marginTop: 2 },
-  titleIcon: { width: 46, height: 46, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
-  titleCopy: { flex: 1, gap: 3 },
-  stepTitle: { color: colors.black, fontSize: 21, fontWeight: '900' },
-  stepSubtitle: { color: colors.muted, fontSize: 11, lineHeight: 16 },
-  livePreview: { flexDirection: 'row', alignItems: 'center', gap: 11, padding: 12, borderRadius: 17, backgroundColor: '#F8F8FA', borderWidth: 1, borderColor: '#ECECF0' },
-  logoPreview: { width: 46, height: 46, borderRadius: 15, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   logoImage: { width: '100%', height: '100%' },
-  previewCopy: { flex: 1, minWidth: 0, gap: 2 },
-  previewEyebrow: { color: '#276EF1', fontSize: 8, fontWeight: '900', letterSpacing: 0.8 },
-  previewTitle: { color: colors.black, fontSize: 14, fontWeight: '900' },
-  previewSub: { color: colors.muted, fontSize: 10 },
-  themeDot: { width: 12, height: 12, borderRadius: 6, borderWidth: 2, borderColor: colors.white },
   stepBody: { gap: 13 },
   sectionLead: { color: colors.muted, fontSize: 12, lineHeight: 18 },
   descriptionInput: { marginTop: 1 },

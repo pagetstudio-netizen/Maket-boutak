@@ -11,9 +11,7 @@ const drawerLinks = [
   ['wallet-outline', 'Historique des transactions', 'SellerWallet'],
   ['storefront-outline', 'Ma boutique', 'SellerShop'],
   ['location-outline', 'Localisations', 'SellerLocations'],
-  ['options-outline', 'Compléter ma boutique', 'SellerShopDetails'],
   ['cube-outline', 'Mes produits', 'SellerProducts'],
-  ['images-outline', 'Stockage et médias', 'SellerStorage'],
   ['stats-chart-outline', 'Statistiques', 'SellerAnalytics'],
   ['pricetag-outline', 'Codes de réduction', 'SellerCodes'],
   ['person-add-outline', 'Inviter des amis', 'Invite'],
@@ -27,9 +25,9 @@ const drawerLinks = [
 ];
 
 const drawerSections = [
-  { title: 'GESTION', links: drawerLinks.slice(0, 8) },
-  { title: 'OUTILS', links: drawerLinks.slice(8, 13) },
-  { title: 'AUTRES', links: drawerLinks.slice(13) },
+  { title: 'GESTION', links: drawerLinks.slice(0, 6) },
+  { title: 'OUTILS', links: drawerLinks.slice(6, 11) },
+  { title: 'AUTRES', links: drawerLinks.slice(11) },
 ];
 
 export function SellerPage({ children, navigation, active, user, shop, shops = [], onSelectShop, onAddShop, header, footer, pageBackground = colors.white, safeAreaEdges }) {

@@ -5,6 +5,7 @@ import { Pressable } from '../TekoPressable';
 import { Ionicons } from '@expo/vector-icons';
 import { useCart } from '../cart';
 import { colors } from '../theme';
+import { BackButton } from '../components/BackButton';
 import { fcfa } from '../demo';
 import {
   getReferralWalletSummary,
@@ -226,9 +227,7 @@ export default function ReferralWalletScreen({ navigation }) {
 function TopBar({ onBack }) {
   return (
     <View style={s.topBar}>
-      <Pressable onPress={onBack} style={s.backButton} accessibilityRole="button" accessibilityLabel="Retour">
-        <Ionicons name="arrow-back" size={21} color={colors.black} />
-      </Pressable>
+      <BackButton onPress={onBack} style={s.backButton} color={colors.black} />
       <Text style={s.topTitle}>Wallet TEKO</Text>
       <View style={s.backButton} />
     </View>

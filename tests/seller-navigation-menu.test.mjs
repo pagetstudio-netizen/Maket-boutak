@@ -10,9 +10,7 @@ const expectedLinks = [
   ['wallet-outline', 'Historique des transactions', 'SellerWallet'],
   ['storefront-outline', 'Ma boutique', 'SellerShop'],
   ['location-outline', 'Localisations', 'SellerLocations'],
-  ['options-outline', 'Compléter ma boutique', 'SellerShopDetails'],
   ['cube-outline', 'Mes produits', 'SellerProducts'],
-  ['images-outline', 'Stockage et médias', 'SellerStorage'],
   ['stats-chart-outline', 'Statistiques', 'SellerAnalytics'],
   ['pricetag-outline', 'Codes de réduction', 'SellerCodes'],
   ['person-add-outline', 'Inviter des amis', 'Invite'],
@@ -36,9 +34,9 @@ test('seller menu preserves every navigation button and destination in the same 
 
 test('seller menu groups existing links and keeps responsive drawer sizing and real icons', () => {
   assert.match(source, /const drawerSections = \[/);
-  assert.match(source, /drawerLinks\.slice\(0, 8\)/);
-  assert.match(source, /drawerLinks\.slice\(8, 13\)/);
-  assert.match(source, /drawerLinks\.slice\(13\)/);
+  assert.match(source, /drawerLinks\.slice\(0, 6\)/);
+  assert.match(source, /drawerLinks\.slice\(6, 11\)/);
+  assert.match(source, /drawerLinks\.slice\(11\)/);
   assert.match(source, /Math\.min\(width \* 0\.72, 420\)/);
   assert.match(source, /import \{ Ionicons \} from '@expo\/vector-icons'/);
   assert.match(source, /source=\{require\('\.\.\/\.\.\/assets\/teko-logo\.png'\)\}/);
