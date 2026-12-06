@@ -13,3 +13,5 @@
 - [Seller analytics truthfulness](seller-analytics-truthfulness.md) — never invent seller visits, profit, countries, or income; show unavailable data until real records support it.
 - [Seller KYC approval](seller-kyc-workflow.md) — TEKO admin approval is planned; never collect identity documents locally or mark a seller verified without real approval.
 - [Consistent back navigation](back-navigation-control.md) — use the Statistics chevron for return controls across seller and client screens; keep action and scrolling arrows distinct.
+- [Seller account shortcut](seller-account-shortcut.md) — keep a plain user icon in seller headers except Statistics, with Invite and Settings actions.
+- [Shop and product visibility](shop-product-visibility.md) — private shops disappear from public discovery and hide their products; each product keeps its own visibility setting.

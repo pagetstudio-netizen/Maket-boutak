@@ -40,8 +40,8 @@ test('product and shop profile pages use readable saved shop locations', () => {
   assert.equal(formatShopLocations([
     { address: 'Bè-Kpota', place: 'Lomé', region: 'Maritime' },
   ]), 'Bè-Kpota, Lomé, Maritime');
-  assert.match(product, /formatShopLocations\(sv\.shop\.locations, sv\.shop\.city\)/);
-  assert.match(shopProfile, /formatShopLocations\(sv\.shop\.locations, sv\.shop\.city\)/);
+  assert.match(product, /formatShopLocations\(productShop\.locations, productShop\.city\)/);
+  assert.match(shopProfile, /formatShopLocations\(sellerShop\.locations, sellerShop\.city\)/);
   assert.match(sellerLocations, /Location\.reverseGeocodeAsync\(coordinates\)/);
   assert.match(sellerLocations, /place: current\.place \|\| city/);
   assert.match(sellerLocations, /address: current\.address \|\| district/);

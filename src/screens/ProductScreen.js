@@ -12,17 +12,23 @@ import { hasProductDiscount, productDiscountLabel } from '../productPricing';
 import { getBuyerIdentity, getEligibleReviewOrder, getReceiptPendingOrder } from '../productReviews.mjs';
 import { DIGITAL_PRODUCT_FORMATS } from '../digitalProducts.mjs';
 import { formatShopLocations } from '../locationDisplay.mjs';
+import { getPublicSellerProducts } from '../sellerShops.mjs';
 
 export default function ProductScreen({ route, navigation }) {
   const { sv, favs, toggleFav, add, user, orders, productReviews, addProductReview } = useCart();
+  const sellerShopRecords = sv.shops?.length ? sv.shops : sv.shop ? [sv.shop] : [];
+  const publicSellerProducts = getPublicSellerProducts(sv.products || [], sellerShopRecords, sv.shop);
   const p = products.find((x) => x.id === route.params.id)
-    || (sv.products || []).find((item) => item.id === route.params.id && item.status === 'published');
-  const sel = p?.seller === 'me' && sv.shop
+    || publicSellerProducts.find((item) => item.id === route.params.id);
+  const productShop = p?.seller === 'me'
+    ? sellerShopRecords.find((item) => String(item.id) === String(p.shopId || sv.shop?.id))
+      || (sellerShopRecords.length === 1 ? sellerShopRecords[0] : null)
+    : null;
+  const sel = p?.seller === 'me' && productShop
     ? {
-      ...sv.shop,
-      id: 'me',
-      desc: sv.shop.description || sv.shop.desc,
-      city: formatShopLocations(sv.shop.locations, sv.shop.city),
+      ...productShop,
+      desc: productShop.description || productShop.desc,
+      city: formatShopLocations(productShop.locations, productShop.city),
       rating: 0,
     }
     : sellers.find((x) => x.id === p?.seller);

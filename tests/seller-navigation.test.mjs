@@ -9,6 +9,7 @@ const homeSource = readFileSync(new URL('../src/screens/HomeScreen.js', import.m
 const productDetailSource = readFileSync(new URL('../src/screens/ProductScreen.js', import.meta.url), 'utf8');
 const shopProfileSource = readFileSync(new URL('../src/screens/SellerProfileScreen.js', import.meta.url), 'utf8');
 const sellerSharedSource = readFileSync(new URL('../src/screens/SellerShared.js', import.meta.url), 'utf8');
+const uiSource = readFileSync(new URL('../src/ui.js', import.meta.url), 'utf8');
 const shopSource = readFileSync(new URL('../src/screens/SellerShopScreen.js', import.meta.url), 'utf8');
 const financeSource = readFileSync(new URL('../src/screens/SellerFinanceScreens.js', import.meta.url), 'utf8');
 const productFormSource = readFileSync(new URL('../src/screens/SellerProductScreens.js', import.meta.url), 'utf8');
@@ -33,6 +34,22 @@ test('seller pages keep the side drawer without a bottom seller navigation bar',
   assert.match(sellerPage, /drawerOpen/);
   assert.match(sellerPage, /drawerPanel/);
   assert.doesNotMatch(sellerPage, /SellerMenu|sellerBottomNav|sellerTabBar/);
+});
+
+test('seller headers show a neutral account shortcut except on analytics', () => {
+  assert.match(sellerSharedSource, /showSellerAccountMenu = true/);
+  assert.match(sellerSharedSource, /<SellerAccountTrigger onPress=\{\(\) => setAccountMenuOpen\(true\)\} \/>/);
+  assert.match(sellerSharedSource, /sellerAccountOnlyHeader/);
+  assert.doesNotMatch(sellerSharedSource, /sellerPageHeaderTitle|sellerPageHeaderCopy/);
+  assert.match(sellerSharedSource, /navigation\?\.navigate\('Invite'\)/);
+  assert.match(sellerSharedSource, /navigation\?\.navigate\('Settings'\)/);
+  assert.match(sellerSharedSource, /sellerAccountTrigger:.*backgroundColor: 'transparent'/);
+  assert.match(analyticsSource, /showSellerAccountMenu=\{false\}/);
+});
+
+test('closed selection and account menus do not leave hidden modal layers mounted', () => {
+  assert.match(uiSource, /\{visible && \(\s*<Modal\s+visible/);
+  assert.match(sellerSharedSource, /\{showAccountMenu && accountMenuOpen && \(\s*<Modal/);
 });
 
 test('client tabs float above the bottom and hide only the selected tab label', () => {

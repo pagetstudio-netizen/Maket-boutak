@@ -72,7 +72,7 @@ export const SHOP_DELIVERY_CITIES = [
 ];
 
 export function areShopDeliveryRatesValid(rates = []) {
-  return rates.every((rate) => {
+  return (Array.isArray(rates) ? rates : []).every((rate) => {
     const area = String(rate?.area || '').trim();
     const amount = String(rate?.amount ?? '').trim();
     if (!area && !amount) return true;
@@ -81,8 +81,45 @@ export function areShopDeliveryRatesValid(rates = []) {
   });
 }
 
+export function normalizeShopDeliveryAreas(areas, rates = []) {
+  const source = Array.isArray(areas)
+    ? areas
+    : (Array.isArray(rates) ? rates.map((rate) => rate?.area) : []);
+  return [...new Set(source
+    .filter((area) => typeof area === 'string' && area.trim())
+    .map((area) => area.trim()))];
+}
+
+export function normalizeShopDeliveryRateRows(rates = []) {
+  return (Array.isArray(rates) ? rates : [])
+    .filter((rate) => rate && typeof rate.area === 'string' && rate.area.trim())
+    .map((rate) => ({ ...rate, area: rate.area.trim(), amount: String(rate.amount ?? '') }));
+}
+
+export function toggleShopDeliveryAreaSelection(areas, rates, area) {
+  const selectedAreas = normalizeShopDeliveryAreas(areas);
+  if (typeof area !== 'string' || !area.trim()) {
+    return { areas: selectedAreas, rates: normalizeShopDeliveryRateRows(rates) };
+  }
+  const selectedArea = area.trim();
+  const nextAreas = selectedAreas.includes(selectedArea)
+    ? selectedAreas.filter((item) => item !== selectedArea)
+    : [...selectedAreas, selectedArea];
+  return {
+    areas: nextAreas,
+    rates: normalizeShopDeliveryRateRows(rates).filter((rate) => nextAreas.includes(rate.area)),
+  };
+}
+
+export function prepareShopDeliveryRates(areas, rates) {
+  const safeRates = normalizeShopDeliveryRateRows(rates);
+  return normalizeShopDeliveryAreas(areas).map((area) => (
+    safeRates.find((rate) => rate.area === area) || { area, amount: '' }
+  ));
+}
+
 export function normalizeShopDeliveryRates(rates = []) {
-  return rates
+  return (Array.isArray(rates) ? rates : [])
     .filter((rate) => String(rate?.area || '').trim() && String(rate?.amount ?? '').trim())
     .map((rate) => ({ area: String(rate.area).trim(), amount: Number(rate.amount) }));
 }

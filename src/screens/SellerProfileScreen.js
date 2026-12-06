@@ -18,21 +18,24 @@ import { colors } from '../theme';
 import { products, sellers } from '../demo';
 import { useCart } from '../cart';
 import { EmptyStateIllustration, ImagePreviewModal, PCard, Rating, SelectField } from '../ui';
-import { getShopProducts } from '../sellerShops.mjs';
+import { getShopProducts, isShopPublic, isSellerProductPublic } from '../sellerShops.mjs';
 import { formatShopLocations } from '../locationDisplay.mjs';
 
 export default function SellerProfileScreen({ route, navigation }) {
   const { sv, followedShops, toggleFollowShop, showActionFeedback } = useCart();
-  const requestedId = route.params?.id;
-  const isOwnShop = Boolean(sv.shop && (requestedId === sv.shop.id || requestedId === 'me'));
+  const requestedId = String(route.params?.id || '');
+  const sellerShop = (sv.shops || []).find((item) => String(item.id) === requestedId)
+    || (sv.shop && (requestedId === String(sv.shop.id) || requestedId === 'me') ? sv.shop : null);
+  const isOwnShop = Boolean(sellerShop);
   const x = isOwnShop
     ? {
-      ...sv.shop,
-      id: sv.shop.id,
-      desc: sv.shop.description || sv.shop.desc,
-      city: formatShopLocations(sv.shop.locations, sv.shop.city),
+      ...sellerShop,
+      id: sellerShop.id,
+      desc: sellerShop.description || sellerShop.desc,
+      city: formatShopLocations(sellerShop.locations, sellerShop.city),
     }
     : sellers.find((seller) => seller.id === requestedId);
+  const isPrivateShop = isOwnShop && !isShopPublic(sellerShop);
   const [category, setCategory] = useState('Tout');
   const [search, setSearch] = useState('');
   const [avatarFailed, setAvatarFailed] = useState(false);
@@ -44,10 +47,10 @@ export default function SellerProfileScreen({ route, navigation }) {
 
   const list = useMemo(
     () => isOwnShop
-      ? getShopProducts(sv.products, sv.shop?.id, Math.max(sv.shops?.length || 0, 1))
-        .filter((product) => product.status === 'published')
+      ? getShopProducts(sv.products, sellerShop?.id, Math.max(sv.shops?.length || 0, 1))
+        .filter((product) => isSellerProductPublic(product, sv.shops || [], sellerShop))
       : products.filter((product) => product.seller === x?.id),
-    [isOwnShop, sv.products, sv.shop?.id, sv.shops?.length, x?.id],
+    [isOwnShop, sv.products, sellerShop?.id, sellerShop?.status, sellerShop?.visibility, sv.shops, x?.id],
   );
   const categories = useMemo(
     () => ['Tout', ...new Set(list.map((product) => product.cat).filter(Boolean))],
@@ -131,7 +134,7 @@ export default function SellerProfileScreen({ route, navigation }) {
     }
   };
 
-  if (!x) {
+  if (!x || isPrivateShop) {
     return (
       <View style={s.notFound}>
         <Ionicons name="storefront-outline" size={36} color={colors.muted} />

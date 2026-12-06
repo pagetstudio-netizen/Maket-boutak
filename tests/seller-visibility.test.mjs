@@ -1,0 +1,72 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import {
+  getPublicSellerProducts,
+  getPublicSellerShops,
+  isSellerProductPublic,
+  isShopPublic,
+} from '../src/sellerShops.mjs';
+import { getSponsoredShopCards } from '../src/sponsoredShops.mjs';
+
+const categoryScreen = readFileSync(new URL('../src/screens/CategoryScreen.js', import.meta.url), 'utf8');
+const productScreen = readFileSync(new URL('../src/screens/ProductScreen.js', import.meta.url), 'utf8');
+const profileScreen = readFileSync(new URL('../src/screens/SellerProfileScreen.js', import.meta.url), 'utf8');
+const sellerScreen = readFileSync(new URL('../src/screens/SellerScreen.js', import.meta.url), 'utf8');
+const sellerProductsScreen = readFileSync(new URL('../src/screens/SellerProductScreens.js', import.meta.url), 'utf8');
+const cartSource = readFileSync(new URL('../src/cart.js', import.meta.url), 'utf8');
+
+const publicShop = { id: 'shop-1', name: 'Boutique publique', status: 'published' };
+const privateShop = { id: 'shop-2', name: 'Boutique privée', status: 'published', visibility: 'private' };
+
+test('published shops default to public while private and draft shops stay hidden', () => {
+  assert.equal(isShopPublic(publicShop), true);
+  assert.equal(isShopPublic(privateShop), false);
+  assert.equal(isShopPublic({ id: 'shop-3', status: 'draft' }), false);
+  assert.deepEqual(getPublicSellerShops([publicShop, privateShop, { id: 'shop-3', status: 'draft' }]), [publicShop]);
+});
+
+test('only published products from public shops appear to customers', () => {
+  const products = [
+    { id: 'public-product', shopId: publicShop.id, status: 'published' },
+    { id: 'private-product', shopId: publicShop.id, status: 'private' },
+    { id: 'hidden-shop-product', shopId: privateShop.id, status: 'published' },
+  ];
+  assert.deepEqual(getPublicSellerProducts(products, [publicShop, privateShop]), [products[0]]);
+  assert.equal(isSellerProductPublic(products[2], [publicShop, privateShop]), false);
+});
+
+test('legacy product without a shop id resolves only when there is one shop', () => {
+  const product = { id: 'legacy-product', seller: 'me', status: 'published' };
+  assert.equal(isSellerProductPublic(product, [publicShop]), true);
+  assert.equal(isSellerProductPublic(product, [publicShop, privateShop]), false);
+});
+
+test('private shops and their products are excluded from sponsored cards', () => {
+  const cards = getSponsoredShopCards({
+    campaigns: [],
+    sellerShops: [privateShop],
+    currentShop: privateShop,
+    sellerProducts: [{ id: 'hidden-product', shopId: privateShop.id, seller: 'me', status: 'published', sponsored: true }],
+  });
+  assert.deepEqual(cards, []);
+});
+
+test('public search and direct product and shop routes apply visibility checks', () => {
+  assert.match(categoryScreen, /getPublicSellerProducts/);
+  assert.match(categoryScreen, /getPublicSellerShops/);
+  assert.match(categoryScreen, /navigation\.navigate\('SellerProfile', \{ id: shop\.id \}\)/);
+  assert.match(productScreen, /getPublicSellerProducts/);
+  assert.match(profileScreen, /isPrivateShop/);
+});
+
+test('seller visibility is available on the dashboard and public status respects KYC', () => {
+  assert.match(sellerScreen, /shopIsPublic = shop\?\.status === 'published' && shop\.visibility !== 'private'/);
+  assert.match(sellerScreen, /if \(shop\?\.status === 'published'\) return updateShop\(\{ visibility: 'public' \}\)/);
+  assert.match(sellerScreen, /if \(hasVerifiedKyc\) return publishShop\(\)/);
+  assert.match(sellerScreen, /navigation\.navigate\('SellerKyc'\)/);
+  assert.match(sellerScreen, /Boutique privée/);
+  assert.match(sellerProductsScreen, /shopIsPublic && product\.status === 'published' \? 'Public' : 'Privé'/);
+  assert.match(cartSource, /status: 'private', updatedAt: new Date\(\)\.toISOString\(\)/);
+  assert.match(cartSource, /Votre boutique et ses produits ne sont plus visibles publiquement/);
+});

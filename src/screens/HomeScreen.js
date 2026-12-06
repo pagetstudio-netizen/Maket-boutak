@@ -9,6 +9,7 @@ import { useCart } from '../cart';
 import { icons } from '../icons';
 import { PCard } from '../ui';
 import { getNextCategoryScrollOffset, isCategoryScrollAtEnd } from '../categoryScroll.mjs';
+import { getPublicSellerProducts } from '../sellerShops.mjs';
 import { getSponsoredShopCards } from '../sponsoredShops.mjs';
 import SponsoredShopsSection from '../components/SponsoredShopsSection';
 import { useClientTabScroll } from '../clientTabScroll';
@@ -29,7 +30,8 @@ export default function HomeScreen({ navigation }) {
   const followedIds = sv.shop && followedShops.includes(sv.shop.id)
     ? [...followedShops, 'me']
     : followedShops;
-  const followedProducts = [...products, ...(sv.products || []).filter((product) => product.status === 'published')]
+  const publicSellerProducts = getPublicSellerProducts(sv.products || [], sv.shops || [], sv.shop);
+  const followedProducts = [...products, ...publicSellerProducts]
     .filter((product) => followedIds.includes(product.seller));
   const sponsoredShops = getSponsoredShopCards({
     campaigns: sv.ads || [],
@@ -75,7 +77,7 @@ export default function HomeScreen({ navigation }) {
             <Pressable onPress={submitSearch} accessibilityRole="button" accessibilityLabel="Lancer la recherche">
               <Ionicons name="search" size={20} color={colors.muted} />
             </Pressable>
-            <TextInput style={s.searchInput} value={q} onChangeText={setQ} placeholder="Rechercher un produit" placeholderTextColor={colors.muted} returnKeyType="search" onSubmitEditing={submitSearch} accessibilityLabel="Rechercher un produit" />
+            <TextInput style={s.searchInput} value={q} onChangeText={setQ} placeholder="Produit ou boutique" placeholderTextColor={colors.muted} returnKeyType="search" onSubmitEditing={submitSearch} accessibilityLabel="Rechercher un produit ou une boutique" />
             {!!q && <Pressable onPress={() => setQ('')} accessibilityRole="button" accessibilityLabel="Effacer la recherche"><Ionicons name="close-circle" size={19} color={colors.muted} /></Pressable>}
           </View>
           <Pressable style={s.avatar} onPress={goToAccount} accessibilityRole="button" accessibilityLabel={user ? 'Ouvrir mon compte' : 'Se connecter'}>

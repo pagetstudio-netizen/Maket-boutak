@@ -25,6 +25,7 @@ const deliveryOptions = ['À convenir', '24 à 48 h', '2 à 3 jours', '3 à 5 jo
 export function SellerProducts({ navigation }) {
   const { sv, deleteProduct, publishProduct, unpublishProduct, hasVerifiedKyc } = useCart();
   const products = getShopProducts(sv.products, sv.shop?.id, Math.max(sv.shops?.length || 0, 1));
+  const shopIsPublic = sv.shop?.status === 'published' && sv.shop.visibility !== 'private';
   const remove = (product) => confirmAction({
     title: 'Supprimer ce produit ?',
     message: `${product.name} sera retiré de votre liste de produits.`,
@@ -74,7 +75,7 @@ export function SellerProducts({ navigation }) {
                 {product.productType === 'digital' && <Text style={s.digitalProductMeta} numberOfLines={1}>Numérique · {product.digitalFile?.name || 'Fichier à vérifier'}</Text>}
                 {hasProductDiscount(product) && <Text style={s.productDiscountMeta}>{fcfa(product.oldPrice)} · {productDiscountLabel(product)}</Text>}
                 <Text style={[s.productMeta, product.status === 'published' && s.productPublished]}>
-                  Stock : {product.stock ?? product.qty ?? 0} · {product.status === 'published' ? 'Publié' : 'Brouillon'}
+                  Stock : {product.stock ?? product.qty ?? 0} · {shopIsPublic && product.status === 'published' ? 'Public' : 'Privé'}
                 </Text>
               </View>
               <Pressable

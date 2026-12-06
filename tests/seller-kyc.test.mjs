@@ -10,11 +10,12 @@ test('a seller shop stays private until the account has an actual KYC approval',
   assert.equal(canPublishSellerShop(shop, true), true);
 });
 
-test('a product can be public only inside an approved and published shop', () => {
+test('a product can be public only inside an approved and public shop', () => {
   const shop = { id: 'shop-1', status: 'published' };
   const product = { id: 'product-1', shopId: 'shop-1' };
   assert.equal(canPublishSellerProduct(shop, product, false), false);
   assert.equal(canPublishSellerProduct({ ...shop, status: 'draft' }, product, true), false);
+  assert.equal(canPublishSellerProduct({ ...shop, visibility: 'private' }, product, true), false);
   assert.equal(canPublishSellerProduct(shop, { ...product, shopId: 'shop-2' }, true), false);
   assert.equal(canPublishSellerProduct(shop, product, true), true);
 });

@@ -13,9 +13,13 @@ import { DIGITAL_STORE_CATEGORY } from '../digitalProducts.mjs';
 import {
   areShopDeliveryRatesValid,
   normalizeShopDeliveryRates,
+  normalizeShopDeliveryAreas,
+  normalizeShopDeliveryRateRows,
+  prepareShopDeliveryRates,
   SHOP_DELIVERY_CITIES,
   SHOP_SETUP_STEPS,
   SHOP_THEMES,
+  toggleShopDeliveryAreaSelection,
 } from '../sellerShopSetup.mjs';
 
 const logoIcons = [
@@ -51,9 +55,11 @@ export function SellerShop({ navigation, route }) {
   const [logoUri, setLogoUri] = useState(shop?.logo?.uri || shop?.logo?.image || '');
   const [themeId, setThemeId] = useState(shop?.theme?.id || 'teko');
   const [deliveryAreas, setDeliveryAreas] = useState(
-    Array.isArray(shop?.deliveryAreas) ? shop.deliveryAreas : (shop?.deliveryRates || []).map((rate) => rate.area).filter(Boolean),
+    () => normalizeShopDeliveryAreas(shop?.deliveryAreas, shop?.deliveryRates),
   );
-  const [deliveryRates, setDeliveryRates] = useState(Array.isArray(shop?.deliveryRates) ? shop.deliveryRates : []);
+  const [deliveryRates, setDeliveryRates] = useState(
+    () => normalizeShopDeliveryRateRows(shop?.deliveryRates),
+  );
   const [cityQuery, setCityQuery] = useState('');
   const [customCity, setCustomCity] = useState('');
   const [error, setError] = useState('');
@@ -77,11 +83,9 @@ export function SellerShop({ navigation, route }) {
 
   const toggleDeliveryArea = (area) => {
     setError('');
-    const next = deliveryAreas.includes(area)
-      ? deliveryAreas.filter((item) => item !== area)
-      : [...deliveryAreas, area];
-    setDeliveryAreas(next);
-    setDeliveryRates((rates) => rates.filter((rate) => next.includes(rate.area)));
+    const nextSelection = toggleShopDeliveryAreaSelection(deliveryAreas, deliveryRates, area);
+    setDeliveryAreas(nextSelection.areas);
+    setDeliveryRates(nextSelection.rates);
   };
 
   const addCustomCity = () => {
@@ -110,9 +114,7 @@ export function SellerShop({ navigation, route }) {
   };
 
   const prepareDeliveryRates = () => {
-    setDeliveryRates((current) => deliveryAreas.map((area) => (
-      current.find((rate) => rate.area === area) || { area, amount: '' }
-    )));
+    setDeliveryRates((current) => prepareShopDeliveryRates(deliveryAreas, current));
   };
 
   const pickLogo = async () => {

@@ -233,83 +233,85 @@ export function SelectField({
         </Text>
         <Ionicons name={disabled ? 'checkmark-circle' : 'chevron-down'} size={20} color={colors.muted} />
       </Pressable>
-      <Modal
-        visible={visible}
-        transparent
-        animationType="slide"
-        statusBarTranslucent
-        onRequestClose={close}
-      >
-        <View style={selectStyles.backdrop}>
-          <Pressable style={StyleSheet.absoluteFillObject} onPress={close} accessibilityLabel="Fermer la sélection" />
-          <View style={[selectStyles.sheet, { paddingBottom: Math.max(22, insets.bottom + 16) }]}>
-            <View style={selectStyles.handle} />
-            <View style={selectStyles.heading}>
-              <View style={selectStyles.headingCopy}>
-                <Text style={selectStyles.sheetTitle}>{label || 'Choisir une option'}</Text>
-                {multiple && <Text style={selectStyles.sheetSubtitle}>Sélectionnez une ou plusieurs options.</Text>}
+      {visible && (
+        <Modal
+          visible
+          transparent
+          animationType="slide"
+          statusBarTranslucent
+          onRequestClose={close}
+        >
+          <View style={selectStyles.backdrop}>
+            <Pressable style={StyleSheet.absoluteFillObject} onPress={close} accessibilityLabel="Fermer la sélection" />
+            <View style={[selectStyles.sheet, { paddingBottom: Math.max(22, insets.bottom + 16) }]}>
+              <View style={selectStyles.handle} />
+              <View style={selectStyles.heading}>
+                <View style={selectStyles.headingCopy}>
+                  <Text style={selectStyles.sheetTitle}>{label || 'Choisir une option'}</Text>
+                  {multiple && <Text style={selectStyles.sheetSubtitle}>Sélectionnez une ou plusieurs options.</Text>}
+                </View>
+                <Pressable onPress={close} style={selectStyles.close} accessibilityRole="button" accessibilityLabel="Fermer">
+                  <Ionicons name="close" size={21} color={colors.forest} />
+                </Pressable>
               </View>
-              <Pressable onPress={close} style={selectStyles.close} accessibilityRole="button" accessibilityLabel="Fermer">
-                <Ionicons name="close" size={21} color={colors.forest} />
-              </Pressable>
-            </View>
-            {searchable && (
-              <View style={selectStyles.search}>
-                <Ionicons name="search-outline" size={18} color={colors.muted} />
-                <TextInput
-                  value={query}
-                  onChangeText={setQuery}
-                  placeholder="Rechercher dans la liste"
-                  placeholderTextColor={colors.muted}
-                  style={selectStyles.searchInput}
-                  autoCapitalize="none"
-                  accessibilityLabel="Rechercher une option"
-                />
-              </View>
-            )}
-            <ScrollView style={selectStyles.options} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-              {visibleOptions.map((option) => {
-                const selected = (multiple ? draft : selectedValues).includes(option.value);
-                return (
-                  <Pressable
-                    key={String(option.value)}
-                    style={[selectStyles.option, selected && selectStyles.optionSelected, option.disabled && selectStyles.optionDisabled]}
-                    onPress={() => choose(option)}
-                    disabled={option.disabled}
-                    accessibilityRole={multiple ? 'checkbox' : 'radio'}
-                    accessibilityState={{ checked: multiple ? selected : undefined, selected: multiple ? undefined : selected, disabled: Boolean(option.disabled) }}
-                  >
-                    {!!option.color && <View style={[selectStyles.colorDot, { backgroundColor: option.color }]} />}
-                    {!!option.icon && <Ionicons name={option.icon} size={20} color={selected ? colors.forest : colors.muted} />}
-                    {!!option.image && <Image source={option.image} style={selectStyles.optionImage} resizeMode="contain" />}
-                    <View style={selectStyles.optionCopy}>
-                      <Text style={[selectStyles.optionLabel, selected && selectStyles.optionLabelSelected]}>{option.label}</Text>
-                      {!!option.description && <Text style={selectStyles.optionDescription}>{option.description}</Text>}
-                    </View>
-                    <Ionicons
-                      name={selected ? (multiple ? 'checkbox' : 'radio-button-on') : (multiple ? 'square-outline' : 'radio-button-off')}
-                      size={20}
-                      color={selected ? colors.forest : colors.muted}
-                    />
+              {searchable && (
+                <View style={selectStyles.search}>
+                  <Ionicons name="search-outline" size={18} color={colors.muted} />
+                  <TextInput
+                    value={query}
+                    onChangeText={setQuery}
+                    placeholder="Rechercher dans la liste"
+                    placeholderTextColor={colors.muted}
+                    style={selectStyles.searchInput}
+                    autoCapitalize="none"
+                    accessibilityLabel="Rechercher une option"
+                  />
+                </View>
+              )}
+              <ScrollView style={selectStyles.options} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+                {visibleOptions.map((option) => {
+                  const selected = (multiple ? draft : selectedValues).includes(option.value);
+                  return (
+                    <Pressable
+                      key={String(option.value)}
+                      style={[selectStyles.option, selected && selectStyles.optionSelected, option.disabled && selectStyles.optionDisabled]}
+                      onPress={() => choose(option)}
+                      disabled={option.disabled}
+                      accessibilityRole={multiple ? 'checkbox' : 'radio'}
+                      accessibilityState={{ checked: multiple ? selected : undefined, selected: multiple ? undefined : selected, disabled: Boolean(option.disabled) }}
+                    >
+                      {!!option.color && <View style={[selectStyles.colorDot, { backgroundColor: option.color }]} />}
+                      {!!option.icon && <Ionicons name={option.icon} size={20} color={selected ? colors.forest : colors.muted} />}
+                      {!!option.image && <Image source={option.image} style={selectStyles.optionImage} resizeMode="contain" />}
+                      <View style={selectStyles.optionCopy}>
+                        <Text style={[selectStyles.optionLabel, selected && selectStyles.optionLabelSelected]}>{option.label}</Text>
+                        {!!option.description && <Text style={selectStyles.optionDescription}>{option.description}</Text>}
+                      </View>
+                      <Ionicons
+                        name={selected ? (multiple ? 'checkbox' : 'radio-button-on') : (multiple ? 'square-outline' : 'radio-button-off')}
+                        size={20}
+                        color={selected ? colors.forest : colors.muted}
+                      />
+                    </Pressable>
+                  );
+                })}
+                {visibleOptions.length === 0 && <Text style={selectStyles.noResults}>Aucune option trouvée.</Text>}
+              </ScrollView>
+              {multiple && (
+                <View style={selectStyles.footer}>
+                  <Pressable onPress={close} style={selectStyles.cancelButton} accessibilityRole="button">
+                    <Text style={selectStyles.cancelText}>Annuler</Text>
                   </Pressable>
-                );
-              })}
-              {visibleOptions.length === 0 && <Text style={selectStyles.noResults}>Aucune option trouvée.</Text>}
-            </ScrollView>
-            {multiple && (
-              <View style={selectStyles.footer}>
-                <Pressable onPress={close} style={selectStyles.cancelButton} accessibilityRole="button">
-                  <Text style={selectStyles.cancelText}>Annuler</Text>
-                </Pressable>
-                <Pressable onPress={apply} style={selectStyles.applyButton} accessibilityRole="button">
-                  <Text style={selectStyles.applyText}>Confirmer{draft.length ? ` · ${draft.length}` : ''}</Text>
-                  <Ionicons name="checkmark" size={17} color={colors.white} />
-                </Pressable>
-              </View>
-            )}
+                  <Pressable onPress={apply} style={selectStyles.applyButton} accessibilityRole="button">
+                    <Text style={selectStyles.applyText}>Confirmer{draft.length ? ` · ${draft.length}` : ''}</Text>
+                    <Ionicons name="checkmark" size={17} color={colors.white} />
+                  </Pressable>
+                </View>
+              )}
+            </View>
           </View>
-        </View>
-      </Modal>
+        </Modal>
+      )}
     </>
   );
 }

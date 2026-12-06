@@ -1,3 +1,5 @@
+import { isShopPublic } from './sellerShops.mjs';
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export function isSponsoredCampaignActive(campaign, now = Date.now()) {
@@ -46,7 +48,7 @@ export function getSponsoredShopCards({
     if (campaign.shopId && entry.shopId && String(campaign.shopId) !== String(entry.shopId)) return;
     const shopRecord = shopsById.get(shopId);
     if (!shopId || !shopRecord) return;
-    if (shopRecord.isSellerShop && shopRecord.shop.status !== 'published') return;
+    if (shopRecord.isSellerShop && !isShopPublic(shopRecord.shop)) return;
     if (entry.isSellerProduct && entry.product.status !== 'published') return;
 
     const key = shopId;

@@ -3,10 +3,13 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import {
   areShopDeliveryRatesValid,
+  normalizeShopDeliveryAreas,
   normalizeShopDeliveryRates,
+  prepareShopDeliveryRates,
   SHOP_DELIVERY_CITIES,
   SHOP_SETUP_STEPS,
   SHOP_THEMES,
+  toggleShopDeliveryAreaSelection,
 } from '../src/sellerShopSetup.mjs';
 
 test('shop onboarding has seven distinct steps and keeps the name first', () => {
@@ -43,6 +46,26 @@ test('delivery tariffs accept explicit free delivery and reject incomplete or in
   );
 });
 
+test('selecting a delivery area keeps the onboarding state valid and removes its tariff when deselected', () => {
+  const selected = toggleShopDeliveryAreaSelection(
+    ['Lomé'],
+    [{ area: 'Lomé', amount: '1200' }, null, { area: 'Kara', amount: '' }],
+    'Kara',
+  );
+  assert.deepEqual(selected, {
+    areas: ['Lomé', 'Kara'],
+    rates: [{ area: 'Lomé', amount: '1200' }, { area: 'Kara', amount: '' }],
+  });
+
+  const deselected = toggleShopDeliveryAreaSelection(selected.areas, selected.rates, 'Lomé');
+  assert.deepEqual(deselected, {
+    areas: ['Kara'],
+    rates: [{ area: 'Kara', amount: '' }],
+  });
+  assert.deepEqual(normalizeShopDeliveryAreas(undefined, [null, { area: ' Kara ' }]), ['Kara']);
+  assert.deepEqual(prepareShopDeliveryRates(['Kara'], [null]), [{ area: 'Kara', amount: '' }]);
+});
+
 test('the form saves a selected theme, logo, delivery areas, and optional tariffs', async () => {
   const [form, profile] = await Promise.all([
     readFile(new URL('../src/screens/SellerShopScreen.js', import.meta.url), 'utf8'),
@@ -53,6 +76,7 @@ test('the form saves a selected theme, logo, delivery areas, and optional tariff
   assert.match(form, /theme: \{/);
   assert.match(form, /deliveryAreas,/);
   assert.match(form, /normalizeShopDeliveryRates\(deliveryRates\)/);
+  assert.match(form, /toggleShopDeliveryAreaSelection\(deliveryAreas, deliveryRates, area\)/);
   assert.match(profile, /themePrimary/);
   assert.match(profile, /themeAccent/);
 });

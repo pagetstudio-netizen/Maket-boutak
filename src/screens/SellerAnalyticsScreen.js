@@ -345,6 +345,7 @@ export default function SellerAnalyticsScreen({ navigation }) {
       active="more"
       pageBackground={colors.white}
       safeAreaEdges={['top', 'bottom']}
+      showSellerAccountMenu={false}
       header={(
         <View style={s.fixedHeader}>
           <View style={s.header}>

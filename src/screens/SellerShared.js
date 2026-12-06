@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { Animated, Image, Modal, ScrollView, Text, TextInput, View, StyleSheet, useWindowDimensions } from 'react-native';
 import { Pressable } from '../TekoPressable';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme';
 
@@ -30,12 +30,17 @@ const drawerSections = [
   { title: 'AUTRES', links: drawerLinks.slice(11) },
 ];
 
-export function SellerPage({ children, navigation, active, user, shop, shops = [], onSelectShop, onAddShop, header, footer, pageBackground = colors.white, safeAreaEdges }) {
+export function SellerPage({ children, navigation, active, user, shop, shops = [], onSelectShop, onAddShop, header, footer, pageBackground = colors.white, safeAreaEdges, showSellerAccountMenu = true }) {
   const { width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [shopPickerOpen, setShopPickerOpen] = useState(false);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const drawerX = useRef(new Animated.Value(-380)).current;
   const isDashboard = active === 'dashboard';
+  const resolvedSafeAreaEdges = safeAreaEdges || (isDashboard ? ['top', 'bottom'] : ['bottom']);
+  const hasTopSafeArea = resolvedSafeAreaEdges.includes('top');
+  const showAccountMenu = showSellerAccountMenu;
   const drawerWidth = Math.min(width * 0.72, 420);
   const navigationState = navigation?.getState?.();
   const currentRoute = navigationState?.routes?.[navigationState.index]?.name;
@@ -66,6 +71,11 @@ export function SellerPage({ children, navigation, active, user, shop, shops = [
       edges={safeAreaEdges || (isDashboard ? ['top', 'bottom'] : ['bottom'])}
       style={[s.pageRoot, { backgroundColor: pageBackground }]}
     >
+      {!isDashboard && showAccountMenu && (
+        <View style={[s.sellerAccountOnlyHeader, { paddingTop: hasTopSafeArea ? 8 : Math.max(8, insets.top) }]}>
+          <SellerAccountTrigger onPress={() => setAccountMenuOpen(true)} />
+        </View>
+      )}
       {isDashboard && (
         <View style={s.dashboardHeader}>
           <Pressable
@@ -107,6 +117,7 @@ export function SellerPage({ children, navigation, active, user, shop, shops = [
           >
             <Ionicons name="notifications-outline" size={21} color={colors.forest} />
           </Pressable>
+          {showAccountMenu && <SellerAccountTrigger onPress={() => setAccountMenuOpen(true)} />}
         </View>
       )}
       {header && <View style={s.customPageHeader}>{header}</View>}
@@ -118,6 +129,49 @@ export function SellerPage({ children, navigation, active, user, shop, shops = [
         {children}
       </ScrollView>
       {footer && <View style={[s.pageFooter, { backgroundColor: pageBackground }]}>{footer}</View>}
+      {showAccountMenu && accountMenuOpen && (
+        <Modal
+          visible
+          transparent
+          animationType="fade"
+          onRequestClose={() => setAccountMenuOpen(false)}
+        >
+          <View style={s.accountMenuOverlay}>
+            <Pressable
+              style={StyleSheet.absoluteFillObject}
+              onPress={() => setAccountMenuOpen(false)}
+              accessibilityRole="button"
+              accessibilityLabel="Fermer le menu utilisateur"
+            />
+            <View style={[s.accountMenuCard, { top: Math.max(72, insets.top + 64) }]}>
+              <Pressable
+                style={s.accountMenuItem}
+                onPress={() => {
+                  setAccountMenuOpen(false);
+                  navigation?.navigate('Invite');
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="Inviter des amis"
+              >
+                <Ionicons name="person-add-outline" size={20} color={colors.forest} />
+                <Text style={s.accountMenuLabel}>Inviter des amis</Text>
+              </Pressable>
+              <Pressable
+                style={s.accountMenuItem}
+                onPress={() => {
+                  setAccountMenuOpen(false);
+                  navigation?.navigate('Settings');
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="Paramètres"
+              >
+                <Ionicons name="settings-outline" size={20} color={colors.forest} />
+                <Text style={s.accountMenuLabel}>Paramètres</Text>
+              </Pressable>
+            </View>
+          </View>
+        </Modal>
+      )}
       {isDashboard && (
         <Modal
           visible={drawerOpen}
@@ -265,6 +319,22 @@ export function SellerPage({ children, navigation, active, user, shop, shops = [
   );
 }
 
+function SellerAccountTrigger({ onPress }) {
+  return (
+    <Pressable
+      style={s.sellerAccountTrigger}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel="Ouvrir le menu utilisateur"
+      accessibilityHint="Afficher les raccourcis vers Inviter des amis et Paramètres"
+      hitSlop={8}
+    >
+      <Ionicons name="person-outline" size={23} color={colors.forest} />
+      <Ionicons name="chevron-down" size={15} color={colors.forest} />
+    </Pressable>
+  );
+}
+
 export function SellerField({ label, style, ...props }) {
   const multiline = Boolean(props.multiline);
   return (
@@ -304,6 +374,12 @@ export function SellerSectionTitle({ children }) {
 const s = StyleSheet.create({
   pageRoot: { flex: 1, backgroundColor: colors.white },
   page: { padding: 16, gap: 14, paddingBottom: 26, flexGrow: 1 },
+  sellerAccountOnlyHeader: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', paddingHorizontal: 16, paddingBottom: 4, backgroundColor: colors.white },
+  sellerAccountTrigger: { minWidth: 45, height: 43, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 2, backgroundColor: 'transparent' },
+  accountMenuOverlay: { flex: 1, backgroundColor: 'rgba(18,24,21,0.12)' },
+  accountMenuCard: { position: 'absolute', right: 12, width: 224, paddingVertical: 6, borderRadius: 14, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white, elevation: 12, shadowColor: '#101814', shadowOffset: { width: 0, height: 5 }, shadowOpacity: 0.16, shadowRadius: 12 },
+  accountMenuItem: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 15 },
+  accountMenuLabel: { color: colors.black, fontSize: 14, fontWeight: '700' },
   customPageHeader: { paddingHorizontal: 16, backgroundColor: colors.white },
   pageFooter: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 12, borderTopWidth: 1, borderTopColor: colors.line },
   dashboardHeader: { flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 14, paddingVertical: 9, backgroundColor: colors.white, borderBottomWidth: 1, borderBottomColor: colors.line },

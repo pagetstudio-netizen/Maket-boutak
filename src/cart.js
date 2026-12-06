@@ -223,13 +223,14 @@ export function CartProvider({ children }) {
       : sv.shop ? [sv.shop] : [];
     const id = shop.id || createUniqueShopId(existingShops);
     const existingShop = existingShops.find((item) => item.id === id);
+    const requestedStatus = shop.status || existingShop?.status || 'draft';
+    const status = requestedStatus === 'published' && !hasVerifiedKyc ? 'draft' : requestedStatus;
     const draft = {
       ...shop,
       id,
       reference: shop.reference || id,
-      status: (shop.status || existingShop?.status) === 'published' && !hasVerifiedKyc
-        ? 'draft'
-        : shop.status || existingShop?.status || 'draft',
+      status,
+      visibility: shop.visibility || existingShop?.visibility || (status === 'published' ? 'public' : 'private'),
       createdAt: shop.createdAt || now,
       updatedAt: now,
     };
@@ -269,6 +270,15 @@ export function CartProvider({ children }) {
       );
       return false;
     }
+    if (patch?.visibility === 'public' && sv.shop.status !== 'published') {
+      showActionFeedback(
+        'Boutique non publiée',
+        'La boutique doit être publiée avant de pouvoir apparaître dans la marketplace.',
+        'storefront-outline',
+        'warning',
+      );
+      return false;
+    }
     setSv((current) => {
       if (!current.shop) return current;
       const updatedShop = { ...current.shop, ...patch, updatedAt: new Date().toISOString() };
@@ -278,7 +288,13 @@ export function CartProvider({ children }) {
       ));
       return { ...current, shop: updatedShop, shops };
     });
-    showActionFeedback('Boutique mise à jour', 'Les informations de la boutique ont été enregistrées.', 'storefront-outline');
+    if (patch?.visibility === 'private') {
+      showActionFeedback('Boutique passée en privé', 'Votre boutique et ses produits ne sont plus visibles publiquement.', 'eye-off-outline');
+    } else if (patch?.visibility === 'public') {
+      showActionFeedback('Boutique rendue publique', 'Votre boutique et ses produits publics apparaissent dans la marketplace.', 'eye-outline');
+    } else {
+      showActionFeedback('Boutique mise à jour', 'Les informations de la boutique ont été enregistrées.', 'storefront-outline');
+    }
     return true;
   };
   const publishShop = () => {
@@ -294,7 +310,7 @@ export function CartProvider({ children }) {
     const now = new Date().toISOString();
     setSv((current) => {
       if (!canPublishSellerShop(current.shop, hasVerifiedKyc)) return current;
-      const publishedShop = { ...current.shop, status: 'published', updatedAt: now };
+      const publishedShop = { ...current.shop, status: 'published', visibility: 'public', updatedAt: now };
       const currentShops = current.shops?.length ? current.shops : [current.shop];
       return {
         ...current,
@@ -310,7 +326,7 @@ export function CartProvider({ children }) {
     if (!canPublishSellerProduct(sv.shop, product, hasVerifiedKyc)) {
       showActionFeedback(
         'Publication indisponible',
-        'La boutique doit être publiée et l’identité du vendeur approuvée avant de rendre un produit public.',
+        'Votre boutique doit être publique et votre identité approuvée avant de rendre un produit public.',
         'shield-checkmark-outline',
         'warning',
       );
@@ -333,11 +349,11 @@ export function CartProvider({ children }) {
       ...current,
       products: current.products.map((item) => (
         item.id === id && item.shopId === current.shop?.id
-          ? { ...item, status: 'draft', updatedAt: new Date().toISOString() }
+          ? { ...item, status: 'private', updatedAt: new Date().toISOString() }
           : item
       )),
     }));
-    showActionFeedback('Produit retiré', 'Le produit est de nouveau enregistré en brouillon.', 'cube-outline');
+    showActionFeedback('Produit passé en privé', 'Le produit n’est plus visible par les clients.', 'eye-off-outline');
     return true;
   };
   const selectShop = (shopId) => {
@@ -375,7 +391,7 @@ export function CartProvider({ children }) {
       return {
         ...current,
         products: current.products.map((product) => product.id === id
-          ? { ...product, ...productPatch, status: 'draft', updatedAt: new Date().toISOString() }
+          ? { ...product, ...productPatch, status: existingProduct?.status === 'private' ? 'private' : 'draft', updatedAt: new Date().toISOString() }
           : product),
         digitalAssets,
       };
