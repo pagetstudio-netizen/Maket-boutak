@@ -10,6 +10,7 @@ import { CartProvider, useCart } from './src/cart';
 import { colors } from './src/theme';
 import { BackButton } from './src/components/BackButton';
 import NetworkBoundary from './src/components/NetworkBoundary';
+import { getAuthStartRoute } from './src/authStartRoute.mjs';
 import { ClientTabScrollProvider } from './src/clientTabScroll';
 import ClientTabBar from './src/ClientTabBar';
 import RoleScreen from './src/screens/RoleScreen';
@@ -33,6 +34,7 @@ import SupportScreen from './src/screens/SupportScreen';
 import InviteScreen from './src/screens/InviteScreen';
 import ContactScreen from './src/screens/ContactScreen';
 import ReferralWalletScreen from './src/screens/ReferralWalletScreen';
+import WelcomeScreen from './src/screens/WelcomeScreen';
 import { FavoritesScreen, OrdersScreen, NotificationsScreen, SettingsScreen, ChangePasswordScreen, ProfileEditScreen, LegalInfoScreen, ProfileScreen } from './src/screens/InfoScreens';
 
 const Stack = createNativeStackNavigator();
@@ -103,76 +105,86 @@ function Splash({ onDone }) {
     </View>
   );
 }
+function AppNavigation() {
+  const { user } = useCart();
+  const initialRouteName = getAuthStartRoute(user);
+  const sessionKey = user?.id ? `user-${user.id}` : 'anonymous';
+  return (
+    <NetworkBoundary>
+      <NavigationContainer key={sessionKey} linking={user ? linking : undefined}>
+        <StatusBar style="auto" />
+        <Stack.Navigator
+          initialRouteName={initialRouteName}
+          screenOptions={({ navigation, route }) => ({
+            headerBackVisible: false,
+            headerLeft: ({ canGoBack }) => {
+              if (!canGoBack || ['SellerTransactions', 'SellerAnalytics'].includes(route.name)) return null;
+              return <BackButton onPress={() => navigation.goBack()} />;
+            },
+          })}
+        >
+          <Stack.Screen name="Welcome" component={WelcomeScreen} options={{ headerShown: false }} />
+          <Stack.Screen name="Role" component={RoleScreen} options={{ headerShown: false }} />
+          <Stack.Screen name="Login" component={LoginScreen} options={NH} />
+          <Stack.Screen name="Register" component={RegisterScreen} options={NH} />
+          <Stack.Screen name="Forgot" component={ForgotScreen} options={NH} />
+          <Stack.Screen name="Client" component={ClientTabs} options={{ headerShown: false }} />
+          <Stack.Screen name="Favoris" component={FavoritesScreen} options={T('Mes favoris')} />
+          <Stack.Screen name="Category" component={CategoryScreen} options={T('Produits')} />
+          <Stack.Screen name="Product" component={ProductScreen} options={T('Détail du produit')} />
+          <Stack.Screen name="SellerProfile" component={SellerProfileScreen} options={T('Boutique')} />
+          <Stack.Screen name="Certification" component={SellerCert} options={T('Certification')} />
+          <Stack.Screen name="Checkout" component={CheckoutScreen} options={T('Commande')} />
+          <Stack.Screen name="Tracking" component={TrackingScreen} options={T('Suivi de livraison')} />
+          <Stack.Screen name="Notifications" component={NotificationsScreen} options={T('Notifications')} />
+          <Stack.Screen name="Support" component={SupportScreen} options={T('Assistance')} />
+          <Stack.Screen name="Settings" component={SettingsScreen} options={NH} />
+          <Stack.Screen name="ChangePassword" component={ChangePasswordScreen} options={NH} />
+          <Stack.Screen name="ProfileEdit" component={ProfileEditScreen} options={T('Modifier mon profil')} />
+          <Stack.Screen name="LegalInfo" component={LegalInfoScreen} options={({ route }) => T(route.params?.type === 'terms' ? 'Conditions d’utilisation' : 'À propos de TEKO')} />
+          <Stack.Screen
+            name="Invite"
+            component={InviteScreen}
+            options={{ presentation: 'transparentModal', headerShown: false, animation: 'fade', contentStyle: { backgroundColor: 'transparent' } }}
+          />
+          <Stack.Screen name="ReferralWallet" component={ReferralWalletScreen} options={NH} />
+          <Stack.Screen name="Contact" component={ContactScreen} options={T('Contact')} />
+          <Stack.Screen name="Vendeur" component={SellerScreen} options={{ headerShown: false }} />
+          <Stack.Screen name="SellerKyc" component={SellerKyc} options={NH} />
+          <Stack.Screen name="SellerShop" component={SellerShop} options={T('Ma boutique')} />
+          <Stack.Screen name="SellerShopDetails" component={SellerShopDetailsScreen} options={T('Compléter ma boutique')} />
+          <Stack.Screen name="SellerLocations" component={SellerLocationsScreen} options={T('Localisations')} />
+          <Stack.Screen name="SellerStorage" component={SellerStorageScreen} options={T('Stockage et médias')} />
+          <Stack.Screen name="SellerPersonalInfo" component={SellerPersonalInfoScreen} options={T('Informations personnelles')} />
+          <Stack.Screen name="SellerProducts" component={SellerProducts} options={T('Mes produits')} />
+          <Stack.Screen
+            name="SellerProductForm"
+            component={SellerProductForm}
+            options={{ headerShown: false }}
+          />
+          <Stack.Screen name="SellerAds" component={SellerAds} options={T('TEKO Ads')} />
+          <Stack.Screen name="SellerCodes" component={SellerCodes} options={T('Codes de réduction')} />
+          <Stack.Screen name="SellerReviews" component={SellerReviews} options={T('Avis clients')} />
+          <Stack.Screen name="SellerTransactions" component={SellerTransactions} options={NH} />
+          <Stack.Screen name="SellerWallet" component={SellerWallet} options={NH} />
+          <Stack.Screen name="SellerWithdrawal" component={SellerWithdrawal} options={NH} />
+          <Stack.Screen name="SellerWithdrawalAccount" component={SellerWithdrawalAccount} options={NH} />
+          <Stack.Screen name="SellerAnalytics" component={SellerAnalyticsScreen} options={NH} />
+          <Stack.Screen name="SellerTools" component={SellerTools} options={T('Menu vendeur')} />
+          <Stack.Screen name="Livreur" component={CourierScreen} options={T('Espace livreur')} />
+        </Stack.Navigator>
+      </NavigationContainer>
+    </NetworkBoundary>
+  );
+}
+
 export default function App() {
   const [ready, setReady] = useState(false);
   if (!ready) return <><StatusBar style="light" /><Splash onDone={() => setReady(true)} /></>;
   return (
     <SafeAreaProvider initialMetrics={initialWindowMetrics}>
       <CartProvider>
-        <NetworkBoundary>
-          <NavigationContainer linking={linking}>
-            <StatusBar style="auto" />
-            <Stack.Navigator
-              initialRouteName="Client"
-              screenOptions={({ navigation, route }) => ({
-                headerBackVisible: false,
-                headerLeft: ({ canGoBack }) => {
-                  if (!canGoBack || ['SellerTransactions', 'SellerAnalytics'].includes(route.name)) return null;
-                  return <BackButton onPress={() => navigation.goBack()} />;
-                },
-              })}
-            >
-            <Stack.Screen name="Role" component={RoleScreen} options={{ headerShown: false }} />
-            <Stack.Screen name="Login" component={LoginScreen} options={NH} />
-            <Stack.Screen name="Register" component={RegisterScreen} options={NH} />
-            <Stack.Screen name="Forgot" component={ForgotScreen} options={NH} />
-            <Stack.Screen name="Client" component={ClientTabs} options={{ headerShown: false }} />
-            <Stack.Screen name="Favoris" component={FavoritesScreen} options={T('Mes favoris')} />
-            <Stack.Screen name="Category" component={CategoryScreen} options={T('Produits')} />
-            <Stack.Screen name="Product" component={ProductScreen} options={T('Détail du produit')} />
-            <Stack.Screen name="SellerProfile" component={SellerProfileScreen} options={T('Boutique')} />
-            <Stack.Screen name="Certification" component={SellerCert} options={T('Certification')} />
-            <Stack.Screen name="Checkout" component={CheckoutScreen} options={T('Commande')} />
-            <Stack.Screen name="Tracking" component={TrackingScreen} options={T('Suivi de livraison')} />
-            <Stack.Screen name="Notifications" component={NotificationsScreen} options={T('Notifications')} />
-            <Stack.Screen name="Support" component={SupportScreen} options={T('Assistance')} />
-            <Stack.Screen name="Settings" component={SettingsScreen} options={NH} />
-            <Stack.Screen name="ChangePassword" component={ChangePasswordScreen} options={NH} />
-            <Stack.Screen name="ProfileEdit" component={ProfileEditScreen} options={T('Modifier mon profil')} />
-            <Stack.Screen name="LegalInfo" component={LegalInfoScreen} options={({ route }) => T(route.params?.type === 'terms' ? 'Conditions d’utilisation' : 'À propos de TEKO')} />
-            <Stack.Screen
-              name="Invite"
-              component={InviteScreen}
-              options={{ presentation: 'transparentModal', headerShown: false, animation: 'fade', contentStyle: { backgroundColor: 'transparent' } }}
-            />
-            <Stack.Screen name="ReferralWallet" component={ReferralWalletScreen} options={NH} />
-            <Stack.Screen name="Contact" component={ContactScreen} options={T('Contact')} />
-            <Stack.Screen name="Vendeur" component={SellerScreen} options={{ headerShown: false }} />
-            <Stack.Screen name="SellerKyc" component={SellerKyc} options={NH} />
-            <Stack.Screen name="SellerShop" component={SellerShop} options={T('Ma boutique')} />
-            <Stack.Screen name="SellerShopDetails" component={SellerShopDetailsScreen} options={T('Compléter ma boutique')} />
-            <Stack.Screen name="SellerLocations" component={SellerLocationsScreen} options={T('Localisations')} />
-            <Stack.Screen name="SellerStorage" component={SellerStorageScreen} options={T('Stockage et médias')} />
-            <Stack.Screen name="SellerPersonalInfo" component={SellerPersonalInfoScreen} options={T('Informations personnelles')} />
-            <Stack.Screen name="SellerProducts" component={SellerProducts} options={T('Mes produits')} />
-            <Stack.Screen
-              name="SellerProductForm"
-              component={SellerProductForm}
-              options={{ headerShown: false }}
-            />
-            <Stack.Screen name="SellerAds" component={SellerAds} options={T('TEKO Ads')} />
-            <Stack.Screen name="SellerCodes" component={SellerCodes} options={T('Codes de réduction')} />
-            <Stack.Screen name="SellerReviews" component={SellerReviews} options={T('Avis clients')} />
-            <Stack.Screen name="SellerTransactions" component={SellerTransactions} options={NH} />
-            <Stack.Screen name="SellerWallet" component={SellerWallet} options={NH} />
-            <Stack.Screen name="SellerWithdrawal" component={SellerWithdrawal} options={NH} />
-            <Stack.Screen name="SellerWithdrawalAccount" component={SellerWithdrawalAccount} options={NH} />
-            <Stack.Screen name="SellerAnalytics" component={SellerAnalyticsScreen} options={NH} />
-            <Stack.Screen name="SellerTools" component={SellerTools} options={T('Menu vendeur')} />
-            <Stack.Screen name="Livreur" component={CourierScreen} options={T('Espace livreur')} />
-            </Stack.Navigator>
-          </NavigationContainer>
-        </NetworkBoundary>
+        <AppNavigation />
       </CartProvider>
     </SafeAreaProvider>
   );
