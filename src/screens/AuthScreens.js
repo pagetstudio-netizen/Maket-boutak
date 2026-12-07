@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { Pressable } from '../TekoPressable';
 import { Ionicons } from '@expo/vector-icons';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -23,6 +24,7 @@ import { goBackOrNavigate } from '../navigation.mjs';
 
 const authBlack = '#000000';
 const authGreen = '#13E875';
+const isValidEmail = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value || '').trim());
 
 const authWindowHeight = Dimensions.get('window').height;
 const useCompactAuth = () => authWindowHeight < 780;
@@ -153,7 +155,7 @@ const Strength = ({ pass }) => {
 
 // Connexion Google simulée localement : aucun compte Google n'est contacté.
 const accounts = [['Kossi Mensah', 'kossi.mensah@gmail.com'], ['Afi Koffi', 'afi.koffi@gmail.com']];
-function GoogleButton({ navigation }) {
+function GoogleButton({ navigation, imageMode = false, style }) {
   const { loginGoogle } = useCart();
   const insets = useSafeAreaInsets();
   const compact = useCompactAuth();
@@ -162,13 +164,24 @@ function GoogleButton({ navigation }) {
   return (
     <>
       <Pressable
-        style={[g.btn, compact && g.btnCompact]}
+        style={[imageMode ? g.imageButton : g.btn, !imageMode && compact && g.btnCompact, style]}
         onPress={() => setOpen(true)}
         accessibilityRole="button"
-        accessibilityLabel="Continuer avec Google, choix local"
+        accessibilityLabel={imageMode ? 'Se connecter avec Google' : 'Continuer avec Google, choix local'}
       >
-        <Ionicons name="logo-google" size={19} color={colors.black} />
-        <Text style={g.btnText}>Continuer avec Google</Text>
+        {imageMode ? (
+          <Image
+            source={require('../../assets/google-sign-in-button.png')}
+            style={g.imageButtonAsset}
+            resizeMode="stretch"
+            accessibilityLabel="Se connecter avec Google"
+          />
+        ) : (
+          <>
+            <Ionicons name="logo-google" size={19} color={colors.black} />
+            <Text style={g.btnText}>Continuer avec Google</Text>
+          </>
+        )}
       </Pressable>
       <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
         <Pressable style={g.backdrop} onPress={() => setOpen(false)} feedback={false}>
@@ -200,6 +213,8 @@ const g = StyleSheet.create({
   btn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, minHeight: 66, borderRadius: 15, borderWidth: 1.5, borderColor: authBlack, backgroundColor: colors.white },
   btnCompact: { minHeight: 54 },
   btnText: { color: authBlack, fontWeight: '800', fontSize: 16 },
+  imageButton: { padding: 0, borderWidth: 0, borderRadius: 0, backgroundColor: 'transparent' },
+  imageButtonAsset: { width: '100%', height: '100%' },
   backdrop: { flex: 1, backgroundColor: 'rgba(12,26,20,0.48)', justifyContent: 'flex-end' },
   sheet: { backgroundColor: colors.canvas, paddingHorizontal: 22, paddingTop: 12, paddingBottom: 24, borderTopLeftRadius: 23, borderTopRightRadius: 23 },
   grip: { width: 38, height: 4, borderRadius: 9, backgroundColor: '#D3D9D0', alignSelf: 'center', marginBottom: 18 },
@@ -216,56 +231,105 @@ const g = StyleSheet.create({
 
 export function LoginScreen({ navigation }) {
   const { login } = useCart();
-  const compact = useCompactAuth();
-  const [phone, setPhone] = useState('');
+  const [email, setEmail] = useState('');
   const [pass, setPass] = useState('');
   const [err, setErr] = useState('');
   const submit = () => {
-    const user = login(phone.trim(), pass);
-    user ? home(navigation, user.role) : setErr('Numéro ou mot de passe incorrect.');
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!isValidEmail(normalizedEmail)) {
+      setErr('Saisissez une adresse e-mail valide.');
+      return;
+    }
+    const user = login(normalizedEmail, pass);
+    user ? home(navigation, user.role) : setErr('Adresse e-mail ou mot de passe incorrect.');
   };
   return (
-    <Wrap title="Connexion">
-      <View style={[s.loginSpacer, compact && s.loginSpacerCompact]} />
-      <Field
-        icon="call-outline"
-        placeholder="Numéro de téléphone"
-        keyboardType="phone-pad"
-        autoComplete="tel"
-        textContentType="telephoneNumber"
-        returnKeyType="next"
-        value={phone}
-        onChangeText={(value) => { setPhone(value); setErr(''); }}
+    <View style={s.loginScreen}>
+      <StatusBar hidden />
+      <Image
+        source={require('../../assets/auth-login-background.png')}
+        style={[StyleSheet.absoluteFill, { width: '100%', height: '100%' }]}
+        resizeMode="stretch"
+        pointerEvents="none"
+        accessible={false}
       />
-      <Field
-        icon="lock-closed-outline"
-        placeholder="Mot de passe"
+
+      <Text style={s.loginTitle}>Se connecter</Text>
+
+      <Text style={s.loginEmailLabel}>Address email</Text>
+      <TextInput
+        style={s.loginEmailInput}
+        placeholder="Saisissez votre mail"
+        placeholderTextColor="#777777"
+        value={email}
+        onChangeText={(value) => { setEmail(value); setErr(''); }}
+        keyboardType="email-address"
+        autoComplete="email"
+        textContentType="emailAddress"
+        autoCapitalize="none"
+        autoCorrect={false}
+        returnKeyType="next"
+        accessibilityLabel="Address email"
+      />
+
+      <Text style={s.loginPasswordLabel}>Mot de passe</Text>
+      <TextInput
+        style={s.loginPasswordInput}
+        placeholder="Saisissez votre mot de passe"
+        placeholderTextColor="#777777"
+        value={pass}
+        onChangeText={(value) => { setPass(value); setErr(''); }}
         secureTextEntry
         autoComplete="current-password"
         textContentType="password"
+        autoCapitalize="none"
         returnKeyType="done"
-        value={pass}
-        onChangeText={(value) => { setPass(value); setErr(''); }}
         onSubmitEditing={submit}
+        accessibilityLabel="Mot de passe"
       />
-      {!!err && <Text style={s.error} accessibilityRole="alert">{err}</Text>}
-      <AuthButton t="Se connecter" onPress={submit} style={s.loginSubmit} />
-      <Divider style={compact ? s.loginDividerCompact : s.loginDivider} />
-      <GoogleButton navigation={navigation} />
+
       <Pressable
-        style={[s.loginForgot, compact && s.loginForgotCompact]}
+        style={s.loginForgot}
         onPress={() => navigation.navigate('Forgot')}
         accessibilityRole="button"
       >
-        <Text style={s.link}>Mot de passe oublié ?</Text>
+        <Text style={s.loginForgotText}>Mot de passe oublié ?</Text>
       </Pressable>
-      <View style={[s.signupPrompt, compact && s.signupPromptCompact]}>
-        <Text style={s.signupText}>Pas de compte ?</Text>
-        <Pressable onPress={() => navigation.navigate('Register')} accessibilityRole="button">
-          <Text style={s.signupLink}>S’inscrire</Text>
-        </Pressable>
+
+      {!!err && <Text style={s.loginError} accessibilityRole="alert">{err}</Text>}
+
+      <Pressable style={s.loginSubmit} onPress={submit} accessibilityRole="button">
+        <Svg pointerEvents="none" style={StyleSheet.absoluteFill} viewBox="0 0 400 50" preserveAspectRatio="none">
+          <Defs>
+            <LinearGradient id="tekoLoginButton" x1="0" y1="0" x2="1" y2="0">
+              <Stop offset="0%" stopColor="#061B07" />
+              <Stop offset="100%" stopColor="#20B87D" />
+            </LinearGradient>
+          </Defs>
+          <Rect width="400" height="50" rx="12" fill="url(#tekoLoginButton)" />
+        </Svg>
+        <Text style={s.loginSubmitText}>Se connecter</Text>
+      </Pressable>
+
+      <Pressable
+        style={s.loginSignup}
+        onPress={() => navigation.navigate('Register')}
+        accessibilityRole="button"
+        accessibilityLabel="Vous n'avez pas de compte ? Inscrivez-vous ici"
+      >
+        <Text style={s.loginSignupText}>
+          Vous n&apos;avez pas de compte ? <Text style={s.loginSignupLink}>Inscrivez-vous ici</Text>
+        </Text>
+      </Pressable>
+
+      <View style={s.loginDivider}>
+        <View style={s.loginDividerLine} />
+        <Text style={s.loginDividerText}>ou</Text>
+        <View style={s.loginDividerLine} />
       </View>
-    </Wrap>
+
+      <GoogleButton navigation={navigation} imageMode style={s.loginGoogleButton} />
+    </View>
   );
 }
 
@@ -286,6 +350,7 @@ export function RegisterScreen({ navigation }) {
   const [step, setStep] = useState(0);
   const [role, setRole] = useState('Client');
   const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [referralCode, setReferralCode] = useState('');
   const [pass, setPass] = useState('');
@@ -293,13 +358,22 @@ export function RegisterScreen({ navigation }) {
   const [err, setErr] = useState('');
   const next = () => {
     setErr('');
-    if (step === 1 && (!name.trim() || phone.trim().length < 8)) return setErr('Nom et téléphone (8 chiffres minimum) requis.');
+    if (step === 1 && (!name.trim() || !isValidEmail(email) || phone.trim().length < 8)) {
+      return setErr('Nom, adresse e-mail valide et téléphone (8 chiffres minimum) requis.');
+    }
     if (step === 2) {
       if (pass.length < 6) return setErr('Mot de passe : 6 caractères minimum.');
       if (pass !== pass2) return setErr('Les mots de passe ne correspondent pas.');
       const referral = checkReferralCode(referralCode);
       if (!referral.ok) return setErr(referral.error);
-      if (!register({ name: name.trim(), phone: phone.trim(), pass, role, referralCode: referralCode.trim() })) return setErr('Ce numéro est déjà utilisé.');
+      if (!register({
+        name: name.trim(),
+        email: email.trim().toLowerCase(),
+        phone: phone.trim(),
+        pass,
+        role,
+        referralCode: referralCode.trim(),
+      })) return setErr('Cette adresse e-mail ou ce numéro est déjà utilisé.');
       if (role === 'Vendeur') {
         navigation.reset({ index: 0, routes: [{ name: 'SellerKyc', params: { entry: 'signup' } }] });
         return;
@@ -355,6 +429,15 @@ export function RegisterScreen({ navigation }) {
             autoComplete="name"
             value={name}
             onChangeText={(value) => { setName(value); setErr(''); }}
+          />
+          <Field
+            icon="mail-outline"
+            placeholder="Adresse e-mail"
+            keyboardType="email-address"
+            textContentType="emailAddress"
+            autoComplete="email"
+            value={email}
+            onChangeText={(value) => { setEmail(value); setErr(''); }}
           />
           <Field
             icon="call-outline"
@@ -424,28 +507,28 @@ export function RegisterScreen({ navigation }) {
 
 export function ForgotScreen({ navigation }) {
   const { resetPass } = useCart();
-  const [phone, setPhone] = useState('');
+  const [email, setEmail] = useState('');
   const [pass, setPass] = useState('');
   const [msg, setMsg] = useState('');
   const submit = () => {
     if (pass.length < 6) return setMsg('Mot de passe trop court.');
-    resetPass(phone.trim(), pass) ? goBackOrNavigate(navigation, 'Login') : setMsg('Numéro inconnu.');
+    resetPass(email.trim().toLowerCase(), pass) ? goBackOrNavigate(navigation, 'Login') : setMsg('Adresse e-mail inconnue.');
   };
   return (
     <Wrap
       title="Mot de passe oublié"
-      sub="Saisissez votre numéro et choisissez un mot de passe d’au moins 6 caractères."
+      sub="Saisissez votre adresse e-mail et choisissez un mot de passe d’au moins 6 caractères."
       eyebrow="RÉCUPÉRATION DU COMPTE"
       backFallback="Login"
     >
       <Field
-        icon="call-outline"
-        placeholder="Numéro de téléphone"
-        keyboardType="phone-pad"
-        autoComplete="tel"
-        textContentType="telephoneNumber"
-        value={phone}
-        onChangeText={(value) => { setPhone(value); setMsg(''); }}
+        icon="mail-outline"
+        placeholder="Adresse e-mail"
+        keyboardType="email-address"
+        autoComplete="email"
+        textContentType="emailAddress"
+        value={email}
+        onChangeText={(value) => { setEmail(value); setMsg(''); }}
       />
       <Field
         icon="lock-closed-outline"
@@ -485,6 +568,24 @@ const h = StyleSheet.create({
 });
 
 const s = StyleSheet.create({
+  loginScreen: { flex: 1, overflow: 'hidden', backgroundColor: '#0E250B' },
+  loginTitle: { position: 'absolute', top: '18.5%', left: '1.6%', width: '100%', color: colors.white, textAlign: 'center', fontSize: 36, lineHeight: 43, fontWeight: '600' },
+  loginEmailLabel: { position: 'absolute', top: '33.7%', left: '13.4%', color: colors.white, fontSize: 17, lineHeight: 22, fontWeight: '700' },
+  loginEmailInput: { position: 'absolute', top: '36.6%', left: '10.9%', width: '78%', height: '5.0%', minHeight: 40, paddingHorizontal: 13, borderRadius: 12, backgroundColor: colors.white, color: authBlack, fontSize: 18, fontWeight: '700' },
+  loginPasswordLabel: { position: 'absolute', top: '45.7%', left: '12.5%', color: colors.white, fontSize: 16, lineHeight: 22, fontWeight: '700' },
+  loginPasswordInput: { position: 'absolute', top: '48.0%', left: '10.3%', width: '77.3%', height: '5.0%', minHeight: 40, paddingHorizontal: 13, borderRadius: 12, backgroundColor: colors.white, color: authBlack, fontSize: 18, fontWeight: '700' },
+  loginForgot: { position: 'absolute', top: '53.3%', right: '11.5%', minHeight: 26, justifyContent: 'center' },
+  loginForgotText: { color: colors.white, fontSize: 18, fontWeight: '500', textAlign: 'right' },
+  loginError: { position: 'absolute', top: '56.4%', left: '10.9%', width: '78.2%', color: '#FFE4E4', fontSize: 12, lineHeight: 16, textAlign: 'center' },
+  loginSubmit: { position: 'absolute', top: '58.9%', left: '10.9%', width: '78%', height: '4.3%', minHeight: 38, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderRadius: 12 },
+  loginSubmitText: { color: colors.white, fontSize: 25, lineHeight: 31, fontWeight: '600' },
+  loginSignup: { position: 'absolute', top: '65.0%', left: '8%', width: '90%', alignItems: 'center', justifyContent: 'center', minHeight: 28 },
+  loginSignupText: { color: colors.white, fontSize: 16.7, lineHeight: 20, fontWeight: '500', textAlign: 'center' },
+  loginSignupLink: { fontWeight: '700' },
+  loginDivider: { position: 'absolute', top: '70.8%', left: '5.3%', width: '91.6%', flexDirection: 'row', alignItems: 'center', gap: 6 },
+  loginDividerLine: { height: 2, flex: 1, backgroundColor: colors.white },
+  loginDividerText: { color: colors.white, fontSize: 20, lineHeight: 30, fontWeight: '700' },
+  loginGoogleButton: { position: 'absolute', top: '73.4%', left: '15.8%', width: '66.7%', height: '9.2%', minHeight: 0, alignItems: 'center', justifyContent: 'center' },
   t: { margin: 0, color: authBlack, fontSize: 32, fontWeight: '900', letterSpacing: -0.8, lineHeight: 38 },
   f: { width: '100%', minHeight: 68, flexDirection: 'row', alignItems: 'center', gap: 11, paddingHorizontal: 16, borderWidth: 1, borderColor: '#F2F3F5', borderRadius: 16, backgroundColor: '#F2F3F5' },
   fCompact: { minHeight: 60, paddingHorizontal: 13, gap: 9 },
@@ -496,21 +597,10 @@ const s = StyleSheet.create({
   authButtonLight: { backgroundColor: authGreen },
   authButtonText: { flexShrink: 1, color: authGreen, textAlign: 'center', fontSize: 17, fontWeight: '800' },
   authButtonLightText: { color: authBlack },
-  loginSpacer: { height: 16 },
-  loginSpacerCompact: { height: 4 },
   divider: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 10, marginBottom: 10 },
   dividerCompact: { marginTop: 4, marginBottom: 4 },
-  loginSubmit: { marginTop: 4 },
-  loginDivider: { marginTop: 13, marginBottom: 17 },
-  loginDividerCompact: { marginTop: 5, marginBottom: 6 },
-  loginForgot: { marginTop: 5 },
-  loginForgotCompact: { marginTop: 0 },
   rule: { height: 1, flex: 1, backgroundColor: '#E2E3E6' },
   link: { minHeight: 36, paddingVertical: 7, textAlign: 'center', color: authBlack, fontSize: 15, fontWeight: '800' },
-  signupPrompt: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingVertical: 12 },
-  signupPromptCompact: { paddingVertical: 8 },
-  signupText: { color: authBlack, fontSize: 15, fontWeight: '700' },
-  signupLink: { color: authBlack, fontSize: 15, fontWeight: '900' },
   error: { margin: 0, padding: 9, borderRadius: 9, color: '#9B3539', backgroundColor: '#F8E9E6', fontSize: 12, lineHeight: 17 },
   strength: { flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: -4 },
   strengthBar: { height: 4, flex: 1, borderRadius: 8 },

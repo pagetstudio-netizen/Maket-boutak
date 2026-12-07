@@ -39,7 +39,7 @@ export function CartProvider({ children }) {
   const [referralTransactions, setReferralTransactions] = useState([]);
   const [orderReports, setOrderReports] = useState([]);
   const [user, setUser] = useState(null);
-  const [users, setUsers] = useState([{ id: 'local-demo-client', name: 'Client TEKO', phone: '90000000', pass: 'demo123', role: 'Client' }]);
+  const [users, setUsers] = useState([{ id: 'local-demo-client', name: 'Client TEKO', email: 'client@demo.invalid', phone: '90000000', pass: 'demo123', role: 'Client' }]);
   const [settings, setSettings] = useState({ notifications: true, promotions: true });
   const [, bump] = useState(0);
   const [actionDialog, setActionDialog] = useState(null);
@@ -595,16 +595,27 @@ export function CartProvider({ children }) {
   };
   const total = items.reduce((s, i) => s + i.p.price * i.q, 0);
   const count = items.reduce((s, i) => s + i.q, 0);
-  const login = (phone, pass) => {
-    const account = users.find((x) => x.phone === phone && x.pass === pass);
+  const login = (email, pass) => {
+    const normalizedEmail = String(email || '').trim().toLowerCase();
+    const account = users.find((x) => String(x.email || '').trim().toLowerCase() === normalizedEmail && x.pass === pass);
     if (account) {
       setUser(account);
       showActionFeedback('Connexion réussie', `Bienvenue ${account.name}.`, 'log-in-outline');
-    } else showActionFeedback('Connexion impossible', 'Vérifiez votre numéro et votre mot de passe.', 'alert-circle-outline', 'error');
+    } else showActionFeedback('Connexion impossible', 'Vérifiez votre adresse e-mail et votre mot de passe.', 'alert-circle-outline', 'error');
     return account;
   };
   const register = (account) => {
-    if (users.some((x) => x.phone === account.phone)) {
+    const email = String(account.email || '').trim().toLowerCase();
+    const phone = String(account.phone || '').trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      showActionFeedback('Adresse e-mail invalide', 'Saisissez une adresse e-mail valide pour créer votre compte.', 'alert-circle-outline', 'error');
+      return null;
+    }
+    if (users.some((x) => String(x.email || '').trim().toLowerCase() === email)) {
+      showActionFeedback('Adresse e-mail déjà utilisée', 'Connectez-vous ou essayez avec une autre adresse e-mail.', 'alert-circle-outline', 'error');
+      return null;
+    }
+    if (phone && users.some((x) => x.phone === phone)) {
       showActionFeedback('Numéro déjà utilisé', 'Connectez-vous ou essayez avec un autre numéro.', 'alert-circle-outline', 'error');
       return null;
     }
@@ -616,8 +627,10 @@ export function CartProvider({ children }) {
     const { referralCode, ...accountDetails } = account;
     const newAccount = {
       ...accountDetails,
+      email,
+      phone,
       id: account.id || `user-${Date.now()}`,
-      inviteCode: generateUniqueReferralCode(account.name, account.phone, users),
+      inviteCode: generateUniqueReferralCode(account.name, email, users),
       referredBy: referral.referrer?.id || null,
     };
     setUsers((list) => [...list, newAccount]);
@@ -625,12 +638,13 @@ export function CartProvider({ children }) {
     showActionFeedback('Compte créé', 'Votre compte TEKO est prêt.', 'person-add-outline');
     return newAccount;
   };
-  const resetPass = (phone, pass) => {
-    if (!users.some((x) => x.phone === phone)) {
-      showActionFeedback('Numéro introuvable', 'Aucun compte ne correspond à ce numéro.', 'alert-circle-outline', 'error');
+  const resetPass = (email, pass) => {
+    const normalizedEmail = String(email || '').trim().toLowerCase();
+    if (!users.some((x) => String(x.email || '').trim().toLowerCase() === normalizedEmail)) {
+      showActionFeedback('Adresse e-mail introuvable', 'Aucun compte ne correspond à cette adresse e-mail.', 'alert-circle-outline', 'error');
       return false;
     }
-    setUsers((list) => list.map((x) => x.phone === phone ? { ...x, pass } : x));
+    setUsers((list) => list.map((x) => String(x.email || '').trim().toLowerCase() === normalizedEmail ? { ...x, pass } : x));
     showActionFeedback('Mot de passe modifié', 'Vous pouvez maintenant vous connecter.', 'lock-closed-outline');
     return true;
   };
@@ -650,12 +664,13 @@ export function CartProvider({ children }) {
     return true;
   };
   const loginGoogle = ({ name, email }) => {
-    const existing = users.find((x) => x.email === email);
+    const normalizedEmail = String(email || '').trim().toLowerCase();
+    const existing = users.find((x) => String(x.email || '').trim().toLowerCase() === normalizedEmail);
     const u = existing
-      ? { ...existing, id: existing.id || `user-${Date.now()}`, inviteCode: existing.inviteCode || generateUniqueReferralCode(name, email, users) }
-      : { id: `user-${Date.now()}`, name, email, phone: '', pass: '', role: 'Client', provider: 'google', inviteCode: generateUniqueReferralCode(name, email, users), referredBy: null };
-    setUsers((list) => list.some((x) => x.email === email)
-      ? list.map((account) => account.email === email ? u : account)
+      ? { ...existing, id: existing.id || `user-${Date.now()}`, inviteCode: existing.inviteCode || generateUniqueReferralCode(name, normalizedEmail, users) }
+      : { id: `user-${Date.now()}`, name, email: normalizedEmail, phone: '', pass: '', role: 'Client', provider: 'google', inviteCode: generateUniqueReferralCode(name, normalizedEmail, users), referredBy: null };
+    setUsers((list) => list.some((x) => String(x.email || '').trim().toLowerCase() === normalizedEmail)
+      ? list.map((account) => String(account.email || '').trim().toLowerCase() === normalizedEmail ? u : account)
       : [...list, u]);
     setUser(u);
     showActionFeedback('Connexion réussie', `Bienvenue ${u.name}.`, 'logo-google');
