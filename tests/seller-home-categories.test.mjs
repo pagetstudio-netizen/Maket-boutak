@@ -9,6 +9,10 @@ const icons = readFileSync(new URL('../src/icons.js', import.meta.url), 'utf8');
 const shopForm = readFileSync(new URL('../src/screens/SellerShopScreen.js', import.meta.url), 'utf8');
 const productForm = readFileSync(new URL('../src/screens/SellerProductScreens.js', import.meta.url), 'utf8');
 
+test('customer home search uses the requested prompt', () => {
+  assert.match(home, /placeholder="Que cherchez-vous \?"/);
+});
+
 test('customer home sizes category tiles for five visible items per row', () => {
   assert.match(home, /const categoryItemWidth = \(width - 32\) \/ 5/);
   assert.match(home, /horizontal/);

@@ -77,7 +77,7 @@ export default function HomeScreen({ navigation }) {
             <Pressable onPress={submitSearch} accessibilityRole="button" accessibilityLabel="Lancer la recherche">
               <Ionicons name="search" size={20} color={colors.muted} />
             </Pressable>
-            <TextInput style={s.searchInput} value={q} onChangeText={setQ} placeholder="Produit ou boutique" placeholderTextColor={colors.muted} returnKeyType="search" onSubmitEditing={submitSearch} accessibilityLabel="Rechercher un produit ou une boutique" />
+            <TextInput style={s.searchInput} value={q} onChangeText={setQ} placeholder="Que cherchez-vous ?" placeholderTextColor={colors.muted} returnKeyType="search" onSubmitEditing={submitSearch} accessibilityLabel="Rechercher un produit ou une boutique" />
             {!!q && <Pressable onPress={() => setQ('')} accessibilityRole="button" accessibilityLabel="Effacer la recherche"><Ionicons name="close-circle" size={19} color={colors.muted} /></Pressable>}
           </View>
           <Pressable style={s.avatar} onPress={goToAccount} accessibilityRole="button" accessibilityLabel={user ? 'Ouvrir mon compte' : 'Se connecter'}>
