@@ -28,6 +28,7 @@ const isValidEmail = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value |
 
 const authWindowHeight = Dimensions.get('window').height;
 const useCompactAuth = () => authWindowHeight < 780;
+const useShortLoginLayout = () => authWindowHeight < 950;
 
 // Authentification locale : aucun SMS n'est envoyé et rien n'est stocké en ligne.
 const Field = ({ icon, secureTextEntry, onFocus, onBlur, ...props }) => {
@@ -231,6 +232,7 @@ const g = StyleSheet.create({
 
 export function LoginScreen({ navigation }) {
   const { login } = useCart();
+  const shortLayout = useShortLoginLayout();
   const [email, setEmail] = useState('');
   const [pass, setPass] = useState('');
   const [err, setErr] = useState('');
@@ -256,7 +258,7 @@ export function LoginScreen({ navigation }) {
 
       <Text style={s.loginTitle}>Se connecter</Text>
 
-      <Text style={s.loginEmailLabel}>Address email</Text>
+      <Text style={[s.loginEmailLabel, shortLayout && s.loginEmailLabelShort]}>Address email</Text>
       <TextInput
         style={s.loginEmailInput}
         placeholder="Saisissez votre mail"
@@ -272,7 +274,7 @@ export function LoginScreen({ navigation }) {
         accessibilityLabel="Address email"
       />
 
-      <Text style={s.loginPasswordLabel}>Mot de passe</Text>
+      <Text style={[s.loginPasswordLabel, shortLayout && s.loginPasswordLabelShort]}>Mot de passe</Text>
       <TextInput
         style={s.loginPasswordInput}
         placeholder="Saisissez votre mot de passe"
@@ -306,7 +308,7 @@ export function LoginScreen({ navigation }) {
               <Stop offset="100%" stopColor="#20B87D" />
             </LinearGradient>
           </Defs>
-          <Rect width="400" height="50" rx="12" fill="url(#tekoLoginButton)" />
+          <Rect width="400" height="50" rx="10" fill="url(#tekoLoginButton)" />
         </Svg>
         <Text style={s.loginSubmitText}>Se connecter</Text>
       </Pressable>
@@ -571,13 +573,15 @@ const s = StyleSheet.create({
   loginScreen: { flex: 1, overflow: 'hidden', backgroundColor: '#0E250B' },
   loginTitle: { position: 'absolute', top: '18.5%', left: '1.6%', width: '100%', color: colors.white, textAlign: 'center', fontSize: 36, lineHeight: 43, fontWeight: '600' },
   loginEmailLabel: { position: 'absolute', top: '33.7%', left: '13.4%', color: colors.white, fontSize: 17, lineHeight: 22, fontWeight: '700' },
+  loginEmailLabelShort: { top: '33.5%' },
   loginEmailInput: { position: 'absolute', top: '36.6%', left: '10.9%', width: '78%', height: '5.0%', minHeight: 40, paddingHorizontal: 13, borderRadius: 12, backgroundColor: colors.white, color: authBlack, fontSize: 18, fontWeight: '700' },
   loginPasswordLabel: { position: 'absolute', top: '45.7%', left: '12.5%', color: colors.white, fontSize: 16, lineHeight: 22, fontWeight: '700' },
+  loginPasswordLabelShort: { top: '45.1%' },
   loginPasswordInput: { position: 'absolute', top: '48.0%', left: '10.3%', width: '77.3%', height: '5.0%', minHeight: 40, paddingHorizontal: 13, borderRadius: 12, backgroundColor: colors.white, color: authBlack, fontSize: 18, fontWeight: '700' },
   loginForgot: { position: 'absolute', top: '53.3%', right: '11.5%', minHeight: 26, justifyContent: 'center' },
   loginForgotText: { color: colors.white, fontSize: 18, fontWeight: '500', textAlign: 'right' },
   loginError: { position: 'absolute', top: '56.4%', left: '10.9%', width: '78.2%', color: '#FFE4E4', fontSize: 12, lineHeight: 16, textAlign: 'center' },
-  loginSubmit: { position: 'absolute', top: '58.9%', left: '10.9%', width: '78%', height: '4.3%', minHeight: 38, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderRadius: 12 },
+  loginSubmit: { position: 'absolute', top: '58.9%', left: '10.9%', width: '78%', height: '4.3%', minHeight: 38, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderRadius: 10 },
   loginSubmitText: { color: colors.white, fontSize: 25, lineHeight: 31, fontWeight: '600' },
   loginSignup: { position: 'absolute', top: '65.0%', left: '8%', width: '90%', alignItems: 'center', justifyContent: 'center', minHeight: 28 },
   loginSignupText: { color: colors.white, fontSize: 16.7, lineHeight: 20, fontWeight: '500', textAlign: 'center' },

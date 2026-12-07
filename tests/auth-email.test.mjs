@@ -8,12 +8,17 @@ const googleButton = new URL('../assets/google-sign-in-button.png', import.meta.
 
 test('login screen matches the email-first reference copy and layout', () => {
   assert.match(auth, /<Text style=\{s\.loginTitle\}>Se connecter<\/Text>/);
-  assert.match(auth, /<Text style=\{s\.loginEmailLabel\}>Address email<\/Text>/);
+  assert.match(auth, /<Text style=\{\[s\.loginEmailLabel, shortLayout && s\.loginEmailLabelShort\]\}>Address email<\/Text>/);
   assert.match(auth, /placeholder="Saisissez votre mail"/);
   assert.match(auth, /placeholder="Saisissez votre mot de passe"/);
   assert.match(auth, /Vous n&apos;avez pas de compte \? <Text style=\{s\.loginSignupLink\}>Inscrivez-vous ici<\/Text>/);
   assert.match(auth, /<Text style=\{s\.loginDividerText\}>ou<\/Text>/);
   assert.match(auth, /imageMode style=\{s\.loginGoogleButton\}/);
+  assert.match(auth, /const useShortLoginLayout = \(\) => authWindowHeight < 950/);
+  assert.match(auth, /loginEmailLabelShort: \{ top: '33\.5%' \}/);
+  assert.match(auth, /loginPasswordLabelShort: \{ top: '45\.1%' \}/);
+  assert.match(auth, /<Rect width="400" height="50" rx="10"/);
+  assert.match(auth, /loginSubmit: \{[^}]*borderRadius: 10/);
 });
 
 test('email is the credential for login, registration, and password reset', () => {
