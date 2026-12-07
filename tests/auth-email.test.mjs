@@ -19,6 +19,8 @@ test('login screen matches the email-first reference copy and layout', () => {
   assert.match(auth, /loginPasswordLabelShort: \{ top: '45\.1%' \}/);
   assert.match(auth, /loginForgot: \{[^}]*top: '55\.1%'/);
   assert.match(auth, /loginSignup: \{[^}]*top: '66\.2%', left: '0%', width: '100%'/);
+  assert.match(auth, /loginDivider: \{[^}]*top: '72\.3%'/);
+  assert.match(auth, /loginGoogleButton: \{[^}]*top: '74\.9%'/);
   assert.match(auth, /<Rect width="400" height="50" rx="10"/);
   assert.match(auth, /loginSubmit: \{[^}]*borderRadius: 10/);
 });
