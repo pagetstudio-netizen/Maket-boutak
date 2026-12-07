@@ -1,5 +1,5 @@
 import React from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { Image, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { StatusBar } from 'expo-status-bar';
 import { Pressable } from '../TekoPressable';
@@ -14,6 +14,11 @@ const colors = {
 };
 
 export default function WelcomeScreen({ navigation }) {
+  const { width, height } = useWindowDimensions();
+  const buttonHeight = Math.max(38, height * 0.05);
+  const buttonTop = Math.max(height * 0.79, width * 1.54 + 8);
+  const buttonBottom = `${Math.max(3, Math.min(16, ((height - buttonTop - buttonHeight) / height) * 100))}%`;
+
   return (
     <View style={styles.screen}>
       <StatusBar hidden />
@@ -47,10 +52,10 @@ export default function WelcomeScreen({ navigation }) {
       />
 
       <Pressable
-        style={styles.startButton}
-        onPress={() => navigation.navigate('Login')}
+        style={[styles.startButton, { bottom: buttonBottom }]}
+        onPress={() => navigation.replace('Vendeur')}
         accessibilityRole="button"
-        accessibilityLabel="Allons-y, ouvrir l’authentification"
+        accessibilityLabel="Allons-y, ouvrir le tableau de bord vendeur"
       >
         <Text style={styles.startButtonText}>allons-y</Text>
       </Pressable>

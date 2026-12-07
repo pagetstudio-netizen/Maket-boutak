@@ -20,6 +20,7 @@ test('dashboard shows available and TEKO-held funds from the verified seller led
   assert.match(dashboard, /Solde disponible/);
   assert.match(dashboard, /shop\?\.reference \|\| shop\?\.id/);
   assert.match(dashboard, /Réf\. boutique/);
+  assert.match(dashboard, /\{Boolean\(shopReference\) && <Ionicons name="copy-outline"/);
   assert.match(dashboard, /setBalanceHidden/);
   assert.match(dashboard, /Clipboard\.setStringAsync\(shopReference\)/);
 });

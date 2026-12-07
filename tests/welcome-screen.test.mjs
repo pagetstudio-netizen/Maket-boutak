@@ -11,7 +11,7 @@ test('unauthenticated users start on welcome and signed-in users start at their 
   assert.equal(getAuthStartRoute({ role: 'unknown' }), 'Client');
 });
 
-test('welcome screen preserves the reference copy, colors, curves, and login action', async () => {
+test('welcome screen preserves the reference copy, colors, curves, and dashboard action', async () => {
   const [screen, app] = await Promise.all([
     readFile(new URL('../src/screens/WelcomeScreen.js', import.meta.url), 'utf8'),
     readFile(new URL('../App.js', import.meta.url), 'utf8'),
@@ -22,13 +22,14 @@ test('welcome screen preserves the reference copy, colors, curves, and login act
   assert.match(screen, /commande en quelques gestes ou crée ta/);
   assert.match(screen, /boutique en ligne\./);
   assert.match(screen, />allons-y<\/Text>/);
-  assert.match(screen, /navigation\.navigate\('Login'\)/);
+  assert.match(screen, /navigation\.replace\('Vendeur'\)/);
   assert.match(screen, /#02CA39/);
   assert.match(screen, /#FF5202/);
   assert.match(screen, /#D25D56/);
   assert.match(screen, /welcome-shopper\.png/);
   assert.match(screen, /top: '16\.5%', left: '4%', width: '62%'/);
   assert.match(screen, /right: '2\.7%',\s*bottom: '16%',\s*width: '38%'/);
+  assert.match(screen, /Math\.max\(height \* 0\.79, width \* 1\.54 \+ 8\)/);
   assert.match(screen, /width: '61%', height: '61%'/);
   assert.match(screen, /resizeMode="stretch"/);
   assert.match(app, /initialRouteName=\{initialRouteName\}/);

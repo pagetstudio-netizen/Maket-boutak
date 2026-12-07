@@ -199,7 +199,7 @@ export default function SellerScreen({ navigation }) {
           <Text style={s.shopIdText} numberOfLines={1}>
             Réf. boutique : {shopReference ? `${shopReference.slice(0, 15)}${shopReference.length > 15 ? '…' : ''}` : '—'}
           </Text>
-          {shopReference && <Ionicons name="copy-outline" size={16} color={colors.white} />}
+          {Boolean(shopReference) && <Ionicons name="copy-outline" size={16} color={colors.white} />}
         </Pressable>
       </View>
 
