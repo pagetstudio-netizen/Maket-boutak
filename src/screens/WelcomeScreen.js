@@ -53,9 +53,9 @@ export default function WelcomeScreen({ navigation }) {
 
       <Pressable
         style={[styles.startButton, { bottom: buttonBottom }]}
-        onPress={() => navigation.replace('Vendeur')}
+        onPress={() => navigation.replace('Client')}
         accessibilityRole="button"
-        accessibilityLabel="Allons-y, ouvrir le tableau de bord vendeur"
+        accessibilityLabel="Allons-y, ouvrir le tableau de bord client"
       >
         <Text style={styles.startButtonText}>allons-y</Text>
       </Pressable>

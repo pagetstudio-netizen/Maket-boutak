@@ -22,7 +22,7 @@ test('welcome screen preserves the reference copy, colors, curves, and dashboard
   assert.match(screen, /commande en quelques gestes ou crée ta/);
   assert.match(screen, /boutique en ligne\./);
   assert.match(screen, />allons-y<\/Text>/);
-  assert.match(screen, /navigation\.replace\('Vendeur'\)/);
+  assert.match(screen, /navigation\.replace\('Client'\)/);
   assert.match(screen, /#02CA39/);
   assert.match(screen, /#FF5202/);
   assert.match(screen, /#D25D56/);
