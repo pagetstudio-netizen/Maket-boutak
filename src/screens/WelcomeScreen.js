@@ -22,8 +22,6 @@ export default function WelcomeScreen({ navigation }) {
         style={StyleSheet.absoluteFill}
         viewBox="0 0 700 1400"
         preserveAspectRatio="none"
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
       >
         <Path d="M0 0H700V324C530 170 220 150 0 173Z" fill={colors.green} />
         <Path d="M0 1008C85 1100 335 1168 700 949V1400H0Z" fill={colors.green} />
