@@ -17,8 +17,8 @@ test('login screen matches the email-first reference copy and layout', () => {
   assert.match(auth, /const useShortLoginLayout = \(\) => authWindowHeight < 950/);
   assert.match(auth, /loginEmailLabelShort: \{ top: '33\.5%' \}/);
   assert.match(auth, /loginPasswordLabelShort: \{ top: '45\.1%' \}/);
-  assert.match(auth, /loginForgot: \{[^}]*top: '54\.3%'/);
-  assert.match(auth, /loginSignup: \{[^}]*top: '65\.8%'/);
+  assert.match(auth, /loginForgot: \{[^}]*top: '55\.1%'/);
+  assert.match(auth, /loginSignup: \{[^}]*top: '66\.2%', left: '0%', width: '100%'/);
   assert.match(auth, /<Rect width="400" height="50" rx="10"/);
   assert.match(auth, /loginSubmit: \{[^}]*borderRadius: 10/);
 });
