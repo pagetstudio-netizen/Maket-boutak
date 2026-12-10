@@ -14,5 +14,5 @@ test('unauthenticated users start at login and signed-in users start at their ro
 test('welcome screen is no longer registered in the app', async () => {
   const app = await readFile(new URL('../App.js', import.meta.url), 'utf8');
   assert.match(app, /name="Login" component=\{LoginScreen\}/);
-  assert.doesNotMatch(app, /WelcomeScreen|name="Welcome"/);
+  assert.doesNotMatch(app, /WelcomeScreen|name="Welcome"|RoleScreen|name="Role"/);
 });

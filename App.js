@@ -13,7 +13,6 @@ import NetworkBoundary from './src/components/NetworkBoundary';
 import { getAuthStartRoute } from './src/authStartRoute.mjs';
 import { ClientTabScrollProvider } from './src/clientTabScroll';
 import ClientTabBar from './src/ClientTabBar';
-import RoleScreen from './src/screens/RoleScreen';
 import HomeScreen from './src/screens/HomeScreen';
 import CartScreen from './src/screens/CartScreen';
 import TrackingScreen from './src/screens/TrackingScreen';
@@ -122,7 +121,6 @@ function AppNavigation() {
             },
           })}
         >
-          <Stack.Screen name="Role" component={RoleScreen} options={{ headerShown: false }} />
           <Stack.Screen name="Login" component={LoginScreen} options={NH} />
           <Stack.Screen name="Register" component={RegisterScreen} options={NH} />
           <Stack.Screen name="Forgot" component={ForgotScreen} options={NH} />
