@@ -26,9 +26,13 @@ test('profile and login signup entry points open the role choice first', async (
 test('registration starts with information form and takes the selected role through Google and account creation', async () => {
   const auth = await source('../src/screens/AuthScreens.js');
   const cart = await source('../src/cart.js');
+  const informationStep = auth.match(/\{step === 0 && \(\s*<>([\s\S]*?)<\/>\s*\)\}/)?.[1] || '';
+  const passwordStep = auth.match(/\{step === 1 && \(\s*<>([\s\S]*?)<\/>\s*\)\}/)?.[1] || '';
   assert.match(auth, /const role = route\?\.params\?\.role === 'Vendeur' \? 'Vendeur' : 'Client'/);
   assert.match(auth, /if \(step === 0 && \(!name\.trim\(\) \|\| !isValidEmail\(email\)/);
   assert.doesNotMatch(auth, /Qui êtes-vous \?|const roles = \[/);
+  assert.doesNotMatch(informationStep, /Code de parrainage/);
+  assert.match(passwordStep, /Code de parrainage \(facultatif\)/);
   assert.match(auth, /<GoogleButton navigation=\{navigation\} role=\{role\} \/>/);
   assert.match(cart, /role: role === 'Vendeur' \? 'Vendeur' : 'Client'/);
   assert.match(cart, /const existing = users\.find/);

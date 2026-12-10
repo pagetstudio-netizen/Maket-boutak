@@ -419,14 +419,6 @@ export function RegisterScreen({ navigation, route }) {
             value={phone}
             onChangeText={(value) => { setPhone(value); setErr(''); }}
           />
-          <Field
-            icon="ticket-outline"
-            placeholder="Code de parrainage (facultatif)"
-            autoCapitalize="characters"
-            maxLength={12}
-            value={referralCode}
-            onChangeText={(value) => { setReferralCode(value); setErr(''); }}
-          />
         </>
       )}
       {step === 1 && (
@@ -449,6 +441,14 @@ export function RegisterScreen({ navigation, route }) {
             textContentType="newPassword"
             value={pass2}
             onChangeText={(value) => { setPass2(value); setErr(''); }}
+          />
+          <Field
+            icon="ticket-outline"
+            placeholder="Code de parrainage (facultatif)"
+            autoCapitalize="characters"
+            maxLength={12}
+            value={referralCode}
+            onChangeText={(value) => { setReferralCode(value); setErr(''); }}
           />
         </>
       )}
