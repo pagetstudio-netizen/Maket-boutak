@@ -11,8 +11,10 @@ test('unauthenticated users start at the marketplace and signed-in users start a
   assert.equal(getAuthStartRoute({ role: 'unknown' }), 'Client');
 });
 
-test('welcome screen is no longer registered in the app', async () => {
+test('signup role screen is registered while anonymous browsing still starts at marketplace', async () => {
   const app = await readFile(new URL('../App.js', import.meta.url), 'utf8');
   assert.match(app, /name="Login" component=\{LoginScreen\}/);
-  assert.doesNotMatch(app, /WelcomeScreen|name="Welcome"|RoleScreen|name="Role"/);
+  assert.match(app, /import RoleScreen from '\.\/src\/screens\/RoleScreen'/);
+  assert.match(app, /name="Role" component=\{RoleScreen\}/);
+  assert.match(app, /initialRouteName=\{initialRouteName\}/);
 });

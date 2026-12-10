@@ -13,7 +13,7 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "doctor": "expo-doctor",
-    "test:seller-navigation": "node --test tests/seller-*.test.mjs tests/offline-screen.test.mjs tests/welcome-screen.test.mjs tests/auth-email.test.mjs"
+    "test:seller-navigation": "node --test tests/seller-*.test.mjs tests/offline-screen.test.mjs tests/welcome-screen.test.mjs tests/auth-email.test.mjs tests/role-signup-routing.test.mjs"
   },
   "dependencies": {
     "@expo/metro-runtime": "~57.0.0",

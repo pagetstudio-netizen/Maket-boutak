@@ -156,12 +156,12 @@ const Strength = ({ pass }) => {
 
 // Connexion Google simulée localement : aucun compte Google n'est contacté.
 const accounts = [['Kossi Mensah', 'kossi.mensah@gmail.com'], ['Afi Koffi', 'afi.koffi@gmail.com']];
-function GoogleButton({ navigation, imageMode = false, style }) {
+function GoogleButton({ navigation, imageMode = false, style, role }) {
   const { loginGoogle } = useCart();
   const insets = useSafeAreaInsets();
   const compact = useCompactAuth();
   const [open, setOpen] = useState(false);
-  const pick = (name, email) => { setOpen(false); home(navigation, loginGoogle({ name, email }).role); };
+  const pick = (name, email) => { setOpen(false); home(navigation, loginGoogle({ name, email, role }).role); };
   return (
     <>
       <Pressable
@@ -315,7 +315,7 @@ export function LoginScreen({ navigation }) {
 
       <Pressable
         style={s.loginSignup}
-        onPress={() => navigation.navigate('Register')}
+        onPress={() => navigation.navigate('Role')}
         accessibilityRole="button"
         accessibilityLabel="Vous n'avez pas de compte ? Inscrivez-vous ici"
       >
@@ -336,21 +336,16 @@ export function LoginScreen({ navigation }) {
 }
 
 const stepT = [
-  ['Qui êtes-vous ?', 'Choisissez votre rôle sur TEKO.'],
   ['Vos informations', 'Pour créer votre profil.'],
   ['Sécurisez votre compte', 'Choisissez un mot de passe.'],
   ['Bienvenue sur TEKO !', 'Votre compte est prêt.'],
 ];
-const roles = [
-  ['Client', 'bag-handle-outline', 'Acheter et suivre mes livraisons'],
-  ['Vendeur', 'storefront-outline', 'Vendre mes produits en ligne'],
-];
 
-export function RegisterScreen({ navigation }) {
+export function RegisterScreen({ navigation, route }) {
   const { register, checkReferralCode } = useCart();
   const compact = useCompactAuth();
+  const role = route?.params?.role === 'Vendeur' ? 'Vendeur' : 'Client';
   const [step, setStep] = useState(0);
-  const [role, setRole] = useState('Client');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
@@ -360,10 +355,10 @@ export function RegisterScreen({ navigation }) {
   const [err, setErr] = useState('');
   const next = () => {
     setErr('');
-    if (step === 1 && (!name.trim() || !isValidEmail(email) || phone.trim().length < 8)) {
+    if (step === 0 && (!name.trim() || !isValidEmail(email) || phone.trim().length < 8)) {
       return setErr('Nom, adresse e-mail valide et téléphone (8 chiffres minimum) requis.');
     }
-    if (step === 2) {
+    if (step === 1) {
       if (pass.length < 6) return setErr('Mot de passe : 6 caractères minimum.');
       if (pass !== pass2) return setErr('Les mots de passe ne correspondent pas.');
       const referral = checkReferralCode(referralCode);
@@ -387,41 +382,15 @@ export function RegisterScreen({ navigation }) {
     <Wrap
       title={stepT[step][0]}
       sub={stepT[step][1]}
-      subtitleStyle={step === 0 ? h.roleSubtitle : h.registerSubtitle}
+      subtitleStyle={h.registerSubtitle}
     >
       <View
-        style={[s.progress, compact && s.progressCompact, step === 0 && s.roleProgress]}
-        accessibilityLabel={`Étape ${step + 1} sur 4`}
+        style={[s.progress, compact && s.progressCompact]}
+        accessibilityLabel={`Étape ${step + 1} sur 3`}
       >
-        {[0, 1, 2, 3].map((index) => <View key={index} style={[s.progressBar, index <= step && s.progressActive]} />)}
+        {[0, 1, 2].map((index) => <View key={index} style={[s.progressBar, index <= step && s.progressActive]} />)}
       </View>
       {step === 0 && (
-        <View style={[s.roleList, compact && s.roleListCompact]}>
-          {roles.map(([value, icon, description]) => (
-            <Pressable
-              key={value}
-              onPress={() => setRole(value)}
-              style={[s.role, compact && s.roleCompact, role === value && s.roleSelected]}
-              accessibilityRole="radio"
-              accessibilityState={{ selected: role === value }}
-            >
-              <View style={[s.roleIcon, compact && s.roleIconCompact, role === value && s.roleIconSelected]}>
-                <Ionicons name={icon} size={21} color={colors.black} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={[s.roleName, role === value && s.roleTextSelected]}>{value}</Text>
-                <Text style={[s.roleDescription, role === value && s.roleDescriptionSelected]}>{description}</Text>
-              </View>
-              <Ionicons
-                name={role === value ? 'radio-button-on' : 'radio-button-off'}
-                size={21}
-                color={role === value ? authGreen : colors.muted}
-              />
-            </Pressable>
-          ))}
-        </View>
-      )}
-      {step === 1 && (
         <>
           <Field
             icon="person-outline"
@@ -460,7 +429,7 @@ export function RegisterScreen({ navigation }) {
           />
         </>
       )}
-      {step === 2 && (
+      {step === 1 && (
         <>
           <Field
             icon="lock-closed-outline"
@@ -483,17 +452,17 @@ export function RegisterScreen({ navigation }) {
           />
         </>
       )}
-      {step === 3 && (
+      {step === 2 && (
         <View style={s.welcome}>
           <View style={s.welcomeCheck}><Ionicons name="checkmark" size={25} color={colors.forest} /></View>
           <Text style={s.welcomeText}>Découvrez les produits des vendeurs togolais.</Text>
         </View>
       )}
       {!!err && <Text style={s.error} accessibilityRole="alert">{err}</Text>}
-      {step < 3 ? (
+      {step < 2 ? (
         <View style={[s.buttonRow, compact && s.buttonRowCompact]}>
           {step > 0 && <AuthButton light t="Retour" onPress={() => { setErr(''); setStep(step - 1); }} style={{ flex: 1 }} />}
-          <AuthButton t={step === 2 ? 'Créer mon compte' : 'Continuer'} onPress={next} style={{ flex: 1 }} />
+          <AuthButton t={step === 1 ? 'Créer mon compte' : 'Continuer'} onPress={next} style={{ flex: 1 }} />
         </View>
       ) : (
         <AuthButton
@@ -502,7 +471,7 @@ export function RegisterScreen({ navigation }) {
           onPress={() => home(navigation, role)}
         />
       )}
-      {step === 0 && <><Divider /><GoogleButton navigation={navigation} /></>}
+      {step === 0 && <><Divider /><GoogleButton navigation={navigation} role={role} /></>}
     </Wrap>
   );
 }
@@ -566,7 +535,6 @@ const h = StyleSheet.create({
   eyebrow: { color: colors.muted, fontSize: 9, fontWeight: '800', letterSpacing: 1.5, lineHeight: 13 },
   subtitle: { marginTop: -3, marginBottom: 5, color: '#737780', fontSize: 16, fontWeight: '600', lineHeight: 23 },
   registerSubtitle: { marginTop: 21 },
-  roleSubtitle: { marginTop: 0, marginBottom: 0 },
 });
 
 const s = StyleSheet.create({
@@ -611,21 +579,8 @@ const s = StyleSheet.create({
   strengthText: { minWidth: 42, color: colors.muted, fontSize: 10 },
   progress: { flexDirection: 'row', gap: 5, marginTop: 11, marginBottom: -1 },
   progressCompact: { marginTop: 6, marginBottom: 0 },
-  roleProgress: { marginTop: 6, marginBottom: 0 },
   progressBar: { height: 4, flex: 1, borderRadius: 8, backgroundColor: '#E2E3E6' },
   progressActive: { backgroundColor: authBlack },
-  roleList: { gap: 11, marginTop: 3 },
-  roleListCompact: { gap: 7, marginTop: 0 },
-  role: { minHeight: 78, flexDirection: 'row', alignItems: 'center', gap: 12, padding: 13, borderWidth: 1, borderColor: '#E5E6E8', borderRadius: 16, backgroundColor: '#F8F8F9' },
-  roleCompact: { minHeight: 64, gap: 9, padding: 10 },
-  roleSelected: { borderColor: authBlack, backgroundColor: authBlack },
-  roleIcon: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: '#E9EAEC' },
-  roleIconCompact: { width: 40, height: 40, borderRadius: 12 },
-  roleIconSelected: { backgroundColor: authGreen },
-  roleName: { color: authBlack, fontSize: 16, fontWeight: '800' },
-  roleTextSelected: { color: colors.white },
-  roleDescription: { color: '#737780', fontSize: 12, marginTop: 4 },
-  roleDescriptionSelected: { color: '#CBD7CE' },
   buttonRow: { flexDirection: 'row', gap: 12, marginTop: 4 },
   buttonRowCompact: { gap: 8, marginTop: 0 },
   welcome: { flexDirection: 'column', alignItems: 'center', gap: 11, padding: 17, textAlign: 'center' },

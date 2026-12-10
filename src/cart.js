@@ -663,12 +663,12 @@ export function CartProvider({ children }) {
     showActionFeedback('Mot de passe modifié', 'Votre nouveau mot de passe est actif pour cette session.', 'lock-closed-outline');
     return true;
   };
-  const loginGoogle = ({ name, email }) => {
+  const loginGoogle = ({ name, email, role = 'Client' }) => {
     const normalizedEmail = String(email || '').trim().toLowerCase();
     const existing = users.find((x) => String(x.email || '').trim().toLowerCase() === normalizedEmail);
     const u = existing
       ? { ...existing, id: existing.id || `user-${Date.now()}`, inviteCode: existing.inviteCode || generateUniqueReferralCode(name, normalizedEmail, users) }
-      : { id: `user-${Date.now()}`, name, email: normalizedEmail, phone: '', pass: '', role: 'Client', provider: 'google', inviteCode: generateUniqueReferralCode(name, normalizedEmail, users), referredBy: null };
+      : { id: `user-${Date.now()}`, name, email: normalizedEmail, phone: '', pass: '', role: role === 'Vendeur' ? 'Vendeur' : 'Client', provider: 'google', inviteCode: generateUniqueReferralCode(name, normalizedEmail, users), referredBy: null };
     setUsers((list) => list.some((x) => String(x.email || '').trim().toLowerCase() === normalizedEmail)
       ? list.map((account) => String(account.email || '').trim().toLowerCase() === normalizedEmail ? u : account)
       : [...list, u]);

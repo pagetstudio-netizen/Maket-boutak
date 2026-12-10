@@ -29,6 +29,7 @@ import { SellerLocationsScreen, SellerPersonalInfoScreen, SellerShopDetailsScree
 import SellerStorageScreen from './src/screens/SellerStorageScreen';
 import CheckoutScreen from './src/screens/CheckoutScreen';
 import { LoginScreen, RegisterScreen, ForgotScreen } from './src/screens/AuthScreens';
+import RoleScreen from './src/screens/RoleScreen';
 import SupportScreen from './src/screens/SupportScreen';
 import InviteScreen from './src/screens/InviteScreen';
 import ContactScreen from './src/screens/ContactScreen';
@@ -122,6 +123,7 @@ function AppNavigation() {
           })}
         >
           <Stack.Screen name="Login" component={LoginScreen} options={NH} />
+          <Stack.Screen name="Role" component={RoleScreen} options={NH} />
           <Stack.Screen name="Register" component={RegisterScreen} options={NH} />
           <Stack.Screen name="Forgot" component={ForgotScreen} options={NH} />
           <Stack.Screen name="Client" component={ClientTabs} options={{ headerShown: false }} />
