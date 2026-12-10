@@ -3,8 +3,8 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { getAuthStartRoute } from '../src/authStartRoute.mjs';
 
-test('unauthenticated users start at login and signed-in users start at their role home', () => {
-  assert.equal(getAuthStartRoute(null), 'Login');
+test('unauthenticated users start at the marketplace and signed-in users start at their role home', () => {
+  assert.equal(getAuthStartRoute(null), 'Client');
   assert.equal(getAuthStartRoute({ role: 'Client' }), 'Client');
   assert.equal(getAuthStartRoute({ role: 'Vendeur' }), 'Vendeur');
   assert.equal(getAuthStartRoute({ role: 'Livreur' }), 'Livreur');
