@@ -34,7 +34,6 @@ import SupportScreen from './src/screens/SupportScreen';
 import InviteScreen from './src/screens/InviteScreen';
 import ContactScreen from './src/screens/ContactScreen';
 import ReferralWalletScreen from './src/screens/ReferralWalletScreen';
-import WelcomeScreen from './src/screens/WelcomeScreen';
 import { FavoritesScreen, OrdersScreen, NotificationsScreen, SettingsScreen, ChangePasswordScreen, ProfileEditScreen, LegalInfoScreen, ProfileScreen } from './src/screens/InfoScreens';
 
 const Stack = createNativeStackNavigator();
@@ -123,7 +122,6 @@ function AppNavigation() {
             },
           })}
         >
-          <Stack.Screen name="Welcome" component={WelcomeScreen} options={{ headerShown: false }} />
           <Stack.Screen name="Role" component={RoleScreen} options={{ headerShown: false }} />
           <Stack.Screen name="Login" component={LoginScreen} options={NH} />
           <Stack.Screen name="Register" component={RegisterScreen} options={NH} />

@@ -1,6 +1,6 @@
 const appRoles = new Set(['Client', 'Vendeur', 'Livreur']);
 
 export function getAuthStartRoute(user) {
-  if (!user) return 'Welcome';
+  if (!user) return 'Login';
   return appRoles.has(user.role) ? user.role : 'Client';
 }
