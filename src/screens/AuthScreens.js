@@ -10,10 +10,10 @@ import {
   Text,
   TextInput,
   View,
+  useWindowDimensions,
 } from 'react-native';
 import { Pressable } from '../TekoPressable';
 import { Ionicons } from '@expo/vector-icons';
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -28,19 +28,18 @@ const isValidEmail = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value |
 
 const authWindowHeight = Dimensions.get('window').height;
 const useCompactAuth = () => authWindowHeight < 780;
-const useShortLoginLayout = () => authWindowHeight < 950;
 
 // Authentification locale : aucun SMS n'est envoyé et rien n'est stocké en ligne.
-const Field = ({ icon, secureTextEntry, onFocus, onBlur, ...props }) => {
+const Field = ({ icon, iconSize = 19, secureTextEntry, containerStyle, inputStyle, onFocus, onBlur, ...props }) => {
   const [hide, setHide] = useState(!!secureTextEntry);
   const [focused, setFocused] = useState(false);
   const compact = useCompactAuth();
   return (
-    <View style={[s.f, compact && s.fCompact, focused && s.fFocused]}>
-      <Ionicons name={icon} size={19} color={colors.muted} />
+    <View style={[s.f, compact && s.fCompact, focused && s.fFocused, containerStyle]}>
+      <Ionicons name={icon} size={iconSize} color={colors.muted} />
       <TextInput
         {...props}
-        style={[s.input, compact && s.inputCompact]}
+        style={[s.input, compact && s.inputCompact, inputStyle]}
         accessibilityLabel={props.accessibilityLabel || props.placeholder}
         placeholderTextColor={colors.muted}
         selectionColor={authGreen}
@@ -232,7 +231,8 @@ const g = StyleSheet.create({
 
 export function LoginScreen({ navigation }) {
   const { login } = useCart();
-  const shortLayout = useShortLoginLayout();
+  const { width, height } = useWindowDimensions();
+  const scale = Math.min(width / 512, height / 1024);
   const [email, setEmail] = useState('');
   const [pass, setPass] = useState('');
   const [err, setErr] = useState('');
@@ -248,89 +248,141 @@ export function LoginScreen({ navigation }) {
   return (
     <View style={s.loginScreen}>
       <StatusBar hidden />
-      <Image
-        source={require('../../assets/auth-login-background.png')}
-        style={[StyleSheet.absoluteFill, { width: '100%', height: '100%' }]}
-        resizeMode="stretch"
-        pointerEvents="none"
-        accessible={false}
+      <View style={s.loginHeader} />
+      <View style={[s.loginSheet, { borderTopLeftRadius: 26 * scale, borderTopRightRadius: 26 * scale }]} />
+
+      <BackButton
+        onPress={() => goBackOrNavigate(navigation, 'Client')}
+        color={colors.white}
+        size={23 * scale}
+        inset={false}
+        style={{
+          position: 'absolute',
+          zIndex: 5,
+          left: width * 0.047,
+          top: height * 0.088,
+          width: 56 * scale,
+          height: 56 * scale,
+          borderRadius: 28 * scale,
+          alignItems: 'center',
+          justifyContent: 'center',
+          backgroundColor: '#18252B',
+          borderWidth: 1,
+          borderColor: '#303C42',
+        }}
       />
+      <Image
+        source={require('../../assets/teko-auth-logo.png')}
+        style={[
+          s.loginLogo,
+          {
+            top: height * 0.062,
+            width: width * 0.42,
+            height: width * 0.42 * 788 / 1400,
+          },
+        ]}
+        resizeMode="contain"
+        accessibilityLabel="Logo TEKO"
+      />
+      <Text style={[s.loginTagline, { top: height * 0.186, fontSize: 18 * scale, lineHeight: 22 * scale }]}>
+        La marketplace du Togo
+      </Text>
 
-      <Text style={s.loginTitle}>Se connecter</Text>
+      <Text style={[s.loginTitle, { top: height * 0.257, left: width * 0.047, fontSize: 46 * scale, lineHeight: 54 * scale }]}>
+        Connexion
+      </Text>
 
-      <Text style={[s.loginEmailLabel, shortLayout && s.loginEmailLabelShort]}>Address email</Text>
-      <TextInput
-        style={s.loginEmailInput}
-        placeholder="Saisissez votre mail"
-        placeholderTextColor="#777777"
+      <Field
+        icon="mail-outline"
+        iconSize={22 * scale}
+        placeholder="Adresse e-mail"
+        keyboardType="email-address"
+        textContentType="emailAddress"
+        autoComplete="email"
         value={email}
         onChangeText={(value) => { setEmail(value); setErr(''); }}
-        keyboardType="email-address"
-        autoComplete="email"
-        textContentType="emailAddress"
-        autoCapitalize="none"
-        autoCorrect={false}
         returnKeyType="next"
-        accessibilityLabel="Address email"
+        containerStyle={[
+          s.loginField,
+          { top: height * 0.343, left: width * 0.047, width: width * 0.906, height: height * 0.078, borderRadius: 22 * scale, paddingHorizontal: 20 * scale },
+        ]}
+        inputStyle={{ height: '100%', fontSize: 22 * scale }}
       />
 
-      <Text style={[s.loginPasswordLabel, shortLayout && s.loginPasswordLabelShort]}>Mot de passe</Text>
-      <TextInput
-        style={s.loginPasswordInput}
-        placeholder="Saisissez votre mot de passe"
-        placeholderTextColor="#777777"
-        value={pass}
-        onChangeText={(value) => { setPass(value); setErr(''); }}
+      <Field
+        icon="lock-closed-outline"
+        iconSize={22 * scale}
+        placeholder="Mot de passe"
         secureTextEntry
         autoComplete="current-password"
         textContentType="password"
-        autoCapitalize="none"
+        value={pass}
+        onChangeText={(value) => { setPass(value); setErr(''); }}
         returnKeyType="done"
         onSubmitEditing={submit}
-        accessibilityLabel="Mot de passe"
+        containerStyle={[
+          s.loginField,
+          { top: height * 0.434, left: width * 0.047, width: width * 0.906, height: height * 0.078, borderRadius: 22 * scale, paddingHorizontal: 20 * scale },
+        ]}
+        inputStyle={{ height: '100%', fontSize: 22 * scale }}
       />
 
+      {!!err && (
+        <Text
+          style={[s.loginError, { top: height * 0.608, left: width * 0.047, width: width * 0.906 }]}
+          accessibilityRole="alert"
+        >
+          {err}
+        </Text>
+      )}
+
       <Pressable
-        style={s.loginForgot}
-        onPress={() => navigation.navigate('Forgot')}
+        style={[
+          s.loginSubmit,
+          { top: height * 0.529, left: width * 0.047, width: width * 0.906, height: height * 0.074, borderRadius: 20 * scale },
+        ]}
+        onPress={submit}
         accessibilityRole="button"
       >
-        <Text style={s.loginForgotText}>Mot de passe oublié ?</Text>
-      </Pressable>
-
-      {!!err && <Text style={s.loginError} accessibilityRole="alert">{err}</Text>}
-
-      <Pressable style={s.loginSubmit} onPress={submit} accessibilityRole="button">
-        <Svg pointerEvents="none" style={StyleSheet.absoluteFill} viewBox="0 0 400 50" preserveAspectRatio="none">
-          <Defs>
-            <LinearGradient id="tekoLoginButton" x1="0" y1="0" x2="1" y2="0">
-              <Stop offset="0%" stopColor="#061B07" />
-              <Stop offset="100%" stopColor="#20B87D" />
-            </LinearGradient>
-          </Defs>
-          <Rect width="400" height="50" rx="10" fill="url(#tekoLoginButton)" />
-        </Svg>
         <Text style={s.loginSubmitText}>Se connecter</Text>
       </Pressable>
 
-      <Pressable
-        style={s.loginSignup}
-        onPress={() => navigation.navigate('Role')}
-        accessibilityRole="button"
-        accessibilityLabel="Vous n'avez pas de compte ? Inscrivez-vous ici"
+      <View
+        style={[s.loginDivider, { top: height * 0.632, left: width * 0.047, width: width * 0.906 }]}
       >
-        <Text style={s.loginSignupText}>
-          Vous n&apos;avez pas de compte ? <Text style={s.loginSignupLink}>Inscrivez-vous ici</Text>
-        </Text>
-      </Pressable>
-
-      <View style={s.loginDivider}>
         <View style={s.loginDividerLine} />
         <Text style={s.loginDividerText}>ou</Text>
         <View style={s.loginDividerLine} />
       </View>
 
-      <GoogleButton navigation={navigation} imageMode style={s.loginGoogleButton} />
+      <GoogleButton
+        navigation={navigation}
+        style={[
+          s.loginGoogleButton,
+          { top: height * 0.67, left: width * 0.047, width: width * 0.906, height: height * 0.071, borderRadius: 20 * scale },
+        ]}
+      />
+
+      <Pressable
+        style={[s.loginForgotLink, { top: height * 0.756 }]}
+        onPress={() => navigation.navigate('Forgot')}
+        accessibilityRole="button"
+      >
+        <Text style={[s.loginForgotText, { fontSize: 23 * scale, lineHeight: 28 * scale }]}>
+          Mot de passe oublié ?
+        </Text>
+      </Pressable>
+
+      <Pressable
+        style={[s.loginSignup, { top: height * 0.819 }]}
+        onPress={() => navigation.navigate('Role')}
+        accessibilityRole="button"
+        accessibilityLabel="Pas de compte ? S’inscrire"
+      >
+        <Text style={[s.loginSignupText, { fontSize: 23 * scale, lineHeight: 28 * scale }]}>
+          Pas de compte ? <Text style={s.loginSignupLink}>S’inscrire</Text>
+        </Text>
+      </Pressable>
     </View>
   );
 }
@@ -538,26 +590,25 @@ const h = StyleSheet.create({
 });
 
 const s = StyleSheet.create({
-  loginScreen: { flex: 1, overflow: 'hidden', backgroundColor: '#0E250B' },
-  loginTitle: { position: 'absolute', top: '18.5%', left: '1.6%', width: '100%', color: colors.white, textAlign: 'center', fontSize: 36, lineHeight: 43, fontWeight: '600' },
-  loginEmailLabel: { position: 'absolute', top: '33.7%', left: '13.4%', color: colors.white, fontSize: 17, lineHeight: 22, fontWeight: '700' },
-  loginEmailLabelShort: { top: '33.5%' },
-  loginEmailInput: { position: 'absolute', top: '36.6%', left: '10.9%', width: '78%', height: '5.0%', minHeight: 40, paddingHorizontal: 13, borderRadius: 12, backgroundColor: colors.white, color: authBlack, fontSize: 18, fontWeight: '700' },
-  loginPasswordLabel: { position: 'absolute', top: '45.7%', left: '12.5%', color: colors.white, fontSize: 16, lineHeight: 22, fontWeight: '700' },
-  loginPasswordLabelShort: { top: '45.1%' },
-  loginPasswordInput: { position: 'absolute', top: '48.0%', left: '10.3%', width: '77.3%', height: '5.0%', minHeight: 40, paddingHorizontal: 13, borderRadius: 12, backgroundColor: colors.white, color: authBlack, fontSize: 18, fontWeight: '700' },
-  loginForgot: { position: 'absolute', top: '55.1%', right: '11.5%', minHeight: 26, justifyContent: 'center' },
-  loginForgotText: { color: colors.white, fontSize: 18, fontWeight: '500', textAlign: 'right' },
-  loginError: { position: 'absolute', top: '56.4%', left: '10.9%', width: '78.2%', color: '#FFE4E4', fontSize: 12, lineHeight: 16, textAlign: 'center' },
-  loginSubmit: { position: 'absolute', top: '58.9%', left: '10.9%', width: '78%', height: '4.3%', minHeight: 38, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderRadius: 10 },
-  loginSubmitText: { color: colors.white, fontSize: 25, lineHeight: 31, fontWeight: '600' },
-  loginSignup: { position: 'absolute', top: '66.2%', left: '0%', width: '100%', alignItems: 'center', justifyContent: 'center', minHeight: 28 },
-  loginSignupText: { color: colors.white, fontSize: 16.7, lineHeight: 20, fontWeight: '500', textAlign: 'center' },
+  loginScreen: { flex: 1, overflow: 'hidden', backgroundColor: colors.white },
+  loginHeader: { position: 'absolute', top: 0, left: 0, right: 0, height: '23.2%', backgroundColor: authBlack },
+  loginSheet: { position: 'absolute', top: '23.2%', left: 0, right: 0, bottom: 0, backgroundColor: colors.white },
+  loginLogo: { position: 'absolute', left: '30%', resizeMode: 'contain' },
+  loginTagline: { position: 'absolute', left: 0, width: '100%', color: colors.white, textAlign: 'center', fontWeight: '600' },
+  loginTitle: { position: 'absolute', color: authBlack, fontWeight: '800' },
+  loginField: { position: 'absolute', minHeight: 0, borderWidth: 0, borderColor: '#F2F3F5', backgroundColor: '#F2F3F5' },
+  loginForgotLink: { position: 'absolute', left: 0, right: 0, alignItems: 'center', justifyContent: 'center', minHeight: 30 },
+  loginForgotText: { color: authBlack, fontWeight: '700', textAlign: 'center' },
+  loginError: { position: 'absolute', color: '#B42318', fontSize: 12, lineHeight: 16, textAlign: 'center' },
+  loginSubmit: { position: 'absolute', alignItems: 'center', justifyContent: 'center', backgroundColor: authBlack },
+  loginSubmitText: { color: authGreen, fontSize: 25, lineHeight: 31, fontWeight: '700' },
+  loginSignup: { position: 'absolute', left: 0, width: '100%', alignItems: 'center', justifyContent: 'center', minHeight: 32 },
+  loginSignupText: { color: authBlack, fontWeight: '700', textAlign: 'center' },
   loginSignupLink: { fontWeight: '700' },
-  loginDivider: { position: 'absolute', top: '72.3%', left: '5.3%', width: '91.6%', flexDirection: 'row', alignItems: 'center', gap: 6 },
-  loginDividerLine: { height: 2, flex: 1, backgroundColor: colors.white },
-  loginDividerText: { color: colors.white, fontSize: 20, lineHeight: 30, fontWeight: '700' },
-  loginGoogleButton: { position: 'absolute', top: '74.9%', left: '15.8%', width: '66.7%', height: '9.2%', minHeight: 0, alignItems: 'center', justifyContent: 'center' },
+  loginDivider: { position: 'absolute', flexDirection: 'row', alignItems: 'center', gap: 10 },
+  loginDividerLine: { height: 1, flex: 1, backgroundColor: '#D9DEDC' },
+  loginDividerText: { color: '#7A817F', fontSize: 20, lineHeight: 30, fontWeight: '700' },
+  loginGoogleButton: { position: 'absolute', minHeight: 0, alignItems: 'center', justifyContent: 'center', borderRadius: 20 },
   t: { margin: 0, color: authBlack, fontSize: 32, fontWeight: '900', letterSpacing: -0.8, lineHeight: 38 },
   f: { width: '100%', minHeight: 68, flexDirection: 'row', alignItems: 'center', gap: 11, paddingHorizontal: 16, borderWidth: 1, borderColor: '#F2F3F5', borderRadius: 16, backgroundColor: '#F2F3F5' },
   fCompact: { minHeight: 60, paddingHorizontal: 13, gap: 9 },

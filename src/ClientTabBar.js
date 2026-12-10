@@ -6,7 +6,7 @@ import { colors } from './theme';
 
 const icons = {
   Accueil: 'home-outline',
-  Panier: 'cart-outline',
+  Market: 'storefront-outline',
   Commandes: 'receipt-outline',
   Profil: 'person-outline',
 };
@@ -83,7 +83,7 @@ export default function ClientTabBar({ state, descriptors, navigation, insets, c
                   color={colors.black}
                 />
               </View>
-              {!focused && <Text numberOfLines={1} style={styles.label}>{labelText}</Text>}
+              <Text numberOfLines={1} style={[styles.label, focused && styles.activeLabel]}>{labelText}</Text>
               {badge !== undefined && badge !== null && badge !== false && (
                 <View style={styles.badge}>
                   <Text numberOfLines={1} style={styles.badgeText}>{badge}</Text>
@@ -149,6 +149,10 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     lineHeight: 12,
     textAlign: 'center',
+  },
+  activeLabel: {
+    color: colors.forest,
+    fontWeight: '900',
   },
   badge: {
     position: 'absolute',

@@ -350,10 +350,9 @@ export function ProfileScreen({ navigation }) {
     </View>
     {!user && <View style={{ gap: 10, marginVertical: 12 }}><Btn t="Se connecter" icon="log-in-outline" onPress={go('Login')} /><Btn light t="Créer un compte" icon="person-add-outline" onPress={go('Role')} /></View>}
     {user && <Row icon="create-outline" t="Modifier mon profil" onPress={go('ProfileEdit')} />}
-    <Row icon="navigate-outline" t="Suivre une livraison" onPress={go('Tracking')} />
     {user?.role === 'Vendeur' && <Row icon="storefront-outline" t="Espace vendeur" onPress={go('Vendeur')} />}
     {user?.role === 'Livreur' && <Row icon="bicycle-outline" t="Espace livreur" onPress={go('Livreur')} />}
-    <Row icon="logo-whatsapp" t="Contact et WhatsApp" onPress={go('Contact')} />
+    <Row icon="logo-whatsapp" t="Contacter nous" onPress={go('Contact')} />
     <Row icon="help-circle-outline" t="Assistance" onPress={go('Support')} />
     <Row icon="settings-outline" t="Paramètres" onPress={go('Settings')} />
     <Row icon="share-social-outline" t="Inviter des amis" onPress={go('Invite')} />

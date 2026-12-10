@@ -59,7 +59,7 @@ export default function HomeScreen({ navigation }) {
     ['options-outline', 'Filtres de produits', () => { setMenuOpen(false); go({ q, filter: true }); }],
     ['heart-outline', 'Mes favoris', () => goRoot('Favoris')],
     ['receipt-outline', 'Mes commandes', () => { setMenuOpen(false); navigation.navigate('Commandes'); }],
-    ['cart-outline', 'Mon panier', () => { setMenuOpen(false); navigation.navigate('Panier'); }],
+    ['cart-outline', 'Mon panier', () => { setMenuOpen(false); navigation.getParent()?.navigate('Cart'); }],
     ['share-social-outline', 'Inviter des amis', () => goRoot('Invite')],
     ['help-circle-outline', 'Assistance', () => goRoot('Support')],
   ];
@@ -81,7 +81,7 @@ export default function HomeScreen({ navigation }) {
             {!!q && <Pressable onPress={() => setQ('')} accessibilityRole="button" accessibilityLabel="Effacer la recherche"><Ionicons name="close-circle" size={19} color={colors.muted} /></Pressable>}
           </View>
           <Pressable style={s.avatar} onPress={goToAccount} accessibilityRole="button" accessibilityLabel={user ? 'Ouvrir mon compte' : 'Se connecter'}>
-            <Text style={s.avatarEmoji}>🧑🏽</Text>
+            <Ionicons name="person-outline" size={22} color={colors.forest} />
           </Pressable>
         </View>
         <Modal visible={menuOpen} transparent animationType="fade" onRequestClose={() => setMenuOpen(false)}>
@@ -186,7 +186,6 @@ const s = StyleSheet.create({
   search: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.white, borderRadius: 16, paddingHorizontal: 14, height: 48, borderWidth: 1, borderColor: colors.line },
   searchInput: { flex: 1, minWidth: 0, paddingVertical: 0, color: colors.black, fontSize: 15 },
   avatar: { width: 44, height: 44, borderRadius: 16, backgroundColor: colors.softGreen, alignItems: 'center', justifyContent: 'center' },
-  avatarEmoji: { fontSize: 26, lineHeight: 32 },
   menuOverlay: { flex: 1, flexDirection: 'row', backgroundColor: 'rgba(0,0,0,0.45)' },
   menuPanel: { width: '82%', maxWidth: 320, backgroundColor: colors.canvas, paddingHorizontal: 20, paddingTop: 48, borderTopRightRadius: 26, borderBottomRightRadius: 26 },
   menuHeading: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },

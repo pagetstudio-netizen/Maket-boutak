@@ -331,7 +331,7 @@ export default function ProductScreen({ route, navigation }) {
         </View>
       </Modal>
       <View style={s.bar}>
-        <Btn light t="Ajouter" icon="cart-outline" vertical style={s.addButton} onPress={() => { add(p); navigation.navigate('Client', { screen: 'Panier' }); }} />
+        <Btn light t="Ajouter" icon="cart-outline" vertical style={s.addButton} onPress={() => { add(p); navigation.navigate('Cart'); }} />
         <Btn tone="red" t="Commander maintenant" numberOfLines={1} textStyle={s.purchaseButtonText} style={s.purchaseButton} onPress={() => { add(p); navigation.navigate('Checkout'); }} />
       </View>
     </SafeAreaView>

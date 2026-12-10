@@ -14,6 +14,7 @@ import { getAuthStartRoute } from './src/authStartRoute.mjs';
 import { ClientTabScrollProvider } from './src/clientTabScroll';
 import ClientTabBar from './src/ClientTabBar';
 import HomeScreen from './src/screens/HomeScreen';
+import MarketScreen from './src/screens/MarketScreen';
 import CartScreen from './src/screens/CartScreen';
 import TrackingScreen from './src/screens/TrackingScreen';
 import SellerScreen from './src/screens/SellerScreen';
@@ -40,7 +41,6 @@ const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
 
 function ClientTabs() {
-  const { count } = useCart();
   const insets = useSafeAreaInsets();
   const [scrolling, setScrolling] = useState(false);
   const scrollEndTimer = useRef(null);
@@ -54,6 +54,7 @@ function ClientTabs() {
   return (
     <ClientTabScrollProvider value={reportScroll}>
       <Tab.Navigator
+        initialRouteName="Market"
         screenOptions={{
           headerShown: false,
           sceneStyle: { paddingBottom: 82 + insets.bottom, backgroundColor: colors.canvas },
@@ -67,7 +68,7 @@ function ClientTabs() {
         )}
       >
       <Tab.Screen name="Accueil" component={HomeScreen} options={contentUnderSystemBar} />
-      <Tab.Screen name="Panier" component={CartScreen} options={{ tabBarBadge: count || undefined, tabBarBadgeStyle: { backgroundColor: colors.green, color: colors.black } }} />
+      <Tab.Screen name="Market" component={MarketScreen} options={contentUnderSystemBar} />
       <Tab.Screen name="Commandes" component={OrdersScreen} />
       <Tab.Screen name="Profil" component={ProfileScreen} options={contentUnderSystemBar} />
       </Tab.Navigator>
@@ -127,6 +128,7 @@ function AppNavigation() {
           <Stack.Screen name="Register" component={RegisterScreen} options={NH} />
           <Stack.Screen name="Forgot" component={ForgotScreen} options={NH} />
           <Stack.Screen name="Client" component={ClientTabs} options={{ headerShown: false }} />
+          <Stack.Screen name="Cart" component={CartScreen} options={T('Mon panier')} />
           <Stack.Screen name="Favoris" component={FavoritesScreen} options={T('Mes favoris')} />
           <Stack.Screen name="Category" component={CategoryScreen} options={T('Produits')} />
           <Stack.Screen name="Product" component={ProductScreen} options={T('Détail du produit')} />

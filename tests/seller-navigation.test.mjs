@@ -66,11 +66,11 @@ test('closed selection and account menus do not leave hidden modal layers mounte
   assert.match(sellerSharedSource, /\{showAccountMenu && accountMenuOpen && \(\s*<Modal/);
 });
 
-test('client tabs float above the bottom and hide only the selected tab label', () => {
+test('client tabs float above the bottom and keep every destination label visible', () => {
   const clientTabs = appSource.match(/function ClientTabs\(\)[\s\S]*?\n}\n\nconst T/)?.[0];
 
   assert.ok(clientTabs, 'ClientTabs navigator should be present');
-  for (const screen of ['Accueil', 'Panier', 'Commandes', 'Profil']) {
+  for (const screen of ['Accueil', 'Market', 'Commandes', 'Profil']) {
     assert.match(clientTabs, new RegExp(`<Tab\\.Screen name="${screen}"`));
   }
   assert.match(clientTabs, /tabBar=\{\(props\) =>/);
@@ -78,6 +78,9 @@ test('client tabs float above the bottom and hide only the selected tab label', 
   assert.match(clientTabs, /sceneStyle: \{ paddingBottom: 82 \+ insets\.bottom, backgroundColor: colors\.canvas \}/);
   assert.match(clientTabs, /const contentUnderSystemBar = \{ sceneStyle: \{ paddingBottom: 0 \} \}/);
   assert.match(clientTabs, /name="Accueil" component=\{HomeScreen\} options=\{contentUnderSystemBar\}/);
+  assert.match(clientTabs, /name="Market" component=\{MarketScreen\} options=\{contentUnderSystemBar\}/);
+  assert.match(clientTabs, /initialRouteName="Market"/);
+  assert.match(appSource, /<Stack\.Screen name="Cart" component=\{CartScreen\}/);
   assert.match(clientTabs, /name="Profil" component=\{ProfileScreen\} options=\{contentUnderSystemBar\}/);
   assert.match(homeSource, /contentContainerStyle=\{\{ padding: 16, paddingBottom: 132 \}\}/);
   assert.match(profileScreenSource, /contentContainerStyle=\{\{ padding: 16, paddingBottom: 132 \}\}/);
@@ -93,7 +96,7 @@ test('floating client tab capsule is light, inset and shrinks while a tab screen
   assert.match(clientTabBarSource, /right: 22/);
   assert.match(clientTabBarSource, /backgroundColor: '#F5F5EF'/);
   assert.match(clientTabBarSource, /color: colors\.black/);
-  assert.match(clientTabBarSource, /!focused && <Text numberOfLines=\{1\} style=\{styles\.label\}>/);
+  assert.match(clientTabBarSource, /<Text numberOfLines=\{1\} style=\{\[styles\.label, focused && styles\.activeLabel\]\}>/);
   assert.match(clientTabBarSource, /toValue: compact \? 0\.74 : 1/);
   assert.match(clientTabBarSource, /duration: 280/);
   assert.match(clientTabBarSource, /Easing\.out\(Easing\.cubic\)/);
@@ -102,6 +105,14 @@ test('floating client tab capsule is light, inset and shrinks while a tab screen
     assert.match(source, /useClientTabScroll/);
     assert.match(source, /onScroll=\{onScroll\}/);
   }
+});
+
+test('account removes the tracking shortcut and offers one clear contact action', () => {
+  const profile = profileScreenSource.match(/export function ProfileScreen\([\s\S]*?\n}\n/)?.[0] || '';
+
+  assert.ok(profile, 'ProfileScreen should be present');
+  assert.doesNotMatch(profile, /Suivre une livraison/);
+  assert.match(profile, /t="Contacter nous" onPress=\{go\('Contact'\)\}/);
 });
 
 test('seller tools keep routes registered but remove the two requested menu entries', () => {

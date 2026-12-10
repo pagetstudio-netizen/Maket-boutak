@@ -6,23 +6,20 @@ const auth = readFileSync(new URL('../src/screens/AuthScreens.js', import.meta.u
 const cart = readFileSync(new URL('../src/cart.js', import.meta.url), 'utf8');
 const googleButton = new URL('../assets/google-sign-in-button.png', import.meta.url);
 
-test('login screen matches the email-first reference copy and layout', () => {
-  assert.match(auth, /<Text style=\{s\.loginTitle\}>Se connecter<\/Text>/);
-  assert.match(auth, /<Text style=\{\[s\.loginEmailLabel, shortLayout && s\.loginEmailLabelShort\]\}>Address email<\/Text>/);
-  assert.match(auth, /placeholder="Saisissez votre mail"/);
-  assert.match(auth, /placeholder="Saisissez votre mot de passe"/);
-  assert.match(auth, /Vous n&apos;avez pas de compte \? <Text style=\{s\.loginSignupLink\}>Inscrivez-vous ici<\/Text>/);
-  assert.match(auth, /<Text style=\{s\.loginDividerText\}>ou<\/Text>/);
-  assert.match(auth, /imageMode style=\{s\.loginGoogleButton\}/);
-  assert.match(auth, /const useShortLoginLayout = \(\) => authWindowHeight < 950/);
-  assert.match(auth, /loginEmailLabelShort: \{ top: '33\.5%' \}/);
-  assert.match(auth, /loginPasswordLabelShort: \{ top: '45\.1%' \}/);
-  assert.match(auth, /loginForgot: \{[^}]*top: '55\.1%'/);
-  assert.match(auth, /loginSignup: \{[^}]*top: '66\.2%', left: '0%', width: '100%'/);
-  assert.match(auth, /loginDivider: \{[^}]*top: '72\.3%'/);
-  assert.match(auth, /loginGoogleButton: \{[^}]*top: '74\.9%'/);
-  assert.match(auth, /<Rect width="400" height="50" rx="10"/);
-  assert.match(auth, /loginSubmit: \{[^}]*borderRadius: 10/);
+test('login restores the black-and-white screen and top return button', () => {
+  assert.match(auth, /<Text style=\{\[s\.loginTitle,[\s\S]*?\]\}>\s*Connexion\s*<\/Text>/);
+  assert.match(auth, /require\('\.\.\/\.\.\/assets\/teko-auth-logo\.png'\)/);
+  assert.match(auth, /La marketplace du Togo/);
+  assert.match(auth, /<BackButton[\s\S]*?inset=\{false\}/);
+  assert.match(auth, /goBackOrNavigate\(navigation, 'Client'\)/);
+  assert.match(auth, /placeholder="Adresse e-mail"/);
+  assert.match(auth, /placeholder="Mot de passe"/);
+  assert.match(auth, /Mot de passe oublié \?/);
+  assert.match(auth, /Pas de compte \? <Text style=\{s\.loginSignupLink\}>S’inscrire<\/Text>/);
+  assert.match(auth, /<GoogleButton\s+navigation=\{navigation\}\s+style=\{\[/);
+  assert.match(auth, /loginHeader: \{[^}]*backgroundColor: authBlack/);
+  assert.match(auth, /loginSheet: \{[^}]*backgroundColor: colors\.white/);
+  assert.match(auth, /backgroundColor: '#18252B'/);
 });
 
 test('email is the credential for login, registration, and password reset', () => {

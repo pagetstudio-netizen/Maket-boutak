@@ -8,7 +8,7 @@ const appConfig = readFileSync(new URL('../app.json', import.meta.url), 'utf8');
 test('auth compact layout stays stable while the Android keyboard resizes the app window', () => {
   assert.match(auth, /const authWindowHeight = Dimensions\.get\('window'\)\.height/);
   assert.match(auth, /const useCompactAuth = \(\) => authWindowHeight < 780/);
-  assert.doesNotMatch(auth, /useWindowDimensions/);
+  assert.match(auth, /const \{ width, height \} = useWindowDimensions\(\)/);
 });
 
 test('auth form keeps taps and focus while the Android keyboard is open', () => {
