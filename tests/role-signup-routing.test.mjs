@@ -9,7 +9,7 @@ test('role screen uses supplied artwork and sends buyer and seller selections to
   assert.match(screen, /20261210_225152_1796944071358\.png/);
   assert.match(screen, /20261210_225344_1796944071416\.png/);
   assert.match(screen, /Je souhaite acheter/);
-  assert.match(screen, /Je souhaite vendre/);
+  assert.match(screen, /Je suis un vendeur/);
   assert.match(screen, /navigation\.navigate\('Register', \{ role \}\)/);
   assert.match(screen, /accessibilityRole="button"/);
 });

@@ -68,7 +68,7 @@ export default function RoleScreen({ navigation }) {
         />
         <View style={[styles.actions, { marginTop: 20 * scale, gap: 37 * scale }]}>
           <RoleAction label="Je souhaite acheter" role="Client" onPress={onChooseRole} scale={scale} />
-          <RoleAction label="Je souhaite vendre" role="Vendeur" onPress={onChooseRole} scale={scale} />
+          <RoleAction label="Je suis un vendeur" role="Vendeur" onPress={onChooseRole} scale={scale} />
         </View>
         <Text style={[styles.legal, { bottom: 90 * scale, fontSize: 16 * scale, lineHeight: 22 * scale }]}>
           continuant, vous acceptez nos Conditions d'utilisation Politique de confidentialité
