@@ -105,17 +105,25 @@ test('withdrawal modal shows the account-linking reminder when no account exists
 });
 
 test('withdrawal modal selects a saved account and requests only the amount', async () => {
-  const modal = await readFile(new URL('../src/screens/SellerWithdrawalModal.js', import.meta.url), 'utf8');
+  const [modal, cart] = await Promise.all([
+    readFile(new URL('../src/screens/SellerWithdrawalModal.js', import.meta.url), 'utf8'),
+    readFile(new URL('../src/cart.js', import.meta.url), 'utf8'),
+  ]);
   assert.match(modal, /visible=\{visible && accounts\.length > 0\}/);
   assert.match(modal, /account\.ownerName\} · \{account\.phone\}/);
   assert.match(modal, /setSelectedAccountId\(account\.id\)/);
   assert.match(modal, /Montant\{"\\n"\}/);
   assert.match(modal, /<Text style=\{styles\.submitButtonText\}>CONFIRMER<\/Text>/);
-  assert.match(modal, /addWithdrawal\(\{ amount, accountId: selectedAccountId \}\)/);
+  assert.match(modal, /addWithdrawal\(\{ amount, accountId: selectedAccountId \}, \{ suppressFeedback: true \}\)/);
   assert.match(modal, /Changer/);
   assert.match(modal, /navigation\.navigate\('SellerWithdrawalAccount'/);
   assert.match(modal, /dialogLogo/);
-  assert.match(modal, /setAmount\(String\(SELLER_WITHDRAWAL_MIN_AMOUNT\)\)/);
+  assert.match(modal, /if \(visible\) \{\s*setAmount\(''\);/);
+  assert.match(modal, /placeholder=\{String\(SELLER_WITHDRAWAL_MIN_AMOUNT\)\}/);
+  assert.doesNotMatch(modal, /setAmount\(String\(SELLER_WITHDRAWAL_MIN_AMOUNT\)\)/);
+  assert.match(modal, /<ActionFeedbackToast[\s\S]*?style=\{\{ top: Math\.max\(insets\.top \+ 12, 24\)/);
+  assert.match(cart, /const addWithdrawal = \(\{ amount, accountId \}, \{ suppressFeedback = false \} = \{\}\) =>/);
+  assert.match(cart, /if \(!suppressFeedback\) showActionFeedback\('Demande de retrait impossible'/);
   assert.match(modal, /Min \{SELLER_WITHDRAWAL_MIN_AMOUNT\.toLocaleString\('fr-FR'\)\} FCFA \/ Max \{SELLER_WITHDRAWAL_MAX_AMOUNT\.toLocaleString\('fr-FR'\)\} FCFA/);
   assert.doesNotMatch(modal, /Retirer des fonds|Disponible :|Vérification KYC|Frais de retrait|Montant net à recevoir|aucun transfert réel/i);
   assert.doesNotMatch(modal, /MTN Mobile Money/);

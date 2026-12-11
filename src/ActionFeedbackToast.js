@@ -11,7 +11,7 @@ const statusStyles = {
   info: { label: 'Info', icon: 'information-circle', color: '#2796C8' },
 };
 
-export default function ActionFeedbackToast({ toast, onDismiss }) {
+export default function ActionFeedbackToast({ toast, onDismiss, style }) {
   const progress = useRef(new Animated.Value(1)).current;
 
   useEffect(() => {
@@ -37,7 +37,7 @@ export default function ActionFeedbackToast({ toast, onDismiss }) {
   });
 
   return (
-    <View pointerEvents="box-none" style={s.position}>
+    <View pointerEvents="box-none" style={[s.position, style]}>
       <View style={s.card} accessibilityRole="alert" accessibilityLiveRegion="polite">
         <View style={s.content}>
           <Ionicons name={status.icon} size={21} color={status.color} />

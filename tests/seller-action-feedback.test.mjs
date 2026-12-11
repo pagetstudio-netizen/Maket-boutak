@@ -21,6 +21,8 @@ test('success, error, warning, and info feedback use dismissible status toasts',
   assert.match(cartSource, /showActionFeedback\(adding \? 'Ajouté aux favoris'/);
   assert.match(modalSource, /dialog\.icon/);
   assert.match(toastSource, /pointerEvents="box-none"/);
+  assert.match(toastSource, /ActionFeedbackToast\(\{ toast, onDismiss, style \}\)/);
+  assert.match(toastSource, /\[s\.position, style\]/);
   assert.match(toastSource, /position: \{ position: 'absolute', top: 88/);
   assert.match(toastSource, /accessibilityLabel="Fermer la notification"/);
   assert.match(toastSource, /success: \{ label: 'Succès'/);

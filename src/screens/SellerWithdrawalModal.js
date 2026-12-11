@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Image, Modal, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Pressable } from '../TekoPressable';
@@ -7,6 +7,8 @@ import { colors } from '../theme';
 import { SELLER_WITHDRAWAL_MAX_AMOUNT, SELLER_WITHDRAWAL_MIN_AMOUNT, SELLER_WITHDRAWAL_OPERATORS } from '../sellerWithdrawal.mjs';
 import { SellerSectionTitle } from './SellerShared';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import ActionFeedbackToast from '../ActionFeedbackToast';
+import { ACTION_TOAST_DURATION_MS } from '../actionFeedback';
 
 const operators = [
   { id: 'mixx', name: 'Mixx by Yas', logo: require('../../assets/payments/mixx-tg.png') },
@@ -20,11 +22,13 @@ function OperatorLogo({ operatorId, style = styles.operatorLogo }) {
 }
 
 export function SellerWithdrawalModal({ navigation, visible, onClose }) {
-  const { sv, addWithdrawal } = useCart();
+  const { sv, addWithdrawal, showActionFeedback } = useCart();
   const insets = useSafeAreaInsets();
   const accounts = sv.withdrawalAccounts || [];
   const [selectedAccountId, setSelectedAccountId] = useState(accounts[0]?.id || null);
   const [amount, setAmount] = useState('');
+  const [modalToast, setModalToast] = useState(null);
+  const toastId = useRef(0);
 
   useEffect(() => {
     if (!accounts.some((account) => account.id === selectedAccountId)) {
@@ -34,12 +38,20 @@ export function SellerWithdrawalModal({ navigation, visible, onClose }) {
 
   useEffect(() => {
     if (visible) {
-      setAmount(String(SELLER_WITHDRAWAL_MIN_AMOUNT));
+      setAmount('');
+      setModalToast(null);
     }
   }, [visible]);
 
+  useEffect(() => {
+    if (!modalToast) return undefined;
+    const timeout = setTimeout(() => setModalToast(null), ACTION_TOAST_DURATION_MS);
+    return () => clearTimeout(timeout);
+  }, [modalToast?.id]);
+
   const selectedAccount = accounts.find((account) => account.id === selectedAccountId);
   const close = () => {
+    setModalToast(null);
     onClose?.();
   };
   const manageAccounts = () => {
@@ -47,11 +59,23 @@ export function SellerWithdrawalModal({ navigation, visible, onClose }) {
     navigation.navigate('SellerWithdrawalAccount', { isNew: accounts.length < operators.length });
   };
   const requestWithdrawal = () => {
-    const result = addWithdrawal({ amount, accountId: selectedAccountId });
+    const result = addWithdrawal({ amount, accountId: selectedAccountId }, { suppressFeedback: true });
     if (result.ok) {
       setAmount('');
-      onClose?.();
+      close();
+      setTimeout(() => {
+        showActionFeedback('Demande enregistrée', 'La demande de retrait est notée localement; aucun virement n’a été effectué.', 'wallet-outline', 'warning');
+      }, 250);
+      return;
     }
+    toastId.current += 1;
+    setModalToast({
+      id: toastId.current,
+      title: 'Demande de retrait impossible',
+      message: result.error || 'Vérifiez le montant et le compte sélectionné.',
+      tone: 'error',
+      icon: 'alert-circle-outline',
+    });
   };
 
   return (
@@ -172,6 +196,11 @@ export function SellerWithdrawalModal({ navigation, visible, onClose }) {
               </Pressable>
             </ScrollView>
           </View>
+          <ActionFeedbackToast
+            toast={modalToast}
+            onDismiss={() => setModalToast(null)}
+            style={{ top: Math.max(insets.top + 12, 24), left: 14, right: 14, zIndex: 1000, elevation: 30 }}
+          />
         </View>
       </Modal>
     </>

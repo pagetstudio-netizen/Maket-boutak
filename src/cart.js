@@ -628,7 +628,7 @@ export function CartProvider({ children }) {
     showActionFeedback('Compte de retrait enregistré', 'Vous pourrez modifier ce numéro à tout moment.', 'phone-portrait-outline');
     return { ok: true, account: saved };
   };
-  const addWithdrawal = ({ amount, accountId }) => {
+  const addWithdrawal = ({ amount, accountId }, { suppressFeedback = false } = {}) => {
     const accounts = sv.withdrawalAccounts || [];
     const account = accounts.find((item) => item.id === accountId);
     const shopCount = Math.max(sv.shops?.length || 0, 1);
@@ -653,7 +653,7 @@ export function CartProvider({ children }) {
     const available = getSellerWalletSummary(sellerOrders, currentWithdrawals).available;
     const validation = validateSellerWithdrawal({ hasVerifiedKyc, amount, available, account });
     if (!validation.ok) {
-      showActionFeedback('Demande de retrait impossible', validation.error, 'alert-circle-outline', 'error');
+      if (!suppressFeedback) showActionFeedback('Demande de retrait impossible', validation.error, 'alert-circle-outline', 'error');
       return validation;
     }
     const withdrawalAmounts = calculateSellerWithdrawalAmounts(validation.amount);
@@ -670,7 +670,9 @@ export function CartProvider({ children }) {
       createdAt: new Date().toISOString(),
     };
     setSv((current) => ({ ...current, withdrawals: [withdrawal, ...(current.withdrawals || [])] }));
-    showActionFeedback('Demande enregistrée', 'La demande de retrait est notée localement; aucun virement n’a été effectué.', 'wallet-outline', 'warning');
+    if (!suppressFeedback) {
+      showActionFeedback('Demande enregistrée', 'La demande de retrait est notée localement; aucun virement n’a été effectué.', 'wallet-outline', 'warning');
+    }
     return { ok: true, withdrawal };
   };
   const add = (p, { incrementExisting = true } = {}) => {
