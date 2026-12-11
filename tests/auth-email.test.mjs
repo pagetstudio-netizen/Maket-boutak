@@ -19,6 +19,7 @@ test('login restores the black-and-white screen and top return button', () => {
   assert.match(auth, /<GoogleButton\s+navigation=\{navigation\}\s+style=\{\[/);
   assert.match(auth, /loginHeader: \{[^}]*backgroundColor: authBlack/);
   assert.match(auth, /loginSheet: \{[^}]*backgroundColor: colors\.white/);
+  assert.match(auth, /borderBottomLeftRadius: 36 \* scale, borderBottomRightRadius: 36 \* scale/);
   assert.match(auth, /borderTopLeftRadius: 36 \* scale, borderTopRightRadius: 36 \* scale/);
   assert.match(auth, /backgroundColor: '#18252B'/);
 });

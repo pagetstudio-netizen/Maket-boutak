@@ -259,7 +259,7 @@ export function LoginScreen({ navigation }) {
   return (
     <View style={s.loginScreen}>
       <StatusBar hidden />
-      <View style={s.loginHeader} />
+      <View style={[s.loginHeader, { borderBottomLeftRadius: 36 * scale, borderBottomRightRadius: 36 * scale }]} />
       <View style={[s.loginSheet, { borderTopLeftRadius: 36 * scale, borderTopRightRadius: 36 * scale }]} />
 
       <BackButton
