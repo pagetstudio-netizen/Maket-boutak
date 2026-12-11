@@ -1,4 +1,5 @@
 import { isShopPublic } from './sellerShops.mjs';
+import { getShopRatingSummary } from './shopRating.mjs';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -19,6 +20,7 @@ export function getSponsoredShopCards({
   sellerShops = [],
   currentShop = null,
   sellerProducts = [],
+  productReviews = [],
   now = Date.now(),
 } = {}) {
   const shopsById = new Map(demoSellers.map((shop) => [String(shop.id), { shop, isSellerShop: false }]));
@@ -86,7 +88,15 @@ export function getSponsoredShopCards({
       ))
       .slice(0, 3)
       .map((entry) => entry.product);
+    const ratingProducts = availableProducts
+      .filter((entry) => entry.shopId && String(entry.shopId) === group.shopId)
+      .map((entry) => entry.product);
+    const rating = getShopRatingSummary({ products: ratingProducts, productReviews });
 
-    return { ...group, products: shopProducts };
+    return {
+      ...group,
+      shop: { ...group.shop, rating: rating.rating, reviewCount: rating.reviewCount },
+      products: shopProducts,
+    };
   }).filter((group) => group.products.length > 0);
 }

@@ -9,11 +9,11 @@ export const categories = [
   { name: 'Terrains & parcelles', icon: 'map-outline' },
 ];
 export const sellers = [
-  { id: 's1', name: 'Boutique Akossiwa', city: 'Lomé, Bè', cert: true, rating: 4.8, desc: 'Mode et pagnes créés par des couturières togolaises.' },
-  { id: 's2', name: 'Lomé Tech', city: 'Lomé, Tokoin', cert: true, rating: 4.7, desc: 'Smartphones et accessoires, garantie 6 mois.' },
-  { id: 's3', name: 'Marché Bio Kpalimé', city: 'Kpalimé', cert: true, rating: 4.9, desc: 'Produits frais directement du Plateau.' },
-  { id: 's4', name: 'Déco Togo', city: 'Lomé, Adidogomé', cert: false, rating: 4.4, desc: 'Meubles et décoration artisanaux.' },
-  { id: 's5', name: "Karité d'Or", city: 'Kara', cert: true, rating: 4.6, desc: 'Soins naturels à base de karité et de coco.' },
+  { id: 's1', name: 'Boutique Akossiwa', city: 'Lomé, Bè', cert: true, desc: 'Mode et pagnes créés par des couturières togolaises.' },
+  { id: 's2', name: 'Lomé Tech', city: 'Lomé, Tokoin', cert: true, desc: 'Smartphones et accessoires, garantie 6 mois.' },
+  { id: 's3', name: 'Marché Bio Kpalimé', city: 'Kpalimé', cert: true, desc: 'Produits frais directement du Plateau.' },
+  { id: 's4', name: 'Déco Togo', city: 'Lomé, Adidogomé', cert: false, desc: 'Meubles et décoration artisanaux.' },
+  { id: 's5', name: "Karité d'Or", city: 'Kara', cert: true, desc: 'Soins naturels à base de karité et de coco.' },
 ];
 // Local category photos keep the catalogue reliable in Expo Go and in installed builds.
 const productImagesByCategory = {

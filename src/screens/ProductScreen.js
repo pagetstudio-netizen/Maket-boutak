@@ -12,7 +12,8 @@ import { hasProductDiscount, productDiscountLabel } from '../productPricing';
 import { getBuyerIdentity, getEligibleReviewOrder, getReceiptPendingOrder } from '../productReviews.mjs';
 import { DIGITAL_PRODUCT_FORMATS } from '../digitalProducts.mjs';
 import { formatShopLocations } from '../locationDisplay.mjs';
-import { getPublicSellerProducts } from '../sellerShops.mjs';
+import { getPublicSellerProducts, getShopProducts } from '../sellerShops.mjs';
+import { getShopRatingSummary } from '../shopRating.mjs';
 
 export default function ProductScreen({ route, navigation }) {
   const { sv, favs, toggleFav, add, user, orders, productReviews, addProductReview } = useCart();
@@ -29,9 +30,12 @@ export default function ProductScreen({ route, navigation }) {
       ...productShop,
       desc: productShop.description || productShop.desc,
       city: formatShopLocations(productShop.locations, productShop.city),
-      rating: 0,
     }
     : sellers.find((x) => x.id === p?.seller);
+  const ratingProducts = p?.seller === 'me' && productShop
+    ? getShopProducts(sv.products || [], productShop.id, Math.max(sellerShopRecords.length, 1))
+    : products.filter((product) => String(product.seller) === String(sel?.id));
+  const shopRating = getShopRatingSummary({ products: ratingProducts, productReviews });
   const sellerLogo = typeof sel?.logo === 'string'
     ? sel.logo
     : sel?.logo?.uri || sel?.logo?.image || sel?.avatar || sel?.photo;
@@ -212,7 +216,11 @@ export default function ProductScreen({ route, navigation }) {
                   {sel.cert === true && <MaterialIcons name="verified" size={18} color="#2585E8" accessibilityLabel="Boutique certifiée" />}
                 </View>
                 <Text style={s.sellerCity}>{sel.city}</Text>
-                {Number.isFinite(Number(sel.rating)) && Number(sel.rating) > 0 && <View style={s.sellerRating}><Rating r={Number(sel.rating)} /></View>}
+                {shopRating.reviewCount > 0 && (
+                  <View style={s.sellerRating}>
+                    <Rating r={shopRating.rating} />
+                  </View>
+                )}
               </View>
             </View>
             <Pressable

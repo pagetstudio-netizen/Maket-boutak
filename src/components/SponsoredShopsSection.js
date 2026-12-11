@@ -24,7 +24,8 @@ function SponsoredShopCard({ item, width, onOpenShop, navigationControl }) {
   const { shop, products } = item;
   const logo = shopLogo(shop);
   const rating = Number(shop.rating);
-  const hasRating = Number.isFinite(rating) && rating > 0;
+  const reviewCount = Number(shop.reviewCount);
+  const hasRating = reviewCount > 0 && Number.isFinite(rating) && rating > 0;
   const carouselButton = navigationControl && (
     <Pressable
       style={s.carouselArrowButton}
@@ -65,7 +66,6 @@ function SponsoredShopCard({ item, width, onOpenShop, navigationControl }) {
                 <Text style={s.ratingText}>{rating.toFixed(1)}</Text>
               </View>
             )}
-            {!shop.cert && <Text style={s.notCertified}>Non certifiée</Text>}
           </View>
         </View>
         {navigationControl?.side === 'right' && carouselButton}
@@ -176,7 +176,6 @@ const s = StyleSheet.create({
   sponsoredText: { color: '#A94F25', fontSize: 10, fontWeight: '800' },
   rating: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   ratingText: { color: '#725A1B', fontSize: 11, fontWeight: '800' },
-  notCertified: { color: colors.muted, fontSize: 10, fontWeight: '600' },
   products: { gap: 8, paddingTop: 13 },
   product: { width: 88, gap: 5 },
   productImage: { width: 88, height: 74, borderRadius: 12, backgroundColor: colors.softGreen },

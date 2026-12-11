@@ -20,9 +20,10 @@ import { useCart } from '../cart';
 import { EmptyStateIllustration, PCard, Rating, SelectField } from '../ui';
 import { getShopProducts, isShopPublic, isSellerProductPublic } from '../sellerShops.mjs';
 import { formatShopLocations } from '../locationDisplay.mjs';
+import { getShopRatingSummary } from '../shopRating.mjs';
 
 export default function SellerProfileScreen({ route, navigation }) {
-  const { sv, followedShops, toggleFollowShop, showActionFeedback } = useCart();
+  const { sv, followedShops, toggleFollowShop, showActionFeedback, productReviews } = useCart();
   const requestedId = String(route.params?.id || '');
   const sellerShop = (sv.shops || []).find((item) => String(item.id) === requestedId)
     || (sv.shop && (requestedId === String(sv.shop.id) || requestedId === 'me') ? sv.shop : null);
@@ -50,6 +51,10 @@ export default function SellerProfileScreen({ route, navigation }) {
       : products.filter((product) => product.seller === x?.id),
     [isOwnShop, sv.products, sellerShop?.id, sellerShop?.status, sellerShop?.visibility, sv.shops, x?.id],
   );
+  const ratingProducts = isOwnShop
+    ? getShopProducts(sv.products, sellerShop?.id, Math.max(sv.shops?.length || 0, 1))
+    : products.filter((product) => String(product.seller) === String(x?.id));
+  const shopRating = getShopRatingSummary({ products: ratingProducts, productReviews });
   const categories = useMemo(
     () => ['Tout', ...new Set(list.map((product) => product.cat).filter(Boolean))],
     [list],
@@ -192,9 +197,9 @@ export default function SellerProfileScreen({ route, navigation }) {
                 <Text style={s.certificationText}>Boutique certifiée, TEKO recommande cette boutique.</Text>
               </Pressable>
             )}
-            {!!x.rating && Number(x.rating) > 0 && (
+            {shopRating.reviewCount > 0 && (
               <View style={s.ratingRow}>
-                <Rating r={Number(x.rating)} />
+                <Rating r={shopRating.rating} />
               </View>
             )}
           </View>

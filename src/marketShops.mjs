@@ -41,3 +41,31 @@ export function filterMarketShops(shops = [], { query = '', category = 'Tout' } 
     return text.includes(normalizedQuery);
   });
 }
+
+export function splitMarketShopsBySponsored(filteredShops = [], sponsoredCards = []) {
+  const sponsoredIds = new Set(
+    sponsoredCards
+      .map((card) => String(card.shopId || card.shop?.id || ''))
+      .filter(Boolean),
+  );
+  const visibleIds = new Set(filteredShops.map((shop) => String(shop.id)));
+
+  return {
+    sponsored: sponsoredCards.filter((card) => (
+      visibleIds.has(String(card.shopId || card.shop?.id || ''))
+    )),
+    regular: filteredShops.filter((shop) => !sponsoredIds.has(String(shop.id))),
+  };
+}
+
+export function splitMarketShopsAfterRows(shops = [], { columns = 2, rows = 2 } = {}) {
+  const rowSize = Math.max(1, Math.floor(Number(columns)) || 2);
+  const rowCount = Math.max(1, Math.floor(Number(rows)) || 2);
+  const splitIndex = rowSize * rowCount;
+
+  return {
+    before: shops.slice(0, splitIndex),
+    after: shops.slice(splitIndex),
+    hasTwoRows: shops.length >= splitIndex,
+  };
+}

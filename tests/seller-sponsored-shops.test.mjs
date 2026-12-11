@@ -21,7 +21,28 @@ test('sponsored demo products group into a shop card with up to three products',
 
   assert.equal(cards.length, 2);
   assert.equal(cards[0].shop.name, 'Boutique A');
+  assert.equal(cards[0].shop.rating, null);
+  assert.equal(cards[0].shop.reviewCount, 0);
   assert.deepEqual(cards[0].products.map((product) => product.id), ['p1', 'p2', 'p3']);
+});
+
+test('sponsored shop stars come only from verified ratings on that shop’s products', () => {
+  const cards = getSponsoredShopCards({
+    demoProducts: [
+      { id: 'p1', seller: 'shop-a', sponsored: true },
+      { id: 'p2', seller: 'shop-a' },
+    ],
+    demoSellers: [{ id: 'shop-a', name: 'Boutique A', rating: 4.8 }],
+    productReviews: [
+      { id: 'r1', orderId: 'o1', productId: 'p1', rating: 5, verifiedPurchase: true },
+      { id: 'r2', orderId: 'o2', productId: 'p2', rating: 4, verifiedPurchase: true },
+      { id: 'r3', orderId: 'o3', productId: 'p2', rating: 1, verifiedPurchase: false },
+      { id: 'r4', orderId: 'o4', productId: 'other', rating: 1, verifiedPurchase: true },
+    ],
+  });
+
+  assert.equal(cards[0].shop.rating, 4.5);
+  assert.equal(cards[0].shop.reviewCount, 2);
 });
 
 test('only active campaigns from published seller shops and products are displayed', () => {
@@ -51,15 +72,18 @@ test('only active campaigns from published seller shops and products are display
   assert.deepEqual(cards[0].products.map((product) => product.id), ['live-1', 'live-2', 'live-3']);
 });
 
-test('home renders the sponsored-shop carousel instead of a duplicate product ad row', () => {
+test('home renders its sponsored-shop carousel as a distinct section', () => {
   const source = readFileSync(new URL('../src/screens/HomeScreen.js', import.meta.url), 'utf8');
   const section = readFileSync(new URL('../src/components/SponsoredShopsSection.js', import.meta.url), 'utf8');
   const demo = readFileSync(new URL('../src/demo.js', import.meta.url), 'utf8');
   assert.match(source, /<SponsoredShopsSection/);
+  assert.match(source, /<SponsoredProductsSection/);
   assert.match(section, /Boutiques sponsorisées/);
+  assert.doesNotMatch(section, /Non certifiée|Non certifié|Non vérifié/);
   assert.doesNotMatch(source, /<H t="TEKO Ads"/);
   assert.match(demo, /demoSponsoredProductIds = new Set\(\['1', '8', '20'\]\)/);
   assert.match(section, /onContentSizeChange/);
+  assert.match(section, /<ScrollView[\s\S]*?horizontal/);
   assert.match(section, /navigationControl\?\.side === 'left'/);
   assert.match(section, /navigationControl\?\.side === 'right'/);
   const nameRowStart = section.indexOf('<View style={s.nameRow}>');

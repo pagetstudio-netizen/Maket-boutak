@@ -11,12 +11,14 @@ import { PCard } from '../ui';
 import { getNextCategoryScrollOffset, isCategoryScrollAtEnd } from '../categoryScroll.mjs';
 import { getPublicSellerProducts } from '../sellerShops.mjs';
 import { getSponsoredShopCards } from '../sponsoredShops.mjs';
+import { getSponsoredProducts } from '../sponsoredProducts.mjs';
 import SponsoredShopsSection from '../components/SponsoredShopsSection';
+import SponsoredProductsSection from '../components/SponsoredProductsSection';
 import AccountAvatarButton from '../components/AccountAvatarButton';
 import { useClientTabScroll } from '../clientTabScroll';
 
 export default function HomeScreen({ navigation }) {
-  const { user, followedShops, sv } = useCart();
+  const { user, followedShops, sv, productReviews } = useCart();
   const onScroll = useClientTabScroll();
   const { width } = useWindowDimensions();
   const [q, setQ] = useState('');
@@ -38,6 +40,14 @@ export default function HomeScreen({ navigation }) {
     campaigns: sv.ads || [],
     demoProducts: products,
     demoSellers: sellers,
+    sellerShops: sv.shops || [],
+    currentShop: sv.shop,
+    sellerProducts: sv.products || [],
+    productReviews,
+  });
+  const sponsoredProducts = getSponsoredProducts({
+    campaigns: sv.ads || [],
+    demoProducts: products,
     sellerShops: sv.shops || [],
     currentShop: sv.shop,
     sellerProducts: sv.products || [],
@@ -158,6 +168,7 @@ export default function HomeScreen({ navigation }) {
               ItemSeparatorComponent={() => <View style={{ width: 12 }} />} renderItem={({ item }) => <PCard p={item} w={160} />} />
           </>
         )}
+        <SponsoredProductsSection products={sponsoredProducts} />
         <H t="Produits populaires" onPress={() => go({})} />
         <FlatList horizontal data={[...products].sort((a, b) => b.rating - a.rating).slice(0, 8)} keyExtractor={(p) => p.id} showsHorizontalScrollIndicator={false}
           ItemSeparatorComponent={() => <View style={{ width: 12 }} />} renderItem={({ item }) => <PCard p={item} w={160} />} />

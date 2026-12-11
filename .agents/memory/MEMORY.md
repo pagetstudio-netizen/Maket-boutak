@@ -20,3 +20,4 @@
 - [Offline connectivity screen](offline-connectivity-screen.md) — show an offline page without unmounting navigation, then restore the same screen automatically when connectivity returns.
 - [Email-based account access](email-based-account-access.md) — use email for signup and sign-in; keep phone as a separate contact field.
 - [Login screen corner radius](login-screen-layout.md) — keep a clearly rounded transition from the dark header to the white login form.
+- [Home sponsored products](home-sponsored-products.md) — show seller-sponsored product cards horizontally in the middle of Home, separate from sponsored shops.
