@@ -115,5 +115,8 @@ test('withdrawal account page has a return button to the withdrawal flow', async
   const accountPage = screens.split('export function SellerWithdrawalAccount')[1];
   assert.match(accountPage, /<SellerPageTitle contentStyle=\{s\.accountTitleRow\}>/);
   assert.match(accountPage, /<BackButton onPress=\{\(\) => goBackOrNavigate\(navigation, 'SellerWithdrawal'\)\} color=\{colors\.forest\} \/>/);
+  assert.match(accountPage, /showSellerAccountMenu=\{false\}/);
+  assert.match(accountPage, /borderBottomWidth: 1, borderBottomColor: '#E6ECE8'/);
+  assert.doesNotMatch(accountPage, /ESPACE VENDEUR|Enregistrez un numéro à votre nom|Vous pourrez le modifier à tout moment|Les informations restent dans cette session de démonstration/);
   assert.match(screens, /accountTitleRow: \{ flexDirection: 'row', alignItems: 'center', gap: 6 \}/);
 });

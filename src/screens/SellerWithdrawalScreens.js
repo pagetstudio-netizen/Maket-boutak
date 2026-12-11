@@ -318,14 +318,12 @@ export function SellerWithdrawalAccount({ navigation, route }) {
   };
 
   return (
-    <SellerPage navigation={navigation} active="wallet" safeAreaEdges={['top', 'bottom']}>
+    <SellerPage navigation={navigation} active="wallet" safeAreaEdges={['top', 'bottom']} showSellerAccountMenu={false}>
       <View style={s.pageHeading}>
-        <Text style={s.eyebrow}>ESPACE VENDEUR</Text>
         <SellerPageTitle contentStyle={s.accountTitleRow}>
           <BackButton onPress={() => goBackOrNavigate(navigation, 'SellerWithdrawal')} color={colors.forest} />
           <Text style={s.pageTitle}>Compte de retrait</Text>
         </SellerPageTitle>
-        <Text style={s.pageSubtitle}>Enregistrez un numéro à votre nom. Vous pourrez le modifier à tout moment.</Text>
       </View>
 
       <View style={s.formNotice}>
@@ -417,8 +415,6 @@ export function SellerWithdrawalAccount({ navigation, route }) {
         </View>
       )}
 
-      <Text style={s.localNote}>Les informations restent dans cette session de démonstration. Aucun retrait n’est effectué par l’application.</Text>
-
       <Modal visible={pickerVisible} transparent animationType="fade" onRequestClose={() => setPickerVisible(false)}>
         <View style={s.modalLayer}>
           <Pressable style={StyleSheet.absoluteFillObject} onPress={() => setPickerVisible(false)} accessibilityRole="button" accessibilityLabel="Fermer la sélection de l’opérateur" />
@@ -453,7 +449,7 @@ export function SellerWithdrawalAccount({ navigation, route }) {
 }
 
 const s = StyleSheet.create({
-  pageHeading: { gap: 5 },
+  pageHeading: { gap: 5, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: '#E6ECE8' },
   accountTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   eyebrow: { color: '#74827B', fontSize: 9, fontWeight: '900', letterSpacing: 1.1 },
   pageTitle: { flex: 1, color: colors.forest, fontSize: 23, lineHeight: 29, fontWeight: '900', textAlign: 'center' },
