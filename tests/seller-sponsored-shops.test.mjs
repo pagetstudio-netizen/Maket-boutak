@@ -90,6 +90,10 @@ test('home renders its sponsored-shop carousel as a distinct section', () => {
   const nameRowEnd = section.indexOf('</View>', nameRowStart);
   const nameRow = section.slice(nameRowStart, nameRowEnd);
   assert.ok(nameRow.indexOf('<Text') < nameRow.indexOf('MaterialIcons name="verified"'));
+  assert.doesNotMatch(section.match(/nameRow: \{([^}]+)\}/)?.[1] || '', /justifyContent/);
+  const shopNameStyle = section.match(/shopName: \{([^}]+)\}/)?.[1] || '';
+  assert.match(shopNameStyle, /flexShrink: 1/);
+  assert.doesNotMatch(shopNameStyle, /flex: 1/);
 });
 
 test('sponsored shop arrow advances right until the end, then moves left to go back', () => {

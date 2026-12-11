@@ -10,6 +10,7 @@ import { icons } from '../icons';
 import { PCard } from '../ui';
 import { getNextCategoryScrollOffset, isCategoryScrollAtEnd } from '../categoryScroll.mjs';
 import { getPublicSellerProducts } from '../sellerShops.mjs';
+import { getHomeProductCatalog } from '../homeProducts.mjs';
 import { getSponsoredShopCards } from '../sponsoredShops.mjs';
 import { getSponsoredProducts } from '../sponsoredProducts.mjs';
 import { chunkSponsoredItems } from '../sponsoredCarousel.mjs';
@@ -35,7 +36,8 @@ export default function HomeScreen({ navigation }) {
     ? [...followedShops, 'me']
     : followedShops;
   const publicSellerProducts = getPublicSellerProducts(sv.products || [], sv.shops || [], sv.shop);
-  const followedProducts = [...products, ...publicSellerProducts]
+  const homeProducts = getHomeProductCatalog(products, publicSellerProducts);
+  const followedProducts = homeProducts
     .filter((product) => followedIds.includes(product.seller));
   const sponsoredShops = getSponsoredShopCards({
     campaigns: sv.ads || [],
@@ -55,7 +57,10 @@ export default function HomeScreen({ navigation }) {
   });
   const sponsoredShopBatches = chunkSponsoredItems(sponsoredShops);
   const sponsoredProductBatches = chunkSponsoredItems(sponsoredProducts);
-  const newArrivals = [...products].reverse().slice(0, 8);
+  const popularProducts = [...homeProducts]
+    .sort((a, b) => (Number(b.rating) || 0) - (Number(a.rating) || 0))
+    .slice(0, 8);
+  const allProducts = [...homeProducts].reverse();
   const go = (p) => navigation.navigate('Category', p);
   const submitSearch = () => go({ q: q.trim() });
   const scrollCategories = () => {
@@ -174,10 +179,10 @@ export default function HomeScreen({ navigation }) {
         )}
         <SponsoredProductsSection products={sponsoredProductBatches[0] || []} />
         <H t="Produits populaires" onPress={() => go({})} />
-        <FlatList horizontal data={[...products].sort((a, b) => b.rating - a.rating).slice(0, 8)} keyExtractor={(p) => p.id} showsHorizontalScrollIndicator={false}
+        <FlatList horizontal data={popularProducts} keyExtractor={(p) => String(p.id)} showsHorizontalScrollIndicator={false}
           ItemSeparatorComponent={() => <View style={{ width: 12 }} />} renderItem={({ item }) => <PCard p={item} w={160} />} />
-        <H t="Nouveautés" onPress={() => go({})} />
-        <View style={s.grid}>{newArrivals.slice(0, 4).map((p) => <PCard key={p.id} p={p} w="48%" />)}</View>
+        <H t="Tous les produits" onPress={() => go({})} />
+        <View style={s.grid}>{allProducts.slice(0, 4).map((p) => <PCard key={p.id} p={p} w="48%" />)}</View>
         {sponsoredShopBatches.slice(1).map((batch, index) => (
           <SponsoredShopsSection
             key={`sponsored-shops-${index + 1}`}
@@ -188,7 +193,9 @@ export default function HomeScreen({ navigation }) {
         {sponsoredProductBatches.slice(1).map((batch, index) => (
           <SponsoredProductsSection key={`sponsored-products-${index + 1}`} products={batch} />
         ))}
-        <View style={s.grid}>{newArrivals.slice(4).map((p) => <PCard key={p.id} p={p} w="48%" />)}</View>
+        {allProducts.length > 4 && (
+          <View style={s.grid}>{allProducts.slice(4).map((p) => <PCard key={p.id} p={p} w="48%" />)}</View>
+        )}
       </ScrollView>
     </SafeAreaView>
   );

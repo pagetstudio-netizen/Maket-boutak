@@ -22,3 +22,4 @@
 - [Login screen corner radius](login-screen-layout.md) — keep a clearly rounded transition from the dark header to the white login form.
 - [Home sponsored products](home-sponsored-products.md) — show seller-sponsored product cards horizontally in the middle of Home, separate from sponsored shops.
 - [Seller transaction history](seller-transaction-history.md) — match the seller orders screen’s layout without changing that screen; filter using real payment states.
+- [Complete Home product catalog](home-product-catalog.md) — list all demo and published public seller products in Home’s full product grid.
