@@ -5,10 +5,23 @@ import { isRepeatedActionResult, registerActionFeedbackHandler } from './actionF
 import ActionFeedbackModal from './ActionFeedbackModal';
 import ActionFeedbackToast from './ActionFeedbackToast';
 import { canConfirmReceipt, getBuyerIdentity, getEligibleReviewOrder } from './productReviews.mjs';
-import { createUniqueShopId } from './sellerShops.mjs';
+import { createUniqueShopId, getShopProducts } from './sellerShops.mjs';
 import { canPublishSellerProduct, canPublishSellerShop } from './sellerKyc.mjs';
+import { canPrepareShopCertification } from './sellerCertification.mjs';
 import { getSellerWalletSummary } from './sellerLedger.mjs';
 import { calculateSellerWithdrawalAmounts, prepareWithdrawalAccount, validateSellerWithdrawal } from './sellerWithdrawal.mjs';
+import {
+  cancelLocalNotification,
+  scheduleLocalNotification,
+  sendLocalNotification,
+} from './localNotifications';
+import {
+  createAdExpiryNotification,
+  createOrderNotificationEvents,
+  createReceiptNotificationEvents,
+  createSellerReviewNotification,
+  isNotificationVisibleToUser,
+} from './notificationEvents.mjs';
 import { TEST_SELLER_ACCOUNT } from './testAccounts.mjs';
 import {
   addReferralReward,
@@ -51,6 +64,8 @@ export function CartProvider({ children }) {
   const toastTimer = useRef(null);
   const toastSequence = useRef(0);
   const referralActionLock = useRef(false);
+  const adNotificationSchedules = useRef(new Map());
+  const cancelledAdNotificationSchedules = useRef(new Set());
   const [notifs, setNotifs] = useState([
     { id: 'n1', icon: 'pricetag-outline', t: 'Promotions de la semaine', m: "Jusqu'à -30% sur la mode et les pagnes.", category: 'promotion' },
     { id: 'n2', icon: 'shield-checkmark-outline', t: 'Vendeurs certifiés', m: 'De nouveaux vendeurs ont rejoint TEKO.' }]);
@@ -63,7 +78,6 @@ export function CartProvider({ children }) {
     activeShopId: null,
     products: [],
     digitalAssets: [],
-    cert: null,
     ads: [],
     codes: [],
     sellerCodes: [],
@@ -101,6 +115,36 @@ export function CartProvider({ children }) {
       setNotifs((list) => [{ id: String(Date.now() + Math.random()), icon, t, m, category }, ...list]);
     }
     showActionFeedback(t, m, icon, tone);
+  };
+  const enqueueNotification = (event, { push = true } = {}) => {
+    const notification = {
+      ...event,
+      id: `notification-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      createdAt: new Date().toISOString(),
+      deviceNotifiedAt: null,
+    };
+    if (!settings.notifications) return null;
+    setNotifs((list) => [notification, ...list]);
+    if (push && isNotificationVisibleToUser(notification, user, sv.shop?.id)) {
+      void sendLocalNotification({
+        title: notification.title,
+        body: notification.body,
+        data: { type: notification.type, shopId: notification.shopId },
+      }).then((sent) => {
+        if (sent) {
+          setNotifs((list) => list.map((item) => (
+            item.id === notification.id ? { ...item, deviceNotifiedAt: new Date().toISOString() } : item
+          )));
+        }
+      }).catch(() => {});
+    }
+    return notification;
+  };
+  // Les décisions KYC/publicité doivent venir d’un futur service d’administration réel.
+  const notifySellerReview = ({ kind, status, shopId, campaignId } = {}) => {
+    const event = createSellerReviewNotification({ kind, status, shopId, campaignId });
+    if (!event) return false;
+    return Boolean(enqueueNotification(event));
   };
   const updateSettings = (patch) => {
     const safePatch = patch.notifications === false ? { ...patch, promotions: false } : patch;
@@ -265,6 +309,28 @@ export function CartProvider({ children }) {
   };
   const updateShop = (patch) => {
     if (!sv.shop) return false;
+    if (patch?.certificationRequest?.status === 'prepared_locally') {
+      const shopProductCount = getShopProducts(
+        sv.products,
+        sv.shop.id,
+        Math.max(sv.shops?.length || 0, 1),
+      ).length;
+      const canPrepare = canPrepareShopCertification({
+        shop: sv.shop,
+        productCount: shopProductCount,
+        hasVerifiedKyc,
+        hasPreparedRequest: Boolean(sv.shop.certificationRequest?.preparedAt),
+      });
+      if (!canPrepare) {
+        showActionFeedback(
+          'Conditions non remplies',
+          'La boutique doit avoir au moins trois produits et une approbation KYC réelle.',
+          'shield-checkmark-outline',
+          'warning',
+        );
+        return false;
+      }
+    }
     if (patch?.status === 'published' && !canPublishSellerShop(sv.shop, hasVerifiedKyc)) {
       showActionFeedback(
         'Vérification requise',
@@ -292,7 +358,14 @@ export function CartProvider({ children }) {
       ));
       return { ...current, shop: updatedShop, shops };
     });
-    if (patch?.visibility === 'private') {
+    if (patch?.certificationRequest?.status === 'prepared_locally') {
+      showActionFeedback(
+        'Demande préparée',
+        'Elle est enregistrée dans cette session et n’a pas été transmise à TEKO.',
+        'document-text-outline',
+        'warning',
+      );
+    } else if (patch?.visibility === 'private') {
       showActionFeedback('Boutique passée en privé', 'Votre boutique et ses produits ne sont plus visibles publiquement.', 'eye-off-outline');
     } else if (patch?.visibility === 'public') {
       showActionFeedback('Boutique rendue publique', 'Votre boutique et ses produits publics apparaissent dans la marketplace.', 'eye-outline');
@@ -417,11 +490,6 @@ export function CartProvider({ children }) {
     }));
     showActionFeedback('Produit supprimé', 'Le produit a été retiré de votre catalogue.', 'trash-outline', 'warning');
   };
-  const subscribeCert = () => {
-    updSv({ cert: new Date(Date.now() + 30 * 864e5).toLocaleDateString('fr-FR') }); const s = sellers.find((x) => x.id === 'me'); if (s) s.cert = true;
-    notify('Certification activée', 'Abonnement de 5 000 FCFA/mois.', 'ribbon-outline');
-  };
-  const cancelCert = () => { updSv({ cert: null }); const s = sellers.find((x) => x.id === 'me'); if (s) s.cert = false; bump((n) => n + 1); showActionFeedback('Certification arrêtée', 'Le renouvellement de la certification a été arrêté.', 'ribbon-outline', 'warning'); };
   const promote = (id, days, price) => {
     const sellerProduct = sv.products.find((item) => String(item.id) === String(id));
     const demoProduct = products.find((item) => String(item.id) === String(id));
@@ -453,6 +521,25 @@ export function CartProvider({ children }) {
       startedAt,
       status: 'active',
     };
+    const campaignKey = String(campaign.productId);
+    const previousSchedule = adNotificationSchedules.current.get(campaignKey);
+    if (previousSchedule) void cancelLocalNotification(previousSchedule);
+    cancelledAdNotificationSchedules.current.delete(campaignKey);
+    const expiryEvent = createAdExpiryNotification(campaign);
+    const triggerAt = new Date(Date.parse(startedAt) + Number(days) * 864e5);
+    void scheduleLocalNotification({
+      title: expiryEvent.title,
+      body: expiryEvent.body,
+      data: { type: expiryEvent.type, campaignId: expiryEvent.campaignId, shopId: expiryEvent.shopId },
+      triggerAt,
+    }).then((schedule) => {
+      if (!schedule) return;
+      if (cancelledAdNotificationSchedules.current.has(campaignKey)) {
+        void cancelLocalNotification(schedule);
+        return;
+      }
+      adNotificationSchedules.current.set(campaignKey, schedule);
+    }).catch(() => {});
     setSv((current) => ({
       ...current,
       ads: [
@@ -469,6 +556,13 @@ export function CartProvider({ children }) {
     const demoProduct = products.find((item) => String(item.id) === String(id));
     const product = sellerProduct || demoProduct;
     if (demoProduct) demoProduct.sponsored = false;
+    const campaignKey = String(id);
+    cancelledAdNotificationSchedules.current.add(campaignKey);
+    const schedule = adNotificationSchedules.current.get(campaignKey);
+    if (schedule) {
+      adNotificationSchedules.current.delete(campaignKey);
+      void cancelLocalNotification(schedule);
+    }
     setSv((current) => ({
       ...current,
       ads: current.ads.filter((ad) => String(ad.productId || ad.id) !== String(id)),
@@ -706,7 +800,11 @@ export function CartProvider({ children }) {
       paymentStatus: 'unverified',
       sellerFundsStatus: 'unverified',
     };
-    setOrders((l) => [o, ...l]); setItems([]); return o;
+    setOrders((l) => [o, ...l]);
+    setItems([]);
+    createOrderNotificationEvents(o, { fallbackShopId: sv.shop?.id })
+      .forEach((event) => enqueueNotification(event, { push: true }));
+    return o;
   };
   const submitOrderReport = ({ orderId, issues = [], details = '' }) => {
     const order = orders.find((item) => item.id === orderId);
@@ -741,6 +839,17 @@ export function CartProvider({ children }) {
     }
     const receivedConfirmedAt = new Date().toISOString();
     setOrders((list) => list.map((item) => item.id === orderId ? { ...item, receivedConfirmedAt } : item));
+    createReceiptNotificationEvents(order, { fallbackShopId: sv.shop?.id })
+      .forEach((event) => enqueueNotification(event, { push: true }));
+    enqueueNotification({
+      type: 'receipt_confirmed',
+      category: 'order',
+      recipientRole: 'Client',
+      recipientId: order.buyerId,
+      title: 'Réception confirmée',
+      body: `La réception de la commande ${order.id} est confirmée.`,
+      icon: 'checkmark-circle-outline',
+    });
     if (user?.referredBy) {
       setReferralTransactions((list) => addReferralReward(list, {
         referrerId: user.referredBy,
@@ -780,7 +889,7 @@ export function CartProvider({ children }) {
     showActionFeedback('Avis publié', 'Votre avis est associé à une commande reçue et vérifiée.', 'star');
     return true;
   };
-  const value = { items, favs, followedShops, orders, productReviews, referralTransactions, orderReports, submitOrderReport, confirmReceipt, addProductReview, user, add, setQty, remove, toggleFav, toggleFollowShop, total, count, login, loginGoogle, register, resetPass, changePassword, logout, updateProfile, checkReferralCode, ensureReferralCode, updateReferralCode, convertReferralCoins, requestReferralWithdrawal, settings, updateSettings, placeOrder, updateOrder, sv, hasVerifiedKyc, notifs, notify, showActionFeedback, saveShop, updateShop, publishShop, publishProduct, unpublishProduct, selectShop, saveWithdrawalAccount, addWithdrawal, addProduct, updateProduct, deleteProduct, subscribeCert, cancelCert, promote, stopAd, addCode, updateCode, removeCode };
+  const value = { items, favs, followedShops, orders, productReviews, referralTransactions, orderReports, submitOrderReport, confirmReceipt, addProductReview, user, add, setQty, remove, toggleFav, toggleFollowShop, total, count, login, loginGoogle, register, resetPass, changePassword, logout, updateProfile, checkReferralCode, ensureReferralCode, updateReferralCode, convertReferralCoins, requestReferralWithdrawal, settings, updateSettings, placeOrder, updateOrder, sv, hasVerifiedKyc, notifs, notify, notifySellerReview, showActionFeedback, saveShop, updateShop, publishShop, publishProduct, unpublishProduct, selectShop, saveWithdrawalAccount, addWithdrawal, addProduct, updateProduct, deleteProduct, promote, stopAd, addCode, updateCode, removeCode };
   return (
     <Ctx.Provider value={value}>
       <View style={{ flex: 1 }}>

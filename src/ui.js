@@ -112,17 +112,21 @@ const buttonTones = {
   violet: { solid: '#716194', solidText: colors.white, light: '#EEE9F5', lightText: '#5D4D7B' },
 };
 
-export const Btn = ({ t, onPress, light, icon, style, tone, vertical = false, numberOfLines, textStyle }) => {
+export const Btn = ({ t, onPress, light, icon, style, tone, vertical = false, numberOfLines, textStyle, disabled = false }) => {
   const palette = buttonTones[tone];
   const foreground = palette ? (light ? palette.lightText : palette.solidText) : light ? colors.black : colors.green;
   return (
     <Pressable
       onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityState={{ disabled }}
       style={[
         u.btn,
         light && u.light,
         palette && { backgroundColor: light ? palette.light : palette.solid },
         vertical && u.btnVertical,
+        disabled && { opacity: 0.55 },
         style,
       ]}
     >

@@ -111,6 +111,7 @@ function EmptyState({ title, detail }) {
 
 function HistoryHeader({ navigation, title, query, onChangeQuery, placeholder, variant }) {
   const isOrdersHeader = variant === 'orders';
+  const isTransactionTitle = title === 'Historique des transactions';
   return (
     <View style={[s.historyHero, isOrdersHeader && s.ordersHero]}>
       <SellerPageTitle contentStyle={[s.historyHeroTop, isOrdersHeader && s.ordersHeaderTop]}>
@@ -120,7 +121,14 @@ function HistoryHeader({ navigation, title, query, onChangeQuery, placeholder, v
         />
         <View style={s.historyHeroCopy}>
           {!isOrdersHeader && <Text style={s.historyEyebrow}>ESPACE VENDEUR</Text>}
-          <Text style={[s.historyTitle, isOrdersHeader && s.ordersTitle]}>{title}</Text>
+          <Text
+            numberOfLines={isTransactionTitle ? 1 : undefined}
+            adjustsFontSizeToFit={isTransactionTitle}
+            minimumFontScale={isTransactionTitle ? 0.65 : undefined}
+            style={[s.historyTitle, isOrdersHeader && s.ordersTitle, isTransactionTitle && s.transactionTitle]}
+          >
+            {title}
+          </Text>
         </View>
       </SellerPageTitle>
       {isOrdersHeader && <View style={s.ordersDivider} />}
@@ -539,7 +547,6 @@ export function SellerWallet({ navigation }) {
 const toolLinks = [
   ['Commandes', 'receipt-outline', 'SellerTransactions'],
   ['Historique des transactions', 'wallet-outline', 'SellerWallet'],
-  ['Localisations de la boutique', 'location-outline', 'SellerLocations'],
   ['Produits', 'cube-outline', 'SellerProducts'],
   ['Codes de réduction', 'pricetag-outline', 'SellerCodes'],
   ['Inviter des amis', 'person-add-outline', 'Invite'],
@@ -557,7 +564,6 @@ function toolAccent(route) {
   const accents = {
     SellerTransactions: { color: '#477A86', background: '#E2EEF0' },
     SellerWallet: { color: '#B9622C', background: '#FBE8D9' },
-    SellerLocations: { color: '#477A86', background: '#E2EEF0' },
     SellerProducts: { color: '#B9622C', background: '#FBE8D9' },
     SellerCodes: { color: '#B9622C', background: '#FBE8D9' },
     Invite: { color: '#716194', background: '#EEE9F5' },
@@ -614,6 +620,7 @@ const s = StyleSheet.create({
   ordersHeaderTop: { minHeight: 38, gap: 8 },
   ordersDivider: { height: 1, backgroundColor: colors.line },
   ordersTitle: { color: colors.forest, fontSize: 21, marginTop: 0 },
+  transactionTitle: { flexShrink: 1, minWidth: 0, fontSize: 20 },
   ordersSearch: { borderRadius: 24, borderColor: colors.line, backgroundColor: colors.white },
   ordersSearchInput: { color: colors.black },
   ordersToolbar: { gap: 6 },

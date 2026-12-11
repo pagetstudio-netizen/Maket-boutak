@@ -628,7 +628,10 @@ export function SellerShop({ navigation, route }) {
         {renderStep()}
       </Animated.View>
       {shop && (
-        <Btn light tone="blue" t="Configurer les localisations et les réseaux" icon="location-outline" onPress={() => navigation.navigate('SellerShopDetails')} />
+        <>
+          <Btn light tone="blue" t="Configurer les localisations et les réseaux" icon="location-outline" onPress={() => navigation.navigate('SellerShopDetails')} />
+          <Btn light tone="blue" t="Demander la certification" icon="ribbon-outline" onPress={() => navigation.navigate('Certification')} />
+        </>
       )}
     </SellerPage>
   );

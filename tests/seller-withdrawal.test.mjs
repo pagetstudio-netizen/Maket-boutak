@@ -91,3 +91,11 @@ test('withdrawal and account pages show both operators with their bundled logos'
   assert.match(cart, /validateSellerWithdrawal\(\{ hasVerifiedKyc, amount, available, account \}\)/);
   assert.match(cart, /withdrawalAccounts:/);
 });
+
+test('withdrawal account page has a return button to the withdrawal flow', async () => {
+  const screens = await readFile(new URL('../src/screens/SellerWithdrawalScreens.js', import.meta.url), 'utf8');
+  const accountPage = screens.split('export function SellerWithdrawalAccount')[1];
+  assert.match(accountPage, /<SellerPageTitle contentStyle=\{s\.accountTitleRow\}>/);
+  assert.match(accountPage, /<BackButton onPress=\{\(\) => goBackOrNavigate\(navigation, 'SellerWithdrawal'\)\} color=\{colors\.forest\} \/>/);
+  assert.match(screens, /accountTitleRow: \{ flexDirection: 'row', alignItems: 'center', gap: 6 \}/);
+});

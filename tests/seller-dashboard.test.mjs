@@ -38,7 +38,7 @@ test('daily sales include only verified orders created today', () => {
 });
 
 test('seller dashboard follows reference card layout with French labels and brand icons', () => {
-  assert.match(dashboard, /label: 'Paiement bloqué TEKO'.*icon: 'wallet'.*iconColor:/);
+  assert.match(dashboard, /label: 'En attente'.*value: fcfa\(wallet\.pending\).*icon: 'wallet'.*iconColor:/);
   assert.match(dashboard, /const todaySales = getSellerDailySales\(sellerOrders\)/);
   assert.match(dashboard, /label: 'Ventes du jour'.*icon: 'chart-line'/);
   assert.match(dashboard, /label: 'Produits'.*icon: 'cubes'/);

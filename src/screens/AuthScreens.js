@@ -259,7 +259,7 @@ export function LoginScreen({ navigation }) {
   return (
     <View style={s.loginScreen}>
       <StatusBar hidden />
-      <View style={[s.loginHeader, { borderBottomLeftRadius: 36 * scale, borderBottomRightRadius: 36 * scale }]} />
+      <View style={s.loginHeader} />
       <View style={[s.loginSheet, { borderTopLeftRadius: 36 * scale, borderTopRightRadius: 36 * scale }]} />
 
       <BackButton
@@ -601,7 +601,7 @@ const h = StyleSheet.create({
 });
 
 const s = StyleSheet.create({
-  loginScreen: { flex: 1, overflow: 'hidden', backgroundColor: colors.white },
+  loginScreen: { flex: 1, overflow: 'hidden', backgroundColor: authBlack },
   loginHeader: { position: 'absolute', top: 0, left: 0, right: 0, height: '23.2%', backgroundColor: authBlack },
   loginSheet: { position: 'absolute', top: '23.2%', left: 0, right: 0, bottom: 0, backgroundColor: colors.white },
   loginLogo: { position: 'absolute', left: '30%', resizeMode: 'contain' },

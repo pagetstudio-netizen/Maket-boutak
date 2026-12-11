@@ -23,3 +23,5 @@
 - [Home sponsored products](home-sponsored-products.md) — show seller-sponsored product cards horizontally in the middle of Home, separate from sponsored shops.
 - [Seller transaction history](seller-transaction-history.md) — match the seller orders screen’s layout without changing that screen; filter using real payment states.
 - [Complete Home product catalog](home-product-catalog.md) — list all demo and published public seller products in Home’s full product grid.
+- [Notifications before backend](notifications-before-backend.md) — keep local alerts honest; remote delivery and review decisions require backend events.
+- [Startup splash loading](startup-splash-loading.md) — progress should reflect image preloading and finish before the app opens, not run as a timer-only animation.

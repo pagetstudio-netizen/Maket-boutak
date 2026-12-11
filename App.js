@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { View, Text, Image, Animated } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import { Asset } from 'expo-asset';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
@@ -13,6 +14,7 @@ import NetworkBoundary from './src/components/NetworkBoundary';
 import { getAuthStartRoute } from './src/authStartRoute.mjs';
 import { ClientTabScrollProvider } from './src/clientTabScroll';
 import ClientTabBar from './src/ClientTabBar';
+import { startupImageSources } from './src/startupImages';
 import HomeScreen from './src/screens/HomeScreen';
 import MarketScreen from './src/screens/MarketScreen';
 import CartScreen from './src/screens/CartScreen';
@@ -87,24 +89,107 @@ const linking = {
   },
 };
 
-// Écran de démarrage animé : la marketplace s'affiche ensuite directement.
+const MIN_SPLASH_DURATION_MS = 1000;
+
 function Splash({ onDone }) {
-  const a = useRef(new Animated.Value(0)).current;
-  useEffect(() => { Animated.timing(a, { toValue: 1, duration: 900, useNativeDriver: true }).start(); const id = setTimeout(onDone, 1900); return () => clearTimeout(id); }, []);
+  const progress = useRef(new Animated.Value(0)).current;
+  const [progressValue, setProgressValue] = useState(0);
+  const [progressWidth, setProgressWidth] = useState(0);
+  const [assetsLoaded, setAssetsLoaded] = useState(false);
+
+  useEffect(() => {
+    const startedAt = Date.now();
+    let completed = 0;
+    let failed = 0;
+    let cancelled = false;
+    let completionTimer;
+
+    Promise.all(startupImageSources.map(async (source) => {
+      try {
+        await Asset.fromModule(source).downloadAsync();
+      } catch (error) {
+        failed += 1;
+      } finally {
+        completed += 1;
+        if (!cancelled) setProgressValue(completed / startupImageSources.length);
+      }
+    })).then(() => {
+      if (failed) console.warn(`TEKO n’a pas pu précharger ${failed} image(s).`);
+      const remaining = Math.max(0, MIN_SPLASH_DURATION_MS - (Date.now() - startedAt));
+      completionTimer = setTimeout(() => {
+        if (!cancelled) {
+          setProgressValue(1);
+          setAssetsLoaded(true);
+        }
+      }, remaining);
+    });
+
+    return () => {
+      cancelled = true;
+      clearTimeout(completionTimer);
+    };
+  }, []);
+
+  useEffect(() => {
+    const animation = Animated.timing(progress, {
+      toValue: progressValue,
+      duration: 160,
+      useNativeDriver: false,
+    });
+    animation.start();
+    return () => animation.stop();
+  }, [progress, progressValue]);
+
+  useEffect(() => {
+    if (!assetsLoaded) return undefined;
+    const openingTimer = setTimeout(onDone, 220);
+    return () => clearTimeout(openingTimer);
+  }, [assetsLoaded, onDone]);
+
+  const fillWidth = progress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, progressWidth],
+  });
+
   return (
-    <View style={{ flex: 1, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center' }}>
-      <Animated.View style={{ alignItems: 'center', opacity: a, transform: [{ scale: a.interpolate({ inputRange: [0, 1], outputRange: [0.8, 1] }) }] }}>
+    <View style={splashStyles.screen}>
+      <View style={splashStyles.brand}>
         <Image
-          source={require('./assets/teko-logo.png')}
-          style={{ width: 300, height: 150 }}
+          source={require('./assets/icon.png')}
+          style={splashStyles.logo}
           resizeMode="contain"
-          accessibilityLabel="Logo TEKO"
+          accessibilityLabel="Logo de TEKO"
         />
-        <Text style={{ color: colors.forest, marginTop: 8 }}>La marketplace du Togo</Text>
-      </Animated.View>
+        <Text style={splashStyles.appName}>TEKO</Text>
+        <Text style={splashStyles.tagline}>La marketplace du Togo</Text>
+      </View>
+      <View style={splashStyles.loading}>
+        <View
+          style={splashStyles.progressTrack}
+          onLayout={(event) => setProgressWidth(event.nativeEvent.layout.width)}
+          accessibilityRole="progressbar"
+          accessibilityLabel="Chargement des images de TEKO"
+          accessibilityValue={{ min: 0, max: 100, now: Math.round(progressValue * 100) }}
+        >
+          <Animated.View style={[splashStyles.progressFill, { width: fillWidth }]} />
+        </View>
+        <Text style={splashStyles.loadingText}>Préparation de l’application…</Text>
+      </View>
     </View>
   );
 }
+
+const splashStyles = {
+  screen: { flex: 1, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center' },
+  brand: { alignItems: 'center' },
+  logo: { width: 96, height: 96 },
+  appName: { color: colors.black, fontSize: 30, fontWeight: '900', letterSpacing: 0.3, marginTop: 16 },
+  tagline: { color: colors.muted, fontSize: 13, marginTop: 7 },
+  loading: { position: 'absolute', left: 28, right: 28, bottom: 48, gap: 10 },
+  progressTrack: { height: 5, overflow: 'hidden', borderRadius: 3, backgroundColor: '#E7E9E7' },
+  progressFill: { height: '100%', borderRadius: 3, backgroundColor: colors.green },
+  loadingText: { color: colors.muted, fontSize: 11, textAlign: 'center' },
+};
 function AppNavigation() {
   const { user } = useCart();
   const initialRouteName = getAuthStartRoute(user);

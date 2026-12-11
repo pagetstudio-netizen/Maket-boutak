@@ -41,7 +41,7 @@ export default function SellerScreen({ navigation }) {
   const completedSteps = onboardingSteps.filter((step) => step.done).length;
   const showOnboarding = completedSteps < onboardingSteps.length;
   const stats = [
-    { label: 'Paiement bloqué TEKO', value: fcfa(wallet.pending), icon: 'wallet', iconColor: '#138F77', labelColor: colors.forest, route: 'SellerWallet' },
+    { label: 'En attente', value: fcfa(wallet.pending), icon: 'wallet', iconColor: '#138F77', labelColor: colors.forest, route: 'SellerWallet' },
     { label: 'Ventes du jour', value: fcfa(todaySales), icon: 'chart-line', iconColor: '#2D9E8A', labelColor: colors.muted, route: 'SellerWallet' },
     { label: 'Produits', value: mine.length, icon: 'cubes', iconColor: '#188B62', labelColor: colors.muted, route: 'SellerProducts' },
     { label: 'Commandes', value: sellerOrders.length, icon: 'file-invoice', iconColor: '#C69A4E', labelColor: colors.muted, route: 'SellerTransactions' },

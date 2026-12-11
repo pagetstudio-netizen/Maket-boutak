@@ -1,0 +1,79 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import test from 'node:test';
+import {
+  createAdExpiryNotification,
+  createOrderNotificationEvents,
+  createReceiptNotificationEvents,
+  createSellerReviewNotification,
+  isNotificationVisibleToUser,
+} from '../src/notificationEvents.mjs';
+
+test('order notifications distinguish buyer confirmation from unverified payment', () => {
+  const events = createOrderNotificationEvents({
+    id: 'TK1001',
+    buyerId: 'id:buyer-1',
+    items: [
+      { p: { id: 'p1', shopId: 'shop-1' } },
+      { p: { id: 'p2', shopId: 'shop-1' } },
+      { p: { id: 'p3', shopId: 'shop-2' } },
+    ],
+  });
+  assert.equal(events.length, 3);
+  assert.equal(events[0].recipientRole, 'Client');
+  assert.match(events[0].body, /paiement reste à vérifier/);
+  assert.doesNotMatch(events[0].body, /paiement.*reçu/i);
+  assert.deepEqual(events.slice(1).map((event) => event.shopId), ['shop-1', 'shop-2']);
+});
+
+test('seller notifications resolve legacy products against the current shop', () => {
+  const events = createOrderNotificationEvents({
+    id: 'TK1003',
+    items: [{ p: { id: 'old-product', seller: 'me' } }],
+  }, { fallbackShopId: 'current-shop' });
+  assert.equal(events[1].shopId, 'current-shop');
+});
+
+test('seller receipt alerts are shop-targeted and only visible to the right account', () => {
+  const [event] = createReceiptNotificationEvents({
+    id: 'TK1002',
+    items: [{ p: { shopId: 'shop-1' } }],
+  });
+  assert.match(event.body, /client a confirmé la réception/);
+  assert.equal(isNotificationVisibleToUser(event, { id: 'seller-1', role: 'Vendeur' }, 'shop-1'), true);
+  assert.equal(isNotificationVisibleToUser(event, { id: 'buyer-1', role: 'Client' }, 'shop-1'), false);
+  assert.equal(isNotificationVisibleToUser(event, { id: 'seller-1', role: 'Vendeur' }, 'shop-2'), false);
+});
+
+test('review notifications only describe an explicit approval or rejection', () => {
+  assert.equal(createSellerReviewNotification({ kind: 'kyc', status: 'pending', shopId: 'shop-1' }), null);
+  assert.equal(createSellerReviewNotification({ kind: 'ad', status: 'active', shopId: 'shop-1' }), null);
+  assert.equal(createSellerReviewNotification({ kind: 'kyc', status: 'approved' }).title, 'Vérification KYC approuvée');
+  assert.equal(createSellerReviewNotification({ kind: 'kyc', status: 'rejected' }).title, 'Vérification KYC refusée');
+  assert.equal(createSellerReviewNotification({ kind: 'ad', status: 'rejected' }).title, 'Publicité refusée');
+});
+
+test('ad expiry notifications include the campaign target', () => {
+  const notification = createAdExpiryNotification({ id: 'product-1', shopId: 'shop-1', name: 'Pagne', days: 7 });
+  assert.equal(notification.shopId, 'shop-1');
+  assert.equal(notification.campaignId, 'product-1');
+  assert.match(notification.body, /Pagne/);
+});
+
+test('local event wiring is present without claiming remote delivery', async () => {
+  const [cart, notificationsScreen, settings, localService] = await Promise.all([
+    readFile(new URL('../src/cart.js', import.meta.url), 'utf8'),
+    readFile(new URL('../src/screens/InfoScreens.js', import.meta.url), 'utf8'),
+    readFile(new URL('../src/screens/InfoScreens.js', import.meta.url), 'utf8'),
+    readFile(new URL('../src/localNotifications.js', import.meta.url), 'utf8'),
+  ]);
+  assert.match(cart, /createOrderNotificationEvents\(o,\s*\{ fallbackShopId: sv\.shop\?\.id \}\)/);
+  assert.match(cart, /createReceiptNotificationEvents\(order,\s*\{ fallbackShopId: sv\.shop\?\.id \}\)/);
+  assert.match(cart, /scheduleLocalNotification\(\{/);
+  assert.match(cart, /notifySellerReview/);
+  assert.match(notificationsScreen, /isNotificationVisibleToUser/);
+  assert.match(settings, /requestLocalNotificationPermission/);
+  assert.match(localService, /window\.Notification/);
+  assert.match(localService, /scheduleNotificationAsync/);
+  assert.doesNotMatch(localService, /getExpoPushTokenAsync|fetch\(/);
+});

@@ -9,13 +9,13 @@ import { useCart } from '../cart';
 import { Btn, confirmAction, EmptyStateIllustration, SelectField } from '../ui';
 import { SellerNotice, SellerPage } from './SellerShared';
 import { getShopProducts } from '../sellerShops.mjs';
+import { canPrepareShopCertification } from '../sellerCertification.mjs';
 import { isSponsoredCampaignActive } from '../sponsoredShops.mjs';
 
 export { SellerShop } from './SellerShopScreen';
 export { SellerProducts, SellerProductForm } from './SellerProductScreens';
 export { SellerCodes } from './SellerCodesScreen';
 
-// Les éléments de certification et de publicité existants ne sont pas modifiés dans cette étape.
 const In = ({ label, ...p }) => (
   <View style={{ gap: 6 }}>{label && <Text style={s.lab}>{label}</Text>}
     <TextInput style={[s.in, p.multiline && { height: 90, textAlignVertical: 'top', paddingTop: 12 }]} placeholderTextColor={colors.muted} {...p} /></View>
@@ -144,20 +144,115 @@ export function SellerAds({ navigation }) {
 }
 
 export function SellerCert({ navigation }) {
-  const { sv, subscribeCert, cancelCert, hasVerifiedKyc } = useCart(); const [m, setM] = useState('T-Money'); const [n, setN] = useState('');
-  const soc = sv.shop && Object.values(sv.shop.social || {}).some((v) => String(v).trim());
-  const checks = [['Identité vérifiée par un service sécurisé', hasVerifiedKyc], ['Boutique créée', !!sv.shop], ['Au moins un réseau social renseigné', !!soc]];
-  const ready = checks.every((c) => c[1]);
+  const { sv, updateShop, hasVerifiedKyc } = useCart();
+  const shopProducts = getShopProducts(
+    sv.products,
+    sv.shop?.id,
+    Math.max(sv.shops?.length || 0, 1),
+  );
+  const hasPreparedRequest = Boolean(sv.shop?.certificationRequest?.preparedAt);
+  const requirements = [
+    {
+      label: 'Au moins trois produits ajoutés à votre boutique',
+      complete: shopProducts.length >= 3,
+      action: 'Ajouter des produits',
+      route: 'SellerProducts',
+      detail: `${shopProducts.length} produit${shopProducts.length === 1 ? '' : 's'} ajouté${shopProducts.length === 1 ? '' : 's'} sur 3 requis`,
+    },
+    {
+      label: 'Identité approuvée par une vérification sécurisée',
+      complete: hasVerifiedKyc,
+      action: 'Voir la vérification d’identité',
+      route: 'SellerKyc',
+      detail: hasVerifiedKyc ? 'Approbation confirmée' : 'Approbation TEKO requise',
+    },
+  ];
+  const canPrepare = canPrepareShopCertification({
+    shop: sv.shop,
+    productCount: shopProducts.length,
+    hasVerifiedKyc,
+    hasPreparedRequest,
+  });
+  const prepareRequest = () => {
+    if (!sv.shop || !canPrepare || hasPreparedRequest) return;
+    updateShop({
+      certificationRequest: {
+        status: 'prepared_locally',
+        preparedAt: new Date().toISOString(),
+      },
+    });
+  };
+
   return (
     <Page navigation={navigation}>
-      <View style={[s.hero, s.certHero]}><MaterialIcons name="verified" size={44} color="#9CC8D0" /><Text style={{ color: colors.white, fontSize: 20, fontWeight: '800' }}>Vendeur certifié</Text><Text style={{ color: '#F0B36D', fontSize: 22, fontWeight: '900' }}>5 000 FCFA / mois</Text></View>
-      {sv.cert ? <>
-        <View style={[s.card, { backgroundColor: colors.softGreen, borderColor: '#D5E8C8' }]}><MaterialIcons name="verified" size={28} color={colors.forest} /><View style={{ flex: 1 }}><Text style={{ fontWeight: '800', color: colors.forest }}>Certification active</Text><Text style={{ color: colors.muted }}>Prochain renouvellement : {sv.cert}</Text></View></View>
-        <Btn light tone="red" t="Résilier l'abonnement" icon="close-circle-outline" onPress={cancelCert} /></> : <>
-        <Text style={s.lab}>Conditions requises</Text>
-        {checks.map(([t, ok]) => <View key={t} style={s.card}><Ionicons name={ok ? 'checkmark-circle' : 'ellipse-outline'} size={24} color={ok ? '#188B62' : colors.muted} /><Text style={{ flex: 1, color: colors.forest }}>{t}</Text></View>)}
-        <Pay m={m} setM={setM} n={n} setN={setN} />
-        <Btn tone="blue" t="Payer 5 000 FCFA" icon="card-outline" style={{ opacity: ready && n.length >= 8 ? 1 : 0.4 }} onPress={() => ready && n.length >= 8 && subscribeCert()} /></>}
+      <View style={[s.hero, s.certHero]}>
+        <MaterialIcons name="verified" size={40} color="#9CC8D0" />
+        <Text style={{ color: colors.white, fontSize: 20, fontWeight: '800' }}>Demande de certification</Text>
+        <Text style={{ color: '#DDE9E1', textAlign: 'center', lineHeight: 19 }}>
+          Préparez votre boutique avant son examen par l’équipe TEKO.
+        </Text>
+      </View>
+      {!sv.shop ? (
+        <>
+          <SellerNotice title="Boutique requise" tone="warning">
+            Créez d’abord votre boutique pour préparer une demande de certification.
+          </SellerNotice>
+          <Btn tone="blue" t="Créer ma boutique" icon="storefront-outline" onPress={() => navigation.navigate('SellerShop')} />
+        </>
+      ) : hasPreparedRequest ? (
+        <>
+          <View style={[s.card, { backgroundColor: colors.softGreen, borderColor: '#D5E8C8' }]}>
+            <Ionicons name="document-text-outline" size={25} color={colors.forest} />
+            <View style={{ flex: 1, gap: 4 }}>
+              <Text style={{ fontWeight: '800', color: colors.forest }}>Demande préparée dans cette session</Text>
+              <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 17 }}>
+                Elle n’a pas été transmise à TEKO. Aucun service de dépôt ou d’examen administrateur n’est connecté.
+              </Text>
+            </View>
+          </View>
+          {requirements.map((item) => (
+            <View key={item.route} style={s.card}>
+              <Ionicons name={item.complete ? 'checkmark-circle' : 'ellipse-outline'} size={22} color={item.complete ? '#188B62' : colors.muted} />
+              <View style={{ flex: 1, gap: 3 }}>
+                <Text style={{ color: colors.forest, fontWeight: '700' }}>{item.label}</Text>
+                <Text style={{ color: colors.muted, fontSize: 11 }}>{item.detail}</Text>
+              </View>
+            </View>
+          ))}
+        </>
+      ) : (
+        <>
+          <Text style={s.lab}>Conditions requises</Text>
+          {requirements.map((item) => (
+            <View key={item.route} style={s.card}>
+              <Ionicons name={item.complete ? 'checkmark-circle' : 'ellipse-outline'} size={23} color={item.complete ? '#188B62' : colors.muted} />
+              <View style={{ flex: 1, gap: 3 }}>
+                <Text style={{ color: colors.forest, fontWeight: '700' }}>{item.label}</Text>
+                <Text style={{ color: colors.muted, fontSize: 11 }}>{item.detail}</Text>
+                {!item.complete && (
+                  <Pressable onPress={() => navigation.navigate(item.route)} accessibilityRole="button">
+                    <Text style={s.certRequirementLink}>{item.action}</Text>
+                  </Pressable>
+                )}
+              </View>
+            </View>
+          ))}
+          <SellerNotice title="Une préparation locale uniquement" tone="warning">
+            Même lorsque les conditions sont remplies, la demande sera enregistrée uniquement dans cette session. Elle ne sera pas envoyée à TEKO et ne déclenchera aucun examen. Aucun document d’identité ne vous sera demandé ici.
+          </SellerNotice>
+          <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 18 }}>
+            Le tarif et les modalités de paiement seront définis ultérieurement.
+          </Text>
+          <Btn
+            tone="blue"
+            t="Préparer la demande"
+            icon="save-outline"
+            disabled={!canPrepare}
+            style={{ opacity: canPrepare ? 1 : 0.48 }}
+            onPress={prepareRequest}
+          />
+        </>
+      )}
     </Page>
   );
 }
@@ -181,6 +276,7 @@ const s = StyleSheet.create({
   hero: { backgroundColor: colors.forest, borderRadius: 22, padding: 22, alignItems: 'center', gap: 7 },
   adsHero: { borderBottomWidth: 4, borderBottomColor: '#B9622C' },
   certHero: { borderBottomWidth: 4, borderBottomColor: '#477A86' },
+  certRequirementLink: { color: colors.forest, fontSize: 12, fontWeight: '800', textDecorationLine: 'underline', paddingTop: 3 },
 });
 
 const k = StyleSheet.create({

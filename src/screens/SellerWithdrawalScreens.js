@@ -10,6 +10,8 @@ import { getShopProducts, getShopRecords } from '../sellerShops.mjs';
 import { calculateSellerWithdrawalAmounts, SELLER_WITHDRAWAL_FEE_RATE, SELLER_WITHDRAWAL_OPERATORS } from '../sellerWithdrawal.mjs';
 import { SellerPage, SellerPageTitle, SellerSectionTitle } from './SellerShared';
 import { getSellerOrders } from './SellerFinanceScreens';
+import { BackButton } from '../components/BackButton';
+import { goBackOrNavigate } from '../navigation.mjs';
 
 const operators = [
   {
@@ -255,7 +257,10 @@ export function SellerWithdrawalAccount({ navigation, route }) {
     <SellerPage navigation={navigation} active="wallet" safeAreaEdges={['top', 'bottom']}>
       <View style={s.pageHeading}>
         <Text style={s.eyebrow}>ESPACE VENDEUR</Text>
-        <SellerPageTitle><Text style={s.pageTitle}>Compte de retrait</Text></SellerPageTitle>
+        <SellerPageTitle contentStyle={s.accountTitleRow}>
+          <BackButton onPress={() => goBackOrNavigate(navigation, 'SellerWithdrawal')} color={colors.forest} />
+          <Text style={s.pageTitle}>Compte de retrait</Text>
+        </SellerPageTitle>
         <Text style={s.pageSubtitle}>Enregistrez un numéro à votre nom. Vous pourrez le modifier à tout moment.</Text>
       </View>
 
@@ -385,6 +390,7 @@ export function SellerWithdrawalAccount({ navigation, route }) {
 
 const s = StyleSheet.create({
   pageHeading: { gap: 5 },
+  accountTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   eyebrow: { color: '#74827B', fontSize: 9, fontWeight: '900', letterSpacing: 1.1 },
   pageTitle: { color: colors.forest, fontSize: 23, lineHeight: 29, fontWeight: '900' },
   pageSubtitle: { color: colors.muted, fontSize: 12, lineHeight: 18 },
