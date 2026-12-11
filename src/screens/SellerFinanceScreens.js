@@ -124,8 +124,8 @@ function HistoryHeader({ navigation, title, query, onChangeQuery, placeholder, v
           <Text
             numberOfLines={isTransactionTitle ? 1 : undefined}
             adjustsFontSizeToFit={isTransactionTitle}
-            minimumFontScale={isTransactionTitle ? 0.65 : undefined}
-            style={[s.historyTitle, isOrdersHeader && s.ordersTitle, isTransactionTitle && s.transactionTitle]}
+            minimumFontScale={isTransactionTitle ? 0.82 : undefined}
+            style={[s.historyTitle, isOrdersHeader && s.ordersTitle, isTransactionTitle && s.transactionHeaderTitle]}
           >
             {title}
           </Text>
@@ -620,7 +620,7 @@ const s = StyleSheet.create({
   ordersHeaderTop: { minHeight: 38, gap: 8 },
   ordersDivider: { height: 1, backgroundColor: colors.line },
   ordersTitle: { color: colors.forest, fontSize: 21, marginTop: 0 },
-  transactionTitle: { flexShrink: 1, minWidth: 0, fontSize: 20 },
+  transactionHeaderTitle: { flexShrink: 1, minWidth: 0, fontSize: 20 },
   ordersSearch: { borderRadius: 24, borderColor: colors.line, backgroundColor: colors.white },
   ordersSearchInput: { color: colors.black },
   ordersToolbar: { gap: 6 },

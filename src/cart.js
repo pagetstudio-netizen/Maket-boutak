@@ -676,6 +676,7 @@ export function CartProvider({ children }) {
         ? list.map((item) => item.p.id === p.id ? { ...item, q: item.q + 1 } : item)
         : list;
     });
+    showActionFeedback('Ajouté au panier', p.name, 'cart-outline');
   };
   const setQty = (id, delta) => {
     const current = items.find((item) => item.p.id === id);

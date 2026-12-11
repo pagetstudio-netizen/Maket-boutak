@@ -32,6 +32,7 @@ test('shop themes and delivery city suggestions are available for the Togo store
 
 test('shop banner source supports a custom image and keeps the default fallback empty', () => {
   assert.equal(getShopBannerUri(), '');
+  assert.equal(getShopBannerUri(null), '');
   assert.equal(getShopBannerUri({ banner: 'https://example.test/banner.jpg' }), 'https://example.test/banner.jpg');
   assert.equal(getShopBannerUri({ banner: { uri: 'file:///shop-banner.jpg' } }), 'file:///shop-banner.jpg');
   assert.equal(getShopBannerUri({ bannerUri: 'https://example.test/legacy.jpg' }), 'https://example.test/legacy.jpg');

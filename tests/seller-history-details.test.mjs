@@ -14,7 +14,9 @@ test('seller order and transaction histories share the reference search header',
   assert.match(appSource, /name="SellerWallet" component=\{SellerWallet\} options=\{NH\}/);
   assert.match(financeSource, /numberOfLines=\{isTransactionTitle \? 1 : undefined\}/);
   assert.match(financeSource, /adjustsFontSizeToFit=\{isTransactionTitle\}/);
-  assert.match(financeSource, /minimumFontScale=\{isTransactionTitle \? 0\.65 : undefined\}/);
+  assert.match(financeSource, /minimumFontScale=\{isTransactionTitle \? 0\.82 : undefined\}/);
+  assert.match(financeSource, /isTransactionTitle && s\.transactionHeaderTitle/);
+  assert.match(financeSource, /transactionHeaderTitle: \{ flexShrink: 1, minWidth: 0, fontSize: 20 \}/);
 });
 
 test('seller transaction history contains payments only and has no withdrawal controls', () => {

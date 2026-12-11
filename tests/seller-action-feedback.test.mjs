@@ -30,8 +30,7 @@ test('success, error, warning, and info feedback use dismissible status toasts',
   assert.match(busSource, /ACTION_TOAST_DURATION_MS = 3600/);
   const addBlock = cartSource.match(/const add = \(p, \{ incrementExisting = true \} = \{\}\) => \{[\s\S]*?\n  \};/);
   assert.ok(addBlock, 'cart add action should remain available');
-  assert.doesNotMatch(addBlock[0], /showActionFeedback/);
-  assert.doesNotMatch(cartSource, /Ajouté au panier/);
+  assert.match(addBlock[0], /showActionFeedback\('Ajouté au panier', p\.name, 'cart-outline'\)/);
 });
 
 test('destructive confirmations also use the shared in-app modal', () => {
