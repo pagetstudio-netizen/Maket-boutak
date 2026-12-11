@@ -11,6 +11,7 @@ import {
   REFERRAL_REDEMPTION_XOF,
   REFERRAL_REWARD_COINS,
 } from '../src/referrals.mjs';
+import { APP_DOWNLOAD_LINK, buildReferralShareMessage } from '../src/referralShare.mjs';
 
 const cartSource = readFileSync(new URL('../src/cart.js', import.meta.url), 'utf8');
 const inviteSource = readFileSync(new URL('../src/screens/InviteScreen.js', import.meta.url), 'utf8');
@@ -85,14 +86,29 @@ test('invite entry opens a branded modal with share and wallet actions, not a co
   assert.match(profileSource, /Inviter des amis[\s\S]*?Invite/);
   assert.match(inviteSource, /Partager mon invitation/);
   assert.doesNotMatch(inviteSource, /Après ton premier achat payé et la confirmation de réception, je recevrai 75 Teko coins/);
-  assert.match(inviteSource, /const APP_DOWNLOAD_LINK = 'https:\/\/myteko\.me\/app\/teko\.html'/);
-  assert.match(inviteSource, /Télécharge l’application TEKO ici : \$\{APP_DOWNLOAD_LINK\}/);
+  assert.match(inviteSource, /buildReferralShareMessage\(code\)/);
+  assert.equal(APP_DOWNLOAD_LINK, 'https://myteko.me/app/teko.html');
   assert.match(inviteSource, /Savoir plus sur mon wallet TEKO/);
   assert.doesNotMatch(inviteSource, /window\.location\.origin|teko:\/\//);
   assert.doesNotMatch(inviteSource, /Copier le lien|copy-outline/);
-  assert.match(walletSource, /Convertir \{REFERRAL_REDEMPTION_COINS\} coins en \{REFERRAL_REDEMPTION_XOF\} FCFA/);
-  assert.match(walletSource, /Retirer ma commission/);
-  assert.match(walletSource, /Historique/);
+  assert.match(walletSource, /Partager mon code de parrainage/);
+  assert.match(walletSource, /image_1796990289884\.png/);
+  assert.match(walletSource, /buildReferralShareMessage\(code\)/);
+  assert.match(walletSource, /const result = convertReferralCoins\(\)/);
+  assert.match(walletSource, /disabled=\{!canConvert\}/);
+  assert.match(walletSource, /Convertir maintenant/);
+  assert.match(walletSource, /Retrait maintenant/);
+  assert.match(walletSource, /Comment ça marche \?/);
+  assert.match(walletSource, /requestReferralWithdrawal\(\{ amount: summary\.commissionXof, phone \}\)/);
+  assert.doesNotMatch(walletSource, /Historique|transactionInfo|infoCard|withdrawNote/);
+});
+
+test('the wallet share message includes the referral code and download link without the old reward sentence', () => {
+  const message = buildReferralShareMessage('TEKO2026');
+  assert.match(message, /TEKO2026/);
+  assert.match(message, /https:\/\/myteko\.me\/app\/teko\.html/);
+  assert.doesNotMatch(message, /Après ton premier achat payé et la confirmation de réception/);
+  assert.doesNotMatch(message, /75 Teko coins/);
 });
 
 test('wallet header keeps clear spacing inside device safe areas', () => {

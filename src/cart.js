@@ -261,7 +261,7 @@ export function CartProvider({ children }) {
       ? [transaction, ...list]
       : list);
     setTimeout(() => { referralActionLock.current = false; }, 0);
-    showActionFeedback('Demande de retrait enregistrée', 'La demande est dans votre historique. Aucun transfert réel n’est encore connecté.', 'wallet-outline', 'warning');
+    showActionFeedback('Demande enregistrée', 'Votre demande de retrait a été enregistrée.', 'wallet-outline');
     return { ok: true, transaction };
   };
   const saveShop = (shop) => {

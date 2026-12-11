@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Modal, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Image, Linking, Modal, Platform, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Pressable } from '../TekoPressable';
 import { Ionicons } from '@expo/vector-icons';
@@ -13,65 +13,96 @@ import {
   REFERRAL_REDEMPTION_COINS,
   REFERRAL_REDEMPTION_XOF,
 } from '../referrals.mjs';
-
-const dateLabel = (value) => {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? 'Date indisponible' : date.toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
-};
+import { buildReferralShareMessage } from '../referralShare.mjs';
 
 export default function ReferralWalletScreen({ navigation }) {
-  const { user, referralTransactions = [], convertReferralCoins, requestReferralWithdrawal } = useCart();
+  const {
+    user,
+    referralTransactions = [],
+    convertReferralCoins,
+    requestReferralWithdrawal,
+    ensureReferralCode,
+    showActionFeedback,
+  } = useCart();
+  const [convertVisible, setConvertVisible] = useState(false);
   const [withdrawVisible, setWithdrawVisible] = useState(false);
-  const [amount, setAmount] = useState('');
   const [phone, setPhone] = useState(user?.phone || '');
   const [error, setError] = useState('');
+  const [sharing, setSharing] = useState(false);
   const summary = useMemo(
     () => getReferralWalletSummary(referralTransactions, user?.id),
     [referralTransactions, user?.id],
   );
-  const history = [...summary.transactions].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+  const canConvert = summary.coins >= REFERRAL_REDEMPTION_COINS;
+  const hasAvailableBalance = summary.commissionXof > 0;
+
+  const openConversion = () => {
+    setError('');
+    setConvertVisible(true);
+  };
+
+  const confirmConversion = () => {
+    const result = convertReferralCoins();
+    if (!result.ok) {
+      setError(result.error || 'La conversion n’a pas pu être effectuée.');
+      return;
+    }
+    setError('');
+    setConvertVisible(false);
+  };
 
   const openWithdrawal = () => {
-    setAmount(String(summary.commissionXof));
+    if (!hasAvailableBalance) return;
     setPhone(user?.phone || '');
     setError('');
     setWithdrawVisible(true);
   };
+
   const submitWithdrawal = () => {
-    const result = requestReferralWithdrawal({ amount, phone });
+    const result = requestReferralWithdrawal({ amount: summary.commissionXof, phone });
     if (!result.ok) {
       setError(result.error);
       return;
     }
     setWithdrawVisible(false);
     setError('');
+    setPhone(user?.phone || '');
   };
-  const transactionInfo = (transaction) => {
-    if (transaction.type === 'reward') {
-      return {
-        icon: 'gift-outline',
-        title: 'Parrainage confirmé',
-        detail: `${transaction.referredUserName || 'Ami invité'} · commande ${transaction.orderId || ''}`,
-        amount: `+${transaction.coinsDelta} Teko coins`,
-        tone: 'green',
-      };
+
+  const shareInvitation = async () => {
+    if (sharing) return;
+    const code = user?.inviteCode || ensureReferralCode();
+    if (!code) {
+      showActionFeedback(
+        'Code indisponible',
+        'Impossible de préparer votre code de parrainage.',
+        'ticket-outline',
+        'error',
+      );
+      return;
     }
-    if (transaction.type === 'conversion') {
-      return {
-        icon: 'swap-horizontal-outline',
-        title: 'Conversion de coins',
-        detail: `${Math.abs(transaction.coinsDelta)} coins convertis`,
-        amount: `+${fcfa(transaction.xofDelta)}`,
-        tone: 'green',
-      };
+    setSharing(true);
+    try {
+      const message = buildReferralShareMessage(code);
+      if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.share) {
+        await navigator.share({ title: 'Invitation TEKO', text: message });
+      } else if (Platform.OS === 'web') {
+        await Linking.openURL(`https://wa.me/?text=${encodeURIComponent(message)}`);
+      } else {
+        await Share.share({ message });
+      }
+    } catch (shareError) {
+      if (shareError?.name !== 'AbortError') {
+        showActionFeedback(
+          'Partage indisponible',
+          'Réessayez ou utilisez une autre application de partage.',
+          'alert-circle-outline',
+          'error',
+        );
+      }
+    } finally {
+      setSharing(false);
     }
-    return {
-      icon: 'arrow-up-circle-outline',
-      title: 'Retrait demandé',
-      detail: `${transaction.phone || 'Numéro non précisé'} · ${transaction.status === 'pending' ? 'En attente' : transaction.status}`,
-      amount: `−${fcfa(Math.abs(transaction.xofDelta))}`,
-      tone: 'muted',
-    };
   };
 
   if (!user) {
@@ -81,9 +112,9 @@ export default function ReferralWalletScreen({ navigation }) {
         <View style={s.authEmpty}>
           <Ionicons name="lock-closed-outline" size={34} color={colors.forest} />
           <Text style={s.title}>Connectez-vous à votre wallet TEKO</Text>
-          <Text style={s.muted}>Votre solde et l’historique des commissions sont associés à votre compte.</Text>
-          <Pressable onPress={() => navigation.navigate('Login')} style={s.primary}>
-            <Text style={s.primaryText}>Se connecter</Text>
+          <Text style={s.muted}>Connectez-vous pour accéder à votre code et à votre solde de parrainage.</Text>
+          <Pressable onPress={() => navigation.navigate('Login')} style={s.authButton}>
+            <Text style={s.authButtonText}>Se connecter</Text>
           </Pressable>
         </View>
       </SafeAreaView>
@@ -95,11 +126,13 @@ export default function ReferralWalletScreen({ navigation }) {
       <TopBar onBack={() => goBackOrNavigate(navigation, 'Client')} />
       <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
         <View style={s.headingRow}>
-          <View style={{ flex: 1 }}>
+          <View>
             <Text style={s.eyebrow}>PARRAINAGE</Text>
             <Text style={s.title}>Wallet TEKO</Text>
           </View>
-          <View style={s.coinMark}><Ionicons name="gift-outline" size={22} color={colors.forest} /></View>
+          <View style={s.coinMark}>
+            <Ionicons name="gift-outline" size={23} color={colors.forest} />
+          </View>
         </View>
 
         <View style={s.balanceCard}>
@@ -112,107 +145,154 @@ export default function ReferralWalletScreen({ navigation }) {
               <Text style={s.coinBalance}>{summary.coins} coins</Text>
             </View>
             <View style={s.countPill}>
-              <Ionicons name="people-outline" size={15} color={colors.forest} />
+              <Ionicons name="people-outline" size={14} color={colors.forest} />
               <Text style={s.countText}>{summary.invitedCount} ami{summary.invitedCount === 1 ? '' : 's'}</Text>
             </View>
           </View>
         </View>
 
-        <View style={s.infoCard}>
-          <Ionicons name="information-circle-outline" size={20} color={colors.forest} />
-          <Text style={s.infoText}>
-            Vous recevez 75 Teko coins après le premier achat d’un ami invité, lorsque le paiement est vérifié et la réception confirmée. 75 coins peuvent être convertis en 105 FCFA.
-          </Text>
-        </View>
-
-        <View style={s.actions}>
+        <View style={s.actionsRow}>
           <Pressable
-            onPress={convertReferralCoins}
-            disabled={summary.coins < REFERRAL_REDEMPTION_COINS}
-            style={[s.convertButton, summary.coins < REFERRAL_REDEMPTION_COINS && s.disabled]}
+            onPress={shareInvitation}
+            disabled={sharing}
+            style={[s.actionButton, s.shareButton, sharing && s.disabled]}
             accessibilityRole="button"
+            accessibilityLabel="Partager mon code de parrainage"
           >
-            <Ionicons name="swap-horizontal-outline" size={19} color={colors.forest} />
-            <Text style={s.convertText}>Convertir {REFERRAL_REDEMPTION_COINS} coins en {REFERRAL_REDEMPTION_XOF} FCFA</Text>
+            <Ionicons name="share-social-outline" size={20} color={colors.white} />
+            <Text style={s.actionButtonText}>{sharing ? 'Partage…' : 'Partager'}</Text>
           </Pressable>
           <Pressable
-            onPress={openWithdrawal}
-            disabled={summary.commissionXof <= 0}
-            style={[s.withdrawButton, summary.commissionXof <= 0 && s.disabled]}
+            onPress={hasAvailableBalance ? openWithdrawal : openConversion}
+            style={[s.actionButton, s.withdrawAction]}
             accessibilityRole="button"
+            accessibilityLabel={hasAvailableBalance ? 'Retrait maintenant' : 'Retrait'}
           >
-            <Ionicons name="arrow-up-circle-outline" size={19} color={colors.white} />
-            <Text style={s.withdrawText}>Retirer ma commission</Text>
+            <Image
+              source={require('../../attached_assets/image_1796990289884.png')}
+              style={s.withdrawIcon}
+              resizeMode="contain"
+              accessibilityIgnoresInvertColors
+            />
+            <Text style={s.actionButtonText} numberOfLines={1} adjustsFontSizeToFit>
+              {hasAvailableBalance ? 'Retrait maintenant' : 'Retrait'}
+            </Text>
           </Pressable>
         </View>
 
-        <View style={s.historyHeader}>
-          <View>
-            <Text style={s.sectionTitle}>Historique</Text>
-            <Text style={s.mutedSmall}>Commissions, conversions et demandes de retrait</Text>
-          </View>
-          <View style={s.historyCount}><Text style={s.historyCountText}>{history.length}</Text></View>
-        </View>
-
-        {history.length ? history.map((transaction) => {
-          const info = transactionInfo(transaction);
-          return (
-            <View style={s.transaction} key={transaction.id}>
-              <View style={s.transactionIcon}><Ionicons name={info.icon} size={20} color={colors.forest} /></View>
-              <View style={s.transactionMain}>
-                <Text style={s.transactionTitle}>{info.title}</Text>
-                <Text style={s.transactionDetail}>{info.detail}</Text>
-                <Text style={s.transactionDate}>{dateLabel(transaction.createdAt)}</Text>
+        <View style={s.stepsCard}>
+          <Text style={s.stepsTitle}>Comment ça marche ?</Text>
+          {[
+            'Partage ton code de parrainage à ton entourage.',
+            'Tes amis s’inscrivent avec ton code et passent leur première commande.',
+            `Après un achat payé et une réception confirmée, tu gagnes ${REFERRAL_REDEMPTION_COINS} Teko coins.`,
+            `Convertis ${REFERRAL_REDEMPTION_COINS} coins en ${REFERRAL_REDEMPTION_XOF} FCFA, puis demande un retrait sur ton numéro mobile.`,
+          ].map((step, index) => (
+            <View style={s.stepRow} key={step}>
+              <View style={s.stepNumber}>
+                <Text style={s.stepNumberText}>{String(index + 1).padStart(2, '0')}</Text>
               </View>
-              <Text style={[s.transactionAmount, info.tone === 'green' && s.amountGreen]}>{info.amount}</Text>
+              <Text style={s.stepText}>{step}</Text>
             </View>
-          );
-        }) : (
-          <View style={s.empty}>
-            <View style={s.emptyIcon}><Ionicons name="receipt-outline" size={24} color={colors.forest} /></View>
-            <Text style={s.emptyTitle}>Aucune commission pour le moment</Text>
-            <Text style={s.muted}>Partagez votre code. Votre historique apparaîtra ici après un achat confirmé.</Text>
-          </View>
-        )}
-
+          ))}
+        </View>
       </ScrollView>
 
-      <Modal visible={withdrawVisible} transparent animationType="slide" onRequestClose={() => setWithdrawVisible(false)}>
+      <Modal visible={convertVisible} transparent animationType="slide" onRequestClose={() => setConvertVisible(false)}>
         <View style={s.modalOverlay}>
-          <Pressable style={StyleSheet.absoluteFillObject} onPress={() => setWithdrawVisible(false)} accessibilityRole="button" accessibilityLabel="Fermer la demande de retrait" />
+          <Pressable
+            style={StyleSheet.absoluteFillObject}
+            onPress={() => setConvertVisible(false)}
+            accessibilityRole="button"
+            accessibilityLabel="Fermer la conversion"
+          />
           <View style={s.sheet}>
             <View style={s.handle} />
             <View style={s.sheetHeader}>
               <View style={{ flex: 1 }}>
-                <Text style={s.sheetTitle}>Demander un retrait</Text>
-                <Text style={s.mutedSmall}>Disponible : {fcfa(summary.commissionXof)}</Text>
+                <Text style={s.sheetTitle}>Convertir maintenant</Text>
+                <Text style={s.mutedSmall}>Ton solde : {summary.coins} Teko coins</Text>
               </View>
-              <Pressable onPress={() => setWithdrawVisible(false)} style={s.closeButton} accessibilityLabel="Fermer">
+              <Pressable
+                onPress={() => setConvertVisible(false)}
+                style={s.closeButton}
+                accessibilityRole="button"
+                accessibilityLabel="Fermer"
+              >
                 <Ionicons name="close" size={21} color={colors.black} />
               </Pressable>
             </View>
-            <Text style={s.fieldLabel}>Montant en FCFA</Text>
-            <TextInput
-              value={amount}
-              onChangeText={(value) => { setAmount(value.replace(/\D/g, '')); setError(''); }}
-              keyboardType="number-pad"
-              placeholder="Montant à retirer"
-              style={s.input}
-              accessibilityLabel="Montant à retirer"
-            />
-            <Text style={s.fieldLabel}>Numéro de retrait</Text>
+            <View style={s.conversionCard}>
+              <View style={s.conversionColumn}>
+                <Text style={s.conversionLabel}>Tu convertis</Text>
+                <Text style={s.conversionValue}>{REFERRAL_REDEMPTION_COINS} coins</Text>
+              </View>
+              <Ionicons name="arrow-forward" size={22} color={colors.forest} />
+              <View style={s.conversionColumn}>
+                <Text style={s.conversionLabel}>Tu reçois</Text>
+                <Text style={s.conversionValue}>{fcfa(REFERRAL_REDEMPTION_XOF)}</Text>
+              </View>
+            </View>
+            {!canConvert && (
+              <Text style={s.helperText}>
+                Il te manque {REFERRAL_REDEMPTION_COINS - summary.coins} Teko coins pour convertir.
+              </Text>
+            )}
+            {!!error && <Text style={s.error}>{error}</Text>}
+            <Pressable
+              onPress={confirmConversion}
+              disabled={!canConvert}
+              style={[s.modalPrimary, !canConvert && s.disabled]}
+              accessibilityRole="button"
+            >
+              <Text style={s.modalPrimaryText}>Convertir</Text>
+            </Pressable>
+            <Pressable onPress={() => setConvertVisible(false)} style={s.modalSecondary} accessibilityRole="button">
+              <Text style={s.modalSecondaryText}>Annuler</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal visible={withdrawVisible} transparent animationType="slide" onRequestClose={() => setWithdrawVisible(false)}>
+        <View style={s.modalOverlay}>
+          <Pressable
+            style={StyleSheet.absoluteFillObject}
+            onPress={() => setWithdrawVisible(false)}
+            accessibilityRole="button"
+            accessibilityLabel="Fermer la demande de retrait"
+          />
+          <View style={s.sheet}>
+            <View style={s.handle} />
+            <View style={s.sheetHeader}>
+              <View style={{ flex: 1 }}>
+                <Text style={s.sheetTitle}>Retrait maintenant</Text>
+                <Text style={s.mutedSmall}>Montant à retirer : {fcfa(summary.commissionXof)}</Text>
+              </View>
+              <Pressable
+                onPress={() => setWithdrawVisible(false)}
+                style={s.closeButton}
+                accessibilityRole="button"
+                accessibilityLabel="Fermer"
+              >
+                <Ionicons name="close" size={21} color={colors.black} />
+              </Pressable>
+            </View>
+            <Text style={s.fieldLabel}>Numéro mobile money</Text>
             <TextInput
               value={phone}
               onChangeText={(value) => { setPhone(value); setError(''); }}
               keyboardType="phone-pad"
               placeholder="Numéro de téléphone"
               style={s.input}
-              accessibilityLabel="Numéro de retrait"
+              accessibilityLabel="Numéro mobile money"
             />
             {!!error && <Text style={s.error}>{error}</Text>}
-            <Text style={s.withdrawNote}>La demande apparaîtra dans votre historique comme « en attente » pendant cette session. Aucun transfert réel n’est effectué pour le moment.</Text>
-            <Pressable onPress={submitWithdrawal} style={s.withdrawButton} accessibilityRole="button">
-              <Text style={s.withdrawText}>Confirmer la demande</Text>
+            <Pressable onPress={submitWithdrawal} style={s.modalPrimary} accessibilityRole="button">
+              <Text style={s.modalPrimaryText}>Demander le retrait</Text>
+            </Pressable>
+            <Pressable onPress={() => setWithdrawVisible(false)} style={s.modalSecondary} accessibilityRole="button">
+              <Text style={s.modalSecondaryText}>Annuler</Text>
             </Pressable>
           </View>
         </View>
@@ -236,7 +316,7 @@ const s = StyleSheet.create({
   topBar: { minHeight: 68, paddingTop: 8, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: colors.white, borderBottomWidth: 1, borderBottomColor: colors.line },
   backButton: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
   topTitle: { color: colors.black, fontSize: 16, fontWeight: '800' },
-  content: { padding: 17, gap: 15, paddingBottom: 36 },
+  content: { padding: 17, gap: 17, paddingBottom: 36 },
   headingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   eyebrow: { color: colors.muted, fontSize: 10, fontWeight: '900', letterSpacing: 1.2 },
   title: { color: colors.black, fontSize: 23, fontWeight: '900', marginTop: 3 },
@@ -250,42 +330,40 @@ const s = StyleSheet.create({
   coinBalance: { color: colors.green, fontSize: 18, fontWeight: '900', marginTop: 2 },
   countPill: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: colors.white, borderRadius: 20, paddingHorizontal: 10, paddingVertical: 7 },
   countText: { color: colors.forest, fontSize: 12, fontWeight: '800' },
-  infoCard: { flexDirection: 'row', alignItems: 'flex-start', gap: 9, backgroundColor: '#EAF4D9', padding: 13, borderRadius: 15 },
-  infoText: { flex: 1, color: colors.forest, fontSize: 13, lineHeight: 19 },
-  actions: { gap: 9 },
-  convertButton: { minHeight: 50, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 14, backgroundColor: colors.white, borderWidth: 1, borderColor: '#D7E6DC', paddingHorizontal: 12 },
-  convertText: { color: colors.forest, fontWeight: '800', fontSize: 13 },
-  withdrawButton: { minHeight: 50, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 14, backgroundColor: colors.forest, paddingHorizontal: 12 },
-  withdrawText: { color: colors.white, fontWeight: '900', fontSize: 14 },
-  disabled: { opacity: 0.45 },
-  historyHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 },
-  sectionTitle: { color: colors.black, fontSize: 19, fontWeight: '900' },
+  actionsRow: { flexDirection: 'row', gap: 10 },
+  actionButton: { flex: 1, minWidth: 0, minHeight: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 16, paddingHorizontal: 10 },
+  shareButton: { backgroundColor: colors.forest },
+  withdrawAction: { backgroundColor: colors.forest },
+  withdrawIcon: { width: 27, height: 27 },
+  actionButtonText: { color: colors.white, fontSize: 15, fontWeight: '900' },
+  stepsCard: { backgroundColor: colors.green, borderRadius: 22, padding: 19, gap: 15 },
+  stepsTitle: { color: colors.black, fontSize: 19, fontWeight: '900', marginBottom: 2 },
+  stepRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  stepNumber: { width: 34, height: 34, borderRadius: 17, backgroundColor: colors.forest, alignItems: 'center', justifyContent: 'center' },
+  stepNumberText: { color: colors.green, fontSize: 12, fontWeight: '900' },
+  stepText: { flex: 1, color: colors.black, fontSize: 14, lineHeight: 20, fontWeight: '700', paddingTop: 5 },
   mutedSmall: { color: colors.muted, fontSize: 12, marginTop: 3 },
-  historyCount: { minWidth: 30, height: 30, paddingHorizontal: 8, borderRadius: 15, backgroundColor: colors.softGreen, alignItems: 'center', justifyContent: 'center' },
-  historyCountText: { color: colors.forest, fontSize: 12, fontWeight: '900' },
-  transaction: { flexDirection: 'row', gap: 10, alignItems: 'center', padding: 12, borderRadius: 16, backgroundColor: colors.white, borderWidth: 1, borderColor: '#EAEEEA' },
-  transactionIcon: { width: 40, height: 40, borderRadius: 14, backgroundColor: '#EAF4D9', alignItems: 'center', justifyContent: 'center' },
-  transactionMain: { flex: 1, minWidth: 0 },
-  transactionTitle: { color: colors.black, fontSize: 13, fontWeight: '800' },
-  transactionDetail: { color: colors.muted, fontSize: 11, marginTop: 3 },
-  transactionDate: { color: colors.muted, fontSize: 10, marginTop: 5 },
-  transactionAmount: { color: colors.black, fontSize: 12, fontWeight: '900', maxWidth: '34%', textAlign: 'right' },
-  amountGreen: { color: colors.forest },
-  empty: { backgroundColor: colors.white, borderRadius: 18, padding: 22, alignItems: 'center', gap: 8 },
-  emptyIcon: { width: 48, height: 48, borderRadius: 16, backgroundColor: colors.softGreen, alignItems: 'center', justifyContent: 'center' },
-  emptyTitle: { color: colors.black, fontWeight: '900', fontSize: 15, textAlign: 'center' },
   muted: { color: colors.muted, fontSize: 13, lineHeight: 19, textAlign: 'center' },
   authEmpty: { flex: 1, padding: 28, alignItems: 'center', justifyContent: 'center', gap: 12 },
-  primary: { minHeight: 48, alignSelf: 'stretch', borderRadius: 14, backgroundColor: colors.green, alignItems: 'center', justifyContent: 'center', marginTop: 4 },
-  primaryText: { color: colors.black, fontSize: 14, fontWeight: '900' },
+  authButton: { minHeight: 48, alignSelf: 'stretch', borderRadius: 14, backgroundColor: colors.green, alignItems: 'center', justifyContent: 'center', marginTop: 4 },
+  authButtonText: { color: colors.black, fontSize: 14, fontWeight: '900' },
+  disabled: { opacity: 0.45 },
   modalOverlay: { flex: 1, backgroundColor: 'rgba(10, 16, 13, 0.56)', justifyContent: 'flex-end' },
   sheet: { backgroundColor: colors.white, borderTopLeftRadius: 25, borderTopRightRadius: 25, paddingHorizontal: 20, paddingTop: 10, paddingBottom: 28, gap: 10 },
   handle: { width: 42, height: 4, borderRadius: 2, backgroundColor: '#D7DDD9', alignSelf: 'center', marginBottom: 4 },
   sheetHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 },
   sheetTitle: { color: colors.black, fontSize: 19, fontWeight: '900' },
   closeButton: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface },
+  conversionCard: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: 14, borderRadius: 16, backgroundColor: colors.softGreen },
+  conversionColumn: { flex: 1, gap: 4 },
+  conversionLabel: { color: colors.muted, fontSize: 11, fontWeight: '700' },
+  conversionValue: { color: colors.forest, fontSize: 16, fontWeight: '900' },
+  helperText: { color: colors.muted, fontSize: 12, lineHeight: 17 },
   fieldLabel: { color: colors.black, fontSize: 13, fontWeight: '800', marginTop: 2 },
   input: { minHeight: 48, borderRadius: 13, borderWidth: 1, borderColor: '#DDE4DF', backgroundColor: '#FAFBFA', paddingHorizontal: 13, color: colors.black, fontSize: 15 },
   error: { color: '#B42318', fontSize: 12, fontWeight: '700' },
-  withdrawNote: { color: colors.muted, fontSize: 11, lineHeight: 16 },
+  modalPrimary: { minHeight: 49, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: colors.forest },
+  modalPrimaryText: { color: colors.white, fontSize: 14, fontWeight: '900' },
+  modalSecondary: { minHeight: 42, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: colors.softGreen },
+  modalSecondaryText: { color: colors.forest, fontSize: 13, fontWeight: '800' },
 });

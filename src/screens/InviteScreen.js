@@ -4,8 +4,7 @@ import { Pressable } from '../TekoPressable';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme';
 import { useCart } from '../cart';
-
-const APP_DOWNLOAD_LINK = 'https://myteko.me/app/teko.html';
+import { buildReferralShareMessage } from '../referralShare.mjs';
 
 export default function InviteScreen({ navigation }) {
   const { user, ensureReferralCode, updateReferralCode, showActionFeedback } = useCart();
@@ -21,7 +20,7 @@ export default function InviteScreen({ navigation }) {
     setCode(user.inviteCode || ensureReferralCode() || '');
   }, [user?.id, user?.inviteCode]);
 
-  const message = `Rejoins-moi sur Tekomarket, l’application togolaise qui rapproche clients, vendeurs et livreurs ! Découvre des produits près de chez toi, commande en quelques gestes ou crée ta boutique en ligne pour présenter tes articles à de nouveaux clients. Avec Tekomarket, le commerce local avance ensemble. Inscris-toi avec mon code de parrainage : ${code}. À très vite sur Tekomarket !\n\nTélécharge l’application TEKO ici : ${APP_DOWNLOAD_LINK}`;
+  const message = buildReferralShareMessage(code);
 
   const saveCode = () => {
     const result = updateReferralCode(code);
