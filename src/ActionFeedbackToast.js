@@ -65,7 +65,7 @@ export default function ActionFeedbackToast({ toast, onDismiss }) {
 }
 
 const s = StyleSheet.create({
-  position: { position: 'absolute', top: 48, left: 14, right: 14, alignItems: 'flex-end', zIndex: 1000, elevation: 20 },
+  position: { position: 'absolute', top: 88, left: 14, right: 14, alignItems: 'flex-end', zIndex: 1000, elevation: 20 },
   card: { width: '100%', maxWidth: 360, borderRadius: 4, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E5E7EA', overflow: 'hidden', shadowColor: '#182230', shadowOpacity: 0.16, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } },
   content: { minHeight: 46, flexDirection: 'row', alignItems: 'center', gap: 9, paddingLeft: 11, paddingRight: 4, paddingVertical: 7 },
   message: { flex: 1, color: '#39434D', fontSize: 12, lineHeight: 17 },
