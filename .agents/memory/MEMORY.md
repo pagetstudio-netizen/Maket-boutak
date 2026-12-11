@@ -10,7 +10,7 @@
 - [Shop-specific references](shop-identifiers.md) — each shop has its own reference; switching shops must update the visible and copied value.
 - [Product detail image gallery](product-detail-gallery.md) — when a product has multiple images, show selectable thumbnails above the title and sync them with left-right swiping.
 - [Verified product reviews](verified-product-reviews.md) — only the account behind a valid paid order may review, after delivery and its receipt are confirmed.
-- [Referral rewards and invite screen](referral-wallet-rewards.md) — preserve the 75-coin rule and keep invitations on a full page rather than a modal.
+- [Referral rewards and wallet navigation](referral-wallet-rewards.md) — preserve the 75-coin rule and route every invite shortcut directly to ReferralWallet.
 - [App action feedback](app-action-feedback.md) — use a branded modal with an action icon and button for user-facing results and confirmations.
 - [EAS package lock portability](eas-package-lock-portability.md) — check Expo package tarball URLs after Replit installs; EAS needs public registry URLs, not workspace-internal hosts.
 - [Seller analytics truthfulness](seller-analytics-truthfulness.md) — never invent seller visits, profit, countries, or income; show unavailable data until real records support it.

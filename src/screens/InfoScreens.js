@@ -205,7 +205,7 @@ export function SettingsScreen({ navigation }) {
             subtitle="Profil, produits et paramètres de la boutique"
             onPress={() => navigation.navigate('SellerShop')}
           />}
-          <Pressable onPress={() => navigation.navigate('Invite')} style={s.settingsInvite} accessibilityRole="button">
+          <Pressable onPress={() => navigation.navigate('ReferralWallet')} style={s.settingsInvite} accessibilityRole="button">
             <View style={s.inviteHeader}>
               <View style={s.inviteIcon}><Ionicons name="share-social" size={20} color={colors.white} /></View>
               <Text style={s.inviteTitle}>Inviter un ami</Text>
@@ -352,7 +352,7 @@ export function ProfileScreen({ navigation }) {
     <Row icon="logo-whatsapp" t="Contacter nous" onPress={go('Contact')} />
     <Row icon="help-circle-outline" t="Assistance" onPress={go('Support')} />
     <Row icon="settings-outline" t="Paramètres" onPress={go('Settings')} />
-    <Row icon="share-social-outline" t="Inviter des amis" onPress={go('Invite')} />
+    <Row icon="share-social-outline" t="Inviter des amis" onPress={go('ReferralWallet')} />
     <Row icon="document-text-outline" t="Conditions d'utilisation" onPress={() => openLegalPage('terms')} />
     <Row icon="cash-outline" t="Politique de remboursement" onPress={() => openLegalPage('refund')} />
     <Row icon="information-circle-outline" t="À propos de TEKO" onPress={() => openLegalPage('about')} />

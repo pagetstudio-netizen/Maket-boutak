@@ -549,7 +549,7 @@ const toolLinks = [
   ['Historique des transactions', 'wallet-outline', 'SellerWallet'],
   ['Produits', 'cube-outline', 'SellerProducts'],
   ['Codes de réduction', 'pricetag-outline', 'SellerCodes'],
-  ['Inviter des amis', 'person-add-outline', 'Invite'],
+  ['Inviter des amis', 'person-add-outline', 'ReferralWallet'],
   ['Statistiques', 'stats-chart-outline', 'SellerAnalytics'],
   ['Publicités', 'megaphone-outline', 'SellerAds'],
   ['Avis clients', 'star-outline', 'SellerReviews'],

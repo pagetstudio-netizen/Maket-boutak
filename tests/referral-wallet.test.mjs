@@ -14,13 +14,13 @@ import {
 import { APP_DOWNLOAD_LINK, buildReferralShareMessage } from '../src/referralShare.mjs';
 
 const cartSource = readFileSync(new URL('../src/cart.js', import.meta.url), 'utf8');
-const inviteSource = readFileSync(new URL('../src/screens/InviteScreen.js', import.meta.url), 'utf8');
 const walletSource = readFileSync(new URL('../src/screens/ReferralWalletScreen.js', import.meta.url), 'utf8');
 const authSource = readFileSync(new URL('../src/screens/AuthScreens.js', import.meta.url), 'utf8');
 const referralModuleSource = readFileSync(new URL('../src/referrals.mjs', import.meta.url), 'utf8');
 const appSource = readFileSync(new URL('../App.js', import.meta.url), 'utf8');
 const homeSource = readFileSync(new URL('../src/screens/HomeScreen.js', import.meta.url), 'utf8');
 const sellerMenuSource = readFileSync(new URL('../src/screens/SellerShared.js', import.meta.url), 'utf8');
+const sellerToolsSource = readFileSync(new URL('../src/screens/SellerFinanceScreens.js', import.meta.url), 'utf8');
 const profileSource = readFileSync(new URL('../src/screens/InfoScreens.js', import.meta.url), 'utf8');
 
 test('personal referral codes normalize, validate and stay unique', () => {
@@ -78,21 +78,18 @@ test('referral attribution is accepted at signup and reward waits for receipt co
   assert.match(referralModuleSource, /REFERRAL_REWARD_COINS = 75/);
 });
 
-test('invite entry opens a regular page with share and wallet actions, not a copy-link control', () => {
-  assert.match(appSource, /name="Invite"[\s\S]*?options=\{T\('Inviter des amis'\)\}/);
-  assert.doesNotMatch(appSource, /name="Invite"[\s\S]*?transparentModal/);
-  assert.doesNotMatch(inviteSource, /s\.overlay|absoluteFillObject|Fermer l’invitation/);
+test('invite shortcuts open the wallet directly without an intermediate invite page', () => {
   assert.match(appSource, /name="ReferralWallet" component=\{ReferralWalletScreen\}/);
-  assert.match(homeSource, /Inviter des amis[\s\S]*?Invite/);
-  assert.match(sellerMenuSource, /Inviter des amis', 'Invite'/);
-  assert.match(profileSource, /Inviter des amis[\s\S]*?Invite/);
-  assert.match(inviteSource, /Partager mon invitation/);
-  assert.doesNotMatch(inviteSource, /Après ton premier achat payé et la confirmation de réception, je recevrai 75 Teko coins/);
-  assert.match(inviteSource, /buildReferralShareMessage\(code\)/);
+  assert.doesNotMatch(appSource, /name="Invite"/);
+  assert.match(homeSource, /'Inviter des amis', \(\) => goRoot\('ReferralWallet'\)/);
+  assert.match(sellerMenuSource, /Inviter des amis', 'ReferralWallet'/);
+  assert.match(sellerMenuSource, /navigation\?\.navigate\('ReferralWallet'\)/);
+  assert.match(sellerToolsSource, /\['Inviter des amis', 'person-add-outline', 'ReferralWallet'\]/);
+  assert.match(profileSource, /navigation\.navigate\('ReferralWallet'\).*?settingsInvite/);
+  assert.match(profileSource, /t="Inviter des amis" onPress=\{go\('ReferralWallet'\)\}/);
   assert.equal(APP_DOWNLOAD_LINK, 'https://myteko.me/app/teko.html');
-  assert.match(inviteSource, /Savoir plus sur mon wallet TEKO/);
-  assert.doesNotMatch(inviteSource, /window\.location\.origin|teko:\/\//);
-  assert.doesNotMatch(inviteSource, /Copier le lien|copy-outline/);
+  assert.doesNotMatch(homeSource, /goRoot\('Invite'\)/);
+  assert.doesNotMatch(sellerMenuSource, /navigate\('Invite'\)/);
   assert.match(walletSource, /Partager mon code de parrainage/);
   assert.match(walletSource, /image_1796990289884\.png/);
   assert.match(walletSource, /buildReferralShareMessage\(code\)/);

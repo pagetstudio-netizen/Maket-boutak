@@ -12,7 +12,7 @@ const expectedLinks = [
   ['cube-outline', 'Mes produits', 'SellerProducts'],
   ['stats-chart-outline', 'Statistiques', 'SellerAnalytics'],
   ['pricetag-outline', 'Codes de réduction', 'SellerCodes'],
-  ['person-add-outline', 'Inviter des amis', 'Invite'],
+  ['person-add-outline', 'Inviter des amis', 'ReferralWallet'],
   ['megaphone-outline', 'TEKO Ads', 'SellerAds'],
   ['star-outline', 'Avis clients', 'SellerReviews'],
   ['shield-checkmark-outline', 'Vérification d’identité', 'SellerKyc'],

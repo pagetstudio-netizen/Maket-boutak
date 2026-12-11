@@ -78,8 +78,8 @@ test('completed shop setup steps use a black checkmark on the green circle', () 
 test('seller header can select or add stores and opens vendor support', () => {
   assert.match(shared, /Choisir une boutique/);
   assert.match(shared, /Ajouter une autre boutique/);
-  assert.match(shared, /'Inviter des amis', 'Invite'/);
-  assert.match(finance, /\['Inviter des amis', 'person-add-outline', 'Invite'\]/);
+  assert.match(shared, /'Inviter des amis', 'ReferralWallet'/);
+  assert.match(finance, /\['Inviter des amis', 'person-add-outline', 'ReferralWallet'\]/);
   assert.match(shared, /navigate\('Support', \{ topic: 'Vendeurs' \}\)/);
   assert.match(shared, /navigate\('Notifications'\)/);
   assert.match(shared, /headset-outline/);

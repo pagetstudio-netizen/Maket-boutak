@@ -80,7 +80,7 @@ export default function HomeScreen({ navigation }) {
     ['heart-outline', 'Mes favoris', () => goRoot('Favoris')],
     ['receipt-outline', 'Mes commandes', () => { setMenuOpen(false); navigation.navigate('Commandes'); }],
     ['cart-outline', 'Mon panier', () => { setMenuOpen(false); navigation.getParent()?.navigate('Cart'); }],
-    ['share-social-outline', 'Inviter des amis', () => goRoot('Invite')],
+    ['share-social-outline', 'Inviter des amis', () => goRoot('ReferralWallet')],
     ['help-circle-outline', 'Assistance', () => goRoot('Support')],
   ];
   const H = ({ t, onPress }) => (

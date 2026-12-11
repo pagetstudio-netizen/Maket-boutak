@@ -8,10 +8,11 @@ test('help center shows referral rules, code setup, wallet conversion, and withd
   assert.match(support, /\['Parrainage', 'Comment fonctionne le parrainage TEKO \?'/);
   assert.match(support, /75 Teko coins/);
   assert.match(support, /paiement est vérifié et qu’il confirme avoir reçu sa commande/);
-  assert.match(support, /4 à 12 lettres ou chiffres/);
+  assert.match(support, /code de parrainage est ajouté automatiquement/);
+  assert.match(support, /Ouvrez directement le Wallet TEKO/);
   assert.match(support, /75 Teko coins en 105 FCFA/);
   assert.match(support, /aucun transfert réel d’argent n’est encore connecté/);
-  assert.match(support, /l’historique des mouvements/);
+  assert.match(support, /Où consulter mes gains et mes invitations/);
 });
 
 test('help topics are a horizontal scroll row, not a selection modal', () => {
