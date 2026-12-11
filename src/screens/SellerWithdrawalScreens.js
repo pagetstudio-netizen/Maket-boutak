@@ -515,7 +515,7 @@ const s = StyleSheet.create({
   linkAccountActions: { flexDirection: 'row', gap: 10, marginTop: 27 },
   linkAccountCancel: { flex: 1, minHeight: 50, alignItems: 'center', justifyContent: 'center', borderRadius: 26, backgroundColor: '#D2D2D2' },
   linkAccountCancelText: { color: colors.white, fontSize: 14, fontWeight: '900' },
-  linkAccountPrimary: { flex: 1.15, minHeight: 50, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10, borderRadius: 26, backgroundColor: '#E84975' },
+  linkAccountPrimary: { flex: 1.15, minHeight: 50, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10, borderRadius: 26, backgroundColor: colors.forest },
   linkAccountPrimaryText: { color: colors.white, fontSize: 12, fontWeight: '900', textAlign: 'center' },
   formNotice: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, padding: 13, borderRadius: 16, backgroundColor: '#EEF4EF', borderWidth: 1, borderColor: '#DCE7DF' },
   formNoticeText: { flex: 1, color: colors.forest, fontSize: 11, lineHeight: 17, fontWeight: '600' },
