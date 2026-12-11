@@ -75,10 +75,11 @@ test('selecting a delivery area keeps the onboarding state valid and removes its
 });
 
 test('the form saves a selected theme, logo, delivery areas, and optional tariffs', async () => {
-  const [form, profile, banner] = await Promise.all([
+  const [form, profile, banner, market] = await Promise.all([
     readFile(new URL('../src/screens/SellerShopScreen.js', import.meta.url), 'utf8'),
     readFile(new URL('../src/screens/SellerProfileScreen.js', import.meta.url), 'utf8'),
     readFile(new URL('../src/components/ShopBanner.js', import.meta.url), 'utf8'),
+    readFile(new URL('../src/screens/MarketScreen.js', import.meta.url), 'utf8'),
   ]);
   assert.match(form, /ImagePicker\.launchImageLibraryAsync/);
   assert.match(form, /1 Mo maximum/);
@@ -93,7 +94,8 @@ test('the form saves a selected theme, logo, delivery areas, and optional tariff
   assert.match(form, /normalizeShopDeliveryRates\(deliveryRates\)/);
   assert.match(form, /toggleShopDeliveryAreaSelection\(deliveryAreas, deliveryRates, area\)/);
   assert.match(profile, /themePrimary/);
-  assert.match(profile, /bannerUri=\{bannerUri\}/);
+  assert.doesNotMatch(profile, /<ShopBanner|bannerUri=\{bannerUri\}/);
+  assert.match(market, /<ShopBanner/);
 });
 
 test('the first screen asks only for the shop name and description before moving to categories', async () => {

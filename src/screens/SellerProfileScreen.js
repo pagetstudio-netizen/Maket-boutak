@@ -20,7 +20,6 @@ import { useCart } from '../cart';
 import { EmptyStateIllustration, PCard, Rating, SelectField } from '../ui';
 import { getShopProducts, isShopPublic, isSellerProductPublic } from '../sellerShops.mjs';
 import { formatShopLocations } from '../locationDisplay.mjs';
-import ShopBanner, { getShopBannerUri } from '../components/ShopBanner';
 
 export default function SellerProfileScreen({ route, navigation }) {
   const { sv, followedShops, toggleFollowShop, showActionFeedback } = useCart();
@@ -71,9 +70,9 @@ export default function SellerProfileScreen({ route, navigation }) {
     : x?.logo?.uri || x?.logo?.image || x?.avatar || x?.photo;
   const logoIcon = typeof x?.logo === 'object' ? x.logo?.icon || 'storefront-outline' : 'storefront-outline';
   const logoColor = typeof x?.logo === 'object' ? x.logo?.color || colors.softGreen : colors.softGreen;
-  const bannerUri = getShopBannerUri(x);
   const shopTheme = isOwnShop && typeof x?.theme === 'object' ? x.theme : null;
   const themePrimary = shopTheme?.primaryColor || colors.forest;
+  const themeAccent = shopTheme?.accentColor || '#E7A4A8';
   const socialValues = { ...(x?.social || {}), ...(x?.whatsapp ? { whatsapp: x.whatsapp } : {}) };
   const socialLinks = [
     ['facebook', 'logo-facebook', 'Facebook'],
@@ -153,30 +152,25 @@ export default function SellerProfileScreen({ route, navigation }) {
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        <ShopBanner
-          shop={x}
-          bannerUri={bannerUri}
-          height={198}
-          showLogo={false}
-          style={s.profileBanner}
-        />
-        <View style={s.shopIdentityCard}>
-          <View style={[s.shopIdentityLogo, { backgroundColor: logoColor }]}>
-            {logoUri && !avatarFailed ? (
-              <Image
-                source={{ uri: logoUri }}
-                style={s.shopIdentityLogoImage}
-                resizeMode="cover"
-                onError={() => setAvatarFailed(true)}
-                accessibilityLabel={`Logo de la boutique ${x.name}`}
-              />
-            ) : (
-              <Ionicons name={logoIcon} size={28} color={colors.black} />
-            )}
+        <View style={s.identity}>
+          <View style={[s.avatarRing, { backgroundColor: themeAccent }]}>
+            <View style={[s.avatar, { backgroundColor: logoColor }]}>
+              {logoUri && !avatarFailed ? (
+                <Image
+                  source={{ uri: logoUri }}
+                  style={s.avatarImage}
+                  resizeMode="cover"
+                  onError={() => setAvatarFailed(true)}
+                  accessibilityLabel={`Logo de la boutique ${x.name}`}
+                />
+              ) : (
+                <Ionicons name={logoIcon} size={38} color={colors.black} />
+              )}
+            </View>
           </View>
-          <View style={s.shopIdentityCopy}>
-            <View style={s.shopNameRow}>
-              <Text style={[s.shopName, { color: themePrimary }]} numberOfLines={1}>{x.name}</Text>
+          <View style={s.identityCopy}>
+            <View style={s.nameRow}>
+              <Text style={[s.name, { color: themePrimary }]} numberOfLines={2}>{x.name}</Text>
               {isCertified && (
                 <Pressable
                   onPress={() => setCertificationOpen(true)}
@@ -184,11 +178,20 @@ export default function SellerProfileScreen({ route, navigation }) {
                   accessibilityLabel="En savoir plus sur la certification de cette boutique"
                   hitSlop={8}
                 >
-                  <MaterialIcons name="verified" size={21} color="#2585E8" />
+                  <MaterialIcons name="verified" size={29} color="#2585E8" />
                 </Pressable>
               )}
             </View>
-            {!!x.city && <Text style={s.shopCity} numberOfLines={1}>{x.city}</Text>}
+            {isCertified && (
+              <Pressable
+                style={s.certificationLink}
+                onPress={() => setCertificationOpen(true)}
+                accessibilityRole="button"
+                accessibilityLabel="Lire les informations sur la certification de cette boutique"
+              >
+                <Text style={s.certificationText}>Boutique certifiée, TEKO recommande cette boutique.</Text>
+              </Pressable>
+            )}
             {!!x.rating && Number(x.rating) > 0 && (
               <View style={s.ratingRow}>
                 <Rating r={Number(x.rating)} />
@@ -202,6 +205,12 @@ export default function SellerProfileScreen({ route, navigation }) {
           <Text style={s.description}>
             {x.desc?.trim() || 'Cette boutique n’a pas encore ajouté de description.'}
           </Text>
+          {!!x.city && (
+            <View style={s.locationRow}>
+              <Ionicons name="location-outline" size={17} color={colors.forest} />
+              <Text style={s.locationText}>{x.city}</Text>
+            </View>
+          )}
         </View>
 
         <View style={s.actionRow}>
@@ -410,18 +419,21 @@ const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.white },
   scroll: { flex: 1, backgroundColor: colors.white },
   page: { paddingHorizontal: 16, paddingTop: 18, paddingBottom: 32 },
-  profileBanner: { borderRadius: 18 },
-  shopIdentityCard: { position: 'relative', minHeight: 80, marginTop: -20, paddingTop: 25, paddingRight: 12, paddingBottom: 11, paddingLeft: 88, borderRadius: 16, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, shadowColor: '#17334B', shadowOpacity: 0.07, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 2 },
-  shopIdentityLogo: { position: 'absolute', zIndex: 1, left: 12, top: -17, width: 66, height: 66, borderRadius: 17, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderWidth: 3, borderColor: colors.white },
-  shopIdentityLogoImage: { width: '100%', height: '100%' },
-  shopIdentityCopy: { minWidth: 0, gap: 2 },
-  shopNameRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  shopName: { flexShrink: 1, fontSize: 17, lineHeight: 21, fontWeight: '900' },
-  shopCity: { color: colors.muted, fontSize: 12, lineHeight: 15 },
+  identity: { flexDirection: 'row', alignItems: 'center', gap: 13 },
+  avatarRing: { width: 94, height: 94, borderRadius: 47, padding: 4 },
+  avatar: { flex: 1, borderRadius: 44, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderWidth: 3, borderColor: colors.white },
+  avatarImage: { width: '100%', height: '100%' },
+  identityCopy: { flex: 1, minWidth: 0, gap: 4 },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  name: { flex: 1, flexShrink: 1, fontSize: 21, lineHeight: 26, fontWeight: '900' },
+  certificationLink: { alignSelf: 'flex-start', maxWidth: '100%' },
+  certificationText: { color: '#498BC9', fontSize: 12, lineHeight: 17, fontWeight: '700' },
   ratingRow: { marginTop: 3, alignSelf: 'flex-start' },
-  descriptionBlock: { marginTop: 13, paddingHorizontal: 2 },
+  descriptionBlock: { marginTop: 19, paddingHorizontal: 2 },
   blockTitle: { color: colors.black, fontSize: 14, fontWeight: '800', marginBottom: 7 },
   description: { color: '#4E565C', fontSize: 14, lineHeight: 20 },
+  locationRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 5, marginTop: 9 },
+  locationText: { flex: 1, color: colors.forest, fontSize: 12, lineHeight: 18, fontWeight: '700' },
   actionRow: { flexDirection: 'row', gap: 10, marginTop: 16 },
   actionButton: { minHeight: 46, flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 8, borderRadius: 14 },
   followButton: { backgroundColor: '#4D9EE8' },
