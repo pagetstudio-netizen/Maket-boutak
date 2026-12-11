@@ -128,9 +128,9 @@ test('Market uses a white surface, clear search, pinned filters, and a responsiv
   assert.doesNotMatch(marketScreen, /PCard|ProductCard|navigation\.navigate\('Product'/);
 });
 
-test('the account avatar remains on Home and category search, not shop pages', () => {
+test('the account avatar remains on Home, not catalog search or shop pages', () => {
   assert.match(homeSource, /<AccountAvatarButton user=\{user\} onPress=\{goToAccount\} style=\{s\.avatar\} showEmojiAvatar \/>/);
-  assert.match(categoryScreen, /<AccountAvatarButton user=\{user\} onPress=\{openAccount\} \/>/);
+  assert.doesNotMatch(categoryScreen, /AccountAvatarButton|openAccount/);
   assert.doesNotMatch(sellerProfileScreen, /AccountAvatarButton/);
   assert.match(sellerProfileScreen, /avatarRing/);
   assert.doesNotMatch(sellerProfileScreen, /<ShopBanner/);

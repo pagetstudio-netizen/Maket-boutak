@@ -7,19 +7,15 @@ import { products, sellers, categories } from '../demo';
 import { useCart } from '../cart';
 import { EmptyStateIllustration, PCard, SelectField } from '../ui';
 import { getPublicSellerProducts, getPublicSellerShops } from '../sellerShops.mjs';
-import AccountAvatarButton from '../components/AccountAvatarButton';
 
 const sorts = [['pop', 'Populaires'], ['asc', 'Prix croissant'], ['desc', 'Prix décroissant']];
 const prices = [['all', 'Tous les prix', 0, 1e9], ['a', 'Moins de 5 000', 0, 5000], ['b', '5 000 à 20 000', 5000, 20000], ['c', 'Plus de 20 000', 20000, 1e9]];
 export default function CategoryScreen({ route, navigation }) {
-  const { sv, user } = useCart();
+  const { sv } = useCart();
   const p0 = route.params || {};
   const [q, setQ] = useState(p0.q || ''); const [cat, setCat] = useState(p0.cat || null); const [sort, setSort] = useState('pop');
   const [certOnly, setCertOnly] = useState(false); const [top, setTop] = useState(false); const [pr, setPr] = useState('all'); const [showF, setShowF] = useState(!!p0.filter);
   useLayoutEffect(() => navigation.setOptions({ title: cat || 'Tous les produits' }), [cat]);
-  const openAccount = () => user
-    ? navigation.navigate('Client', { screen: 'Profil' })
-    : navigation.navigate('Login');
   const [, , lo, hi] = prices.find((x) => x[0] === pr);
   const searchTerm = normalizeSearch(q);
   const publicSellerProducts = getPublicSellerProducts(sv.products || [], sv.shops || [], sv.shop);
@@ -49,7 +45,6 @@ export default function CategoryScreen({ route, navigation }) {
          <View style={s.searchRow}>
            <View style={s.search}><Ionicons name="search" size={20} color={colors.muted} /><TextInput style={s.searchInput} value={q} onChangeText={setQ} placeholder="Produit ou boutique" />
             <Pressable onPress={() => setShowF(!showF)} accessibilityRole="button" accessibilityLabel="Filtres"><Ionicons name="options-outline" size={22} color={colors.black} />{nF > 0 && <View style={s.badge}><Text style={{ fontSize: 10, fontWeight: '800' }}>{nF}</Text></View>}</Pressable></View>
-           <AccountAvatarButton user={user} onPress={openAccount} />
          </View>
         {showF && (
           <View style={s.panel}>
