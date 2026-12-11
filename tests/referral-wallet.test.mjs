@@ -84,9 +84,11 @@ test('invite entry opens a branded modal with share and wallet actions, not a co
   assert.match(sellerMenuSource, /Inviter des amis', 'Invite'/);
   assert.match(profileSource, /Inviter des amis[\s\S]*?Invite/);
   assert.match(inviteSource, /Partager mon invitation/);
+  assert.doesNotMatch(inviteSource, /Après ton premier achat payé et la confirmation de réception, je recevrai 75 Teko coins/);
+  assert.match(inviteSource, /const APP_DOWNLOAD_LINK = 'https:\/\/myteko\.me\/app\/teko\.html'/);
+  assert.match(inviteSource, /Télécharge l’application TEKO ici : \$\{APP_DOWNLOAD_LINK\}/);
   assert.match(inviteSource, /Savoir plus sur mon wallet TEKO/);
-  assert.match(inviteSource, /window\.location\.origin/);
-  assert.match(inviteSource, /teko:\/\//);
+  assert.doesNotMatch(inviteSource, /window\.location\.origin|teko:\/\//);
   assert.doesNotMatch(inviteSource, /Copier le lien|copy-outline/);
   assert.match(walletSource, /Convertir \{REFERRAL_REDEMPTION_COINS\} coins en \{REFERRAL_REDEMPTION_XOF\} FCFA/);
   assert.match(walletSource, /Retirer ma commission/);

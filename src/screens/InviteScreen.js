@@ -5,6 +5,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme';
 import { useCart } from '../cart';
 
+const APP_DOWNLOAD_LINK = 'https://myteko.me/app/teko.html';
+
 export default function InviteScreen({ navigation }) {
   const { user, ensureReferralCode, updateReferralCode, showActionFeedback } = useCart();
   const [code, setCode] = useState(user?.inviteCode || '');
@@ -19,10 +21,7 @@ export default function InviteScreen({ navigation }) {
     setCode(user.inviteCode || ensureReferralCode() || '');
   }, [user?.id, user?.inviteCode]);
 
-  const appLink = Platform.OS === 'web' && typeof window !== 'undefined'
-    ? window.location.origin
-    : 'teko://';
-  const message = `Rejoins-moi sur Tekomarket, l’application togolaise qui rapproche clients, vendeurs et livreurs ! Découvre des produits près de chez toi, commande en quelques gestes ou crée ta boutique en ligne pour présenter tes articles à de nouveaux clients. Avec Tekomarket, le commerce local avance ensemble. Inscris-toi avec mon code de parrainage : ${code}. À très vite sur Tekomarket !\n\nAprès ton premier achat payé et la confirmation de réception, je recevrai 75 Teko coins.\n\nTélécharge ou ouvre TEKO : ${appLink}`;
+  const message = `Rejoins-moi sur Tekomarket, l’application togolaise qui rapproche clients, vendeurs et livreurs ! Découvre des produits près de chez toi, commande en quelques gestes ou crée ta boutique en ligne pour présenter tes articles à de nouveaux clients. Avec Tekomarket, le commerce local avance ensemble. Inscris-toi avec mon code de parrainage : ${code}. À très vite sur Tekomarket !\n\nTélécharge l’application TEKO ici : ${APP_DOWNLOAD_LINK}`;
 
   const saveCode = () => {
     const result = updateReferralCode(code);
