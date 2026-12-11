@@ -179,7 +179,7 @@ function Splash({ onDone }) {
 const splashStyles = {
   screen: { flex: 1, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center' },
   brand: { alignItems: 'center' },
-  logo: { width: 96, height: 96 },
+  logo: { width: 144, height: 144 },
   loading: { position: 'absolute', left: 28, right: 28, bottom: 48, gap: 10 },
   progressTrack: { height: 5, overflow: 'hidden', borderRadius: 3, backgroundColor: '#E7E9E7' },
   progressFill: { height: '100%', borderRadius: 3, backgroundColor: colors.green },
