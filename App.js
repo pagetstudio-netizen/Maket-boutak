@@ -15,6 +15,7 @@ import { getAuthStartRoute } from './src/authStartRoute.mjs';
 import { ClientTabScrollProvider } from './src/clientTabScroll';
 import ClientTabBar from './src/ClientTabBar';
 import { startupImageSources } from './src/startupImages';
+import { requestFirstLaunchNotificationPermission } from './src/localNotifications';
 import HomeScreen from './src/screens/HomeScreen';
 import MarketScreen from './src/screens/MarketScreen';
 import CartScreen from './src/screens/CartScreen';
@@ -56,7 +57,7 @@ function ClientTabs() {
   return (
     <ClientTabScrollProvider value={reportScroll}>
       <Tab.Navigator
-        initialRouteName="Market"
+        initialRouteName="Accueil"
         screenOptions={{
           headerShown: false,
           sceneStyle: { paddingBottom: 82 + insets.bottom, backgroundColor: colors.canvas },
@@ -185,9 +186,22 @@ const splashStyles = {
   progressFill: { height: '100%', borderRadius: 3, backgroundColor: colors.green },
 };
 function AppNavigation() {
-  const { user } = useCart();
+  const { user, updateSettings } = useCart();
   const initialRouteName = getAuthStartRoute(user);
   const sessionKey = user?.id ? `user-${user.id}` : 'anonymous';
+  useEffect(() => {
+    let active = true;
+    requestFirstLaunchNotificationPermission()
+      .then((permission) => {
+        if (active && !permission.granted) {
+          updateSettings({ notifications: false, promotions: false }, { silent: true });
+        }
+      })
+      .catch(() => {
+        if (active) updateSettings({ notifications: false, promotions: false }, { silent: true });
+      });
+    return () => { active = false; };
+  }, []);
   return (
     <NetworkBoundary>
       <NavigationContainer key={sessionKey} linking={user ? linking : undefined}>
@@ -225,7 +239,7 @@ function AppNavigation() {
           <Stack.Screen
             name="Invite"
             component={InviteScreen}
-            options={{ presentation: 'transparentModal', headerShown: false, animation: 'fade', contentStyle: { backgroundColor: 'transparent' } }}
+            options={T('Inviter des amis')}
           />
           <Stack.Screen name="ReferralWallet" component={ReferralWalletScreen} options={NH} />
           <Stack.Screen name="Contact" component={ContactScreen} options={T('Contact')} />

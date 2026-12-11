@@ -61,11 +61,12 @@ test('ad expiry notifications include the campaign target', () => {
 });
 
 test('local event wiring is present without claiming remote delivery', async () => {
-  const [cart, notificationsScreen, settings, localService] = await Promise.all([
+  const [cart, notificationsScreen, settings, localService, app] = await Promise.all([
     readFile(new URL('../src/cart.js', import.meta.url), 'utf8'),
     readFile(new URL('../src/screens/InfoScreens.js', import.meta.url), 'utf8'),
     readFile(new URL('../src/screens/InfoScreens.js', import.meta.url), 'utf8'),
     readFile(new URL('../src/localNotifications.js', import.meta.url), 'utf8'),
+    readFile(new URL('../App.js', import.meta.url), 'utf8'),
   ]);
   assert.match(cart, /createOrderNotificationEvents\(o,\s*\{ fallbackShopId: sv\.shop\?\.id \}\)/);
   assert.match(cart, /createReceiptNotificationEvents\(order,\s*\{ fallbackShopId: sv\.shop\?\.id \}\)/);
@@ -73,6 +74,10 @@ test('local event wiring is present without claiming remote delivery', async () 
   assert.match(cart, /notifySellerReview/);
   assert.match(notificationsScreen, /isNotificationVisibleToUser/);
   assert.match(settings, /requestLocalNotificationPermission/);
+  assert.match(app, /requestFirstLaunchNotificationPermission\(\)/);
+  assert.match(app, /updateSettings\(\{ notifications: false, promotions: false \}, \{ silent: true \}\)/);
+  assert.match(localService, /FileSystem\.writeAsStringAsync\(promptMarkerFile, 'requested'\)/);
+  assert.match(localService, /Browsers require a user gesture/);
   assert.match(localService, /window\.Notification/);
   assert.match(localService, /scheduleNotificationAsync/);
   assert.doesNotMatch(localService, /getExpoPushTokenAsync|fetch\(/);

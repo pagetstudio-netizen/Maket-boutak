@@ -156,11 +156,13 @@ export function CartProvider({ children }) {
     if (!event) return false;
     return Boolean(enqueueNotification(event));
   };
-  const updateSettings = (patch) => {
+  const updateSettings = (patch, { silent = false } = {}) => {
     const safePatch = patch.notifications === false ? { ...patch, promotions: false } : patch;
     setSettings((current) => ({ ...current, ...safePatch }));
     if (safePatch.promotions === false) setNotifs((list) => list.filter((notification) => notification.category !== 'promotion'));
-    showActionFeedback('Préférences enregistrées', 'Vos réglages de notifications ont été mis à jour.', 'settings-outline');
+    if (!silent) {
+      showActionFeedback('Préférences enregistrées', 'Vos réglages de notifications ont été mis à jour.', 'settings-outline');
+    }
   };
   const updateProfile = (patch) => {
     if (!user) {

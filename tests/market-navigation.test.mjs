@@ -18,9 +18,9 @@ const sellerProfileScreen = readFileSync(new URL('../src/screens/SellerProfileSc
 const accountAvatarButton = readFileSync(new URL('../src/components/AccountAvatarButton.js', import.meta.url), 'utf8');
 const shopBanner = readFileSync(new URL('../src/components/ShopBanner.js', import.meta.url), 'utf8');
 
-test('Market is the discovery tab and Cart remains a separate stack destination', () => {
+test('Market stays the discovery tab while Accueil is the default client tab', () => {
   assert.match(appSource, /name="Market" component=\{MarketScreen\}/);
-  assert.match(appSource, /initialRouteName="Market"/);
+  assert.match(appSource, /initialRouteName="Accueil"/);
   assert.match(appSource, /name="Cart" component=\{CartScreen\}/);
   assert.match(homeSource, /navigate\('Cart'\)/);
   assert.match(productSource, /navigation\.navigate\('Cart'\)/);

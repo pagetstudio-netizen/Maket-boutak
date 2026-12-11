@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { getAuthStartRoute } from '../src/authStartRoute.mjs';
 
-test('unauthenticated users start at the marketplace and signed-in users start at their role home', () => {
+test('unauthenticated users start at the client home and signed-in users start at their role home', () => {
   assert.equal(getAuthStartRoute(null), 'Client');
   assert.equal(getAuthStartRoute({ role: 'Client' }), 'Client');
   assert.equal(getAuthStartRoute({ role: 'Vendeur' }), 'Vendeur');
@@ -11,10 +11,11 @@ test('unauthenticated users start at the marketplace and signed-in users start a
   assert.equal(getAuthStartRoute({ role: 'unknown' }), 'Client');
 });
 
-test('signup role screen is registered while anonymous browsing still starts at marketplace', async () => {
+test('signup role screen is registered while anonymous browsing still starts at the client home', async () => {
   const app = await readFile(new URL('../App.js', import.meta.url), 'utf8');
   assert.match(app, /name="Login" component=\{LoginScreen\}/);
   assert.match(app, /import RoleScreen from '\.\/src\/screens\/RoleScreen'/);
   assert.match(app, /name="Role" component=\{RoleScreen\}/);
   assert.match(app, /initialRouteName=\{initialRouteName\}/);
+  assert.match(app, /initialRouteName="Accueil"/);
 });

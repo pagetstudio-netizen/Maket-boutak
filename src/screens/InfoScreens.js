@@ -10,10 +10,7 @@ import { EmptyStateIllustration, PCard, Row, Btn, SelectField, confirmAction } f
 import { useClientTabScroll } from '../clientTabScroll';
 import { BackButton } from '../components/BackButton';
 import { goBackOrNavigate } from '../navigation.mjs';
-import {
-  getLocalNotificationPermission,
-  requestLocalNotificationPermission,
-} from '../localNotifications';
+import { requestLocalNotificationPermission } from '../localNotifications';
 import { isNotificationVisibleToUser } from '../notificationEvents.mjs';
 
 const Empty = ({ icon, t }) => <View style={s.c}><Ionicons name={icon} size={60} color={colors.muted} /><Text style={{ color: colors.muted, marginTop: 10 }}>{t}</Text></View>;
@@ -90,15 +87,6 @@ export function SettingsScreen({ navigation }) {
   const [permissionMessage, setPermissionMessage] = useState('');
   const [permissionNeedsSettings, setPermissionNeedsSettings] = useState(false);
   const [requestingPermission, setRequestingPermission] = useState(false);
-  const [deviceNotificationsGranted, setDeviceNotificationsGranted] = useState(false);
-
-  useEffect(() => {
-    let active = true;
-    getLocalNotificationPermission()
-      .then((permission) => { if (active) setDeviceNotificationsGranted(Boolean(permission.granted)); })
-      .catch(() => { if (active) setDeviceNotificationsGranted(false); });
-    return () => { active = false; };
-  }, []);
 
   const toggleNotificationPreference = async (key, enabled) => {
     setPermissionMessage('');
@@ -111,7 +99,6 @@ export function SettingsScreen({ navigation }) {
     setRequestingPermission(true);
     try {
       const permission = await requestLocalNotificationPermission();
-      setDeviceNotificationsGranted(Boolean(permission.granted));
       if (!permission.granted) {
         if (key === 'notifications') updateSettings({ notifications: false });
         else updateSettings({ promotions: false });
@@ -129,33 +116,6 @@ export function SettingsScreen({ navigation }) {
       updateSettings(key === 'promotions'
         ? { notifications: true, promotions: true }
         : { notifications: true });
-    } catch {
-      setPermissionMessage('Impossible de demander l’autorisation maintenant. Réessayez dans les réglages.');
-      setPermissionNeedsSettings(Platform.OS !== 'web');
-    } finally {
-      setRequestingPermission(false);
-    }
-  };
-
-  const requestDeviceNotifications = async () => {
-    setPermissionMessage('');
-    setPermissionNeedsSettings(false);
-    setRequestingPermission(true);
-    try {
-      const permission = await requestLocalNotificationPermission();
-      setDeviceNotificationsGranted(Boolean(permission.granted));
-      if (permission.granted) {
-        setPermissionMessage('Les notifications locales sont autorisées sur cet appareil.');
-      } else {
-        setPermissionNeedsSettings(!permission.canAskAgain && !permission.unavailable);
-        setPermissionMessage(
-          permission.unavailable
-            ? 'Les notifications système ne sont pas disponibles dans ce navigateur.'
-            : permission.canAskAgain
-              ? 'Autorisez les notifications pour les recevoir sur cet appareil.'
-              : 'Les notifications sont bloquées dans les réglages de votre appareil.',
-        );
-      }
     } catch {
       setPermissionMessage('Impossible de demander l’autorisation maintenant. Réessayez dans les réglages.');
       setPermissionNeedsSettings(Platform.OS !== 'web');
@@ -224,22 +184,6 @@ export function SettingsScreen({ navigation }) {
           <Ionicons name="information-circle-outline" size={18} color={colors.forest} />
           <Text style={s.localNoticeText}>Les alertes locales arrivent sur cet appareil. L’envoi vers un autre téléphone attend la connexion du backend TEKO.</Text>
         </View>
-        <Pressable
-          style={s.pushPermissionButton}
-          onPress={requestDeviceNotifications}
-          disabled={requestingPermission}
-          accessibilityRole="button"
-          accessibilityState={{ disabled: requestingPermission }}
-        >
-          <Ionicons name={deviceNotificationsGranted ? 'checkmark-circle-outline' : 'notifications-outline'} size={18} color={colors.forest} />
-          <Text style={s.pushPermissionText}>
-            {requestingPermission
-              ? 'Vérification en cours…'
-              : deviceNotificationsGranted
-                ? 'Notifications locales autorisées'
-                : 'Autoriser les notifications sur cet appareil'}
-          </Text>
-        </Pressable>
         {!!permissionMessage && <View style={s.permissionNotice}>
           <Text accessibilityLiveRegion="polite" style={s.permissionMessage}>{permissionMessage}</Text>
           {permissionNeedsSettings && <Pressable onPress={openNotificationSettings} accessibilityRole="button">
@@ -592,8 +536,6 @@ const s = StyleSheet.create({
   settingDivider: { height: 1, backgroundColor: colors.line, marginLeft: 49 },
   localNotice: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, backgroundColor: colors.softGreen, borderRadius: 14, padding: 13, marginTop: 4, marginBottom: 14 },
   localNoticeText: { flex: 1, color: colors.forest, fontSize: 12, lineHeight: 18 },
-  pushPermissionButton: { minHeight: 46, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 14, marginBottom: 14 },
-  pushPermissionText: { color: colors.forest, fontSize: 12, fontWeight: '800' },
   permissionNotice: { backgroundColor: '#FFF4D6', borderRadius: 14, padding: 13, marginBottom: 14, gap: 8 },
   permissionMessage: { color: '#6E4B00', fontSize: 12, lineHeight: 18 },
   permissionLink: { color: colors.forest, fontSize: 12, fontWeight: '800', textDecorationLine: 'underline' },

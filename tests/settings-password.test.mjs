@@ -11,6 +11,8 @@ const [settingsSource, appSource, cartSource] = await Promise.all([
 test('settings keeps real TEKO options and uses role-specific profile paths', () => {
   assert.match(settingsSource, /settingsTitle}>Notifications/);
   assert.match(settingsSource, /settingsTitle}>Offres promotionnelles/);
+  assert.match(settingsSource, /onValueChange=\{\(value\) => toggleNotificationPreference\('promotions', value\)\}/);
+  assert.doesNotMatch(settingsSource, /Autoriser les notifications sur cet appareil|requestDeviceNotifications|getLocalNotificationPermission/);
   assert.match(settingsSource, /navigation\.navigate\('Invite'\)/);
   assert.match(settingsSource, /role === 'Vendeur' \? 'SellerPersonalInfo' : 'ProfileEdit'/);
   assert.match(settingsSource, /navigation\.navigate\('Support', supportParams\)/);

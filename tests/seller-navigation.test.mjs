@@ -79,7 +79,7 @@ test('client tabs float above the bottom and keep every destination label visibl
   assert.match(clientTabs, /const contentUnderSystemBar = \{ sceneStyle: \{ paddingBottom: 0 \} \}/);
   assert.match(clientTabs, /name="Accueil" component=\{HomeScreen\} options=\{contentUnderSystemBar\}/);
   assert.match(clientTabs, /name="Market" component=\{MarketScreen\} options=\{contentUnderSystemBar\}/);
-  assert.match(clientTabs, /initialRouteName="Market"/);
+  assert.match(clientTabs, /initialRouteName="Accueil"/);
   assert.match(appSource, /<Stack\.Screen name="Cart" component=\{CartScreen\}/);
   assert.match(clientTabs, /name="Profil" component=\{ProfileScreen\} options=\{contentUnderSystemBar\}/);
   assert.match(homeSource, /contentContainerStyle=\{\{ padding: 16, paddingBottom: 132 \}\}/);

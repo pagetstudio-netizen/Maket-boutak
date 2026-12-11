@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Linking, Platform, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Pressable } from '../TekoPressable';
 import { Ionicons } from '@expo/vector-icons';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors } from '../theme';
 import { useCart } from '../cart';
 import { buildReferralShareMessage } from '../referralShare.mjs';
@@ -53,19 +54,15 @@ export default function InviteScreen({ navigation }) {
   };
 
   const openWallet = () => navigation.navigate('ReferralWallet');
-  const dismiss = () => navigation.goBack();
 
   return (
-    <View style={s.overlay}>
-      <Pressable style={StyleSheet.absoluteFillObject} onPress={dismiss} accessibilityRole="button" accessibilityLabel="Fermer l’invitation" />
-      <View style={s.card}>
-        <View style={s.top}>
-          <View style={s.iconWrap}><Ionicons name="people-outline" size={25} color={colors.green} /></View>
-          <Pressable onPress={dismiss} style={s.close} accessibilityRole="button" accessibilityLabel="Fermer">
-            <Ionicons name="close" size={22} color={colors.black} />
-          </Pressable>
-        </View>
-        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={s.body}>
+    <SafeAreaView style={s.screen} edges={['bottom']}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={s.page}>
+        <View style={s.card}>
+          <View style={s.top}>
+            <View style={s.iconWrap}><Ionicons name="people-outline" size={25} color={colors.green} /></View>
+          </View>
+          <View style={s.body}>
           <Text style={s.title}>Inviter un ami</Text>
           <Text style={s.description}>
             Partagez TEKO avec vos proches. Après leur premier achat payé et la confirmation de réception, vous recevez 75 Teko coins.
@@ -125,19 +122,20 @@ export default function InviteScreen({ navigation }) {
               </Pressable>
             </>
           )}
-        </ScrollView>
-      </View>
-    </View>
+          </View>
+        </View>
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 
 const s = StyleSheet.create({
-  overlay: { flex: 1, backgroundColor: 'rgba(8, 15, 12, 0.58)', alignItems: 'center', justifyContent: 'center', padding: 20 },
-  card: { width: '100%', maxWidth: 440, maxHeight: '88%', borderRadius: 24, backgroundColor: colors.white, overflow: 'hidden', borderWidth: 1, borderColor: '#E8ECE9', elevation: 18, shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 20, shadowOffset: { width: 0, height: 8 } },
-  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingTop: 18 },
+  screen: { flex: 1, backgroundColor: colors.canvas },
+  page: { flexGrow: 1, alignItems: 'center', paddingHorizontal: 16, paddingVertical: 18 },
+  card: { width: '100%', maxWidth: 560, borderRadius: 20, backgroundColor: colors.white, overflow: 'hidden', borderWidth: 1, borderColor: '#E8ECE9' },
+  top: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingTop: 18 },
   iconWrap: { width: 48, height: 48, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: '#E8F9EF' },
-  close: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F1F3F2' },
-  body: { padding: 20, paddingTop: 10, gap: 12 },
+  body: { padding: 20, paddingTop: 14, gap: 12 },
   title: { color: colors.black, fontSize: 24, fontWeight: '900' },
   description: { color: colors.muted, fontSize: 14, lineHeight: 21 },
   label: { color: colors.black, fontWeight: '800', marginTop: 3 },

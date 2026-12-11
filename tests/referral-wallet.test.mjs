@@ -78,8 +78,10 @@ test('referral attribution is accepted at signup and reward waits for receipt co
   assert.match(referralModuleSource, /REFERRAL_REWARD_COINS = 75/);
 });
 
-test('invite entry opens a branded modal with share and wallet actions, not a copy-link control', () => {
-  assert.match(appSource, /name="Invite"[\s\S]*?presentation: 'transparentModal'/);
+test('invite entry opens a regular page with share and wallet actions, not a copy-link control', () => {
+  assert.match(appSource, /name="Invite"[\s\S]*?options=\{T\('Inviter des amis'\)\}/);
+  assert.doesNotMatch(appSource, /name="Invite"[\s\S]*?transparentModal/);
+  assert.doesNotMatch(inviteSource, /s\.overlay|absoluteFillObject|Fermer l’invitation/);
   assert.match(appSource, /name="ReferralWallet" component=\{ReferralWalletScreen\}/);
   assert.match(homeSource, /Inviter des amis[\s\S]*?Invite/);
   assert.match(sellerMenuSource, /Inviter des amis', 'Invite'/);
