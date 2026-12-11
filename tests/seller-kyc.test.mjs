@@ -35,15 +35,20 @@ test('new seller registration opens the KYC introduction with a draft escape rou
 });
 
 test('shop and product publishing both enforce the KYC gate', async () => {
-  const [cart, dashboard, products] = await Promise.all([
+  const [cart, dashboard, products, shopForm] = await Promise.all([
     readFile(new URL('../src/cart.js', import.meta.url), 'utf8'),
     readFile(new URL('../src/screens/SellerScreen.js', import.meta.url), 'utf8'),
     readFile(new URL('../src/screens/SellerProductScreens.js', import.meta.url), 'utf8'),
+    readFile(new URL('../src/screens/SellerShopScreen.js', import.meta.url), 'utf8'),
   ]);
   assert.match(cart, /if \(!canPublishSellerShop\(sv\.shop, hasVerifiedKyc\)\)/);
   assert.match(cart, /if \(patch\?\.status === 'published' && !canPublishSellerShop/);
   assert.match(cart, /canPublishSellerProduct\(sv\.shop, product, hasVerifiedKyc\)/);
-  assert.match(dashboard, /Vérifier mon identité/);
+  assert.doesNotMatch(dashboard, /Vérifier mon identité/);
+  assert.doesNotMatch(dashboard, /onPress=\{toggleShopVisibility\}/);
   assert.match(products, /else if \(!hasVerifiedKyc\) navigation\.navigate\('SellerKyc'\)/);
   assert.match(products, /else publishProduct\(product\.id\)/);
+  assert.match(shopForm, /creatingShop && !hasVerifiedKyc/);
+  assert.match(shopForm, /Votre boutique est en mode privé pour le moment/);
+  assert.match(cart, /setActionDialog\(\{ kind: 'notice'/);
 });

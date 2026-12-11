@@ -63,6 +63,18 @@ test('onboarding contains four attainable shop tasks and hides when all are comp
   assert.match(dashboard, /completedSteps < onboardingSteps\.length/);
 });
 
+test('shop status cards stay informative without verification or visibility action buttons', () => {
+  const statusStart = dashboard.indexOf('{shop && shop.status !==');
+  const statusEnd = dashboard.indexOf('<View style={s.balanceCard}', statusStart);
+  const shopStatus = dashboard.slice(statusStart, statusEnd);
+  assert.doesNotMatch(shopStatus, /<Pressable|onPress=/);
+  assert.match(shopStatus, /shopVisibilityBadge/);
+});
+
+test('completed shop setup steps use a black checkmark on the green circle', () => {
+  assert.match(dashboard, /name=\{step\.done \? 'checkmark' : step\.icon\} size=\{16\} color=\{step\.done \? colors\.black : colors\.forest\}/);
+});
+
 test('seller header can select or add stores and opens vendor support', () => {
   assert.match(shared, /Choisir une boutique/);
   assert.match(shared, /Ajouter une autre boutique/);

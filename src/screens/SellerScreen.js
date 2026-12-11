@@ -13,7 +13,7 @@ import { getSellerDailySales, getSellerWalletSummary } from '../sellerLedger.mjs
 import { getShopProducts, getShopRecords } from '../sellerShops.mjs';
 
 export default function SellerScreen({ navigation }) {
-  const { user, sv, orders, selectShop, showActionFeedback, hasVerifiedKyc, publishShop, updateShop } = useCart();
+  const { user, sv, orders, selectShop, showActionFeedback, hasVerifiedKyc } = useCart();
   const [balanceHidden, setBalanceHidden] = useState(false);
   const [balanceRefresh, setBalanceRefresh] = useState(0);
   const shop = sv.shop;
@@ -57,14 +57,6 @@ export default function SellerScreen({ navigation }) {
       showActionFeedback('Copie impossible', 'L’identifiant de la boutique n’a pas pu être copié.', 'alert-circle-outline', 'error');
     }
   };
-  const toggleShopVisibility = () => {
-    if (shopIsPublic) return updateShop({ visibility: 'private' });
-    if (shop?.status === 'published') return updateShop({ visibility: 'public' });
-    if (hasVerifiedKyc) return publishShop();
-    navigation.navigate('SellerKyc');
-    return false;
-  };
-
   return (
     <SellerPage
       navigation={navigation}
@@ -94,14 +86,6 @@ export default function SellerScreen({ navigation }) {
               </Text>
             </View>
           </View>
-          <Pressable
-            style={s.publishGateButton}
-            onPress={() => hasVerifiedKyc ? publishShop() : navigation.navigate('SellerKyc')}
-            accessibilityRole="button"
-          >
-            <Text style={s.publishGateButtonText}>{hasVerifiedKyc ? 'Publier ma boutique' : 'Vérifier mon identité'}</Text>
-            <Ionicons name={hasVerifiedKyc ? 'arrow-up-circle-outline' : 'arrow-forward'} size={18} color={colors.white} />
-          </Pressable>
         </View>
       )}
       {shop && (
@@ -123,14 +107,9 @@ export default function SellerScreen({ navigation }) {
                 : 'Votre boutique et ses produits publics sont visibles.'}
             </Text>
           </View>
-          <Pressable
-            style={s.shopVisibilityAction}
-            onPress={toggleShopVisibility}
-            accessibilityRole="button"
-            accessibilityLabel={shopIsPublic ? 'Passer la boutique en privé' : 'Rendre la boutique publique'}
-          >
-            <Text style={s.shopVisibilityActionText}>{shopIsPublic ? 'Privé' : 'Public'}</Text>
-          </Pressable>
+          <View style={s.shopVisibilityBadge}>
+            <Text style={s.shopVisibilityBadgeText}>{shopIsPublic ? 'Publique' : 'Privée'}</Text>
+          </View>
         </View>
       )}
 
@@ -247,7 +226,7 @@ export default function SellerScreen({ navigation }) {
                 accessibilityState={{ checked: step.done }}
               >
                 <View style={[s.stepCheck, step.done && s.stepCheckDone]}>
-                  <Ionicons name={step.done ? 'checkmark' : step.icon} size={16} color={step.done ? colors.white : colors.forest} />
+                  <Ionicons name={step.done ? 'checkmark' : step.icon} size={16} color={step.done ? colors.black : colors.forest} />
                 </View>
                 <Text style={[s.stepLabel, step.done && s.stepLabelDone]}>{step.label}</Text>
                 <Ionicons name="chevron-forward" size={18} color={colors.muted} />
@@ -312,15 +291,13 @@ const s = StyleSheet.create({
   publishGateCopy: { flex: 1, gap: 4 },
   publishGateTitle: { color: colors.forest, fontSize: 13, fontWeight: '900' },
   publishGateText: { color: colors.muted, fontSize: 11, lineHeight: 16 },
-  publishGateButton: { minHeight: 43, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, paddingHorizontal: 13, borderRadius: 14, backgroundColor: colors.forest },
-  publishGateButtonText: { color: colors.white, fontSize: 12, fontWeight: '900' },
   shopVisibilityCard: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 16, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white },
   shopVisibilityIcon: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: colors.surface },
   shopVisibilityCopy: { flex: 1, minWidth: 0, gap: 3 },
   shopVisibilityTitle: { color: colors.forest, fontSize: 12, fontWeight: '900' },
   shopVisibilityText: { color: colors.muted, fontSize: 10, lineHeight: 14 },
-  shopVisibilityAction: { minHeight: 36, justifyContent: 'center', paddingHorizontal: 11, borderRadius: 12, borderWidth: 1, borderColor: colors.line },
-  shopVisibilityActionText: { color: colors.forest, fontSize: 11, fontWeight: '900' },
+  shopVisibilityBadge: { minHeight: 36, justifyContent: 'center', paddingHorizontal: 11, borderRadius: 12, borderWidth: 1, borderColor: colors.line },
+  shopVisibilityBadgeText: { color: colors.forest, fontSize: 11, fontWeight: '900' },
   balanceCard: { position: 'relative', overflow: 'hidden', gap: 11, minHeight: 166, padding: 18, borderRadius: 23, backgroundColor: colors.forest },
   balanceDecoration: { ...StyleSheet.absoluteFillObject, overflow: 'hidden' },
   balanceOrb: { position: 'absolute', width: 142, height: 142, top: 34, right: -22, borderRadius: 72, borderWidth: 22, borderColor: 'rgba(255,255,255,0.075)' },

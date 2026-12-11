@@ -39,7 +39,7 @@ const storeCategoryOptions = [
 ];
 
 export function SellerShop({ navigation, route }) {
-  const { sv, saveShop, user } = useCart();
+  const { sv, saveShop, user, hasVerifiedKyc, showActionModal } = useCart();
   const shop = route?.params?.createNew ? null : sv.shop;
   const [name, setName] = useState(shop?.name || '');
   const [description, setDescription] = useState(shop?.description || shop?.desc || '');
@@ -68,6 +68,8 @@ export function SellerShop({ navigation, route }) {
   const [stepIndex, setStepIndex] = useState(0);
   const transition = useRef(new Animated.Value(1)).current;
   const [transitioning, setTransitioning] = useState(false);
+  const saveInProgress = useRef(false);
+  const privacyNoticeScheduled = useRef(false);
   const selectedTheme = SHOP_THEMES.find((theme) => theme.id === themeId) || SHOP_THEMES[0];
 
   const toggleCategory = (category) => {
@@ -193,10 +195,13 @@ export function SellerShop({ navigation, route }) {
   };
 
   const save = () => {
+    if (saveInProgress.current) return;
     if (name.trim().length < 2) return setError('Saisissez le nom de votre boutique.');
     if (!selectedCategories.length) return setError('Choisissez au moins une catégorie pour votre boutique.');
+    saveInProgress.current = true;
     setError('');
-    saveShop({
+    const creatingShop = !shop;
+    const savedShop = saveShop({
       id: shop?.id,
       reference: shop?.reference,
       name: name.trim(),
@@ -222,8 +227,24 @@ export function SellerShop({ navigation, route }) {
       },
       deliveryAreas,
       deliveryRates: normalizeShopDeliveryRates(deliveryRates),
-    });
+    }, { silent: creatingShop && !hasVerifiedKyc });
+    if (!savedShop) {
+      saveInProgress.current = false;
+      return;
+    }
     navigation.goBack();
+    if (creatingShop && !hasVerifiedKyc && !privacyNoticeScheduled.current) {
+      privacyNoticeScheduled.current = true;
+      setTimeout(() => {
+        showActionModal(
+          'Votre boutique est en mode privé',
+          'Votre boutique est en mode privé pour le moment. Votre compte devrait être validé pour que votre boutique soit visible en public.',
+          'lock-closed-outline',
+          'warning',
+          'Compris',
+        );
+      }, 300);
+    }
   };
 
   const continueStep = () => {

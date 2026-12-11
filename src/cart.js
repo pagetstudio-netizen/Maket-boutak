@@ -106,6 +106,9 @@ export function CartProvider({ children }) {
   const showActionFeedback = (title, message, icon = 'checkmark-circle-outline', tone = 'success', buttonLabel = 'Super !') => {
     showActionToast({ title, message, icon, tone, buttonLabel });
   };
+  const showActionModal = (title, message, icon = 'information-circle-outline', tone = 'warning', buttonLabel = 'Compris') => {
+    setActionDialog({ kind: 'notice', title, message, icon, tone, buttonLabel });
+  };
   useEffect(() => {
     const unregister = registerActionFeedbackHandler((dialog) => {
       if (dialog.kind === 'confirm') {
@@ -276,7 +279,7 @@ export function CartProvider({ children }) {
     showActionFeedback('Demande enregistrée', 'Votre demande de retrait a été enregistrée.', 'wallet-outline');
     return { ok: true, transaction };
   };
-  const saveShop = (shop) => {
+  const saveShop = (shop, { silent = false } = {}) => {
     const now = new Date().toISOString();
     const existingShops = Array.isArray(sv.shops) && sv.shops.length
       ? sv.shops
@@ -316,7 +319,7 @@ export function CartProvider({ children }) {
         withdrawals: scopeLegacyRecords(current.withdrawals),
       };
     });
-    notify('Brouillon de boutique enregistré', shop.name, 'storefront-outline');
+    if (!silent) notify('Brouillon de boutique enregistré', shop.name, 'storefront-outline');
     return draft;
   };
   const updateShop = (patch) => {
@@ -901,7 +904,7 @@ export function CartProvider({ children }) {
     showActionFeedback('Avis publié', 'Votre avis est associé à une commande reçue et vérifiée.', 'star');
     return true;
   };
-  const value = { items, favs, followedShops, orders, productReviews, referralTransactions, orderReports, submitOrderReport, confirmReceipt, addProductReview, user, add, setQty, remove, toggleFav, toggleFollowShop, total, count, login, loginGoogle, register, resetPass, changePassword, logout, updateProfile, checkReferralCode, ensureReferralCode, updateReferralCode, convertReferralCoins, requestReferralWithdrawal, settings, updateSettings, placeOrder, updateOrder, sv, hasVerifiedKyc, notifs, notify, notifySellerReview, showActionFeedback, saveShop, updateShop, publishShop, publishProduct, unpublishProduct, selectShop, saveWithdrawalAccount, addWithdrawal, addProduct, updateProduct, deleteProduct, promote, stopAd, addCode, updateCode, removeCode };
+  const value = { items, favs, followedShops, orders, productReviews, referralTransactions, orderReports, submitOrderReport, confirmReceipt, addProductReview, user, add, setQty, remove, toggleFav, toggleFollowShop, total, count, login, loginGoogle, register, resetPass, changePassword, logout, updateProfile, checkReferralCode, ensureReferralCode, updateReferralCode, convertReferralCoins, requestReferralWithdrawal, settings, updateSettings, placeOrder, updateOrder, sv, hasVerifiedKyc, notifs, notify, notifySellerReview, showActionFeedback, showActionModal, saveShop, updateShop, publishShop, publishProduct, unpublishProduct, selectShop, saveWithdrawalAccount, addWithdrawal, addProduct, updateProduct, deleteProduct, promote, stopAd, addCode, updateCode, removeCode };
   return (
     <Ctx.Provider value={value}>
       <View style={{ flex: 1 }}>

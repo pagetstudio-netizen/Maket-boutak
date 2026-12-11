@@ -60,10 +60,10 @@ test('public search and direct product and shop routes apply visibility checks',
   assert.match(profileScreen, /isPrivateShop/);
 });
 
-test('seller visibility is available on the dashboard and public status respects KYC', () => {
+test('seller dashboard shows visibility status without shop action buttons and KYC still gates publishing', () => {
   assert.match(sellerScreen, /shopIsPublic = shop\?\.status === 'published' && shop\.visibility !== 'private'/);
-  assert.match(sellerScreen, /if \(shop\?\.status === 'published'\) return updateShop\(\{ visibility: 'public' \}\)/);
-  assert.match(sellerScreen, /if \(hasVerifiedKyc\) return publishShop\(\)/);
+  assert.match(sellerScreen, /<View style=\{s\.shopVisibilityBadge\}>/);
+  assert.doesNotMatch(sellerScreen, /toggleShopVisibility|publishShop\(/);
   assert.match(sellerScreen, /navigation\.navigate\('SellerKyc'\)/);
   assert.match(sellerScreen, /Boutique privée/);
   assert.match(sellerProductsScreen, /shopIsPublic && product\.status === 'published' \? 'Public' : 'Privé'/);
