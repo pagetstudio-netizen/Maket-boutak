@@ -1,5 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
+  Image,
   Linking,
   Modal,
   Platform,
@@ -70,6 +71,11 @@ export default function SellerProfileScreen({ route, navigation }) {
     : x?.logo?.uri || x?.logo?.image || x?.avatar || x?.photo;
   const logoIcon = typeof x?.logo === 'object' ? x.logo?.icon || 'storefront-outline' : 'storefront-outline';
   const logoColor = typeof x?.logo === 'object' ? x.logo?.color || colors.softGreen : colors.softGreen;
+  const logoUri = typeof x?.logo === 'string'
+    ? x.logo
+    : x?.logo?.uri || x?.logo?.image || x?.avatar || x?.photo;
+  const logoIcon = typeof x?.logo === 'object' ? x.logo?.icon || 'storefront-outline' : 'storefront-outline';
+  const logoColor = typeof x?.logo === 'object' ? x.logo?.color || colors.softGreen : colors.softGreen;
   const bannerUri = getShopBannerUri(x);
   const shopTheme = isOwnShop && typeof x?.theme === 'object' ? x.theme : null;
   const themePrimary = shopTheme?.primaryColor || colors.forest;
@@ -85,7 +91,7 @@ export default function SellerProfileScreen({ route, navigation }) {
     && socialValues[key].trim()
     && (key !== 'whatsapp' || /\d/.test(socialValues[key]))
   ));
-  const isCertified = Boolean(x?.cert);
+  const isCertified = x?.cert === true;
   const isFollowing = Boolean(x && followedShops.includes(x.id));
 
   const shareShop = async () => {
@@ -155,41 +161,45 @@ export default function SellerProfileScreen({ route, navigation }) {
         <ShopBanner
           shop={x}
           bannerUri={bannerUri}
-          logoUri={avatarFailed ? '' : logoUri}
-          logoIcon={logoIcon}
-          logoColor={logoColor}
           height={198}
-          logoSize={74}
-          title={x.name}
-          titleAccessory={isCertified && (
-            <Pressable
-              onPress={() => setCertificationOpen(true)}
-              accessibilityRole="button"
-              accessibilityLabel="En savoir plus sur la certification de cette boutique"
-              hitSlop={8}
-            >
-              <MaterialIcons name="verified" size={24} color="#72C7FF" />
-            </Pressable>
-          )}
+          showLogo={false}
           style={s.profileBanner}
-          onLogoImageError={() => setAvatarFailed(true)}
         />
-        <View style={s.identityCopy}>
-          {isCertified && (
-            <Pressable
-              style={s.certificationLink}
-              onPress={() => setCertificationOpen(true)}
-              accessibilityRole="button"
-              accessibilityLabel="Lire les informations sur la certification de cette boutique"
-            >
-              <Text style={s.certificationText}>Boutique certifiée, TEKO recommande cette boutique.</Text>
-            </Pressable>
-          )}
-          {!!x.rating && Number(x.rating) > 0 && (
-            <View style={s.ratingRow}>
-              <Rating r={Number(x.rating)} />
+        <View style={s.shopIdentityCard}>
+          <View style={[s.shopIdentityLogo, { backgroundColor: logoColor }]}>
+            {logoUri && !avatarFailed ? (
+              <Image
+                source={{ uri: logoUri }}
+                style={s.shopIdentityLogoImage}
+                resizeMode="cover"
+                onError={() => setAvatarFailed(true)}
+                accessibilityLabel={`Logo de la boutique ${x.name}`}
+              />
+            ) : (
+              <Ionicons name={logoIcon} size={28} color={colors.black} />
+            )}
+          </View>
+          <View style={s.shopIdentityCopy}>
+            <View style={s.shopNameRow}>
+              <Text style={[s.shopName, { color: themePrimary }]} numberOfLines={1}>{x.name}</Text>
+              {isCertified && (
+                <Pressable
+                  onPress={() => setCertificationOpen(true)}
+                  accessibilityRole="button"
+                  accessibilityLabel="En savoir plus sur la certification de cette boutique"
+                  hitSlop={8}
+                >
+                  <MaterialIcons name="verified" size={21} color="#2585E8" />
+                </Pressable>
+              )}
             </View>
-          )}
+            {!!x.city && <Text style={s.shopCity} numberOfLines={1}>{x.city}</Text>}
+            {!!x.rating && Number(x.rating) > 0 && (
+              <View style={s.ratingRow}>
+                <Rating r={Number(x.rating)} />
+              </View>
+            )}
+          </View>
         </View>
 
         <View style={s.descriptionBlock}>
@@ -411,12 +421,16 @@ const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.white },
   scroll: { flex: 1, backgroundColor: colors.white },
   page: { paddingHorizontal: 16, paddingTop: 18, paddingBottom: 32 },
-  profileBanner: { marginBottom: 14, borderRadius: 18 },
-  identityCopy: { minWidth: 0, gap: 4 },
-  certificationLink: { alignSelf: 'flex-start', maxWidth: '100%' },
-  certificationText: { color: '#498BC9', fontSize: 12, lineHeight: 17, fontWeight: '700' },
+  profileBanner: { borderRadius: 18 },
+  shopIdentityCard: { position: 'relative', minHeight: 80, marginTop: -20, paddingTop: 25, paddingRight: 12, paddingBottom: 11, paddingLeft: 88, borderRadius: 16, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, shadowColor: '#17334B', shadowOpacity: 0.07, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 2 },
+  shopIdentityLogo: { position: 'absolute', zIndex: 1, left: 12, top: -17, width: 66, height: 66, borderRadius: 17, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderWidth: 3, borderColor: colors.white },
+  shopIdentityLogoImage: { width: '100%', height: '100%' },
+  shopIdentityCopy: { minWidth: 0, gap: 2 },
+  shopNameRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  shopName: { flexShrink: 1, fontSize: 17, lineHeight: 21, fontWeight: '900' },
+  shopCity: { color: colors.muted, fontSize: 12, lineHeight: 15 },
   ratingRow: { marginTop: 3, alignSelf: 'flex-start' },
-  descriptionBlock: { marginTop: 19, paddingHorizontal: 2 },
+  descriptionBlock: { marginTop: 13, paddingHorizontal: 2 },
   blockTitle: { color: colors.black, fontSize: 14, fontWeight: '800', marginBottom: 7 },
   description: { color: '#4E565C', fontSize: 14, lineHeight: 20 },
   locationRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 5, marginTop: 9 },

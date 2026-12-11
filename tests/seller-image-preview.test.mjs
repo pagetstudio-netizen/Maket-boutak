@@ -25,11 +25,16 @@ test('product gallery previews open from the main image while thumbnails keep se
   assert.match(product, /preview=\{false\}/);
 });
 
-test('shop profile shows its logo and name on the banner without an account shortcut', () => {
-  assert.match(shopProfile, /<ShopBanner[\s\S]*?logoUri=\{avatarFailed \? '' : logoUri\}/);
-  assert.match(shopProfile, /title=\{x\.name\}/);
-  assert.match(shopProfile, /titleAccessory=\{isCertified &&/);
+test('shop profile overlaps its logo on the banner and keeps name plus badge below it', () => {
+  assert.match(shopProfile, /<ShopBanner[\s\S]*?showLogo=\{false\}/);
+  assert.match(shopProfile, /shopIdentityLogo[\s\S]*?source=\{\{ uri: logoUri \}\}/);
+  assert.match(shopProfile, /shopIdentityCard/);
+  assert.match(shopProfile, /shopNameRow/);
+  const nameRowStart = shopProfile.indexOf('<View style={s.shopNameRow}>');
+  const nameRowEnd = shopProfile.indexOf('</View>', nameRowStart);
+  const nameRow = shopProfile.slice(nameRowStart, nameRowEnd);
+  assert.ok(nameRow.indexOf('<Text') < nameRow.indexOf('MaterialIcons name="verified"'));
+  assert.doesNotMatch(shopProfile, /titleAccessory=|Agrandir le logo/);
   assert.doesNotMatch(shopProfile, /AccountAvatarButton|ImagePreviewModal/);
   assert.match(shopBanner, /showLogo = true/);
-  assert.match(shopBanner, /bannerTitleRow|titleRow/);
 });

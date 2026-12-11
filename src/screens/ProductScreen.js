@@ -1,12 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, FlatList, ScrollView, StyleSheet, useWindowDimensions, Modal, TextInput } from 'react-native';
 import { Pressable } from '../TekoPressable';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialIcons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors } from '../theme';
 import { products, sellers, fcfa } from '../demo';
 import { useCart } from '../cart';
-import { EmptyStateIllustration, Img, Btn, Rating, CertBadge, confirmAction } from '../ui';
+import { EmptyStateIllustration, Img, Btn, Rating, confirmAction } from '../ui';
 import { couponLabel, eligibleCouponsForProduct } from '../coupons';
 import { hasProductDiscount, productDiscountLabel } from '../productPricing';
 import { getBuyerIdentity, getEligibleReviewOrder, getReceiptPendingOrder } from '../productReviews.mjs';
@@ -207,10 +207,12 @@ export default function ProductScreen({ route, navigation }) {
                 previewTitle={sel.name}
               />
               <View style={s.sellerCopy}>
-                <Text numberOfLines={1} style={s.sellerName}>{sel.name}</Text>
+                <View style={s.sellerNameRow}>
+                  <Text numberOfLines={1} style={s.sellerName}>{sel.name}</Text>
+                  {sel.cert === true && <MaterialIcons name="verified" size={18} color="#2585E8" accessibilityLabel="Boutique certifiée" />}
+                </View>
                 <Text style={s.sellerCity}>{sel.city}</Text>
                 {Number.isFinite(Number(sel.rating)) && Number(sel.rating) > 0 && <View style={s.sellerRating}><Rating r={Number(sel.rating)} /></View>}
-                {sel.cert && <CertBadge />}
               </View>
             </View>
             <Pressable
@@ -358,10 +360,11 @@ const s = StyleSheet.create({
   price: { fontSize: 26, fontWeight: '900', color: colors.forest, marginVertical: 10 }, h: { fontSize: 18, fontWeight: '800', color: colors.forest, marginTop: 23, marginBottom: 10 },
   description: { color: colors.muted, fontSize: 13, lineHeight: 20 },
   spec: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 10, borderBottomWidth: 1, borderColor: colors.line },
-  sellerCard: { gap: 14, backgroundColor: colors.white, borderColor: colors.line, borderWidth: 1, borderRadius: 18, padding: 14 },
+  sellerCard: { gap: 12, backgroundColor: colors.white, borderColor: colors.line, borderWidth: 1, borderRadius: 18, padding: 14 },
   sellerInfo: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  sellerCopy: { flex: 1, minWidth: 0, gap: 5 },
-  sellerName: { color: colors.forest, fontSize: 14, fontWeight: '800' },
+  sellerCopy: { flex: 1, minWidth: 0, gap: 3 },
+  sellerNameRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  sellerName: { flexShrink: 1, color: colors.forest, fontSize: 14, fontWeight: '800' },
   sellerCity: { color: colors.muted, fontSize: 12 },
   sellerRating: { alignSelf: 'flex-start' },
   sellerButton: { minHeight: 44, flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, paddingHorizontal: 9, borderRadius: 14, backgroundColor: colors.forest },

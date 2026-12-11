@@ -73,7 +73,7 @@ test('the account avatar remains on Home and category search, not shop pages', (
   assert.match(homeSource, /<AccountAvatarButton user=\{user\} onPress=\{goToAccount\} style=\{s\.avatar\} showEmojiAvatar \/>/);
   assert.match(categoryScreen, /<AccountAvatarButton user=\{user\} onPress=\{openAccount\} \/>/);
   assert.doesNotMatch(sellerProfileScreen, /AccountAvatarButton/);
-  assert.match(sellerProfileScreen, /title=\{x\.name\}/);
+  assert.match(sellerProfileScreen, /shopIdentityCard/);
   assert.doesNotMatch(marketScreen, /AccountAvatarButton/);
   assert.match(accountAvatarButton, /Ionicons name="person-outline" size=\{22\}/);
   assert.match(accountAvatarButton, /showEmojiAvatar\s*\?\s*<Text style=\{s\.avatarEmoji\}>🧑🏽<\/Text>/);

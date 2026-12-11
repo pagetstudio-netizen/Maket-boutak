@@ -24,6 +24,14 @@ test('product details keep verified reviews and the seller profile without a map
   assert.doesNotMatch(screen, /Voir la carte|Linking\.openURL/);
 });
 
+test('seller certification icon sits beside the shop name in product details', () => {
+  const rowStart = screen.indexOf('<View style={s.sellerNameRow}>');
+  const rowEnd = screen.indexOf('</View>', rowStart);
+  const row = screen.slice(rowStart, rowEnd);
+  assert.ok(row.indexOf('<Text') < row.indexOf('MaterialIcons name="verified"'));
+  assert.doesNotMatch(screen, /CertBadge/);
+});
+
 test('favorite control is a compact round red heart button', () => {
   assert.match(screen, /fav: \{ width: 36, height: 36, borderRadius: 18/);
   assert.match(screen, /color="#E11D48"/);
