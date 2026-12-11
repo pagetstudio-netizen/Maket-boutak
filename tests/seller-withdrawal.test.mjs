@@ -67,11 +67,29 @@ test('withdrawal requests store the gross balance debit, fee, and net payout', a
 
 test('withdrawal KYC reminder disappears once the shop publish gate is available', async () => {
   const dashboard = await readFile(new URL('../src/screens/SellerScreen.js', import.meta.url), 'utf8');
-  assert.match(dashboard, /navigation\.navigate\('SellerWithdrawal'\)/);
+  assert.match(dashboard, /navigation\.navigate\('SellerWithdrawal', \{ promptMissingAccount: true \}\)/);
   assert.match(dashboard, /Retirer de l’argent/);
   assert.match(dashboard, /\{!shop && !hasVerifiedKyc && \(\s*<View style=\{s\.withdrawalKycNotice\}/);
   assert.match(dashboard, /shop && shop\.status !== 'published'/);
   assert.match(dashboard, /Vérification d’identité obligatoire/);
+});
+
+test('dashboard withdrawal opens a bottom reminder when no withdrawal account is saved', async () => {
+  const [dashboard, screens] = await Promise.all([
+    readFile(new URL('../src/screens/SellerScreen.js', import.meta.url), 'utf8'),
+    readFile(new URL('../src/screens/SellerWithdrawalScreens.js', import.meta.url), 'utf8'),
+  ]);
+  assert.match(dashboard, /navigation\.navigate\('SellerWithdrawal', \{ promptMissingAccount: true \}\)/);
+  assert.match(screens, /if \(accounts\.length === 0\) setLinkAccountPromptVisible\(true\)/);
+  assert.match(screens, /navigation\.setParams\(\{ promptMissingAccount: false \}\)/);
+  assert.match(screens, /justifyContent: 'flex-end'/);
+  assert.match(screens, /image_1797004403575\.png/);
+  assert.match(screens, /image_1797004431703\.png/);
+  assert.match(screens, /Vous n’avez pas encore lié votre compte de retrait/);
+  assert.match(screens, /Lier le compte de retrait/);
+  const reminderModal = screens.split('visible={linkAccountPromptVisible}')[1]?.split('</Modal>')[0] || '';
+  assert.doesNotMatch(reminderModal, /carte bancaire/i);
+  assert.match(reminderModal, /navigation\.navigate\('SellerWithdrawalAccount', \{ isNew: true \}\)/);
 });
 
 test('withdrawal and account pages show both operators with their bundled logos', async () => {

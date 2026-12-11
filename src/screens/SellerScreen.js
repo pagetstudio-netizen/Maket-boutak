@@ -160,7 +160,7 @@ export default function SellerScreen({ navigation }) {
           style={s.withdrawAction}
           onPress={(event) => {
             event.stopPropagation();
-            navigation.navigate('SellerWithdrawal');
+            navigation.navigate('SellerWithdrawal', { promptMissingAccount: true });
           }}
           accessibilityRole="button"
           accessibilityLabel="Retirer de l'argent"

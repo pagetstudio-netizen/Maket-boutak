@@ -52,7 +52,7 @@ test('seller headers show a neutral account shortcut except on analytics', () =>
     assert.match(nativeHeaderRoutes, new RegExp(route));
   }
   assert.doesNotMatch(nativeHeaderRoutes, /Vendeur|SellerAnalytics/);
-  assert.match(sellerSharedSource, /navigation\?\.navigate\('Invite'\)/);
+  assert.match(sellerSharedSource, /navigation\?\.navigate\('ReferralWallet'\)/);
   assert.match(sellerSharedSource, /navigation\?\.navigate\('Settings'\)/);
   assert.match(sellerSharedSource, /sellerAccountTrigger:.*backgroundColor: 'transparent'/);
   assert.doesNotMatch(sellerScreenSource, /SellerAccountTrigger|SellerAccountWidget/);

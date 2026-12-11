@@ -12,6 +12,7 @@ import { SellerPage, SellerPageTitle, SellerSectionTitle } from './SellerShared'
 import { getSellerOrders } from './SellerFinanceScreens';
 import { BackButton } from '../components/BackButton';
 import { goBackOrNavigate } from '../navigation.mjs';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const operators = [
   {
@@ -49,8 +50,9 @@ function WithdrawalKycNotice({ navigation }) {
   );
 }
 
-export function SellerWithdrawal({ navigation }) {
+export function SellerWithdrawal({ navigation, route }) {
   const { orders, sv, hasVerifiedKyc, addWithdrawal } = useCart();
+  const insets = useSafeAreaInsets();
   const shopCount = Math.max(sv.shops?.length || 0, 1);
   const shopProducts = getShopProducts(sv.products, sv.shop?.id, shopCount);
   const productIds = useMemo(() => new Set(shopProducts.map((product) => String(product.id))), [shopProducts]);
@@ -61,11 +63,17 @@ export function SellerWithdrawal({ navigation }) {
   const [selectedAccountId, setSelectedAccountId] = useState(accounts[0]?.id || null);
   const [amount, setAmount] = useState('');
   const [error, setError] = useState('');
+  const [linkAccountPromptVisible, setLinkAccountPromptVisible] = useState(false);
   useEffect(() => {
     if (!accounts.some((account) => account.id === selectedAccountId)) {
       setSelectedAccountId(accounts[0]?.id || null);
     }
   }, [accounts, selectedAccountId]);
+  useEffect(() => {
+    if (!route?.params?.promptMissingAccount) return;
+    if (accounts.length === 0) setLinkAccountPromptVisible(true);
+    navigation.setParams({ promptMissingAccount: false });
+  }, [accounts.length, navigation, route?.params?.promptMissingAccount]);
   const selectedAccount = accounts.find((account) => account.id === selectedAccountId);
   const withdrawalAmounts = calculateSellerWithdrawalAmounts(Number(amount));
   const requestWithdrawal = () => {
@@ -211,6 +219,62 @@ export function SellerWithdrawal({ navigation }) {
           </View>
         );
       })}
+      <Modal
+        visible={linkAccountPromptVisible}
+        transparent
+        animationType="slide"
+        statusBarTranslucent
+        onRequestClose={() => setLinkAccountPromptVisible(false)}
+      >
+        <View style={s.linkAccountOverlay}>
+          <Pressable
+            style={StyleSheet.absoluteFillObject}
+            onPress={() => setLinkAccountPromptVisible(false)}
+            accessibilityRole="button"
+            accessibilityLabel="Fermer le rappel du compte de retrait"
+          />
+          <View style={[s.linkAccountSheet, { paddingBottom: Math.max(insets.bottom, 16) }]}>
+            <View style={s.linkAccountHeading}>
+              <Image
+                source={require('../../attached_assets/image_1797004431703.png')}
+                style={s.linkAccountHeadingIcon}
+                resizeMode="contain"
+                accessibilityIgnoresInvertColors
+              />
+              <Text style={s.linkAccountHeadingText}>Petit rappel chaleureux</Text>
+            </View>
+            <Image
+              source={require('../../attached_assets/image_1797004403575.png')}
+              style={s.linkAccountIllustration}
+              resizeMode="contain"
+              accessibilityLabel="Illustration d’un compte de retrait non lié"
+              accessibilityIgnoresInvertColors
+            />
+            <Text style={s.linkAccountMessage}>
+              Vous n’avez pas encore lié votre compte de retrait. Veuillez d’abord lier votre compte de retrait.
+            </Text>
+            <View style={s.linkAccountActions}>
+              <Pressable
+                onPress={() => setLinkAccountPromptVisible(false)}
+                style={s.linkAccountCancel}
+                accessibilityRole="button"
+              >
+                <Text style={s.linkAccountCancelText}>Annuler</Text>
+              </Pressable>
+              <Pressable
+                onPress={() => {
+                  setLinkAccountPromptVisible(false);
+                  navigation.navigate('SellerWithdrawalAccount', { isNew: true });
+                }}
+                style={s.linkAccountPrimary}
+                accessibilityRole="button"
+              >
+                <Text style={s.linkAccountPrimaryText}>Lier le compte de retrait</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </SellerPage>
   );
 }
@@ -441,6 +505,18 @@ const s = StyleSheet.create({
   historyAmount: { color: colors.forest, fontSize: 12, fontWeight: '900' },
   historyMeta: { color: colors.muted, fontSize: 10 },
   historyStatus: { color: '#866B24', fontSize: 9, fontWeight: '800' },
+  linkAccountOverlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(20,28,24,0.36)' },
+  linkAccountSheet: { width: '100%', maxWidth: 440, alignSelf: 'center', gap: 12, paddingHorizontal: 16, paddingTop: 18, borderTopLeftRadius: 22, borderTopRightRadius: 22, backgroundColor: '#FFFFFF', elevation: 18, shadowColor: '#101814', shadowOpacity: 0.2, shadowRadius: 20, shadowOffset: { width: 0, height: -5 } },
+  linkAccountHeading: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  linkAccountHeadingIcon: { width: 22, height: 22 },
+  linkAccountHeadingText: { color: '#6A9C68', fontSize: 16, lineHeight: 22, fontWeight: '900' },
+  linkAccountIllustration: { width: 112, height: 112, alignSelf: 'center', marginTop: 2 },
+  linkAccountMessage: { color: '#50565D', fontSize: 15, lineHeight: 20, marginTop: 2 },
+  linkAccountActions: { flexDirection: 'row', gap: 10, marginTop: 27 },
+  linkAccountCancel: { flex: 1, minHeight: 50, alignItems: 'center', justifyContent: 'center', borderRadius: 26, backgroundColor: '#D2D2D2' },
+  linkAccountCancelText: { color: colors.white, fontSize: 14, fontWeight: '900' },
+  linkAccountPrimary: { flex: 1.15, minHeight: 50, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10, borderRadius: 26, backgroundColor: '#E84975' },
+  linkAccountPrimaryText: { color: colors.white, fontSize: 12, fontWeight: '900', textAlign: 'center' },
   formNotice: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, padding: 13, borderRadius: 16, backgroundColor: '#EEF4EF', borderWidth: 1, borderColor: '#DCE7DF' },
   formNoticeText: { flex: 1, color: colors.forest, fontSize: 11, lineHeight: 17, fontWeight: '600' },
   savedAccounts: { gap: 9 },
