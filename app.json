@@ -33,7 +33,13 @@
           "microphonePermission": false
         }
       ],
-      "expo-notifications",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "color": "#09A841"
+        }
+      ],
       [
         "expo-navigation-bar",
         {

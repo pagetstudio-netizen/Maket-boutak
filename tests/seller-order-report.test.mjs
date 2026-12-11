@@ -9,6 +9,8 @@ test('each order can open a bottom-sheet report form with a close button', () =>
   assert.match(ordersScreen, /Signaler un problème/);
   assert.match(ordersScreen, /<Modal visible=\{Boolean\(reportOrder\)\} transparent animationType="slide"/);
   assert.match(ordersScreen, /accessibilityLabel="Fermer"/);
+  assert.match(ordersScreen, /useSafeAreaInsets/);
+  assert.match(ordersScreen, /paddingBottom: 24 \+ insets\.bottom/);
 });
 
 test('a customer can select several report reasons and add optional details', () => {

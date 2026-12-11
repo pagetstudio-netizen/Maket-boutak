@@ -60,12 +60,11 @@ test('public search and direct product and shop routes apply visibility checks',
   assert.match(profileScreen, /isPrivateShop/);
 });
 
-test('seller dashboard shows visibility status without shop action buttons and KYC still gates publishing', () => {
-  assert.match(sellerScreen, /shopIsPublic = shop\?\.status === 'published' && shop\.visibility !== 'private'/);
-  assert.match(sellerScreen, /<View style=\{s\.shopVisibilityBadge\}>/);
+test('seller dashboard hides shop-status cards and KYC still gates publishing', () => {
+  assert.doesNotMatch(sellerScreen, /shopIsPublic|shopVisibilityCard|Boutique privée|Boutique publique|publishGate/);
   assert.doesNotMatch(sellerScreen, /toggleShopVisibility|publishShop\(/);
   assert.match(sellerScreen, /navigation\.navigate\('SellerKyc'\)/);
-  assert.match(sellerScreen, /Boutique privée/);
+  assert.match(sellerScreen, /!shop && !hasVerifiedKyc/);
   assert.match(sellerProductsScreen, /shopIsPublic && product\.status === 'published' \? 'Public' : 'Privé'/);
   assert.match(cartSource, /status: 'private', updatedAt: new Date\(\)\.toISOString\(\)/);
   assert.match(cartSource, /Votre boutique et ses produits ne sont plus visibles publiquement/);

@@ -354,7 +354,9 @@ export default function SellerAnalyticsScreen({ navigation }) {
             <View style={s.headerSide}>
               <BackButton onPress={() => goBackOrNavigate(navigation, 'Vendeur')} inset={false} />
             </View>
-            <Text style={s.headerTitle}>Statistiques</Text>
+            <Text style={s.headerTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
+              Statistiques
+            </Text>
             <View style={s.headerActions}>
               <Pressable style={s.headerIconButton} onPress={openPeriodPanel} accessibilityRole="button" accessibilityLabel="Choisir la période">
                 <Ionicons name="calendar-outline" size={22} color="#525B56" />
@@ -557,7 +559,7 @@ const s = StyleSheet.create({
   headerSide: { width: 106, flexDirection: 'row', alignItems: 'center' },
   headerActions: { width: 106, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 3 },
   headerIconButton: { width: 32, height: 38, alignItems: 'center', justifyContent: 'center' },
-  headerTitle: { flex: 1, color: colors.forest, fontSize: 21, fontWeight: '800', textAlign: 'center' },
+  headerTitle: { flex: 1, minWidth: 0, color: colors.forest, fontSize: 20, fontWeight: '800', textAlign: 'center' },
   quickFilters: { minHeight: 52, flexDirection: 'row', alignItems: 'stretch', borderTopWidth: 1, borderTopColor: '#F0F1F0' },
   quickFilter: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3, borderRightWidth: 1, borderRightColor: '#E3E5E4' },
   quickFilterText: { color: '#666B68', fontSize: 13, fontWeight: '700', textAlign: 'center' },

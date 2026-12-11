@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { FlatList, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Pressable } from '../TekoPressable';
 import { Ionicons } from '@expo/vector-icons';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '../theme';
 import { ORDER_REPORT_REASONS, useCart } from '../cart';
 import { fcfa } from '../demo';
@@ -161,6 +161,7 @@ function EmptyState({ hasOrders, onDiscover, onReset }) {
 
 export function OrdersScreen({ navigation }) {
   const onScroll = useClientTabScroll();
+  const insets = useSafeAreaInsets();
   const { orders, submitOrderReport, user, confirmReceipt } = useCart();
   const buyerId = getBuyerIdentity(user);
   const customerOrders = useMemo(
@@ -314,7 +315,7 @@ export function OrdersScreen({ navigation }) {
             accessibilityLabel="Fermer le signalement"
           />
           <KeyboardAvoidingView
-            style={s.reportSheet}
+            style={[s.reportSheet, { paddingBottom: 24 + insets.bottom }]}
             behavior={Platform.OS === 'ios' ? 'padding' : undefined}
             accessibilityViewIsModal
           >

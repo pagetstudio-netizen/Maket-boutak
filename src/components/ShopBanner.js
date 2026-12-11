@@ -29,7 +29,7 @@ export default function ShopBanner({
   const logo = (
     <View style={[s.logo, { width: logoSize, height: logoSize, borderRadius: logoSize / 2, backgroundColor: logoColor }]}>
       {logoUri ? (
-        <Image source={{ uri: logoUri }} style={s.logoImage} resizeMode="cover" onError={onLogoImageError} />
+        <Image source={{ uri: logoUri }} style={s.logoImage} resizeMode="contain" onError={onLogoImageError} />
       ) : (
         <Ionicons name={logoIcon} size={Math.round(logoSize * 0.46)} color={colors.black} />
       )}
@@ -74,7 +74,7 @@ export default function ShopBanner({
 
 const s = StyleSheet.create({
   banner: { width: '100%', overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: '#16452D' },
-  logoCenter: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  logoCenter: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
   logo: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderWidth: 3, borderColor: 'rgba(255,255,255,0.92)' },
   logoImage: { width: '100%', height: '100%' },
 });

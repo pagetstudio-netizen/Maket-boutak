@@ -414,7 +414,7 @@ export function SellerShop({ navigation, route }) {
           <View style={s.logoUploadCard}>
             <View style={[s.logoTile, { backgroundColor: logoColor }]}>
               {logoUri
-                ? <Image source={{ uri: logoUri }} style={s.logoImage} resizeMode="cover" />
+                ? <Image source={{ uri: logoUri }} style={s.logoImage} resizeMode="contain" />
                 : <Ionicons name={icon} size={31} color={colors.black} />}
             </View>
             <View style={s.logoUploadCopy}>
@@ -717,13 +717,13 @@ const s = StyleSheet.create({
   customCityRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
   customCityInput: { flex: 1 },
   addCityButton: { width: 46, height: 46, marginBottom: 1, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: '#276EF1' },
-  rateRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
-  rateArea: { flex: 1.2, minHeight: 48, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 13, backgroundColor: '#F4F5F7', borderWidth: 1, borderColor: '#E7E8EB' },
+  rateRow: { width: '100%', flexDirection: 'row', alignItems: 'center', gap: 6 },
+  rateArea: { flex: 1.05, minWidth: 0, minHeight: 48, justifyContent: 'center', paddingHorizontal: 9, borderRadius: 13, backgroundColor: '#F4F5F7', borderWidth: 1, borderColor: '#E7E8EB' },
   rateAreaText: { color: colors.black, fontSize: 12, fontWeight: '700' },
-  rateAmount: { flex: 1, minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, borderRadius: 13, backgroundColor: '#F4F5F7', borderWidth: 1, borderColor: '#E7E8EB' },
-  rateInput: { flex: 1, paddingVertical: 10, color: colors.black, fontSize: 13, fontWeight: '800', textAlign: 'right' },
-  currency: { color: colors.muted, fontSize: 10, fontWeight: '800' },
-  removeRateButton: { width: 32, height: 44, alignItems: 'center', justifyContent: 'center' },
+  rateAmount: { flex: 1, minWidth: 0, minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 7, borderRadius: 13, backgroundColor: '#F4F5F7', borderWidth: 1, borderColor: '#E7E8EB' },
+  rateInput: { flex: 1, flexShrink: 1, minWidth: 0, width: 0, paddingVertical: 10, color: colors.black, fontSize: 13, fontWeight: '800', textAlign: 'right' },
+  currency: { flexShrink: 0, color: colors.muted, fontSize: 10, fontWeight: '800' },
+  removeRateButton: { width: 30, flexShrink: 0, height: 44, alignItems: 'center', justifyContent: 'center' },
   addRateForm: { gap: 4, marginTop: 3 },
   addRateButton: { flexDirection: 'row', alignItems: 'center', gap: 5, alignSelf: 'flex-start', paddingVertical: 6 },
   addRateText: { color: '#276EF1', fontSize: 12, fontWeight: '900' },

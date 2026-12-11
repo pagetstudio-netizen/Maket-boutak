@@ -29,4 +29,5 @@ test('restyled form keeps existing product save, photo, digital, discount and dr
   assert.match(formSource, /setPreviewOpen\(true\)/);
   assert.match(formSource, /<Pressable\s+onPress={save}/);
   assert.match(appSource, /name="SellerProductForm"[\s\S]*?options=\{\{ headerShown: false \}\}/);
+  assert.match(formSource, /showSellerAccountMenu=\{Boolean\(existing\)\}/);
 });

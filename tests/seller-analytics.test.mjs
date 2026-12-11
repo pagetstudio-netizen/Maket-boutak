@@ -88,6 +88,7 @@ test('status and date filters update the order metrics and custom dates are vali
 });
 
 test('statistics replaces the monthly report navigation and shows empty states for unavailable metrics', () => {
+  assert.match(source, /<Text style=\{s\.headerTitle\} numberOfLines=\{1\} adjustsFontSizeToFit minimumFontScale=\{0\.85\}>[\s\S]*?Statistiques/);
   assert.match(source, /Suivez vos performances en temps réel/);
   assert.match(source, /getSellerAnalytics\(\{ orders: sellerOrders, products, ads: activeAds, range, orderFilter \}\)/);
   assert.match(source, /stats\.visitorCount == null \? '0'/);

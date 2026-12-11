@@ -63,12 +63,10 @@ test('onboarding contains four attainable shop tasks and hides when all are comp
   assert.match(dashboard, /completedSteps < onboardingSteps\.length/);
 });
 
-test('shop status cards stay informative without verification or visibility action buttons', () => {
-  const statusStart = dashboard.indexOf('{shop && shop.status !==');
-  const statusEnd = dashboard.indexOf('<View style={s.balanceCard}', statusStart);
-  const shopStatus = dashboard.slice(statusStart, statusEnd);
-  assert.doesNotMatch(shopStatus, /<Pressable|onPress=/);
-  assert.match(shopStatus, /shopVisibilityBadge/);
+test('seller dashboard omits the two shop-status cards', () => {
+  assert.doesNotMatch(dashboard, /Votre boutique est en brouillon|L’approbation KYC par TEKO|Boutique privée|Votre boutique restera privée/);
+  assert.doesNotMatch(dashboard, /publishGate|shopVisibilityCard|shopVisibilityBadge/);
+  assert.match(dashboard, /completedSteps < onboardingSteps\.length/);
 });
 
 test('completed shop setup steps use a black checkmark on the green circle', () => {

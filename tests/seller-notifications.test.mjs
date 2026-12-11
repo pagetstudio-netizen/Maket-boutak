@@ -73,6 +73,9 @@ test('local event wiring is present without claiming remote delivery', async () 
   assert.match(cart, /scheduleLocalNotification\(\{/);
   assert.match(cart, /notifySellerReview/);
   assert.match(notificationsScreen, /isNotificationVisibleToUser/);
+  assert.match(notificationsScreen, /style=\{s\.notificationCard\}/);
+  assert.match(notificationsScreen, /notificationBody/);
+  assert.doesNotMatch(notificationsScreen, /Les alertes locales s’affichent sur cet appareil/);
   assert.match(settings, /requestLocalNotificationPermission/);
   assert.match(app, /requestFirstLaunchNotificationPermission\(\)/);
   assert.match(app, /updateSettings\(\{ notifications: false, promotions: false \}, \{ silent: true \}\)/);

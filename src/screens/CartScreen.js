@@ -2,7 +2,7 @@ import React from 'react';
 import { View, Text, FlatList, StyleSheet } from 'react-native';
 import { Pressable } from '../TekoPressable';
 import { Ionicons } from '@expo/vector-icons';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '../theme';
 import { fcfa } from '../demo';
 import { useCart } from '../cart';
@@ -12,6 +12,7 @@ import { useClientTabScroll } from '../clientTabScroll';
 export default function CartScreen({ navigation }) {
   const { items, setQty, remove, total, count } = useCart();
   const onScroll = useClientTabScroll();
+  const insets = useSafeAreaInsets();
   const hasSellerTerms = items.some(({ p }) => p.productType !== 'digital' && (p.deliveryTime || p.deliveryInstructions || p.deliveryFee != null));
   const confirmRemove = (product) => confirmAction({
     title: 'Retirer cet article ?',
@@ -65,7 +66,7 @@ export default function CartScreen({ navigation }) {
                 </View>
               </View>
             )} />
-          <View style={s.footer}>
+          <View style={[s.footer, { paddingBottom: 6 + insets.bottom }]}>
             <View style={s.totalRow}><View><Text style={s.totalLabel}>Sous-total</Text>{hasSellerTerms && <Text style={s.deliveryNote}>Modalités indiquées par la boutique à l’étape suivante</Text>}</View><Text style={s.total}>{fcfa(total)}</Text></View>
             <Btn t="Continuer vers la commande" icon="arrow-forward" numberOfLines={1} textStyle={s.checkoutText} style={s.checkoutButton} onPress={() => navigation.navigate('Checkout')} />
           </View>

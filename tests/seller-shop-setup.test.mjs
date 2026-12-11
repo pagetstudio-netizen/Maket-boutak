@@ -90,6 +90,9 @@ test('the form saves a selected theme, logo, delivery areas, and optional tariff
   assert.match(form, /ShopBanner/);
   assert.match(banner, /require\('\.\.\/\.\.\/attached_assets\/image_1796947535411\.png'\)/);
   assert.match(banner, /LinearGradient/);
+  assert.match(banner, /logoCenter: \{ \.\.\.StyleSheet\.absoluteFillObject, alignItems: 'center', justifyContent: 'center' \}/);
+  assert.match(banner, /resizeMode="contain"/);
+  assert.match(form, /logoUri[\s\S]*?resizeMode="contain"/);
   assert.match(form, /theme: \{/);
   assert.match(form, /deliveryAreas,/);
   assert.match(form, /normalizeShopDeliveryRates\(deliveryRates\)/);
@@ -115,4 +118,14 @@ test('shop creation keeps the native page title without the duplicate TEKO brand
   ]);
   assert.doesNotMatch(form, /brandRow|brandMark|brandName|brandAccent/);
   assert.match(app, /name="SellerShop" component=\{SellerShop\} options=\{T\('Ma boutique'\)\}/);
+});
+
+test('delivery tariff fields retain usable widths on narrow screens', async () => {
+  const form = await readFile(new URL('../src/screens/SellerShopScreen.js', import.meta.url), 'utf8');
+  assert.match(form, /rateRow: \{ width: '100%'/);
+  assert.match(form, /rateArea: \{ flex: 1\.05, minWidth: 0/);
+  assert.match(form, /rateAmount: \{ flex: 1, minWidth: 0/);
+  assert.match(form, /rateInput: \{ flex: 1, flexShrink: 1, minWidth: 0, width: 0/);
+  assert.match(form, /currency: \{ flexShrink: 0/);
+  assert.match(form, /removeRateButton: \{ width: 30, flexShrink: 0/);
 });

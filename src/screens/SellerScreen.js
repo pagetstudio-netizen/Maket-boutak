@@ -19,7 +19,6 @@ export default function SellerScreen({ navigation }) {
   const [balanceRefresh, setBalanceRefresh] = useState(0);
   const [withdrawalModalVisible, setWithdrawalModalVisible] = useState(false);
   const shop = sv.shop;
-  const shopIsPublic = shop?.status === 'published' && shop.visibility !== 'private';
   const shops = sv.shops?.length ? sv.shops : shop ? [shop] : [];
   const shopCount = Math.max(shops.length, 1);
   const mine = getShopProducts(sv.products, shop?.id, shopCount);
@@ -72,48 +71,6 @@ export default function SellerScreen({ navigation }) {
       <View style={s.heading}>
         <Text style={s.pageTitle}>Tableau de bord</Text>
       </View>
-
-      {shop && shop.status !== 'published' && (
-        <View style={s.publishGate}>
-          <View style={s.publishGateHeading}>
-            <View style={s.publishGateIcon}>
-              <Ionicons name={hasVerifiedKyc ? 'storefront-outline' : 'shield-checkmark-outline'} size={21} color={hasVerifiedKyc ? '#B9622C' : '#477A86'} />
-            </View>
-            <View style={s.publishGateCopy}>
-              <Text style={s.publishGateTitle}>Votre boutique est en brouillon</Text>
-              <Text style={s.publishGateText}>
-                {hasVerifiedKyc
-                  ? 'Votre identité est approuvée. Vous pouvez rendre votre boutique publique.'
-                  : 'L’approbation KYC par TEKO est nécessaire avant toute publication.'}
-              </Text>
-            </View>
-          </View>
-        </View>
-      )}
-      {shop && (
-        <View style={s.shopVisibilityCard}>
-          <View style={s.shopVisibilityIcon}>
-            <Ionicons
-              name={shopIsPublic ? 'eye-outline' : 'eye-off-outline'}
-              size={20}
-              color={colors.forest}
-            />
-          </View>
-          <View style={s.shopVisibilityCopy}>
-            <Text style={s.shopVisibilityTitle}>{shopIsPublic ? 'Boutique publique' : 'Boutique privée'}</Text>
-            <Text style={s.shopVisibilityText}>
-              {!shopIsPublic
-                ? shop.status === 'published'
-                  ? 'Votre boutique et ses produits sont masqués.'
-                  : 'Votre boutique restera privée jusqu’à sa publication.'
-                : 'Votre boutique et ses produits publics sont visibles.'}
-            </Text>
-          </View>
-          <View style={s.shopVisibilityBadge}>
-            <Text style={s.shopVisibilityBadgeText}>{shopIsPublic ? 'Publique' : 'Privée'}</Text>
-          </View>
-        </View>
-      )}
 
       <View style={s.balanceCard}>
         <View pointerEvents="none" style={s.balanceDecoration}>
@@ -292,19 +249,6 @@ export default function SellerScreen({ navigation }) {
 const s = StyleSheet.create({
   heading: { paddingTop: 1 },
   pageTitle: { color: colors.black, fontSize: 23, lineHeight: 30, fontWeight: '900', letterSpacing: -0.4 },
-  publishGate: { gap: 12, padding: 14, borderRadius: 18, backgroundColor: '#FFF8F1', borderWidth: 1, borderColor: '#F1DDC9' },
-  publishGateHeading: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
-  publishGateIcon: { width: 39, height: 39, alignItems: 'center', justifyContent: 'center', borderRadius: 13, backgroundColor: '#FBE8D9' },
-  publishGateCopy: { flex: 1, gap: 4 },
-  publishGateTitle: { color: colors.forest, fontSize: 13, fontWeight: '900' },
-  publishGateText: { color: colors.muted, fontSize: 11, lineHeight: 16 },
-  shopVisibilityCard: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 16, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white },
-  shopVisibilityIcon: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: colors.surface },
-  shopVisibilityCopy: { flex: 1, minWidth: 0, gap: 3 },
-  shopVisibilityTitle: { color: colors.forest, fontSize: 12, fontWeight: '900' },
-  shopVisibilityText: { color: colors.muted, fontSize: 10, lineHeight: 14 },
-  shopVisibilityBadge: { minHeight: 36, justifyContent: 'center', paddingHorizontal: 11, borderRadius: 12, borderWidth: 1, borderColor: colors.line },
-  shopVisibilityBadgeText: { color: colors.forest, fontSize: 11, fontWeight: '900' },
   balanceCard: { position: 'relative', overflow: 'hidden', gap: 11, minHeight: 166, padding: 18, borderRadius: 23, backgroundColor: colors.forest },
   balanceDecoration: { ...StyleSheet.absoluteFillObject, overflow: 'hidden' },
   balanceOrb: { position: 'absolute', width: 142, height: 142, top: 34, right: -22, borderRadius: 72, borderWidth: 22, borderColor: 'rgba(255,255,255,0.075)' },

@@ -425,7 +425,7 @@ export function SellerProductForm({ navigation, route }) {
 
   if (!sv.shop) {
     return (
-      <SellerPage navigation={navigation} active="products" pageBackground={colors.canvas} safeAreaEdges={['top', 'bottom']}>
+      <SellerPage navigation={navigation} active="products" pageBackground={colors.canvas} safeAreaEdges={['top', 'bottom']} showSellerAccountMenu={Boolean(existing)}>
         <View style={s.formContent}>
           <View style={s.formHeader}>
             <BackButton onPress={() => goBackOrNavigate(navigation, 'SellerProducts')} style={s.formBackButton} color={colors.forest} size={23} />
@@ -444,7 +444,7 @@ export function SellerProductForm({ navigation, route }) {
   }
 
   return (
-    <SellerPage navigation={navigation} active="products" pageBackground={colors.canvas} safeAreaEdges={['top', 'bottom']} header={productFormHeader}>
+    <SellerPage navigation={navigation} active="products" pageBackground={colors.canvas} safeAreaEdges={['top', 'bottom']} header={productFormHeader} showSellerAccountMenu={Boolean(existing)}>
       <View style={s.formContent}>
         {!!error && <Text style={s.errorText} accessibilityRole="alert">{error}</Text>}
 

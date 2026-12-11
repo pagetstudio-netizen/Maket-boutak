@@ -37,17 +37,83 @@ function parseBirthDate(value) {
   return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
+function birthDateToDate(value) {
+  const normalized = parseBirthDate(displayBirthDate(value));
+  if (!normalized) return new Date();
+  const [year, month, day] = normalized.split('-').map(Number);
+  return new Date(year, month - 1, day, 12);
+}
+
+function formatBirthDate(date) {
+  const day = String(date.getDate()).padStart(2, '0');
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const year = String(date.getFullYear()).padStart(4, '0');
+  return `${day}/${month}/${year}`;
+}
+
+function formatLocalISODate(date) {
+  const year = String(date.getFullYear()).padStart(4, '0');
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function IOSBirthDatePicker({ value, onValueChange }) {
+  const DateTimePicker = require('@react-native-community/datetimepicker').default;
+  return (
+    <DateTimePicker
+      testID="birth-date-native-picker"
+      value={value}
+      mode="date"
+      display="spinner"
+      minimumDate={new Date(1900, 0, 1)}
+      maximumDate={new Date()}
+      onValueChange={onValueChange}
+    />
+  );
+}
+
 export function SellerPersonalInfoScreen({ navigation }) {
   const { user, updateProfile } = useCart();
   const [name, setName] = useState(user?.name || '');
   const [gender, setGender] = useState(user?.gender || '');
   const [birthDate, setBirthDate] = useState(displayBirthDate(user?.birthDate || ''));
+  const [birthDatePickerVisible, setBirthDatePickerVisible] = useState(false);
+  const [birthDatePickerDraft, setBirthDatePickerDraft] = useState(() => birthDateToDate(user?.birthDate || ''));
+  const [birthDatePickerChanged, setBirthDatePickerChanged] = useState(false);
   const [phone, setPhone] = useState(user?.phone || '');
   const [email, setEmail] = useState(user?.email || '');
   const [error, setError] = useState('');
   const setField = (setter, value) => {
     setter(value);
     setError('');
+  };
+  const openBirthDatePicker = () => {
+    setError('');
+    const initialDate = birthDateToDate(birthDate);
+    if (Platform.OS === 'android') {
+      const { DateTimePickerAndroid } = require('@react-native-community/datetimepicker');
+      DateTimePickerAndroid.open({
+        value: initialDate,
+        mode: 'date',
+        display: 'default',
+        minimumDate: new Date(1900, 0, 1),
+        maximumDate: new Date(),
+        onValueChange: (_event, selectedDate) => {
+          if (selectedDate) setField(setBirthDate, formatBirthDate(selectedDate));
+        },
+      });
+      return;
+    }
+    setBirthDatePickerDraft(initialDate);
+    setBirthDatePickerChanged(false);
+    setBirthDatePickerVisible(true);
+  };
+  const closeBirthDatePicker = (saveSelection) => {
+    if (saveSelection && birthDatePickerChanged) {
+      setField(setBirthDate, formatBirthDate(birthDatePickerDraft));
+    }
+    setBirthDatePickerVisible(false);
   };
 
   const save = () => {
@@ -92,14 +158,68 @@ export function SellerPersonalInfoScreen({ navigation }) {
             onChange={(value) => setField(setGender, value)}
             placeholder="Sélectionner le genre"
           />
-          <SellerField
-            label="Date de naissance *"
-            placeholder="JJ/MM/AAAA"
-            value={birthDate}
-            onChangeText={(value) => setField(setBirthDate, value.replace(/[^\d/]/g, '').slice(0, 10))}
-            keyboardType="numbers-and-punctuation"
-            maxLength={10}
-          />
+          <View style={s.birthDateField}>
+            <Text style={s.birthDateLabel}>Date de naissance *</Text>
+            {Platform.OS === 'web' ? (
+              <input
+                type="date"
+                aria-label="Date de naissance"
+                data-testid="birth-date-web-picker"
+                value={parseBirthDate(birthDate) || ''}
+                min="1900-01-01"
+                max={formatLocalISODate(new Date())}
+                onChange={(event) => setField(setBirthDate, displayBirthDate(event.currentTarget.value))}
+                style={{
+                  width: '100%',
+                  minHeight: 58,
+                  boxSizing: 'border-box',
+                  padding: '0 16px',
+                  border: `1px solid ${colors.line}`,
+                  borderRadius: 15,
+                  backgroundColor: colors.white,
+                  color: colors.forest,
+                  fontSize: 16,
+                  fontFamily: 'inherit',
+                }}
+              />
+            ) : (
+              <>
+                <Pressable
+                  testID="birth-date-native-trigger"
+                  onPress={openBirthDatePicker}
+                  style={s.birthDateInput}
+                  accessibilityRole="button"
+                  accessibilityLabel={birthDate ? `Date de naissance : ${birthDate}. Modifier` : 'Choisir la date de naissance'}
+                >
+                  <Text style={[s.birthDateValue, !birthDate && s.birthDatePlaceholder]}>
+                    {birthDate || 'JJ/MM/AAAA'}
+                  </Text>
+                  <Ionicons name="calendar-outline" size={20} color={colors.muted} />
+                </Pressable>
+                {Platform.OS === 'ios' && birthDatePickerVisible && (
+                  <View style={s.birthDatePickerPanel}>
+                    <View style={s.birthDatePickerActions}>
+                      <Pressable onPress={() => closeBirthDatePicker(false)} accessibilityRole="button">
+                        <Text style={s.birthDatePickerCancel}>Annuler</Text>
+                      </Pressable>
+                      <Pressable onPress={() => closeBirthDatePicker(true)} accessibilityRole="button">
+                        <Text style={s.birthDatePickerDone}>Valider</Text>
+                      </Pressable>
+                    </View>
+                    <IOSBirthDatePicker
+                      value={birthDatePickerDraft}
+                      onValueChange={(_event, selectedDate) => {
+                        if (selectedDate) {
+                          setBirthDatePickerDraft(selectedDate);
+                          setBirthDatePickerChanged(true);
+                        }
+                      }}
+                    />
+                  </View>
+                )}
+              </>
+            )}
+          </View>
           <SellerField label="Numéro de téléphone *" placeholder="+228…" value={phone} onChangeText={(value) => setField(setPhone, value)} keyboardType="phone-pad" />
           <SellerField label="Adresse e-mail (facultative)" placeholder="nom@exemple.tg" value={email} onChangeText={(value) => setField(setEmail, value)} keyboardType="email-address" autoCapitalize="none" />
           {!!error && <Text style={s.error} accessibilityRole="alert">{error}</Text>}
@@ -414,6 +534,15 @@ export function SellerLocationsScreen({ navigation }) {
 }
 
 const s = StyleSheet.create({
+  birthDateField: { gap: 7 },
+  birthDateLabel: { color: colors.forest, fontSize: 13, fontWeight: '800' },
+  birthDateInput: { minHeight: 58, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingHorizontal: 16, borderRadius: 15, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
+  birthDateValue: { flex: 1, color: colors.forest, fontSize: 16 },
+  birthDatePlaceholder: { color: colors.muted },
+  birthDatePickerPanel: { padding: 12, borderRadius: 16, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
+  birthDatePickerActions: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 6, paddingBottom: 6 },
+  birthDatePickerCancel: { color: colors.muted, fontSize: 14, fontWeight: '700' },
+  birthDatePickerDone: { color: colors.forest, fontSize: 14, fontWeight: '800' },
   header: { gap: 4, paddingTop: 2 },
   eyebrow: { color: colors.muted, fontSize: 9, fontWeight: '900', letterSpacing: 1 },
   title: { color: colors.forest, fontSize: 23, fontWeight: '900' },

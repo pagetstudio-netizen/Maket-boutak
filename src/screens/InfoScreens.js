@@ -73,13 +73,34 @@ export function NotificationsScreen() {
   const visibleNotifications = notifs.filter((notification) => (
     isNotificationVisibleToUser(notification, user, sv.shop?.id)
   ));
-  return <ScrollView style={{ backgroundColor: colors.white }} contentContainerStyle={{ padding: 16, gap: 10 }}>
-    {visibleNotifications.map((n) => (
-      <View key={n.id} style={[s.card, { flexDirection: 'row', gap: 12, alignItems: 'center' }]}><Ionicons name={n.icon || 'notifications-outline'} size={26} color={colors.black} />
-        <View style={{ flex: 1 }}><Text style={{ fontWeight: '700' }}>{n.title || n.t}</Text><Text style={{ color: colors.muted }}>{n.body || n.m}</Text></View></View>))}
-    {visibleNotifications.length === 0 && <Text style={{ color: colors.muted, textAlign: 'center', paddingVertical: 22 }}>Aucune notification pour ce compte.</Text>}
-    <Text style={{ color: colors.muted, fontSize: 12, textAlign: 'center', marginTop: 8 }}>Les alertes locales s’affichent sur cet appareil. L’envoi vers le téléphone d’un autre utilisateur nécessite le backend TEKO.</Text>
-  </ScrollView>;
+  return (
+    <ScrollView
+      style={s.notificationsRoot}
+      contentContainerStyle={s.notificationsContent}
+      showsVerticalScrollIndicator={false}
+    >
+      {visibleNotifications.map((notification) => (
+        <View key={notification.id} style={s.notificationCard} accessibilityRole="summary">
+          <View style={s.notificationIcon}>
+            <Ionicons name={notification.icon || 'notifications-outline'} size={23} color={colors.forest} />
+          </View>
+          <View style={s.notificationCopy}>
+            <Text style={s.notificationTitle}>{notification.title || notification.t}</Text>
+            <Text style={s.notificationBody}>{notification.body || notification.m}</Text>
+          </View>
+        </View>
+      ))}
+      {visibleNotifications.length === 0 && (
+        <View style={s.notificationsEmpty}>
+          <View style={s.notificationsEmptyIcon}>
+            <Ionicons name="notifications-outline" size={27} color={colors.forest} />
+          </View>
+          <Text style={s.notificationsEmptyTitle}>Aucune notification</Text>
+          <Text style={s.notificationsEmptyText}>Les alertes de votre compte apparaîtront ici.</Text>
+        </View>
+      )}
+    </ScrollView>
+  );
 }
 
 export function SettingsScreen({ navigation }) {
@@ -479,6 +500,17 @@ export function LegalInfoScreen({ route, navigation }) {
   </ScrollView>;
 }
 const s = StyleSheet.create({
+  notificationsRoot: { flex: 1, backgroundColor: colors.white },
+  notificationsContent: { paddingHorizontal: 16, paddingTop: 14, paddingBottom: 28, gap: 12 },
+  notificationCard: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, padding: 15, borderRadius: 18, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E8ECE9', shadowColor: '#19372B', shadowOpacity: 0.035, shadowRadius: 7, shadowOffset: { width: 0, height: 2 }, elevation: 1 },
+  notificationIcon: { width: 42, height: 42, flexShrink: 0, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: '#EEF5F0' },
+  notificationCopy: { flex: 1, minWidth: 0, gap: 4, paddingTop: 1 },
+  notificationTitle: { color: '#1F2823', fontSize: 14, lineHeight: 19, fontWeight: '800' },
+  notificationBody: { color: '#737C76', fontSize: 13, lineHeight: 19 },
+  notificationsEmpty: { alignItems: 'center', gap: 7, paddingHorizontal: 24, paddingVertical: 44 },
+  notificationsEmptyIcon: { width: 58, height: 58, alignItems: 'center', justifyContent: 'center', marginBottom: 5, borderRadius: 20, backgroundColor: '#EEF5F0' },
+  notificationsEmptyTitle: { color: colors.forest, fontSize: 16, fontWeight: '800' },
+  notificationsEmptyText: { color: colors.muted, fontSize: 13, lineHeight: 19, textAlign: 'center' },
   c: { flex: 1, alignItems: 'center', justifyContent: 'center' }, h1: { fontSize: 24, fontWeight: '800', padding: 16 },
   favSearch: { height: 48, marginHorizontal: 16, marginTop: 12, marginBottom: 8, paddingHorizontal: 14, gap: 10, flexDirection: 'row', alignItems: 'center', backgroundColor: colors.white, borderColor: colors.line, borderWidth: 1, borderRadius: 16 },
   favSearchInput: { flex: 1, minWidth: 0, paddingVertical: 0, color: colors.black, fontSize: 14 },
