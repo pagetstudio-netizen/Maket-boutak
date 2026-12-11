@@ -11,6 +11,7 @@ import {
   SHOP_THEMES,
   toggleShopDeliveryAreaSelection,
 } from '../src/sellerShopSetup.mjs';
+import { getShopBannerUri } from '../src/shopBanners.mjs';
 
 test('shop onboarding has seven distinct steps and keeps the name first', () => {
   assert.equal(SHOP_SETUP_STEPS.length, 7);
@@ -27,6 +28,13 @@ test('shop themes and delivery city suggestions are available for the Togo store
   assert.ok(SHOP_DELIVERY_CITIES.includes('Kara'));
   assert.ok(SHOP_DELIVERY_CITIES.includes('Dapaong'));
   assert.equal(new Set(SHOP_DELIVERY_CITIES).size, SHOP_DELIVERY_CITIES.length);
+});
+
+test('shop banner source supports a custom image and keeps the default fallback empty', () => {
+  assert.equal(getShopBannerUri(), '');
+  assert.equal(getShopBannerUri({ banner: 'https://example.test/banner.jpg' }), 'https://example.test/banner.jpg');
+  assert.equal(getShopBannerUri({ banner: { uri: 'file:///shop-banner.jpg' } }), 'file:///shop-banner.jpg');
+  assert.equal(getShopBannerUri({ bannerUri: 'https://example.test/legacy.jpg' }), 'https://example.test/legacy.jpg');
 });
 
 test('delivery tariffs accept explicit free delivery and reject incomplete or invalid rows', () => {
@@ -67,18 +75,25 @@ test('selecting a delivery area keeps the onboarding state valid and removes its
 });
 
 test('the form saves a selected theme, logo, delivery areas, and optional tariffs', async () => {
-  const [form, profile] = await Promise.all([
+  const [form, profile, banner] = await Promise.all([
     readFile(new URL('../src/screens/SellerShopScreen.js', import.meta.url), 'utf8'),
     readFile(new URL('../src/screens/SellerProfileScreen.js', import.meta.url), 'utf8'),
+    readFile(new URL('../src/components/ShopBanner.js', import.meta.url), 'utf8'),
   ]);
   assert.match(form, /ImagePicker\.launchImageLibraryAsync/);
   assert.match(form, /1 Mo maximum/);
+  assert.match(form, /const pickBanner = async/);
+  assert.match(form, /label === 'bannière' \? 5 \* 1024 \* 1024/);
+  assert.match(form, /banner: bannerUri \? \{ uri: bannerUri \} : null/);
+  assert.match(form, /ShopBanner/);
+  assert.match(banner, /require\('\.\.\/\.\.\/attached_assets\/image_1796947535411\.png'\)/);
+  assert.match(banner, /LinearGradient/);
   assert.match(form, /theme: \{/);
   assert.match(form, /deliveryAreas,/);
   assert.match(form, /normalizeShopDeliveryRates\(deliveryRates\)/);
   assert.match(form, /toggleShopDeliveryAreaSelection\(deliveryAreas, deliveryRates, area\)/);
   assert.match(profile, /themePrimary/);
-  assert.match(profile, /themeAccent/);
+  assert.match(profile, /bannerUri=\{bannerUri\}/);
 });
 
 test('the first screen asks only for the shop name and description before moving to categories', async () => {

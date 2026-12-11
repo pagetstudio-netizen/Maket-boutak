@@ -12,6 +12,7 @@ import { getNextCategoryScrollOffset, isCategoryScrollAtEnd } from '../categoryS
 import { getPublicSellerProducts } from '../sellerShops.mjs';
 import { getSponsoredShopCards } from '../sponsoredShops.mjs';
 import SponsoredShopsSection from '../components/SponsoredShopsSection';
+import AccountAvatarButton from '../components/AccountAvatarButton';
 import { useClientTabScroll } from '../clientTabScroll';
 
 export default function HomeScreen({ navigation }) {
@@ -80,9 +81,7 @@ export default function HomeScreen({ navigation }) {
             <TextInput style={s.searchInput} value={q} onChangeText={setQ} placeholder="Que cherchez-vous ?" placeholderTextColor={colors.muted} returnKeyType="search" onSubmitEditing={submitSearch} accessibilityLabel="Rechercher un produit ou une boutique" />
             {!!q && <Pressable onPress={() => setQ('')} accessibilityRole="button" accessibilityLabel="Effacer la recherche"><Ionicons name="close-circle" size={19} color={colors.muted} /></Pressable>}
           </View>
-          <Pressable style={s.avatar} onPress={goToAccount} accessibilityRole="button" accessibilityLabel={user ? 'Ouvrir mon compte' : 'Se connecter'}>
-            <Ionicons name="person-outline" size={22} color={colors.forest} />
-          </Pressable>
+          <AccountAvatarButton user={user} onPress={goToAccount} style={s.avatar} />
         </View>
         <Modal visible={menuOpen} transparent animationType="fade" onRequestClose={() => setMenuOpen(false)}>
           <View style={s.menuOverlay}>
@@ -185,7 +184,7 @@ const s = StyleSheet.create({
   menuButton: { width: 40, height: 44, alignItems: 'center', justifyContent: 'center' },
   search: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.white, borderRadius: 16, paddingHorizontal: 14, height: 48, borderWidth: 1, borderColor: colors.line },
   searchInput: { flex: 1, minWidth: 0, paddingVertical: 0, color: colors.black, fontSize: 15 },
-  avatar: { width: 44, height: 44, borderRadius: 16, backgroundColor: colors.softGreen, alignItems: 'center', justifyContent: 'center' },
+  avatar: { width: 44, height: 44, borderRadius: 16 },
   menuOverlay: { flex: 1, flexDirection: 'row', backgroundColor: 'rgba(0,0,0,0.45)' },
   menuPanel: { width: '82%', maxWidth: 320, backgroundColor: colors.canvas, paddingHorizontal: 20, paddingTop: 48, borderTopRightRadius: 26, borderBottomRightRadius: 26 },
   menuHeading: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },

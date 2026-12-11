@@ -5,6 +5,7 @@ import test from 'node:test';
 const ui = readFileSync(new URL('../src/ui.js', import.meta.url), 'utf8');
 const product = readFileSync(new URL('../src/screens/ProductScreen.js', import.meta.url), 'utf8');
 const shopProfile = readFileSync(new URL('../src/screens/SellerProfileScreen.js', import.meta.url), 'utf8');
+const shopBanner = readFileSync(new URL('../src/components/ShopBanner.js', import.meta.url), 'utf8');
 
 test('image preview remains available as an explicit opt-in', () => {
   assert.match(ui, /export function ImagePreviewModal/);
@@ -24,8 +25,8 @@ test('product gallery previews open from the main image while thumbnails keep se
   assert.match(product, /preview=\{false\}/);
 });
 
-test('shop profile logo, including the icon fallback, can be enlarged and closed', () => {
-  assert.match(shopProfile, /Agrandir le logo de la boutique/);
-  assert.match(shopProfile, /<ImagePreviewModal/);
-  assert.match(shopProfile, /fallbackIcon=\{logoIcon\}/);
+test('shop profile shows its banner without a top logo or account shortcut', () => {
+  assert.match(shopProfile, /<ShopBanner[\s\S]*?showLogo=\{false\}/);
+  assert.doesNotMatch(shopProfile, /AccountAvatarButton|ImagePreviewModal/);
+  assert.match(shopBanner, /showLogo = true/);
 });

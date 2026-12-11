@@ -2,7 +2,7 @@ export const SHOP_SETUP_STEPS = [
   { title: 'Votre boutique', subtitle: 'Choisissez son nom et présentez votre activité.', icon: 'storefront-outline' },
   { title: 'Vos catégories', subtitle: 'Indiquez ce que vous vendez.', icon: 'grid-outline' },
   { title: 'Votre thème', subtitle: 'Donnez une identité visuelle à votre boutique.', icon: 'color-palette-outline' },
-  { title: 'Votre logo', subtitle: 'Ajoutez votre image ou gardez un symbole TEKO.', icon: 'image-outline' },
+  { title: 'Votre bannière et votre logo', subtitle: 'Choisissez l’image de fond et le symbole de votre boutique.', icon: 'image-outline' },
   { title: 'Vos zones', subtitle: 'Sélectionnez les localités où vous livrez.', icon: 'location-outline' },
   { title: 'Vos tarifs', subtitle: 'Définissez vos frais de livraison par zone.', icon: 'cash-outline' },
   { title: 'Récapitulatif', subtitle: 'Vérifiez et enregistrez votre boutique.', icon: 'checkmark-circle-outline' },

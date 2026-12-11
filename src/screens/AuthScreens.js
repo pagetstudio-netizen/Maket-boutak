@@ -21,6 +21,7 @@ import { colors } from '../theme';
 import { useCart } from '../cart';
 import { BackButton } from '../components/BackButton';
 import { goBackOrNavigate } from '../navigation.mjs';
+import { LOCAL_GOOGLE_ACCOUNTS } from '../testAccounts.mjs';
 
 const authBlack = '#000000';
 const authGreen = '#13E875';
@@ -154,13 +155,15 @@ const Strength = ({ pass }) => {
 };
 
 // Connexion Google simulée localement : aucun compte Google n'est contacté.
-const accounts = [['Kossi Mensah', 'kossi.mensah@gmail.com'], ['Afi Koffi', 'afi.koffi@gmail.com']];
 function GoogleButton({ navigation, imageMode = false, style, role }) {
   const { loginGoogle } = useCart();
   const insets = useSafeAreaInsets();
   const compact = useCompactAuth();
   const [open, setOpen] = useState(false);
-  const pick = (name, email) => { setOpen(false); home(navigation, loginGoogle({ name, email, role }).role); };
+  const pick = (account) => {
+    setOpen(false);
+    home(navigation, loginGoogle({ ...account, role: account.role || role }).role);
+  };
   return (
     <>
       <Pressable
@@ -190,12 +193,19 @@ function GoogleButton({ navigation, imageMode = false, style, role }) {
             <Text style={g.kicker}>CONNEXION LOCALE</Text>
             <Text style={g.title}>Choisir un compte</Text>
             <Text style={g.note}>Sélectionnez un compte local pour continuer.</Text>
-            {accounts.map(([name, email]) => (
-              <Pressable key={email} style={g.account} onPress={() => pick(name, email)} accessibilityRole="button">
+            {LOCAL_GOOGLE_ACCOUNTS.map(({ name, email, role: accountRole }) => (
+              <Pressable
+                key={email}
+                style={g.account}
+                onPress={() => pick({ name, email, role: accountRole })}
+                accessibilityRole="button"
+                accessibilityLabel={accountRole === 'Vendeur' ? `Se connecter à l’espace vendeur avec ${email}` : `Continuer avec ${email}`}
+              >
                 <View style={g.avatar}><Text style={g.avatarText}>{name[0]}</Text></View>
                 <View style={{ flex: 1 }}>
                   <Text style={g.name}>{name}</Text>
                   <Text style={g.email}>{email}</Text>
+                  {accountRole === 'Vendeur' && <Text style={g.testRole}>Accès vendeur · compte de test</Text>}
                 </View>
                 <Ionicons name="arrow-forward" size={17} color={colors.muted} />
               </Pressable>
@@ -226,6 +236,7 @@ const g = StyleSheet.create({
   avatarText: { color: colors.forest, fontWeight: '800' },
   name: { color: colors.black, fontSize: 13, fontWeight: '700' },
   email: { color: colors.muted, fontSize: 11, marginTop: 3 },
+  testRole: { color: colors.forest, fontSize: 10, fontWeight: '800', marginTop: 3 },
   cancel: { minHeight: 42, textAlign: 'center', textAlignVertical: 'center', color: colors.black, fontWeight: '700', fontSize: 12 },
 });
 

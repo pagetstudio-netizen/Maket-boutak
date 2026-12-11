@@ -8,6 +8,7 @@ import { colors, accent } from '../theme';
 import { useCart } from '../cart';
 import { Btn } from '../ui';
 import { SellerField, SellerPage } from './SellerShared';
+import ShopBanner, { getShopBannerUri } from '../components/ShopBanner';
 import { categories as productCategories } from '../demo';
 import { DIGITAL_STORE_CATEGORY } from '../digitalProducts.mjs';
 import {
@@ -53,6 +54,7 @@ export function SellerShop({ navigation, route }) {
   const [icon, setIcon] = useState(shop?.logo?.icon || 'storefront');
   const [logoColor, setLogoColor] = useState(shop?.logo?.color || SHOP_THEMES[0].primaryColor);
   const [logoUri, setLogoUri] = useState(shop?.logo?.uri || shop?.logo?.image || '');
+  const [bannerUri, setBannerUri] = useState(getShopBannerUri(shop));
   const [themeId, setThemeId] = useState(shop?.theme?.id || 'teko');
   const [deliveryAreas, setDeliveryAreas] = useState(
     () => normalizeShopDeliveryAreas(shop?.deliveryAreas, shop?.deliveryRates),
@@ -117,25 +119,25 @@ export function SellerShop({ navigation, route }) {
     setDeliveryRates((current) => prepareShopDeliveryRates(deliveryAreas, current));
   };
 
-  const pickLogo = async () => {
+  const pickShopImage = async (aspect, label) => {
     setError('');
     try {
       const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (!permission.granted) {
-        setError('Autorisez l’accès à vos photos pour ajouter un logo.');
-        return;
+        setError(`Autorisez l’accès à vos photos pour ajouter ${label === 'logo' ? 'un logo' : 'une bannière'}.`);
+        return '';
       }
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
         allowsEditing: true,
-        aspect: [1, 1],
+        aspect,
         quality: 0.75,
       });
-      if (result.canceled) return;
+      if (result.canceled) return '';
       const asset = result.assets?.[0];
       if (!asset?.uri) {
         setError('Le fichier sélectionné ne peut pas être lu.');
-        return;
+        return '';
       }
       const mimeType = String(asset.mimeType || '').toLowerCase();
       const imagePath = String(asset.fileName || asset.uri).toLowerCase();
@@ -144,7 +146,7 @@ export function SellerShop({ navigation, route }) {
         || (!mimeType && !/\.(png|jpe?g|webp)(?:$|[?#])/i.test(imagePath))
       ) {
         setError('Choisissez une image PNG, JPG ou WEBP.');
-        return;
+        return '';
       }
       let fileSize = asset.fileSize;
       if (!Number.isFinite(fileSize)) {
@@ -153,14 +155,26 @@ export function SellerShop({ navigation, route }) {
           fileSize = fileInfo?.size;
         } catch {}
       }
-      if (Number.isFinite(fileSize) && fileSize > 1024 * 1024) {
-        setError('Choisissez une image de 1 Mo maximum.');
-        return;
+      const maxFileSize = label === 'bannière' ? 5 * 1024 * 1024 : 1024 * 1024;
+      if (Number.isFinite(fileSize) && fileSize > maxFileSize) {
+        setError(label === 'bannière'
+          ? 'Choisissez une bannière de 5 Mo maximum.'
+          : 'Choisissez un logo de 1 Mo maximum.');
+        return '';
       }
-      setLogoUri(asset.uri);
+      return asset.uri;
     } catch {
       setError('La galerie photo n’a pas pu être ouverte. Réessayez depuis votre téléphone.');
+      return '';
     }
+  };
+  const pickLogo = async () => {
+    const uri = await pickShopImage([1, 1], 'logo');
+    if (uri) setLogoUri(uri);
+  };
+  const pickBanner = async () => {
+    const uri = await pickShopImage([16, 9], 'bannière');
+    if (uri) setBannerUri(uri);
   };
 
   const moveToStep = (nextStep) => {
@@ -199,6 +213,7 @@ export function SellerShop({ navigation, route }) {
       locations: shop?.locations || [],
       social: shop?.social || { ...defaults },
       logo: { icon, color: logoColor, ...(logoUri ? { uri: logoUri } : {}) },
+      banner: bannerUri ? { uri: bannerUri } : null,
       theme: {
         id: selectedTheme.id,
         primaryColor: selectedTheme.primaryColor,
@@ -345,7 +360,36 @@ export function SellerShop({ navigation, route }) {
     if (stepIndex === 3) {
       return (
         <View style={s.stepBody}>
-          <Text style={s.sectionLead}>Ajoutez un logo ou gardez le symbole TEKO généré avec le nom de votre boutique.</Text>
+          <Text style={s.sectionLead}>Choisissez la bannière de fond et le logo qui représenteront votre boutique.</Text>
+          <ShopBanner
+            shop={{ name }}
+            bannerUri={bannerUri}
+            logoUri={logoUri}
+            logoIcon={icon}
+            logoColor={logoColor}
+            height={126}
+            logoSize={54}
+            style={s.bannerPreview}
+          />
+          <View style={s.bannerUploadCard}>
+            <View style={s.logoUploadCopy}>
+              <Text style={s.logoUploadTitle}>{bannerUri ? 'Bannière ajoutée' : 'Bannière TEKO par défaut'}</Text>
+              <Text style={s.logoUploadSub}>
+                {bannerUri ? 'Elle sera affichée derrière le logo de la boutique.' : 'Cette image s’affichera si vous ne choisissez pas de bannière.'}
+              </Text>
+            </View>
+            <Pressable style={s.uploadButton} onPress={pickBanner} accessibilityRole="button">
+              <Ionicons name="image-outline" size={17} color={colors.white} />
+              <Text style={s.uploadButtonText}>{bannerUri ? 'Changer' : 'Ajouter'}</Text>
+            </Pressable>
+          </View>
+          {!!bannerUri && (
+            <Pressable style={s.removeLogoButton} onPress={() => setBannerUri('')} accessibilityRole="button">
+              <Ionicons name="trash-outline" size={16} color="#A33B3B" />
+              <Text style={s.removeLogoText}>Retirer la bannière et utiliser l’image par défaut</Text>
+            </Pressable>
+          )}
+          <Text style={s.helperNote}>PNG, JPG ou WEBP · format paysage conseillé · 5 Mo maximum</Text>
           <View style={s.logoUploadCard}>
             <View style={[s.logoTile, { backgroundColor: logoColor }]}>
               {logoUri
@@ -497,9 +541,16 @@ export function SellerShop({ navigation, route }) {
         <View style={s.stepBody}>
           <Text style={s.sectionLead}>Vérifiez les informations de votre boutique avant de l’enregistrer.</Text>
           <View style={[s.finalPreview, { borderColor: selectedTheme.accentColor }]}>
-            <View style={[s.reviewLogo, { backgroundColor: logoColor }]}>
-              {logoUri ? <Image source={{ uri: logoUri }} style={s.logoImage} resizeMode="cover" /> : <Ionicons name={icon} size={25} color={colors.black} />}
-            </View>
+            <ShopBanner
+              shop={{ name }}
+              bannerUri={bannerUri}
+              logoUri={logoUri}
+              logoIcon={icon}
+              logoColor={logoColor}
+              height={116}
+              logoSize={50}
+              style={s.finalBanner}
+            />
             <View style={s.finalPreviewCopy}>
               <Text style={s.finalPreviewEyebrow}>APERÇU DE LA BOUTIQUE</Text>
               <Text style={s.finalPreviewName}>{name.trim() || 'Nom de la boutique'}</Text>
@@ -615,6 +666,8 @@ const s = StyleSheet.create({
   themeNameRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 4, marginTop: 8 },
   themeName: { flex: 1, color: colors.black, fontSize: 12, fontWeight: '900' },
   themeDescription: { color: colors.muted, fontSize: 10, lineHeight: 14, marginTop: 3 },
+  bannerPreview: { borderRadius: 15 },
+  bannerUploadCard: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 16, backgroundColor: '#FAFAFB', borderWidth: 1, borderColor: '#ECECF0' },
   logoUploadCard: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 14, borderRadius: 20, backgroundColor: '#FAFAFB', borderWidth: 1, borderColor: '#ECECF0' },
   logoTile: { width: 78, height: 78, borderRadius: 19, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   logoUploadCopy: { flex: 1, gap: 5 },
@@ -652,14 +705,14 @@ const s = StyleSheet.create({
   addRateText: { color: '#276EF1', fontSize: 12, fontWeight: '900' },
   deliverySummary: { flexDirection: 'row', alignItems: 'center', gap: 7, padding: 11, borderRadius: 13, backgroundColor: '#EEF4FF' },
   deliverySummaryText: { flex: 1, color: '#354867', fontSize: 11, lineHeight: 16 },
-  finalPreview: { flexDirection: 'row', alignItems: 'center', gap: 11, padding: 13, borderRadius: 16, backgroundColor: colors.white, borderWidth: 1 },
+  finalPreview: { gap: 11, padding: 13, borderRadius: 16, backgroundColor: colors.white, borderWidth: 1 },
+  finalBanner: { borderRadius: 12 },
   helperText: { flex: 1, color: colors.forest, fontSize: 11, lineHeight: 16 },
   finalPreviewCopy: { flex: 1, minWidth: 0, gap: 3 },
   finalPreviewEyebrow: { color: colors.muted, fontSize: 8, fontWeight: '900', letterSpacing: 0.8 },
   finalPreviewName: { color: colors.forest, fontSize: 14, fontWeight: '900' },
   finalPreviewDescription: { color: colors.muted, fontSize: 10, lineHeight: 14 },
   finalPreviewCategories: { color: colors.forest, fontSize: 10, fontWeight: '800' },
-  reviewLogo: { width: 52, height: 52, borderRadius: 16, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   reviewLine: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, paddingVertical: 5 },
   reviewLineText: { flex: 1, color: colors.forest, fontSize: 11, lineHeight: 16 },
   reviewRates: { color: colors.muted, fontSize: 10 },

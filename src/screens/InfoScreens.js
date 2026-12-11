@@ -31,6 +31,14 @@ async function requestNotificationAccess() {
   return Notifications.requestPermissionsAsync();
 }
 
+const LEGAL_PAGE_URLS = {
+  refund: 'https://myteko.me/politique-remboursement.html',
+  about: 'https://myteko.me/a-propos.html',
+  terms: 'https://myteko.me/conditions-utilisation.html',
+};
+
+const openLegalPage = (page) => Linking.openURL(LEGAL_PAGE_URLS[page]);
+
 export function FavoritesScreen({ navigation }) {
   const { favs } = useCart();
   const [query, setQuery] = useState('');
@@ -229,12 +237,17 @@ export function SettingsScreen({ navigation }) {
           <SettingsActionRow
             icon="document-text-outline"
             title="Conditions d’utilisation"
-            onPress={() => navigation.navigate('LegalInfo', { type: 'terms' })}
+            onPress={() => openLegalPage('terms')}
+          />
+          <SettingsActionRow
+            icon="cash-outline"
+            title="Politique de remboursement"
+            onPress={() => openLegalPage('refund')}
           />
           <SettingsActionRow
             icon="information-circle-outline"
             title="À propos de TEKO"
-            onPress={() => navigation.navigate('LegalInfo', { type: 'about' })}
+            onPress={() => openLegalPage('about')}
           />
           {user?.role === 'Vendeur' && <SettingsActionRow
             icon="apps-outline"
@@ -356,8 +369,9 @@ export function ProfileScreen({ navigation }) {
     <Row icon="help-circle-outline" t="Assistance" onPress={go('Support')} />
     <Row icon="settings-outline" t="Paramètres" onPress={go('Settings')} />
     <Row icon="share-social-outline" t="Inviter des amis" onPress={go('Invite')} />
-    <Row icon="document-text-outline" t="Conditions d'utilisation" onPress={go('LegalInfo', { type: 'terms' })} />
-    <Row icon="information-circle-outline" t="À propos de TEKO" onPress={go('LegalInfo', { type: 'about' })} />
+    <Row icon="document-text-outline" t="Conditions d'utilisation" onPress={() => openLegalPage('terms')} />
+    <Row icon="cash-outline" t="Politique de remboursement" onPress={() => openLegalPage('refund')} />
+    <Row icon="information-circle-outline" t="À propos de TEKO" onPress={() => openLegalPage('about')} />
     {user && <Row icon="log-out-outline" t="Déconnexion" onPress={() => { logout(); navigation.reset({ index: 0, routes: [{ name: 'Client' }] }); }} />}
   </ScrollView></Top>;
 }

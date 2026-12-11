@@ -51,8 +51,8 @@ function SponsoredShopCard({ item, width, onOpenShop, navigationControl }) {
         </View>
         <View style={s.shopDetails}>
           <View style={s.nameRow}>
-            <Text numberOfLines={1} style={s.shopName}>{shop.name || 'Boutique TEKO'}</Text>
             {shop.cert && <MaterialIcons name="verified" size={18} color="#2481C5" accessibilityLabel="Boutique certifiée" />}
+              <Text numberOfLines={1} style={s.shopName}>{shop.name || 'Boutique TEKO'}</Text>
           </View>
           <View style={s.badges}>
             <View style={s.sponsoredBadge}>

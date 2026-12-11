@@ -21,6 +21,7 @@ const expectedLinks = [
   ['settings-outline', 'Paramètres', 'Settings'],
   ['person-outline', 'Informations personnelles', 'SellerPersonalInfo'],
   ['apps-outline', 'Tous les outils', 'SellerTools'],
+  ['pricetag-outline', 'Tarifs', 'Tarifs'],
 ];
 
 test('seller menu preserves every navigation button and destination in the same order', () => {
@@ -28,6 +29,7 @@ test('seller menu preserves every navigation button and destination in the same 
   const links = [...menuDeclaration.matchAll(/\['([^']+)', '([^']+)', '([^']+)'\]/g)]
     .map((match) => [match[1], match[2], match[3]]);
   assert.deepEqual(links, expectedLinks);
+  assert.match(source, /if \(route === 'Tarifs'\) \{\s*Linking\.openURL\('https:\/\/myteko\.me\/tarifs\.html'\)/);
   assert.match(source, /if \(route === 'Support'\) navigation\?\.navigate\(route, \{ topic: 'Vendeurs' \}\)/);
   assert.match(source, /else navigation\?\.navigate\(route\)/);
 });

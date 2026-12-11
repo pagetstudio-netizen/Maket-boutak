@@ -1,4 +1,18 @@
 export const SELLER_WITHDRAWAL_OPERATORS = ['mixx', 'moov'];
+export const SELLER_WITHDRAWAL_FEE_RATE = 0.04;
+
+export function calculateSellerWithdrawalAmounts(amount) {
+  const grossAmount = Number(amount);
+  if (!Number.isSafeInteger(grossAmount) || grossAmount <= 0) {
+    return { grossAmount: 0, feeAmount: 0, payoutAmount: 0 };
+  }
+  const feeAmount = Math.round(grossAmount * SELLER_WITHDRAWAL_FEE_RATE);
+  return {
+    grossAmount,
+    feeAmount,
+    payoutAmount: grossAmount - feeAmount,
+  };
+}
 
 export function prepareWithdrawalAccount(input = {}, existingAccounts = []) {
   const operatorId = String(input.operatorId || '');

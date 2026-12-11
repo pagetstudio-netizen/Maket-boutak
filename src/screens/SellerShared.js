@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useLayoutEffect, useRef, useState } from 'react';
-import { Animated, Image, Modal, ScrollView, Text, TextInput, View, StyleSheet, useWindowDimensions } from 'react-native';
+import { Animated, Image, Linking, Modal, ScrollView, Text, TextInput, View, StyleSheet, useWindowDimensions } from 'react-native';
 import { Pressable } from '../TekoPressable';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -22,6 +22,7 @@ const drawerLinks = [
   ['settings-outline', 'Paramètres', 'Settings'],
   ['person-outline', 'Informations personnelles', 'SellerPersonalInfo'],
   ['apps-outline', 'Tous les outils', 'SellerTools'],
+  ['pricetag-outline', 'Tarifs', 'Tarifs'],
 ];
 
 const drawerSections = [
@@ -84,6 +85,10 @@ export function SellerPage({ children, navigation, active, user, shop, shops = [
 
   const navigateFromDrawer = (route) => {
     closeDrawer();
+    if (route === 'Tarifs') {
+      Linking.openURL('https://myteko.me/tarifs.html');
+      return;
+    }
     if (route === 'Support') navigation?.navigate(route, { topic: 'Vendeurs' });
     else navigation?.navigate(route);
   };

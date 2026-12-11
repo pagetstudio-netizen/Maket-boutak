@@ -1,7 +1,5 @@
 import React, { useMemo, useState } from 'react';
 import {
-  Image,
-  ImageBackground,
   ScrollView,
   StyleSheet,
   Text,
@@ -14,18 +12,20 @@ import { Ionicons, MaterialIcons } from '@expo/vector-icons';
 import { Pressable } from '../TekoPressable';
 import { categories, products, sellers } from '../demo';
 import { useCart } from '../cart';
-import { colors, catTint } from '../theme';
+import { colors } from '../theme';
 import { formatShopLocations } from '../locationDisplay.mjs';
 import { getMarketShops, filterMarketShops } from '../marketShops.mjs';
+import ShopBanner from '../components/ShopBanner';
 import { useClientTabScroll } from '../clientTabScroll';
 
 const allCategories = ['Tout', ...categories.map((item) => item.name)];
 
 export default function MarketScreen({ navigation }) {
-  const { user, sv } = useCart();
+  const { sv } = useCart();
   const { width } = useWindowDimensions();
   const onScroll = useClientTabScroll();
   const [query, setQuery] = useState('');
+  const [searchText, setSearchText] = useState('');
   const [activeCategory, setActiveCategory] = useState('Tout');
   const shopList = useMemo(() => getMarketShops({
     demoSellers: sellers,
@@ -38,27 +38,26 @@ export default function MarketScreen({ navigation }) {
     [shopList, query, activeCategory],
   );
 
-  const openAccount = () => user
-    ? navigation.navigate('Profil')
-    : navigation.getParent()?.navigate('Login');
+  const submitSearch = () => setQuery(searchText.trim());
   const stickyControls = (
     <View style={s.sticky} key="controls">
-      <View style={s.search}>
-        <Ionicons name="search-outline" size={19} color="#D4E8D6" />
-        <TextInput
-          value={query}
-          onChangeText={setQuery}
-          placeholder="Rechercher une boutique"
-          placeholderTextColor="#B5C9BB"
-          style={s.searchInput}
-          returnKeyType="search"
-          accessibilityLabel="Rechercher une boutique"
-        />
-        {!!query && (
-          <Pressable onPress={() => setQuery('')} accessibilityRole="button" accessibilityLabel="Effacer la recherche">
-            <Ionicons name="close-circle" size={19} color="#D4E8D6" />
+      <View style={s.searchRow}>
+        <View style={s.search}>
+          <Ionicons name="search-outline" size={19} color="#7D8780" />
+          <TextInput
+            value={searchText}
+            onChangeText={setSearchText}
+            placeholder="Rechercher une boutique"
+            placeholderTextColor="#858D88"
+            style={s.searchInput}
+            returnKeyType="search"
+            onSubmitEditing={submitSearch}
+            accessibilityLabel="Rechercher une boutique"
+          />
+          <Pressable style={s.searchAction} onPress={submitSearch} accessibilityRole="button" accessibilityLabel="Rechercher des boutiques">
+            <Text style={s.searchActionText}>Rechercher</Text>
           </Pressable>
-        )}
+        </View>
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.categoryRow}>
         {allCategories.map((name, index) => {
@@ -72,7 +71,6 @@ export default function MarketScreen({ navigation }) {
               accessibilityState={{ selected }}
               accessibilityLabel={`Filtrer par catégorie ${name}`}
             >
-              {name !== 'Tout' && <Ionicons name={categories.find((item) => item.name === name)?.icon || 'grid-outline'} size={15} color={selected ? colors.forest : '#D6E7D9'} />}
               <Text style={[s.categoryText, selected && s.categoryTextActive]}>{name}</Text>
             </Pressable>
           );
@@ -84,92 +82,51 @@ export default function MarketScreen({ navigation }) {
   return (
     <SafeAreaView edges={['top']} style={s.root}>
       <ScrollView
-        stickyHeaderIndices={[1]}
+        stickyHeaderIndices={[0]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         onScroll={onScroll}
         scrollEventThrottle={16}
-        contentContainerStyle={{ paddingBottom: 122 }}
+        contentContainerStyle={{ paddingBottom: 122, backgroundColor: '#FFFFFF' }}
       >
-        <ImageBackground source={require('../../assets/auth-login-background.png')} resizeMode="cover" style={s.hero}>
-          <View style={s.topbar}>
-            <View style={s.logoPlate}>
-              <Image source={require('../../assets/teko-auth-logo.png')} resizeMode="contain" style={s.logo} accessibilityLabel="TEKO" />
-            </View>
-            <Pressable
-              style={s.profileButton}
-              onPress={openAccount}
-              accessibilityRole="button"
-              accessibilityLabel={user ? 'Ouvrir mon profil' : 'Se connecter'}
-            >
-              <Ionicons name="person-outline" size={21} color={colors.forest} />
-            </Pressable>
-          </View>
-          <Text style={s.kicker}>LE LOCAL, EN PREMIÈRE LIGNE</Text>
-          <Text style={s.heroTitle}>Les boutiques{'\n'}du Togo.</Text>
-          <Text style={s.heroDescription}>Découvrez des boutiques locales, explorez leurs univers et commandez directement auprès de leurs équipes.</Text>
-          <View style={s.heroFoot}>
-            <View style={s.heroRule} />
-            <Text style={s.heroFootText}>{shopList.length} boutiques à découvrir</Text>
-          </View>
-        </ImageBackground>
         {stickyControls}
         <View style={s.results}>
-          <View style={s.resultsHeading}>
-            <View>
-              <Text style={s.sectionEyebrow}>SÉLECTION TEKO</Text>
-              <Text style={s.sectionTitle}>{activeCategory === 'Tout' ? 'Toutes les boutiques' : activeCategory}</Text>
-            </View>
-            <View style={s.resultCount}>
-              <Text style={s.resultCountText}>{visibleShops.length}</Text>
-            </View>
-          </View>
           {visibleShops.length ? (
-            <View style={s.shopList}>
-              {visibleShops.map((shop, index) => {
+            <View style={s.shopGrid}>
+              {visibleShops.map((shop) => {
                 const logo = typeof shop.logo === 'string'
                   ? shop.logo
-                  : shop.logo?.uri || shop.logo?.image || shop.avatar || shop.photo;
+                  : shop.logo?.uri || shop.logo?.image || shop.avatar;
                 const logoIcon = typeof shop.logo === 'object' ? shop.logo?.icon || 'storefront-outline' : 'storefront-outline';
+                const logoColor = typeof shop.logo === 'object' ? shop.logo?.color || colors.softGreen : colors.softGreen;
                 const city = shop.city || formatShopLocations(shop.locations, '');
                 return (
                   <Pressable
                     key={`${shop.source}-${shop.id}`}
                     onPress={() => navigation.navigate('SellerProfile', { id: shop.id })}
-                    style={[s.shopCard, { width: Math.min(width - 32, 620) }]}
+                    style={[s.shopCard, { width: (width - 44) / 2 }]}
                     accessibilityRole="button"
-                    accessibilityLabel={`Ouvrir la boutique ${shop.name}${shop.cert ? ', boutique certifiée' : ''}`}
+                    accessibilityLabel={`Ouvrir la boutique ${shop.name}${shop.cert === true ? ', boutique certifiée' : ''}`}
                   >
-                    <View style={[s.shopMark, { backgroundColor: catTint[shop.categories?.[0]] || '#E8F2E8' }]}>
-                      {logo ? (
-                        <Image source={{ uri: logo }} style={s.shopLogo} resizeMode="cover" />
-                      ) : (
-                        <Ionicons name={logoIcon} size={28} color={colors.forest} />
-                      )}
-                    </View>
+                    <ShopBanner
+                      shop={shop}
+                      logoUri={logo}
+                      logoIcon={logoIcon}
+                      logoColor={logoColor}
+                      height={128}
+                      logoSize={54}
+                      style={s.shopBanner}
+                    />
                     <View style={s.shopCopy}>
-                      <View style={s.shopNameLine}>
+                      <View style={s.shopNameRow}>
+                        {shop.cert === true && <MaterialIcons name="verified" size={16} color="#248BD2" accessibilityLabel="Boutique certifiée" />}
                         <Text style={s.shopName} numberOfLines={1}>{shop.name}</Text>
-                        {shop.cert === true && (
-                          <View accessible accessibilityLabel="Boutique certifiée">
-                            <MaterialIcons name="verified" size={19} color="#2288C9" />
-                          </View>
-                        )}
                       </View>
-                      {!!city && (
-                        <View style={s.cityLine}>
-                          <Ionicons name="location-outline" size={13} color={colors.muted} />
-                          <Text numberOfLines={1} style={s.cityText}>{city}</Text>
-                        </View>
-                      )}
-                      <Text numberOfLines={2} style={s.shopDescription}>{shop.desc?.trim() || shop.description?.trim() || 'Une boutique locale à découvrir sur TEKO.'}</Text>
-                      {!!shop.categories?.length && (
-                        <View style={s.tags}>
-                          {shop.categories.slice(0, 2).map((tag) => <Text key={tag} style={s.tag}>{tag}</Text>)}
-                        </View>
+                      {!!city && <Text style={s.cityText} numberOfLines={1}>{city}</Text>}
+                      {!!(shop.desc || shop.description) && (
+                        <Text numberOfLines={2} style={s.shopDescription}>{(shop.desc || shop.description).trim()}</Text>
                       )}
                     </View>
-                    <Ionicons name="chevron-forward" size={20} color="#7B8B81" />
                   </Pressable>
                 );
               })}
@@ -178,10 +135,10 @@ export default function MarketScreen({ navigation }) {
             <View style={s.empty}>
               <View style={s.emptyMark}><Ionicons name="storefront-outline" size={28} color={colors.forest} /></View>
               <Text style={s.emptyTitle}>Aucune boutique trouvée</Text>
-              <Text style={s.emptyCopy}>Essayez un autre nom ou une autre catégorie pour poursuivre votre découverte.</Text>
+              <Text style={s.emptyCopy}>Modifiez votre recherche ou choisissez une autre catégorie.</Text>
               {(query || activeCategory !== 'Tout') && (
                 <Pressable
-                  onPress={() => { setQuery(''); setActiveCategory('Tout'); }}
+                  onPress={() => { setQuery(''); setSearchText(''); setActiveCategory('Tout'); }}
                   style={s.resetButton}
                   accessibilityRole="button"
                 >
@@ -190,7 +147,6 @@ export default function MarketScreen({ navigation }) {
               )}
             </View>
           )}
-          <Text style={s.footerNote}>Des adresses togolaises, sélectionnées pour vous.</Text>
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -198,49 +154,31 @@ export default function MarketScreen({ navigation }) {
 }
 
 const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#F4F7F1' },
-  hero: { position: 'relative', overflow: 'hidden', paddingHorizontal: 20, paddingTop: 9, paddingBottom: 22, minHeight: 270, backgroundColor: '#10210B' },
-  topbar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 22 },
-  logoPlate: { width: 116, height: 46, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 9, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.94)' },
-  logo: { width: '100%', height: '100%' },
-  profileButton: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center', borderRadius: 15, backgroundColor: '#E1F1D8' },
-  kicker: { color: '#B9F36A', fontSize: 9, fontWeight: '900', letterSpacing: 1.6, marginBottom: 8 },
-  heroTitle: { color: '#F4F5E9', fontSize: 36, lineHeight: 39, fontWeight: '900', letterSpacing: -1.1 },
-  heroDescription: { maxWidth: 340, color: '#D7E3D6', fontSize: 13, lineHeight: 19, marginTop: 9 },
-  heroFoot: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 17 },
-  heroRule: { width: 22, height: 2, borderRadius: 2, backgroundColor: '#B9F36A' },
-  heroFootText: { color: '#E5F1E5', fontSize: 10, fontWeight: '700' },
-  sticky: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 11, backgroundColor: '#12372A', borderBottomWidth: 1, borderBottomColor: 'rgba(226,242,223,0.11)' },
-  search: { height: 45, flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 13, borderRadius: 14, backgroundColor: 'rgba(245,250,241,0.12)', borderWidth: 1, borderColor: 'rgba(228,241,222,0.2)' },
-  searchInput: { flex: 1, minWidth: 0, color: '#F4F7F1', paddingVertical: 0, fontSize: 13 },
-  categoryRow: { gap: 7, paddingTop: 10, paddingRight: 16 },
-  categoryChip: { minHeight: 32, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 11, borderRadius: 18, borderWidth: 1, borderColor: 'rgba(224,241,224,0.23)', backgroundColor: 'rgba(255,255,255,0.04)' },
-  categoryChipActive: { backgroundColor: '#B9F36A', borderColor: '#B9F36A' },
-  categoryText: { color: '#D6E7D9', fontSize: 10, fontWeight: '700' },
-  categoryTextActive: { color: '#19352B', fontWeight: '900' },
-  results: { paddingHorizontal: 16, paddingTop: 21 },
-  resultsHeading: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 13 },
-  sectionEyebrow: { color: '#738779', fontSize: 9, fontWeight: '900', letterSpacing: 1.4 },
-  sectionTitle: { color: colors.forest, fontSize: 21, lineHeight: 26, fontWeight: '900', marginTop: 3 },
-  resultCount: { minWidth: 34, height: 32, alignItems: 'center', justifyContent: 'center', borderRadius: 11, backgroundColor: '#DFEED5' },
-  resultCountText: { color: colors.forest, fontSize: 12, fontWeight: '900' },
-  shopList: { alignItems: 'center', gap: 10 },
-  shopCard: { minHeight: 124, flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 19, borderWidth: 1, borderColor: '#E4EAE0', backgroundColor: '#FBFCF8', shadowColor: '#274B35', shadowOpacity: 0.06, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 2 },
-  shopMark: { width: 58, height: 58, alignItems: 'center', justifyContent: 'center', borderRadius: 17, overflow: 'hidden' },
-  shopLogo: { width: '100%', height: '100%' },
-  shopCopy: { flex: 1, minWidth: 0, alignItems: 'flex-start', gap: 4 },
-  shopNameLine: { width: '100%', flexDirection: 'row', alignItems: 'center', gap: 5 },
-  shopName: { flexShrink: 1, color: '#19352B', fontSize: 15, fontWeight: '900' },
-  cityLine: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-  cityText: { color: '#77867D', fontSize: 10, fontWeight: '600' },
-  shopDescription: { color: '#65736A', fontSize: 11, lineHeight: 15 },
-  tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 5, marginTop: 2 },
-  tag: { color: '#42684A', fontSize: 9, fontWeight: '800', paddingHorizontal: 7, paddingVertical: 4, borderRadius: 8, backgroundColor: '#ECF4E7', overflow: 'hidden' },
-  empty: { minHeight: 240, alignItems: 'center', justifyContent: 'center', padding: 25, borderRadius: 22, borderWidth: 1, borderColor: '#E2E9DE', backgroundColor: '#FBFCF8' },
-  emptyMark: { width: 58, height: 58, alignItems: 'center', justifyContent: 'center', borderRadius: 20, backgroundColor: '#E5F0DC', marginBottom: 12 },
-  emptyTitle: { color: colors.forest, fontSize: 17, fontWeight: '900' },
-  emptyCopy: { maxWidth: 270, color: '#748078', fontSize: 12, lineHeight: 18, textAlign: 'center', marginTop: 7 },
-  resetButton: { marginTop: 13, minHeight: 38, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center', borderRadius: 13, backgroundColor: '#19352B' },
-  resetText: { color: '#DFF4C1', fontSize: 11, fontWeight: '800' },
-  footerNote: { color: '#87938B', fontSize: 10, textAlign: 'center', marginTop: 18 },
+  root: { flex: 1, backgroundColor: '#FFFFFF' },
+  searchRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  sticky: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 10, backgroundColor: '#FFFFFF', borderBottomWidth: 1, borderBottomColor: '#ECEEEC' },
+  search: { flex: 1, minWidth: 0, height: 46, flexDirection: 'row', alignItems: 'center', gap: 9, paddingLeft: 12, paddingRight: 5, borderRadius: 13, backgroundColor: '#F3F4F3', borderWidth: 1, borderColor: '#E9EBE9' },
+  searchInput: { flex: 1, minWidth: 0, color: '#25332B', paddingVertical: 0, fontSize: 13 },
+  searchAction: { minHeight: 36, justifyContent: 'center', paddingHorizontal: 9, borderRadius: 10 },
+  searchActionText: { color: '#35413A', fontSize: 11, fontWeight: '800' },
+  categoryRow: { gap: 8, paddingTop: 10, paddingRight: 16 },
+  categoryChip: { minHeight: 32, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 13, borderRadius: 18, backgroundColor: '#F0F1F0' },
+  categoryChipActive: { backgroundColor: '#D9DDDA' },
+  categoryText: { color: '#59625D', fontSize: 11, fontWeight: '700' },
+  categoryTextActive: { color: '#35413A', fontWeight: '800' },
+  results: { paddingHorizontal: 16, paddingTop: 14 },
+  shopGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-start', gap: 12 },
+  shopCard: { overflow: 'hidden', borderRadius: 13, borderWidth: 1, borderColor: '#EAEBEA', backgroundColor: '#FFFFFF' },
+  shopBanner: { borderTopLeftRadius: 12, borderTopRightRadius: 12 },
+  shopCopy: { minHeight: 82, paddingHorizontal: 9, paddingVertical: 9, gap: 3 },
+  shopNameRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  shopName: { flex: 1, minWidth: 0, color: '#25332B', fontSize: 12, lineHeight: 16, fontWeight: '800' },
+  cityText: { color: '#78817B', fontSize: 10, lineHeight: 13 },
+  shopDescription: { color: '#657069', fontSize: 10, lineHeight: 14, marginTop: 2 },
+  empty: { minHeight: 250, alignItems: 'center', justifyContent: 'center', padding: 25, borderRadius: 18, borderWidth: 1, borderColor: '#E7E9E7', backgroundColor: '#FAFBFA' },
+  emptyMark: { width: 54, height: 54, alignItems: 'center', justifyContent: 'center', borderRadius: 18, backgroundColor: '#EFF1EF', marginBottom: 12 },
+  emptyTitle: { color: '#26342C', fontSize: 16, fontWeight: '800' },
+  emptyCopy: { maxWidth: 270, color: '#737D76', fontSize: 12, lineHeight: 18, textAlign: 'center', marginTop: 7 },
+  resetButton: { marginTop: 13, minHeight: 38, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: '#26342C' },
+  resetText: { color: '#FFFFFF', fontSize: 11, fontWeight: '800' },
 });

@@ -7,6 +7,10 @@ const appSource = readFileSync(new URL('../App.js', import.meta.url), 'utf8');
 const homeSource = readFileSync(new URL('../src/screens/HomeScreen.js', import.meta.url), 'utf8');
 const productSource = readFileSync(new URL('../src/screens/ProductScreen.js', import.meta.url), 'utf8');
 const marketScreen = readFileSync(new URL('../src/screens/MarketScreen.js', import.meta.url), 'utf8');
+const categoryScreen = readFileSync(new URL('../src/screens/CategoryScreen.js', import.meta.url), 'utf8');
+const sellerProfileScreen = readFileSync(new URL('../src/screens/SellerProfileScreen.js', import.meta.url), 'utf8');
+const accountAvatarButton = readFileSync(new URL('../src/components/AccountAvatarButton.js', import.meta.url), 'utf8');
+const shopBanner = readFileSync(new URL('../src/components/ShopBanner.js', import.meta.url), 'utf8');
 
 test('Market is the discovery tab and Cart remains a separate stack destination', () => {
   assert.match(appSource, /name="Market" component=\{MarketScreen\}/);
@@ -34,12 +38,42 @@ test('market catalog includes demo shops and only public session shops', () => {
   assert.deepEqual(filterMarketShops(shops, { query: 'invisible' }), []);
 });
 
-test('Market renders only shop entries, category/search filters, and cert indicator conditionally', () => {
+test('Market uses a white surface, clear search, pinned filters, and a responsive two-column shop grid', () => {
   assert.match(marketScreen, /MaterialIcons name="verified"/);
   assert.match(marketScreen, /shop\.cert === true/);
+  assert.match(marketScreen, /<ShopBanner/);
+  assert.match(marketScreen, /shopNameRow/);
+  assert.match(marketScreen, /verified/);
   assert.match(marketScreen, /getMarketShops/);
   assert.match(marketScreen, /filterMarketShops/);
-  assert.match(marketScreen, /stickyHeaderIndices=\{\[1\]\}/);
+  assert.match(marketScreen, /stickyHeaderIndices=\{\[0\]\}/);
+  assert.match(marketScreen, /<View style=\{s\.sticky\} key="controls">[\s\S]*?Rechercher[\s\S]*?<ScrollView horizontal[\s\S]*?categoryRow/);
+  assert.match(marketScreen, /shopGrid: \{ flexDirection: 'row', flexWrap: 'wrap'/);
+  assert.match(marketScreen, /width: \(width - 44\) \/ 2/);
+  assert.match(marketScreen, /root: \{ flex: 1, backgroundColor: '#FFFFFF' \}/);
+  assert.match(marketScreen, /backgroundColor: '#F3F4F3'/);
+  assert.match(marketScreen, /categoryChip:.*backgroundColor: '#F0F1F0'/);
+  assert.doesNotMatch(marketScreen, /teko-logo\.png|teko-auth-logo\.png|AccountAvatarButton/);
+  assert.match(marketScreen, /logoUri=\{logo\}/);
+  assert.match(shopBanner, /showLogo = true/);
+  assert.match(marketScreen, /searchActionText: \{ color: '#35413A'/);
+  assert.doesNotMatch(marketScreen, /searchAction:.*backgroundColor/);
+  assert.match(marketScreen, /categoryChipActive: \{ backgroundColor: '#D9DDDA' \}/);
+  assert.match(marketScreen, /categoryTextActive: \{ color: '#35413A'/);
   assert.match(marketScreen, /navigation\.navigate\('SellerProfile', \{ id: shop\.id \}\)/);
+  assert.doesNotMatch(marketScreen, /ImageBackground|heroTitle|heroDescription|heroFoot|footerNote|SÉLECTION TEKO/);
   assert.doesNotMatch(marketScreen, /PCard|ProductCard|navigation\.navigate\('Product'/);
+});
+
+test('the account avatar remains on Home and category search, not shop pages', () => {
+  assert.match(homeSource, /<AccountAvatarButton user=\{user\} onPress=\{goToAccount\} style=\{s\.avatar\} \/>/);
+  assert.match(categoryScreen, /<AccountAvatarButton user=\{user\} onPress=\{openAccount\} \/>/);
+  assert.doesNotMatch(sellerProfileScreen, /AccountAvatarButton/);
+  assert.match(sellerProfileScreen, /showLogo=\{false\}/);
+  assert.doesNotMatch(marketScreen, /AccountAvatarButton/);
+  assert.match(accountAvatarButton, /Ionicons name="person-outline" size=\{22\}/);
+  assert.match(accountAvatarButton, /borderRadius: 16/);
+  assert.match(accountAvatarButton, /backgroundColor: colors\.softGreen/);
+  assert.match(sellerProfileScreen, /<ShopBanner/);
+  assert.match(shopBanner, /LinearGradient/);
 });

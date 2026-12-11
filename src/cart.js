@@ -8,7 +8,8 @@ import { canConfirmReceipt, getBuyerIdentity, getEligibleReviewOrder } from './p
 import { createUniqueShopId } from './sellerShops.mjs';
 import { canPublishSellerProduct, canPublishSellerShop } from './sellerKyc.mjs';
 import { getSellerWalletSummary } from './sellerLedger.mjs';
-import { prepareWithdrawalAccount, validateSellerWithdrawal } from './sellerWithdrawal.mjs';
+import { calculateSellerWithdrawalAmounts, prepareWithdrawalAccount, validateSellerWithdrawal } from './sellerWithdrawal.mjs';
+import { TEST_SELLER_ACCOUNT } from './testAccounts.mjs';
 import {
   addReferralReward,
   generateUniqueReferralCode,
@@ -39,7 +40,10 @@ export function CartProvider({ children }) {
   const [referralTransactions, setReferralTransactions] = useState([]);
   const [orderReports, setOrderReports] = useState([]);
   const [user, setUser] = useState(null);
-  const [users, setUsers] = useState([{ id: 'local-demo-client', name: 'Client TEKO', email: 'client@demo.invalid', phone: '90000000', pass: 'demo123', role: 'Client' }]);
+  const [users, setUsers] = useState([
+    { id: 'local-demo-client', name: 'Client TEKO', email: 'client@demo.invalid', phone: '90000000', pass: 'demo123', role: 'Client' },
+    TEST_SELLER_ACCOUNT,
+  ]);
   const [settings, setSettings] = useState({ notifications: true, promotions: true });
   const [, bump] = useState(0);
   const [actionDialog, setActionDialog] = useState(null);
@@ -543,10 +547,13 @@ export function CartProvider({ children }) {
       showActionFeedback('Demande de retrait impossible', validation.error, 'alert-circle-outline', 'error');
       return validation;
     }
+    const withdrawalAmounts = calculateSellerWithdrawalAmounts(validation.amount);
     const withdrawal = {
       id: `withdrawal-${Date.now()}`,
       shopId: sv.shop?.id || null,
       amount: validation.amount,
+      feeAmount: withdrawalAmounts.feeAmount,
+      payoutAmount: withdrawalAmounts.payoutAmount,
       accountId: account.id,
       operatorId: account.operatorId,
       phone: account.phone,

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import { prepareWithdrawalAccount, SELLER_WITHDRAWAL_OPERATORS, validateSellerWithdrawal } from '../src/sellerWithdrawal.mjs';
+import { calculateSellerWithdrawalAmounts, prepareWithdrawalAccount, SELLER_WITHDRAWAL_OPERATORS, validateSellerWithdrawal } from '../src/sellerWithdrawal.mjs';
 
 test('withdrawal accounts are limited to one Mixx and one Moov account', () => {
   assert.deepEqual(SELLER_WITHDRAWAL_OPERATORS, ['mixx', 'moov']);
@@ -33,6 +33,36 @@ test('withdrawal requests require approved KYC, a saved account, and an availabl
   assert.equal(validateSellerWithdrawal({ hasVerifiedKyc: true, amount: 1000, available: 5000 }).ok, false);
   assert.equal(validateSellerWithdrawal({ hasVerifiedKyc: true, amount: 6000, available: 5000, account }).ok, false);
   assert.deepEqual(validateSellerWithdrawal({ hasVerifiedKyc: true, amount: 1000, available: 5000, account }), { ok: true, amount: 1000 });
+});
+
+test('withdrawal fee is deducted from the gross request before calculating the payout', () => {
+  assert.deepEqual(calculateSellerWithdrawalAmounts(10000), {
+    grossAmount: 10000,
+    feeAmount: 400,
+    payoutAmount: 9600,
+  });
+  assert.deepEqual(calculateSellerWithdrawalAmounts(1250), {
+    grossAmount: 1250,
+    feeAmount: 50,
+    payoutAmount: 1200,
+  });
+  assert.deepEqual(calculateSellerWithdrawalAmounts(0), {
+    grossAmount: 0,
+    feeAmount: 0,
+    payoutAmount: 0,
+  });
+});
+
+test('withdrawal requests store the gross balance debit, fee, and net payout', async () => {
+  const [cart, screen] = await Promise.all([
+    readFile(new URL('../src/cart.js', import.meta.url), 'utf8'),
+    readFile(new URL('../src/screens/SellerWithdrawalScreens.js', import.meta.url), 'utf8'),
+  ]);
+  assert.match(cart, /amount: validation\.amount,[\s\S]*?feeAmount: withdrawalAmounts\.feeAmount,[\s\S]*?payoutAmount: withdrawalAmounts\.payoutAmount/);
+  assert.match(screen, /Frais de retrait \(\{SELLER_WITHDRAWAL_FEE_RATE \* 100\} %\)/);
+  assert.match(screen, /Montant net à recevoir/);
+  assert.match(screen, /withdrawal\.payoutAmount != null \? `Net à recevoir : \$\{fcfa\(withdrawal\.payoutAmount\)\}`/);
+  assert.match(screen, /Demandé : \{fcfa\(withdrawal\.amount\)\} · Frais/);
 });
 
 test('withdrawal KYC reminder disappears once the shop publish gate is available', async () => {

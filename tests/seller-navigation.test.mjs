@@ -115,6 +115,17 @@ test('account removes the tracking shortcut and offers one clear contact action'
   assert.match(profile, /t="Contacter nous" onPress=\{go\('Contact'\)\}/);
 });
 
+test('account legal links open the supplied pages in the device browser', () => {
+  assert.match(profileScreenSource, /refund: 'https:\/\/myteko\.me\/politique-remboursement\.html'/);
+  assert.match(profileScreenSource, /about: 'https:\/\/myteko\.me\/a-propos\.html'/);
+  assert.match(profileScreenSource, /terms: 'https:\/\/myteko\.me\/conditions-utilisation\.html'/);
+  assert.match(profileScreenSource, /const openLegalPage = \(page\) => Linking\.openURL\(LEGAL_PAGE_URLS\[page\]\)/);
+  assert.match(profileScreenSource, /t="Politique de remboursement" onPress=\{\(\) => openLegalPage\('refund'\)\}/);
+  assert.match(profileScreenSource, /t="Conditions d'utilisation" onPress=\{\(\) => openLegalPage\('terms'\)\}/);
+  assert.match(profileScreenSource, /t="À propos de TEKO" onPress=\{\(\) => openLegalPage\('about'\)\}/);
+  assert.match(profileScreenSource, /title="Politique de remboursement"[\s\S]*?openLegalPage\('refund'\)/);
+});
+
 test('seller tools keep routes registered but remove the two requested menu entries', () => {
   for (const screen of ['SellerPersonalInfo', 'SellerLocations', 'SellerStorage', 'SellerShopDetails']) {
     assert.match(appSource, new RegExp(`<Stack\\.Screen name="${screen}"`));
@@ -125,6 +136,12 @@ test('seller tools keep routes registered but remove the two requested menu entr
   assert.doesNotMatch(sellerSharedSource, /Compléter ma boutique|Stockage et médias/);
   const tools = financeSource.match(/const toolLinks = \[([\s\S]*?)\n\];/)?.[1] || '';
   assert.doesNotMatch(tools, /Compléter ma boutique|Stockage et médias/);
+});
+
+test('seller drawer opens the public tariff page in the device browser', () => {
+  assert.match(sellerSharedSource, /\['pricetag-outline', 'Tarifs', 'Tarifs'\]/);
+  assert.match(sellerSharedSource, /import \{[^}]*Linking[^}]*\} from 'react-native'/);
+  assert.match(sellerSharedSource, /if \(route === 'Tarifs'\) \{\s*Linking\.openURL\('https:\/\/myteko\.me\/tarifs\.html'\)/);
 });
 
 test('shop creation follows the seven-step TEKO flow and keeps physical addresses optional', () => {

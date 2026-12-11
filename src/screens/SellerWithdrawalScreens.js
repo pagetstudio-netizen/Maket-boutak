@@ -7,7 +7,7 @@ import { fcfa } from '../demo';
 import { colors } from '../theme';
 import { getSellerWalletSummary } from '../sellerLedger.mjs';
 import { getShopProducts, getShopRecords } from '../sellerShops.mjs';
-import { SELLER_WITHDRAWAL_OPERATORS } from '../sellerWithdrawal.mjs';
+import { calculateSellerWithdrawalAmounts, SELLER_WITHDRAWAL_FEE_RATE, SELLER_WITHDRAWAL_OPERATORS } from '../sellerWithdrawal.mjs';
 import { SellerPage, SellerPageTitle, SellerSectionTitle } from './SellerShared';
 import { getSellerOrders } from './SellerFinanceScreens';
 
@@ -65,6 +65,7 @@ export function SellerWithdrawal({ navigation }) {
     }
   }, [accounts, selectedAccountId]);
   const selectedAccount = accounts.find((account) => account.id === selectedAccountId);
+  const withdrawalAmounts = calculateSellerWithdrawalAmounts(Number(amount));
   const requestWithdrawal = () => {
     const result = addWithdrawal({ amount, accountId: selectedAccountId });
     if (result.ok) {
@@ -159,6 +160,18 @@ export function SellerWithdrawal({ navigation }) {
           <Text style={s.currency}>FCFA</Text>
         </View>
         <Text style={s.amountHint}>Maximum disponible : {fcfa(wallet.available)}</Text>
+        {!!amount && Number(amount) > 0 && (
+          <View style={s.feeSummary} accessibilityLiveRegion="polite">
+            <View style={s.feeRow}>
+              <Text style={s.feeLabel}>Frais de retrait ({SELLER_WITHDRAWAL_FEE_RATE * 100} %)</Text>
+              <Text style={s.feeAmount}>{fcfa(withdrawalAmounts.feeAmount)}</Text>
+            </View>
+            <View style={s.feeRow}>
+              <Text style={s.netLabel}>Montant net à recevoir</Text>
+              <Text style={s.netAmount}>{fcfa(withdrawalAmounts.payoutAmount)}</Text>
+            </View>
+          </View>
+        )}
       </View>
 
       {!!error && <Text style={s.errorText}>{error}</Text>}
@@ -180,8 +193,17 @@ export function SellerWithdrawal({ navigation }) {
           <View key={withdrawal.id} style={s.historyRow}>
             <OperatorLogo operatorId={withdrawal.operatorId} style={s.historyLogo} />
             <View style={s.historyCopy}>
-              <Text style={s.historyAmount}>{fcfa(withdrawal.amount)}</Text>
-              <Text style={s.historyMeta}>{operator?.name || 'Mobile Money'} · {withdrawal.phone}</Text>
+              <Text style={s.historyAmount}>
+                {withdrawal.payoutAmount != null ? `Net à recevoir : ${fcfa(withdrawal.payoutAmount)}` : fcfa(withdrawal.amount)}
+              </Text>
+              {withdrawal.feeAmount != null && (
+                <Text style={s.historyMeta}>
+                  Demandé : {fcfa(withdrawal.amount)} · Frais ({SELLER_WITHDRAWAL_FEE_RATE * 100} %) : {fcfa(withdrawal.feeAmount)}
+                </Text>
+              )}
+              <Text style={s.historyMeta}>
+                {operator?.name || 'Mobile Money'} · {withdrawal.phone}
+              </Text>
             </View>
             <Text style={s.historyStatus}>En attente</Text>
           </View>
@@ -397,6 +419,12 @@ const s = StyleSheet.create({
   amountInput: { flex: 1, color: colors.forest, fontSize: 15, fontWeight: '800' },
   currency: { color: colors.muted, fontSize: 11, fontWeight: '800' },
   amountHint: { color: colors.muted, fontSize: 10 },
+  feeSummary: { gap: 7, padding: 11, borderRadius: 12, backgroundColor: '#F2F6F3', borderWidth: 1, borderColor: '#E1E9E3' },
+  feeRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  feeLabel: { color: colors.muted, fontSize: 10 },
+  feeAmount: { color: colors.forest, fontSize: 10, fontWeight: '700' },
+  netLabel: { color: colors.forest, fontSize: 11, fontWeight: '800' },
+  netAmount: { color: colors.forest, fontSize: 12, fontWeight: '900' },
   errorText: { color: '#B33D43', fontSize: 11, lineHeight: 16, fontWeight: '700' },
   submitButton: { minHeight: 51, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 16, backgroundColor: colors.forest },
   submitButtonDisabled: { opacity: 0.48 },

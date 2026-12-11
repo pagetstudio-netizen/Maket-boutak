@@ -1,6 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
-  Image,
   Linking,
   Modal,
   Platform,
@@ -17,9 +16,10 @@ import { Ionicons, MaterialIcons } from '@expo/vector-icons';
 import { colors } from '../theme';
 import { products, sellers } from '../demo';
 import { useCart } from '../cart';
-import { EmptyStateIllustration, ImagePreviewModal, PCard, Rating, SelectField } from '../ui';
+import { EmptyStateIllustration, PCard, Rating, SelectField } from '../ui';
 import { getShopProducts, isShopPublic, isSellerProductPublic } from '../sellerShops.mjs';
 import { formatShopLocations } from '../locationDisplay.mjs';
+import ShopBanner, { getShopBannerUri } from '../components/ShopBanner';
 
 export default function SellerProfileScreen({ route, navigation }) {
   const { sv, followedShops, toggleFollowShop, showActionFeedback } = useCart();
@@ -38,13 +38,10 @@ export default function SellerProfileScreen({ route, navigation }) {
   const isPrivateShop = isOwnShop && !isShopPublic(sellerShop);
   const [category, setCategory] = useState('Tout');
   const [search, setSearch] = useState('');
-  const [avatarFailed, setAvatarFailed] = useState(false);
-  const [logoPreviewOpen, setLogoPreviewOpen] = useState(false);
   const [certificationOpen, setCertificationOpen] = useState(false);
   const shareInProgress = useRef(false);
   const lastShareStartedAt = useRef(0);
   const [sharing, setSharing] = useState(false);
-
   const list = useMemo(
     () => isOwnShop
       ? getShopProducts(sv.products, sellerShop?.id, Math.max(sv.shops?.length || 0, 1))
@@ -67,14 +64,9 @@ export default function SellerProfileScreen({ route, navigation }) {
     ].filter(Boolean).join(' '));
     return matchesCategory && (!normalizedSearch || searchableText.includes(normalizedSearch));
   });
-  const logoUri = typeof x?.logo === 'string'
-    ? x.logo
-    : x?.logo?.uri || x?.logo?.image || x?.avatar || x?.photo;
-  const logoIcon = typeof x?.logo === 'object' ? x.logo?.icon || 'storefront-outline' : 'storefront-outline';
-  const logoColor = typeof x?.logo === 'object' ? x.logo?.color || colors.softGreen : colors.softGreen;
+  const bannerUri = getShopBannerUri(x);
   const shopTheme = isOwnShop && typeof x?.theme === 'object' ? x.theme : null;
   const themePrimary = shopTheme?.primaryColor || colors.forest;
-  const themeAccent = shopTheme?.accentColor || '#E7A4A8';
   const socialValues = { ...(x?.social || {}), ...(x?.whatsapp ? { whatsapp: x.whatsapp } : {}) };
   const socialLinks = [
     ['facebook', 'logo-facebook', 'Facebook'],
@@ -154,56 +146,42 @@ export default function SellerProfileScreen({ route, navigation }) {
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        <View style={s.identity}>
-          <View style={[s.avatarRing, { backgroundColor: themeAccent }]}>
-            <Pressable
-              style={[s.avatar, { backgroundColor: logoColor }]}
-              onPress={() => setLogoPreviewOpen(true)}
-              accessibilityRole="button"
-              accessibilityLabel={`Agrandir le logo de la boutique ${x.name}`}
-            >
-              {logoUri && !avatarFailed ? (
-                <Image
-                  source={{ uri: logoUri }}
-                  style={s.avatarImage}
-                  resizeMode="cover"
-                  onError={() => setAvatarFailed(true)}
-                />
-              ) : (
-                <Ionicons name={logoIcon} size={38} color={colors.black} />
-              )}
-            </Pressable>
-          </View>
-          <View style={s.identityCopy}>
-            <View style={s.nameRow}>
-              <Text style={[s.name, { color: themePrimary }]} numberOfLines={2}>{x.name}</Text>
-              {isCertified && (
-                <Pressable
-                  onPress={() => setCertificationOpen(true)}
-                  accessibilityRole="button"
-                  accessibilityLabel="En savoir plus sur la certification de cette boutique"
-                  hitSlop={8}
-                >
-                  <MaterialIcons name="verified" size={29} color="#2585E8" />
-                </Pressable>
-              )}
-            </View>
+        <ShopBanner
+          shop={x}
+          bannerUri={bannerUri}
+          height={198}
+          showLogo={false}
+          style={s.profileBanner}
+        />
+        <View style={s.identityCopy}>
+          <View style={s.nameRow}>
             {isCertified && (
               <Pressable
-                style={s.certificationLink}
                 onPress={() => setCertificationOpen(true)}
                 accessibilityRole="button"
-                accessibilityLabel="Lire les informations sur la certification de cette boutique"
+                accessibilityLabel="En savoir plus sur la certification de cette boutique"
+                hitSlop={8}
               >
-                <Text style={s.certificationText}>Boutique certifiée, TEKO recommande cette boutique.</Text>
+                <MaterialIcons name="verified" size={24} color="#2585E8" />
               </Pressable>
             )}
-            {!!x.rating && Number(x.rating) > 0 && (
-              <View style={s.ratingRow}>
-                <Rating r={Number(x.rating)} />
-              </View>
-            )}
+            <Text style={[s.name, { color: themePrimary }]} numberOfLines={2}>{x.name}</Text>
           </View>
+          {isCertified && (
+            <Pressable
+              style={s.certificationLink}
+              onPress={() => setCertificationOpen(true)}
+              accessibilityRole="button"
+              accessibilityLabel="Lire les informations sur la certification de cette boutique"
+            >
+              <Text style={s.certificationText}>Boutique certifiée, TEKO recommande cette boutique.</Text>
+            </Pressable>
+          )}
+          {!!x.rating && Number(x.rating) > 0 && (
+            <View style={s.ratingRow}>
+              <Rating r={Number(x.rating)} />
+            </View>
+          )}
         </View>
 
         <View style={s.descriptionBlock}>
@@ -348,15 +326,6 @@ export default function SellerProfileScreen({ route, navigation }) {
         </View>
       </ScrollView>
 
-      <ImagePreviewModal
-        visible={logoPreviewOpen}
-        uri={avatarFailed ? null : logoUri}
-        title={x.name}
-        fallbackIcon={logoIcon}
-        fallbackColor={logoColor}
-        onClose={() => setLogoPreviewOpen(false)}
-      />
-
       <Modal
         visible={certificationOpen && isCertified}
         transparent
@@ -434,12 +403,9 @@ const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.white },
   scroll: { flex: 1, backgroundColor: colors.white },
   page: { paddingHorizontal: 16, paddingTop: 18, paddingBottom: 32 },
-  identity: { flexDirection: 'row', alignItems: 'center', gap: 13 },
-  avatarRing: { width: 94, height: 94, borderRadius: 47, padding: 4, backgroundColor: '#E7A4A8' },
-  avatar: { flex: 1, borderRadius: 44, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderWidth: 3, borderColor: colors.white },
-  avatarImage: { width: '100%', height: '100%' },
-  identityCopy: { flex: 1, minWidth: 0, gap: 4 },
-  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  profileBanner: { marginBottom: 14, borderRadius: 18 },
+  identityCopy: { minWidth: 0, gap: 4 },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   name: { flex: 1, flexShrink: 1, color: '#17283A', fontSize: 21, lineHeight: 26, fontWeight: '900' },
   certificationLink: { alignSelf: 'flex-start', maxWidth: '100%' },
   certificationText: { color: '#498BC9', fontSize: 12, lineHeight: 17, fontWeight: '700' },

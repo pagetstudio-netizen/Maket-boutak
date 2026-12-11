@@ -1,6 +1,7 @@
 - [Foreground GPS capture](foreground-gps-capture.md) — the user confirmed the checkout GPS capture detects a position.
 - [Order tracking map](order-tracking-map.md) — user chose live courier markers only, without calculating or drawing road routes.
 - [Seller payout confirmation](seller-payout-confirmation.md) — remind buyers who omit receipt confirmation; never release seller funds automatically.
+- [Seller withdrawal fee](seller-withdrawal-fee.md) — deduct 4% from the gross withdrawal amount and show the net payout.
 - [Payment protection fee](payment-protection-fee.md) — show the calculated 3% fee without exposing the rate; keep it adjustable for future buyer controls.
 - [Seller setup and delivery terms](seller-setup-and-delivery.md) — create in three steps; configure required regional places afterward; show delivery details only when sellers add them.
 - [Digital product delivery](digital-product-delivery.md) — keep digital files private and downloads locked until payment is verified and secure storage is connected.
