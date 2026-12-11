@@ -11,16 +11,27 @@ const profileSource = readFileSync(new URL('../src/screens/SellerProfileScreen.j
 const sellerManagementSource = readFileSync(new URL('../src/screens/SellerManagementScreens.js', import.meta.url), 'utf8');
 const sellerFinanceSource = readFileSync(new URL('../src/screens/SellerFinanceScreens.js', import.meta.url), 'utf8');
 
-test('routine successful actions use a brief toast, while errors keep the modal', () => {
+test('success, error, warning, and info feedback use dismissible status toasts', () => {
   assert.match(cartSource, /<ActionFeedbackModal/);
-  assert.match(cartSource, /<ActionFeedbackToast toast=\{actionToast\}/);
-  assert.match(cartSource, /if \(tone === 'error'\)/);
+  assert.match(cartSource, /<ActionFeedbackToast toast=\{actionToast\} onDismiss=\{dismissActionToast\}/);
+  assert.match(cartSource, /if \(dialog\.kind === 'confirm'\)/);
+  assert.doesNotMatch(cartSource, /if \(tone === 'error'\)/);
   assert.match(cartSource, /isRepeatedActionResult\(dialog\)/);
   assert.match(cartSource, /showActionFeedback\('Quantité mise à jour'/);
   assert.match(cartSource, /showActionFeedback\(adding \? 'Ajouté aux favoris'/);
   assert.match(modalSource, /dialog\.icon/);
-  assert.match(toastSource, /pointerEvents="none"/);
-  assert.match(cartSource, /2200/);
+  assert.match(toastSource, /pointerEvents="box-none"/);
+  assert.match(toastSource, /accessibilityLabel="Fermer la notification"/);
+  assert.match(toastSource, /success: \{ label: 'Succès'/);
+  assert.match(toastSource, /error: \{ label: 'Erreur'/);
+  assert.match(toastSource, /warning: \{ label: 'Avertissement'/);
+  assert.match(toastSource, /info: \{ label: 'Info'/);
+  assert.match(toastSource, /progressBar/);
+  assert.match(busSource, /ACTION_TOAST_DURATION_MS = 3600/);
+  const addBlock = cartSource.match(/const add = \(p, \{ incrementExisting = true \} = \{\}\) => \{[\s\S]*?\n  \};/);
+  assert.ok(addBlock, 'cart add action should remain available');
+  assert.doesNotMatch(addBlock[0], /showActionFeedback/);
+  assert.doesNotMatch(cartSource, /Ajouté au panier/);
 });
 
 test('destructive confirmations also use the shared in-app modal', () => {

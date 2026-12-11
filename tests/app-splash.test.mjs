@@ -16,9 +16,9 @@ test('startup splash preloads marketplace images before opening the app', () => 
   assert.match(startupImagesSource, /Object\.values\(icons\)/);
 });
 
-test('startup splash shows TEKO branding and an accessible progress bar', () => {
+test('startup splash keeps only the logo and accessible progress bar', () => {
   assert.match(appSource, /accessibilityLabel="Logo de TEKO"/);
-  assert.match(appSource, /<Text style=\{splashStyles\.appName\}>TEKO<\/Text>/);
   assert.match(appSource, /accessibilityRole="progressbar"/);
+  assert.doesNotMatch(appSource, /splashStyles\.appName|La marketplace du Togo|Préparation de l’application/);
   assert.match(appSource, /MIN_SPLASH_DURATION_MS = 1000/);
 });

@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { products, sellers } from './demo';
-import { isRepeatedActionResult, registerActionFeedbackHandler } from './actionFeedback';
+import { ACTION_TOAST_DURATION_MS, isRepeatedActionResult, registerActionFeedbackHandler } from './actionFeedback';
 import ActionFeedbackModal from './ActionFeedbackModal';
 import ActionFeedbackToast from './ActionFeedbackToast';
 import { canConfirmReceipt, getBuyerIdentity, getEligibleReviewOrder } from './productReviews.mjs';
@@ -87,28 +87,38 @@ export function CartProvider({ children }) {
   // Aucun service de vérification sécurisé n'est connecté : l'état local ne peut jamais valider un KYC.
   const hasVerifiedKyc = false;
   const updSv = (p) => setSv((s) => ({ ...s, ...p }));
-  useEffect(() => {
-    const unregister = registerActionFeedbackHandler(setActionDialog);
-    return () => {
-      unregister();
-      if (toastTimer.current) clearTimeout(toastTimer.current);
-    };
-  }, []);
-  const showActionFeedback = (title, message, icon = 'checkmark-circle-outline', tone = 'success', buttonLabel = 'Super !') => {
-    const dialog = { kind: 'result', title, message, icon, tone, buttonLabel };
+  const showActionToast = (toast) => {
+    const dialog = { kind: 'result', ...toast };
     if (isRepeatedActionResult(dialog)) return;
-    if (tone === 'error') {
-      setActionDialog(dialog);
-      return;
-    }
     const id = ++toastSequence.current;
     setActionToast({ ...dialog, id });
     if (toastTimer.current) clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => {
       setActionToast((current) => current?.id === id ? null : current);
       toastTimer.current = null;
-    }, 2200);
+    }, ACTION_TOAST_DURATION_MS);
   };
+  const dismissActionToast = () => {
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = null;
+    setActionToast(null);
+  };
+  const showActionFeedback = (title, message, icon = 'checkmark-circle-outline', tone = 'success', buttonLabel = 'Super !') => {
+    showActionToast({ title, message, icon, tone, buttonLabel });
+  };
+  useEffect(() => {
+    const unregister = registerActionFeedbackHandler((dialog) => {
+      if (dialog.kind === 'confirm') {
+        setActionDialog(dialog);
+        return;
+      }
+      showActionToast(dialog);
+    });
+    return () => {
+      unregister();
+      if (toastTimer.current) clearTimeout(toastTimer.current);
+    };
+  }, []);
   // Les réglages masquent les notifications du centre, pas le retour nécessaire à une action.
   const notify = (t, m, icon = 'notifications-outline', category = 'general', tone = 'success') => {
     if (settings.notifications && !(category === 'promotion' && !settings.promotions)) {
@@ -658,7 +668,7 @@ export function CartProvider({ children }) {
     showActionFeedback('Demande enregistrée', 'La demande de retrait est notée localement; aucun virement n’a été effectué.', 'wallet-outline', 'warning');
     return { ok: true, withdrawal };
   };
-  const add = (p, { feedback = true, incrementExisting = true } = {}) => {
+  const add = (p, { incrementExisting = true } = {}) => {
     setItems((list) => {
       const alreadyInCart = list.some((item) => item.p.id === p.id);
       if (!alreadyInCart) return [...list, { p, q: 1 }];
@@ -666,7 +676,6 @@ export function CartProvider({ children }) {
         ? list.map((item) => item.p.id === p.id ? { ...item, q: item.q + 1 } : item)
         : list;
     });
-    if (feedback) showActionFeedback('Ajouté au panier', p.name, 'cart-outline');
   };
   const setQty = (id, delta) => {
     const current = items.find((item) => item.p.id === id);
@@ -894,7 +903,7 @@ export function CartProvider({ children }) {
     <Ctx.Provider value={value}>
       <View style={{ flex: 1 }}>
         {children}
-        <ActionFeedbackToast toast={actionToast} />
+        <ActionFeedbackToast toast={actionToast} onDismiss={dismissActionToast} />
         <ActionFeedbackModal
           dialog={actionDialog}
           onDismiss={() => setActionDialog(null)}

@@ -3,8 +3,8 @@ name: App action feedback
 description: Consistent feedback and confirmation dialogs across TEKO.
 ---
 
-Routine successful actions should use a brief, non-blocking toast; suppress identical result messages triggered repeatedly in quick succession. Keep modals for destructive confirmations and errors that need acknowledgment. Copy/share actions should run once per tap, and a cancelled share should not trigger a fallback attempt.
+Success, error, warning, and information results should use the screenshot-style dismissible toast with a colored status icon and progress bar. Do not show a toast when a product is added to the cart. Keep modals for destructive confirmations and suppress identical result messages triggered repeatedly in quick succession. Copy/share actions should run once per tap, and a cancelled share should not trigger a fallback attempt.
 
-**Why:** The user reported that a modal after every action interrupts use and that one copy action can produce repeated messages, while important confirmations still need to remain.
+**Why:** The user chose the screenshot-style toast for app feedback but asked not to show it when adding products to the cart. Destructive confirmations still need to remain explicit.
 
-**How to apply:** Use the shared toast for ordinary success feedback. Use the shared modal for destructive confirmation and actionable errors, not for each copy, share, quantity, favorite, or routine save result.
+**How to apply:** Route ordinary action results, including errors, through the shared toast. Suppress add-to-cart feedback; retain the shared modal for explicit confirmations.

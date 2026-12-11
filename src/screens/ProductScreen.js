@@ -163,7 +163,7 @@ export default function ProductScreen({ route, navigation }) {
               <Pressable
                 style={s.promoCodeButton}
                 onPress={() => {
-                  add(p, { feedback: false, incrementExisting: false });
+                  add(p, { incrementExisting: false });
                   navigation.navigate('Checkout', { promoCode: productCoupon.code, openPromo: true });
                 }}
                 accessibilityRole="button"

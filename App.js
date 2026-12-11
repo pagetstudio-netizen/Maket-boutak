@@ -160,8 +160,6 @@ function Splash({ onDone }) {
           resizeMode="contain"
           accessibilityLabel="Logo de TEKO"
         />
-        <Text style={splashStyles.appName}>TEKO</Text>
-        <Text style={splashStyles.tagline}>La marketplace du Togo</Text>
       </View>
       <View style={splashStyles.loading}>
         <View
@@ -173,7 +171,6 @@ function Splash({ onDone }) {
         >
           <Animated.View style={[splashStyles.progressFill, { width: fillWidth }]} />
         </View>
-        <Text style={splashStyles.loadingText}>Préparation de l’application…</Text>
       </View>
     </View>
   );
@@ -183,12 +180,9 @@ const splashStyles = {
   screen: { flex: 1, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center' },
   brand: { alignItems: 'center' },
   logo: { width: 96, height: 96 },
-  appName: { color: colors.black, fontSize: 30, fontWeight: '900', letterSpacing: 0.3, marginTop: 16 },
-  tagline: { color: colors.muted, fontSize: 13, marginTop: 7 },
   loading: { position: 'absolute', left: 28, right: 28, bottom: 48, gap: 10 },
   progressTrack: { height: 5, overflow: 'hidden', borderRadius: 3, backgroundColor: '#E7E9E7' },
   progressFill: { height: '100%', borderRadius: 3, backgroundColor: colors.green },
-  loadingText: { color: colors.muted, fontSize: 11, textAlign: 'center' },
 };
 function AppNavigation() {
   const { user } = useCart();
