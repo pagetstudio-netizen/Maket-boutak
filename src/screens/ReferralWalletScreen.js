@@ -175,10 +175,6 @@ export default function ReferralWalletScreen({ navigation }) {
           </View>
         )}
 
-        <View style={s.notice}>
-          <Ionicons name="time-outline" size={18} color={colors.muted} />
-          <Text style={s.noticeText}>Pour le moment, les soldes et demandes sont conservés uniquement pendant cette session. Ils ne sont pas encore enregistrés après fermeture de l’application, et aucun transfert réel n’est connecté.</Text>
-        </View>
       </ScrollView>
 
       <Modal visible={withdrawVisible} transparent animationType="slide" onRequestClose={() => setWithdrawVisible(false)}>
@@ -279,8 +275,6 @@ const s = StyleSheet.create({
   emptyIcon: { width: 48, height: 48, borderRadius: 16, backgroundColor: colors.softGreen, alignItems: 'center', justifyContent: 'center' },
   emptyTitle: { color: colors.black, fontWeight: '900', fontSize: 15, textAlign: 'center' },
   muted: { color: colors.muted, fontSize: 13, lineHeight: 19, textAlign: 'center' },
-  notice: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, paddingVertical: 4 },
-  noticeText: { color: colors.muted, fontSize: 11, lineHeight: 17, flex: 1 },
   authEmpty: { flex: 1, padding: 28, alignItems: 'center', justifyContent: 'center', gap: 12 },
   primary: { minHeight: 48, alignSelf: 'stretch', borderRadius: 14, backgroundColor: colors.green, alignItems: 'center', justifyContent: 'center', marginTop: 4 },
   primaryText: { color: colors.black, fontSize: 14, fontWeight: '900' },

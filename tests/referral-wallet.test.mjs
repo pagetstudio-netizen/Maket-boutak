@@ -98,4 +98,5 @@ test('invite entry opens a branded modal with share and wallet actions, not a co
 test('wallet header keeps clear spacing inside device safe areas', () => {
   assert.match(walletSource, /SafeAreaView style=\{s\.screen\} edges=\{\['top', 'bottom'\]\}/);
   assert.match(walletSource, /topBar: \{ minHeight: 68, paddingTop: 8/);
+  assert.doesNotMatch(walletSource, /Pour le moment, les soldes et demandes sont conservés uniquement pendant cette session/);
 });
