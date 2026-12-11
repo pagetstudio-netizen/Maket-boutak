@@ -12,7 +12,7 @@ const shopProfileSource = readFileSync(new URL('../src/screens/SellerProfileScre
 const sellerSharedSource = readFileSync(new URL('../src/screens/SellerShared.js', import.meta.url), 'utf8');
 const uiSource = readFileSync(new URL('../src/ui.js', import.meta.url), 'utf8');
 const sellerScreenSource = readFileSync(new URL('../src/screens/SellerScreen.js', import.meta.url), 'utf8');
-const withdrawalSource = readFileSync(new URL('../src/screens/SellerWithdrawalScreens.js', import.meta.url), 'utf8');
+const withdrawalSource = readFileSync(new URL('../src/screens/SellerWithdrawalModal.js', import.meta.url), 'utf8');
 const shopSource = readFileSync(new URL('../src/screens/SellerShopScreen.js', import.meta.url), 'utf8');
 const financeSource = readFileSync(new URL('../src/screens/SellerFinanceScreens.js', import.meta.url), 'utf8');
 const productFormSource = readFileSync(new URL('../src/screens/SellerProductScreens.js', import.meta.url), 'utf8');
@@ -57,7 +57,7 @@ test('seller headers show a neutral account shortcut except on analytics', () =>
   assert.match(sellerSharedSource, /sellerAccountTrigger:.*backgroundColor: 'transparent'/);
   assert.doesNotMatch(sellerScreenSource, /SellerAccountTrigger|SellerAccountWidget/);
   assert.match(financeSource, /SellerPageTitle contentStyle=\{\[s\.historyHeroTop/);
-  assert.match(withdrawalSource, /SellerPageTitle><Text style=\{s\.pageTitle\}>Retirer de l’argent/);
+  assert.match(withdrawalSource, /<Text style=\{styles\.dialogTitle\}>Retirer des fonds/);
   assert.match(analyticsSource, /showSellerAccountMenu=\{false\}/);
 });
 

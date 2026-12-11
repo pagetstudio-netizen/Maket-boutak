@@ -321,7 +321,7 @@ export function SellerWithdrawalAccount({ navigation, route }) {
     <SellerPage navigation={navigation} active="wallet" safeAreaEdges={['top', 'bottom']} showSellerAccountMenu={false}>
       <View style={s.pageHeading}>
         <SellerPageTitle contentStyle={s.accountTitleRow}>
-          <BackButton onPress={() => goBackOrNavigate(navigation, 'SellerWithdrawal')} color={colors.forest} />
+          <BackButton onPress={() => goBackOrNavigate(navigation, 'Vendeur')} color={colors.forest} />
           <Text style={s.pageTitle}>Compte de retrait</Text>
         </SellerPageTitle>
       </View>

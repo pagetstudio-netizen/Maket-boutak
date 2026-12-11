@@ -28,7 +28,8 @@ import SellerProfileScreen from './src/screens/SellerProfileScreen';
 import { SellerKyc, SellerShop, SellerProducts, SellerProductForm, SellerAds, SellerCodes, SellerCert, SellerReviews } from './src/screens/SellerScreens';
 import { SellerTools, SellerTransactions, SellerWallet } from './src/screens/SellerFinanceScreens';
 import SellerAnalyticsScreen from './src/screens/SellerAnalyticsScreen';
-import { SellerWithdrawal, SellerWithdrawalAccount } from './src/screens/SellerWithdrawalScreens';
+import { SellerWithdrawalAccount } from './src/screens/SellerWithdrawalScreens';
+import { ClientTransactionsScreen } from './src/screens/ClientTransactionsScreen';
 import { SellerLocationsScreen, SellerPersonalInfoScreen, SellerShopDetailsScreen } from './src/screens/SellerManagementScreens';
 import SellerStorageScreen from './src/screens/SellerStorageScreen';
 import CheckoutScreen from './src/screens/CheckoutScreen';
@@ -230,6 +231,7 @@ function AppNavigation() {
           <Stack.Screen name="Checkout" component={CheckoutScreen} options={T('Commande')} />
           <Stack.Screen name="Tracking" component={TrackingScreen} options={T('Suivi de livraison')} />
           <Stack.Screen name="Notifications" component={NotificationsScreen} options={T('Notifications')} />
+          <Stack.Screen name="ClientTransactions" component={ClientTransactionsScreen} options={NH} />
           <Stack.Screen name="Support" component={SupportScreen} options={T('Assistance')} />
           <Stack.Screen name="Settings" component={SettingsScreen} options={NH} />
           <Stack.Screen name="ChangePassword" component={ChangePasswordScreen} options={NH} />
@@ -255,7 +257,6 @@ function AppNavigation() {
           <Stack.Screen name="SellerReviews" component={SellerReviews} options={T('Avis clients')} />
           <Stack.Screen name="SellerTransactions" component={SellerTransactions} options={NH} />
           <Stack.Screen name="SellerWallet" component={SellerWallet} options={NH} />
-          <Stack.Screen name="SellerWithdrawal" component={SellerWithdrawal} options={NH} />
           <Stack.Screen name="SellerWithdrawalAccount" component={SellerWithdrawalAccount} options={NH} />
           <Stack.Screen name="SellerAnalytics" component={SellerAnalyticsScreen} options={NH} />
           <Stack.Screen name="SellerTools" component={SellerTools} options={T('Menu vendeur')} />

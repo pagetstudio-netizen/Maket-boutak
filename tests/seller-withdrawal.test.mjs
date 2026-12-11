@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import { calculateSellerWithdrawalAmounts, prepareWithdrawalAccount, SELLER_WITHDRAWAL_OPERATORS, validateSellerWithdrawal } from '../src/sellerWithdrawal.mjs';
+import {
+  calculateSellerWithdrawalAmounts,
+  prepareWithdrawalAccount,
+  SELLER_WITHDRAWAL_MAX_AMOUNT,
+  SELLER_WITHDRAWAL_MIN_AMOUNT,
+  SELLER_WITHDRAWAL_OPERATORS,
+  validateSellerWithdrawal,
+} from '../src/sellerWithdrawal.mjs';
 
 test('withdrawal accounts are limited to one Mixx and one Moov account', () => {
   assert.deepEqual(SELLER_WITHDRAWAL_OPERATORS, ['mixx', 'moov']);
@@ -32,6 +39,14 @@ test('withdrawal requests require approved KYC, a saved account, and an availabl
   assert.equal(validateSellerWithdrawal({ hasVerifiedKyc: false, amount: 1000, available: 5000, account }).ok, false);
   assert.equal(validateSellerWithdrawal({ hasVerifiedKyc: true, amount: 1000, available: 5000 }).ok, false);
   assert.equal(validateSellerWithdrawal({ hasVerifiedKyc: true, amount: 6000, available: 5000, account }).ok, false);
+  assert.equal(validateSellerWithdrawal({ hasVerifiedKyc: true, amount: 499, available: 5000, account }).ok, false);
+  assert.deepEqual(validateSellerWithdrawal({ hasVerifiedKyc: true, amount: 500, available: 5000, account }), { ok: true, amount: 500 });
+  assert.equal(validateSellerWithdrawal({ hasVerifiedKyc: true, amount: SELLER_WITHDRAWAL_MIN_AMOUNT - 1, available: 5000, account }).ok, false);
+  assert.equal(SELLER_WITHDRAWAL_MIN_AMOUNT, 500);
+  assert.equal(SELLER_WITHDRAWAL_MAX_AMOUNT, 1000000);
+  assert.equal(validateSellerWithdrawal({ hasVerifiedKyc: true, amount: SELLER_WITHDRAWAL_MAX_AMOUNT + 1, available: 2000000, account }).ok, false);
+  assert.deepEqual(validateSellerWithdrawal({ hasVerifiedKyc: true, amount: SELLER_WITHDRAWAL_MIN_AMOUNT, available: 5000, account }), { ok: true, amount: SELLER_WITHDRAWAL_MIN_AMOUNT });
+  assert.deepEqual(validateSellerWithdrawal({ hasVerifiedKyc: true, amount: SELLER_WITHDRAWAL_MAX_AMOUNT, available: 2000000, account }), { ok: true, amount: SELLER_WITHDRAWAL_MAX_AMOUNT });
   assert.deepEqual(validateSellerWithdrawal({ hasVerifiedKyc: true, amount: 1000, available: 5000, account }), { ok: true, amount: 1000 });
 });
 
@@ -53,43 +68,58 @@ test('withdrawal fee is deducted from the gross request before calculating the p
   });
 });
 
-test('withdrawal requests store the gross balance debit, fee, and net payout', async () => {
-  const [cart, screen] = await Promise.all([
+test('withdrawal requests store and display the gross balance debit, fee, and net payout', async () => {
+  const [cart, modal, screens] = await Promise.all([
     readFile(new URL('../src/cart.js', import.meta.url), 'utf8'),
+    readFile(new URL('../src/screens/SellerWithdrawalModal.js', import.meta.url), 'utf8'),
     readFile(new URL('../src/screens/SellerWithdrawalScreens.js', import.meta.url), 'utf8'),
   ]);
   assert.match(cart, /amount: validation\.amount,[\s\S]*?feeAmount: withdrawalAmounts\.feeAmount,[\s\S]*?payoutAmount: withdrawalAmounts\.payoutAmount/);
-  assert.match(screen, /Frais de retrait \(\{SELLER_WITHDRAWAL_FEE_RATE \* 100\} %\)/);
-  assert.match(screen, /Montant net à recevoir/);
-  assert.match(screen, /withdrawal\.payoutAmount != null \? `Net à recevoir : \$\{fcfa\(withdrawal\.payoutAmount\)\}`/);
-  assert.match(screen, /Demandé : \{fcfa\(withdrawal\.amount\)\} · Frais/);
+  assert.doesNotMatch(modal, /Frais de retrait|Montant net à recevoir/);
+  assert.match(screens, /withdrawal\.payoutAmount != null \? `Net à recevoir : \$\{fcfa\(withdrawal\.payoutAmount\)\}`/);
+  assert.match(screens, /Demandé : \{fcfa\(withdrawal\.amount\)\} · Frais/);
 });
 
-test('withdrawal KYC reminder disappears once the shop publish gate is available', async () => {
+test('dashboard withdrawal opens the modal directly from the seller balance card', async () => {
   const dashboard = await readFile(new URL('../src/screens/SellerScreen.js', import.meta.url), 'utf8');
-  assert.match(dashboard, /navigation\.navigate\('SellerWithdrawal', \{ promptMissingAccount: true \}\)/);
+  assert.match(dashboard, /setWithdrawalModalVisible\(true\)/);
+  assert.match(dashboard, /<SellerWithdrawalModal[\s\S]*?visible=\{withdrawalModalVisible\}/);
   assert.match(dashboard, /Retirer de l’argent/);
-  assert.match(dashboard, /\{!shop && !hasVerifiedKyc && \(\s*<View style=\{s\.withdrawalKycNotice\}/);
-  assert.match(dashboard, /shop && shop\.status !== 'published'/);
-  assert.match(dashboard, /Vérification d’identité obligatoire/);
+  assert.doesNotMatch(dashboard, /navigate\('SellerWithdrawal'/);
 });
 
-test('dashboard withdrawal opens a bottom reminder when no withdrawal account is saved', async () => {
-  const [dashboard, screens] = await Promise.all([
-    readFile(new URL('../src/screens/SellerScreen.js', import.meta.url), 'utf8'),
-    readFile(new URL('../src/screens/SellerWithdrawalScreens.js', import.meta.url), 'utf8'),
+test('withdrawal modal shows the account-linking reminder when no account exists', async () => {
+  const [modal, app] = await Promise.all([
+    readFile(new URL('../src/screens/SellerWithdrawalModal.js', import.meta.url), 'utf8'),
+    readFile(new URL('../App.js', import.meta.url), 'utf8'),
   ]);
-  assert.match(dashboard, /navigation\.navigate\('SellerWithdrawal', \{ promptMissingAccount: true \}\)/);
-  assert.match(screens, /if \(accounts\.length === 0\) setLinkAccountPromptVisible\(true\)/);
-  assert.match(screens, /navigation\.setParams\(\{ promptMissingAccount: false \}\)/);
-  assert.match(screens, /justifyContent: 'flex-end'/);
-  assert.match(screens, /image_1797004403575\.png/);
-  assert.match(screens, /image_1797004431703\.png/);
-  assert.match(screens, /Vous n’avez pas encore lié votre compte de retrait/);
-  assert.match(screens, /Lier le compte de retrait/);
-  const reminderModal = screens.split('visible={linkAccountPromptVisible}')[1]?.split('</Modal>')[0] || '';
-  assert.doesNotMatch(reminderModal, /carte bancaire/i);
-  assert.match(reminderModal, /navigation\.navigate\('SellerWithdrawalAccount', \{ isNew: true \}\)/);
+  assert.match(modal, /visible=\{visible && accounts\.length === 0\}/);
+  assert.match(modal, /justifyContent: 'flex-end'/);
+  assert.match(modal, /image_1797004403575\.png/);
+  assert.match(modal, /image_1797004431703\.png/);
+  assert.match(modal, /Vous n’avez pas encore lié votre compte de retrait/);
+  assert.match(modal, /Lier le compte de retrait/);
+  assert.match(modal, /navigation\.navigate\('SellerWithdrawalAccount'/);
+  assert.doesNotMatch(modal, /carte bancaire/i);
+  assert.doesNotMatch(app, /name="SellerWithdrawal"/);
+});
+
+test('withdrawal modal selects a saved account and requests only the amount', async () => {
+  const modal = await readFile(new URL('../src/screens/SellerWithdrawalModal.js', import.meta.url), 'utf8');
+  assert.match(modal, /visible=\{visible && accounts\.length > 0\}/);
+  assert.match(modal, /account\.ownerName\} · \{account\.phone\}/);
+  assert.match(modal, /setSelectedAccountId\(account\.id\)/);
+  assert.match(modal, /Montant\{"\\n"\}/);
+  assert.match(modal, /<Text style=\{styles\.submitButtonText\}>CONFIRMER<\/Text>/);
+  assert.match(modal, /addWithdrawal\(\{ amount, accountId: selectedAccountId \}\)/);
+  assert.match(modal, /Changer/);
+  assert.match(modal, /navigation\.navigate\('SellerWithdrawalAccount'/);
+  assert.match(modal, /dialogLogo/);
+  assert.match(modal, /setAmount\(String\(SELLER_WITHDRAWAL_MIN_AMOUNT\)\)/);
+  assert.match(modal, /Min \{SELLER_WITHDRAWAL_MIN_AMOUNT\.toLocaleString\('fr-FR'\)\} FCFA \/ Max \{SELLER_WITHDRAWAL_MAX_AMOUNT\.toLocaleString\('fr-FR'\)\} FCFA/);
+  assert.doesNotMatch(modal, /Retirer des fonds|Disponible :|Vérification KYC|Frais de retrait|Montant net à recevoir|aucun transfert réel/i);
+  assert.doesNotMatch(modal, /MTN Mobile Money/);
+  assert.doesNotMatch(modal, /Nom du titulaire du compte|Numéro de retrait/);
 });
 
 test('withdrawal and account pages show both operators with their bundled logos', async () => {
@@ -104,17 +134,16 @@ test('withdrawal and account pages show both operators with their bundled logos'
   assert.match(screens, /payments\/moov-money-flooz\.png/);
   assert.match(screens, /Choisir un opérateur/);
   assert.match(screens, /Modifier le compte/);
-  assert.match(app, /name="SellerWithdrawal" component=\{SellerWithdrawal\}/);
   assert.match(app, /name="SellerWithdrawalAccount" component=\{SellerWithdrawalAccount\}/);
   assert.match(cart, /validateSellerWithdrawal\(\{ hasVerifiedKyc, amount, available, account \}\)/);
   assert.match(cart, /withdrawalAccounts:/);
 });
 
-test('withdrawal account page has a return button to the withdrawal flow', async () => {
+test('withdrawal account page returns to the seller dashboard', async () => {
   const screens = await readFile(new URL('../src/screens/SellerWithdrawalScreens.js', import.meta.url), 'utf8');
   const accountPage = screens.split('export function SellerWithdrawalAccount')[1];
   assert.match(accountPage, /<SellerPageTitle contentStyle=\{s\.accountTitleRow\}>/);
-  assert.match(accountPage, /<BackButton onPress=\{\(\) => goBackOrNavigate\(navigation, 'SellerWithdrawal'\)\} color=\{colors\.forest\} \/>/);
+  assert.match(accountPage, /<BackButton onPress=\{\(\) => goBackOrNavigate\(navigation, 'Vendeur'\)\} color=\{colors\.forest\} \/>/);
   assert.match(accountPage, /showSellerAccountMenu=\{false\}/);
   assert.match(accountPage, /borderBottomWidth: 1, borderBottomColor: '#E6ECE8'/);
   assert.doesNotMatch(accountPage, /ESPACE VENDEUR|Enregistrez un numéro à votre nom|Vous pourrez le modifier à tout moment|Les informations restent dans cette session de démonstration/);

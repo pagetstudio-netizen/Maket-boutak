@@ -11,11 +11,13 @@ import { SellerPage } from './SellerShared';
 import { getSellerOrders } from './SellerFinanceScreens';
 import { getSellerDailySales, getSellerWalletSummary } from '../sellerLedger.mjs';
 import { getShopProducts, getShopRecords } from '../sellerShops.mjs';
+import { SellerWithdrawalModal } from './SellerWithdrawalModal';
 
 export default function SellerScreen({ navigation }) {
   const { user, sv, orders, selectShop, showActionFeedback, hasVerifiedKyc } = useCart();
   const [balanceHidden, setBalanceHidden] = useState(false);
   const [balanceRefresh, setBalanceRefresh] = useState(0);
+  const [withdrawalModalVisible, setWithdrawalModalVisible] = useState(false);
   const shop = sv.shop;
   const shopIsPublic = shop?.status === 'published' && shop.visibility !== 'private';
   const shops = sv.shops?.length ? sv.shops : shop ? [shop] : [];
@@ -160,7 +162,7 @@ export default function SellerScreen({ navigation }) {
           style={s.withdrawAction}
           onPress={(event) => {
             event.stopPropagation();
-            navigation.navigate('SellerWithdrawal', { promptMissingAccount: true });
+            setWithdrawalModalVisible(true);
           }}
           accessibilityRole="button"
           accessibilityLabel="Retirer de l'argent"
@@ -279,6 +281,11 @@ export default function SellerScreen({ navigation }) {
             <Text style={s.orderAmount}>{fcfa(order.sellerAmount)}</Text>
           </Pressable>
         ))}
+      <SellerWithdrawalModal
+        navigation={navigation}
+        visible={withdrawalModalVisible}
+        onClose={() => setWithdrawalModalVisible(false)}
+      />
     </SellerPage>
   );
 }

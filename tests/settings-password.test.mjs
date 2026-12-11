@@ -15,6 +15,7 @@ test('settings keeps real TEKO options and uses role-specific profile paths', ()
   assert.doesNotMatch(settingsSource, /Autoriser les notifications sur cet appareil|requestDeviceNotifications|getLocalNotificationPermission/);
   assert.match(settingsSource, /navigation\.navigate\('ReferralWallet'\)/);
   assert.match(settingsSource, /role === 'Vendeur' \? 'SellerPersonalInfo' : 'ProfileEdit'/);
+  assert.match(settingsSource, /user\?\.role === 'Vendeur' && <SettingsActionRow[\s\S]*?title="Comptes de retrait"[\s\S]*?jusqu’à 2/i);
   assert.match(settingsSource, /navigation\.navigate\('Support', supportParams\)/);
   assert.match(settingsSource, /title="Modifier mon mot de passe"/);
   assert.doesNotMatch(settingsSource, /Mon compte est vérifié|Premium/);

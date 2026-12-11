@@ -1,5 +1,7 @@
 export const SELLER_WITHDRAWAL_OPERATORS = ['mixx', 'moov'];
 export const SELLER_WITHDRAWAL_FEE_RATE = 0.04;
+export const SELLER_WITHDRAWAL_MIN_AMOUNT = 500;
+export const SELLER_WITHDRAWAL_MAX_AMOUNT = 1000000;
 
 export function calculateSellerWithdrawalAmounts(amount) {
   const grossAmount = Number(amount);
@@ -51,6 +53,12 @@ export function validateSellerWithdrawal({ hasVerifiedKyc, amount, available, ac
   const value = Number(amount);
   if (!Number.isInteger(value) || value <= 0) {
     return { ok: false, error: 'Saisissez un montant entier supérieur à 0 FCFA.' };
+  }
+  if (value < SELLER_WITHDRAWAL_MIN_AMOUNT) {
+    return { ok: false, error: `Le montant minimum est de ${SELLER_WITHDRAWAL_MIN_AMOUNT} FCFA.` };
+  }
+  if (value > SELLER_WITHDRAWAL_MAX_AMOUNT) {
+    return { ok: false, error: `Le montant maximum est de ${SELLER_WITHDRAWAL_MAX_AMOUNT} FCFA.` };
   }
   if (value > (Number(available) || 0)) {
     return { ok: false, error: 'Le montant dépasse votre solde disponible.' };

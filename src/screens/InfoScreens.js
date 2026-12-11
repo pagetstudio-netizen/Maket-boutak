@@ -205,6 +205,12 @@ export function SettingsScreen({ navigation }) {
             subtitle="Profil, produits et paramètres de la boutique"
             onPress={() => navigation.navigate('SellerShop')}
           />}
+          {user?.role === 'Vendeur' && <SettingsActionRow
+            icon="wallet-outline"
+            title="Comptes de retrait"
+            subtitle="Voir, modifier ou ajouter jusqu’à 2 comptes"
+            onPress={() => navigation.navigate('SellerWithdrawalAccount')}
+          />}
           <Pressable onPress={() => navigation.navigate('ReferralWallet')} style={s.settingsInvite} accessibilityRole="button">
             <View style={s.inviteHeader}>
               <View style={s.inviteIcon}><Ionicons name="share-social" size={20} color={colors.white} /></View>
@@ -349,6 +355,7 @@ export function ProfileScreen({ navigation }) {
     {user && <Row icon="create-outline" t="Modifier mon profil" onPress={go('ProfileEdit')} />}
     {user?.role === 'Vendeur' && <Row icon="storefront-outline" t="Espace vendeur" onPress={go('Vendeur')} />}
     {user?.role === 'Livreur' && <Row icon="bicycle-outline" t="Espace livreur" onPress={go('Livreur')} />}
+    {user?.role === 'Client' && <Row icon="card-outline" t="Historique des transactions" onPress={go('ClientTransactions')} />}
     <Row icon="logo-whatsapp" t="Contacter nous" onPress={go('Contact')} />
     <Row icon="help-circle-outline" t="Assistance" onPress={go('Support')} />
     <Row icon="settings-outline" t="Paramètres" onPress={go('Settings')} />

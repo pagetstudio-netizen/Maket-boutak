@@ -798,11 +798,13 @@ export function CartProvider({ children }) {
     const discount = Math.min(subtotal, Math.max(0, Number(info.discount) || 0));
     const deliveryFee = Math.max(0, Number(info.deliveryFee ?? info.fee) || 0);
     const protectionFee = Math.max(0, Number(info.protectionFee) || 0);
+    const id = `TK${1000 + orders.length + 1}`;
     const o = {
-      id: `TK${1000 + orders.length + 1}`,
+      id,
       date: new Date().toLocaleDateString('fr-FR'),
       createdAt: new Date().toISOString(),
       ...info,
+      paymentReference: `TekoMarket-${id}`,
       items,
       subtotal,
       deliveryFee,

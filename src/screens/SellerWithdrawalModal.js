@@ -1,0 +1,221 @@
+import React, { useEffect, useState } from 'react';
+import { Image, Modal, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { Pressable } from '../TekoPressable';
+import { useCart } from '../cart';
+import { colors } from '../theme';
+import { SELLER_WITHDRAWAL_MAX_AMOUNT, SELLER_WITHDRAWAL_MIN_AMOUNT, SELLER_WITHDRAWAL_OPERATORS } from '../sellerWithdrawal.mjs';
+import { SellerSectionTitle } from './SellerShared';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+const operators = [
+  { id: 'mixx', name: 'Mixx by Yas', logo: require('../../assets/payments/mixx-tg.png') },
+  { id: 'moov', name: 'Moov Money', logo: require('../../assets/payments/moov-money-flooz.png') },
+].filter((operator) => SELLER_WITHDRAWAL_OPERATORS.includes(operator.id));
+
+function OperatorLogo({ operatorId, style = styles.operatorLogo }) {
+  const operator = operators.find((item) => item.id === operatorId);
+  if (!operator) return <View style={[style, styles.operatorFallback]}><Ionicons name="phone-portrait-outline" size={22} color={colors.forest} /></View>;
+  return <Image source={operator.logo} resizeMode="contain" style={style} accessibilityLabel={`Logo ${operator.name}`} />;
+}
+
+export function SellerWithdrawalModal({ navigation, visible, onClose }) {
+  const { sv, addWithdrawal } = useCart();
+  const insets = useSafeAreaInsets();
+  const accounts = sv.withdrawalAccounts || [];
+  const [selectedAccountId, setSelectedAccountId] = useState(accounts[0]?.id || null);
+  const [amount, setAmount] = useState('');
+
+  useEffect(() => {
+    if (!accounts.some((account) => account.id === selectedAccountId)) {
+      setSelectedAccountId(accounts[0]?.id || null);
+    }
+  }, [accounts, selectedAccountId]);
+
+  useEffect(() => {
+    if (visible) {
+      setAmount(String(SELLER_WITHDRAWAL_MIN_AMOUNT));
+    }
+  }, [visible]);
+
+  const selectedAccount = accounts.find((account) => account.id === selectedAccountId);
+  const close = () => {
+    onClose?.();
+  };
+  const manageAccounts = () => {
+    close();
+    navigation.navigate('SellerWithdrawalAccount', { isNew: accounts.length < operators.length });
+  };
+  const requestWithdrawal = () => {
+    const result = addWithdrawal({ amount, accountId: selectedAccountId });
+    if (result.ok) {
+      setAmount('');
+      onClose?.();
+    }
+  };
+
+  return (
+    <>
+      <Modal
+        visible={visible && accounts.length === 0}
+        transparent
+        animationType="slide"
+        statusBarTranslucent
+        onRequestClose={close}
+      >
+        <View style={styles.reminderOverlay}>
+          <Pressable style={StyleSheet.absoluteFillObject} onPress={close} accessibilityRole="button" accessibilityLabel="Fermer le rappel du compte de retrait" />
+          <View style={[styles.reminderSheet, { paddingBottom: Math.max(insets.bottom, 16) }]}>
+            <View style={styles.reminderHeading}>
+              <Image source={require('../../attached_assets/image_1797004431703.png')} style={styles.reminderHeadingIcon} resizeMode="contain" accessibilityIgnoresInvertColors />
+              <Text style={styles.reminderHeadingText}>Petit rappel chaleureux</Text>
+            </View>
+            <Image
+              source={require('../../attached_assets/image_1797004403575.png')}
+              style={styles.reminderIllustration}
+              resizeMode="contain"
+              accessibilityLabel="Illustration d’un compte de retrait non lié"
+              accessibilityIgnoresInvertColors
+            />
+            <Text style={styles.reminderMessage}>Vous n’avez pas encore lié votre compte de retrait. Veuillez d’abord lier votre compte de retrait.</Text>
+            <View style={styles.reminderActions}>
+              <Pressable onPress={close} style={styles.cancelButton} accessibilityRole="button">
+                <Text style={styles.cancelButtonText}>Annuler</Text>
+              </Pressable>
+              <Pressable onPress={manageAccounts} style={styles.linkButton} accessibilityRole="button">
+                <Text style={styles.linkButtonText}>Lier le compte de retrait</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal
+        visible={visible && accounts.length > 0}
+        transparent
+        animationType="fade"
+        statusBarTranslucent
+        onRequestClose={close}
+      >
+        <View style={styles.dialogOverlay}>
+          <Pressable style={StyleSheet.absoluteFillObject} onPress={close} accessibilityRole="button" accessibilityLabel="Fermer la demande de retrait" />
+          <View style={[styles.dialog, { maxHeight: '90%' }]}>
+            <View style={styles.dialogHeader}>
+              <View style={styles.dialogLogo}>
+                {selectedAccount
+                  ? <OperatorLogo operatorId={selectedAccount.operatorId} style={styles.headerLogo} />
+                  : <View style={styles.headerLogoFallback}><Ionicons name="wallet-outline" size={30} color={colors.forest} /></View>}
+              </View>
+              <Pressable onPress={close} style={styles.closeButton} accessibilityRole="button" accessibilityLabel="Fermer">
+                <Ionicons name="close" size={22} color={colors.muted} />
+              </Pressable>
+            </View>
+
+            <ScrollView contentContainerStyle={styles.dialogContent} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+              <View style={styles.sectionHeading}>
+                <SellerSectionTitle>Compte de retrait</SellerSectionTitle>
+                <Pressable onPress={manageAccounts} accessibilityRole="button" accessibilityLabel="Gérer ou remplacer un compte">
+                  <Text style={styles.manageLink}>Changer</Text>
+                </Pressable>
+              </View>
+
+              <View style={styles.accountList}>
+                {accounts.map((account) => {
+                  const selected = account.id === selectedAccountId;
+                  const operator = operators.find((item) => item.id === account.operatorId);
+                  return (
+                    <Pressable
+                      key={account.id}
+                      onPress={() => setSelectedAccountId(account.id)}
+                      style={[styles.accountOption, selected && styles.accountOptionSelected]}
+                      accessibilityRole="radio"
+                      accessibilityState={{ checked: selected }}
+                    >
+                      <OperatorLogo operatorId={account.operatorId} />
+                      <View style={styles.accountCopy}>
+                        <Text style={styles.accountName}>{operator?.name || 'Compte mobile money'}</Text>
+                        <Text style={styles.accountDetail}>{account.ownerName} · {account.phone}</Text>
+                      </View>
+                      <Ionicons name={selected ? 'radio-button-on' : 'radio-button-off'} size={21} color={selected ? colors.forest : colors.muted} />
+                    </Pressable>
+                  );
+                })}
+              </View>
+
+              <View style={styles.amountSection}>
+                <View style={styles.amountRow}>
+                  <Text style={styles.fieldLabel}>
+                    Montant{"\n"}(Min {SELLER_WITHDRAWAL_MIN_AMOUNT.toLocaleString('fr-FR')} FCFA / Max {SELLER_WITHDRAWAL_MAX_AMOUNT.toLocaleString('fr-FR')} FCFA)
+                  </Text>
+                  <View style={styles.amountInputWrap}>
+                    <TextInput
+                      value={amount}
+                      onChangeText={(value) => setAmount(value.replace(/\D/g, '').slice(0, 7))}
+                      keyboardType="number-pad"
+                      placeholder={String(SELLER_WITHDRAWAL_MIN_AMOUNT)}
+                      placeholderTextColor="#9AA69F"
+                      style={styles.amountInput}
+                      accessibilityLabel={`Montant, minimum ${SELLER_WITHDRAWAL_MIN_AMOUNT}, maximum ${SELLER_WITHDRAWAL_MAX_AMOUNT} FCFA`}
+                    />
+                    <Text style={styles.currency}>FCFA</Text>
+                  </View>
+                </View>
+              </View>
+
+              <Pressable
+                onPress={requestWithdrawal}
+                disabled={!selectedAccount}
+                style={[styles.submitButton, !selectedAccount && styles.submitButtonDisabled]}
+                accessibilityRole="button"
+              >
+                <Text style={styles.submitButtonText}>CONFIRMER</Text>
+              </Pressable>
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  reminderOverlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(20,28,24,0.36)' },
+  reminderSheet: { width: '100%', maxWidth: 440, alignSelf: 'center', gap: 12, paddingHorizontal: 16, paddingTop: 18, borderTopLeftRadius: 22, borderTopRightRadius: 22, backgroundColor: '#FFFFFF', elevation: 18, shadowColor: '#101814', shadowOpacity: 0.2, shadowRadius: 20, shadowOffset: { width: 0, height: -5 } },
+  reminderHeading: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  reminderHeadingIcon: { width: 22, height: 22 },
+  reminderHeadingText: { color: '#6A9C68', fontSize: 16, lineHeight: 22, fontWeight: '900' },
+  reminderIllustration: { width: 112, height: 112, alignSelf: 'center', marginTop: 2 },
+  reminderMessage: { color: '#50565D', fontSize: 15, lineHeight: 20, marginTop: 2 },
+  reminderActions: { flexDirection: 'row', gap: 10, marginTop: 27 },
+  cancelButton: { flex: 1, minHeight: 50, alignItems: 'center', justifyContent: 'center', borderRadius: 26, backgroundColor: '#D2D2D2' },
+  cancelButtonText: { color: colors.white, fontSize: 14, fontWeight: '900' },
+  linkButton: { flex: 1.15, minHeight: 50, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10, borderRadius: 26, backgroundColor: colors.forest },
+  linkButtonText: { color: colors.white, fontSize: 12, fontWeight: '900', textAlign: 'center' },
+  dialogOverlay: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 18, backgroundColor: 'rgba(20,28,24,0.48)' },
+  dialog: { width: '100%', maxWidth: 440, overflow: 'hidden', borderRadius: 18, backgroundColor: colors.white, elevation: 18, shadowColor: '#101814', shadowOpacity: 0.2, shadowRadius: 20, shadowOffset: { width: 0, height: 5 } },
+  dialogHeader: { height: 86, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, borderBottomWidth: 1, borderBottomColor: '#E6ECE8' },
+  dialogLogo: { minWidth: 86, height: 58, alignItems: 'center', justifyContent: 'center' },
+  headerLogo: { width: 84, height: 56, borderRadius: 6 },
+  headerLogoFallback: { width: 54, height: 54, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: '#F2F6F3' },
+  closeButton: { position: 'absolute', top: 10, right: 12, width: 30, height: 30, alignItems: 'center', justifyContent: 'center' },
+  dialogContent: { gap: 13, paddingHorizontal: 14, paddingVertical: 14, paddingBottom: 18 },
+  sectionHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  manageLink: { color: colors.forest, fontSize: 11, fontWeight: '900' },
+  accountList: { gap: 8 },
+  accountOption: { minHeight: 62, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 11, borderRadius: 13, borderWidth: 1, borderColor: '#E8ECE9', backgroundColor: colors.white },
+  accountOptionSelected: { borderColor: colors.forest, backgroundColor: '#F2F7F3' },
+  operatorLogo: { width: 40, height: 40, borderRadius: 9, backgroundColor: '#F7FAF8' },
+  operatorFallback: { alignItems: 'center', justifyContent: 'center' },
+  accountCopy: { flex: 1, gap: 3 },
+  accountName: { color: colors.forest, fontSize: 12, fontWeight: '900' },
+  accountDetail: { color: colors.muted, fontSize: 10 },
+  amountSection: { gap: 8 },
+  amountRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  fieldLabel: { flex: 1, color: colors.forest, fontSize: 11, lineHeight: 16, fontWeight: '800' },
+  amountInputWrap: { width: '48%', minHeight: 48, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, borderWidth: 1, borderColor: '#DDE4DF', borderRadius: 8, backgroundColor: colors.white },
+  amountInput: { flex: 1, minWidth: 0, color: colors.forest, fontSize: 15, fontWeight: '800', textAlign: 'right' },
+  currency: { color: colors.muted, fontSize: 10, fontWeight: '800', marginLeft: 5 },
+  submitButton: { minHeight: 47, alignItems: 'center', justifyContent: 'center', borderRadius: 2, backgroundColor: colors.forest },
+  submitButtonDisabled: { opacity: 0.48 },
+  submitButtonText: { color: colors.white, fontSize: 13, fontWeight: '800' },
+});
