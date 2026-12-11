@@ -260,7 +260,7 @@ export function LoginScreen({ navigation }) {
     <View style={s.loginScreen}>
       <StatusBar hidden />
       <View style={s.loginHeader} />
-      <View style={[s.loginSheet, { borderTopLeftRadius: 26 * scale, borderTopRightRadius: 26 * scale }]} />
+      <View style={[s.loginSheet, { borderTopLeftRadius: 36 * scale, borderTopRightRadius: 36 * scale }]} />
 
       <BackButton
         onPress={() => goBackOrNavigate(navigation, 'Client')}

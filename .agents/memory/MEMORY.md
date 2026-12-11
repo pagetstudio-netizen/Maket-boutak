@@ -19,3 +19,4 @@
 - [Shop and product visibility](shop-product-visibility.md) — private shops disappear from public discovery and hide their products; each product keeps its own visibility setting.
 - [Offline connectivity screen](offline-connectivity-screen.md) — show an offline page without unmounting navigation, then restore the same screen automatically when connectivity returns.
 - [Email-based account access](email-based-account-access.md) — use email for signup and sign-in; keep phone as a separate contact field.
+- [Login screen corner radius](login-screen-layout.md) — keep a clearly rounded transition from the dark header to the white login form.

@@ -48,6 +48,11 @@ test('Market uses a white surface, clear search, pinned filters, and a responsiv
   const nameRowEnd = marketScreen.indexOf('</View>', nameRowStart);
   const nameRow = marketScreen.slice(nameRowStart, nameRowEnd);
   assert.ok(nameRow.indexOf('<Text') < nameRow.indexOf('MaterialIcons'));
+  const nameRowStyle = marketScreen.match(/shopNameRow: \{([^}]+)\}/)?.[1] || '';
+  const shopNameStyle = marketScreen.match(/shopName: \{([^}]+)\}/)?.[1] || '';
+  assert.doesNotMatch(nameRowStyle, /justifyContent/);
+  assert.match(shopNameStyle, /flexShrink: 1/);
+  assert.doesNotMatch(shopNameStyle, /flex: 1/);
   assert.match(marketScreen, /getMarketShops/);
   assert.match(marketScreen, /filterMarketShops/);
   assert.match(marketScreen, /stickyHeaderIndices=\{\[0\]\}/);
