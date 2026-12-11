@@ -25,8 +25,11 @@ test('product gallery previews open from the main image while thumbnails keep se
   assert.match(product, /preview=\{false\}/);
 });
 
-test('shop profile shows its banner without a top logo or account shortcut', () => {
-  assert.match(shopProfile, /<ShopBanner[\s\S]*?showLogo=\{false\}/);
+test('shop profile shows its logo and name on the banner without an account shortcut', () => {
+  assert.match(shopProfile, /<ShopBanner[\s\S]*?logoUri=\{avatarFailed \? '' : logoUri\}/);
+  assert.match(shopProfile, /title=\{x\.name\}/);
+  assert.match(shopProfile, /titleAccessory=\{isCertified &&/);
   assert.doesNotMatch(shopProfile, /AccountAvatarButton|ImagePreviewModal/);
   assert.match(shopBanner, /showLogo = true/);
+  assert.match(shopBanner, /bannerTitleRow|titleRow/);
 });

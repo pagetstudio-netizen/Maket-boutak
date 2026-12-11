@@ -44,6 +44,10 @@ test('Market uses a white surface, clear search, pinned filters, and a responsiv
   assert.match(marketScreen, /<ShopBanner/);
   assert.match(marketScreen, /shopNameRow/);
   assert.match(marketScreen, /verified/);
+  const nameRowStart = marketScreen.indexOf('<View style={s.shopNameRow}>');
+  const nameRowEnd = marketScreen.indexOf('</View>', nameRowStart);
+  const nameRow = marketScreen.slice(nameRowStart, nameRowEnd);
+  assert.ok(nameRow.indexOf('<Text') < nameRow.indexOf('MaterialIcons'));
   assert.match(marketScreen, /getMarketShops/);
   assert.match(marketScreen, /filterMarketShops/);
   assert.match(marketScreen, /stickyHeaderIndices=\{\[0\]\}/);
@@ -66,12 +70,13 @@ test('Market uses a white surface, clear search, pinned filters, and a responsiv
 });
 
 test('the account avatar remains on Home and category search, not shop pages', () => {
-  assert.match(homeSource, /<AccountAvatarButton user=\{user\} onPress=\{goToAccount\} style=\{s\.avatar\} \/>/);
+  assert.match(homeSource, /<AccountAvatarButton user=\{user\} onPress=\{goToAccount\} style=\{s\.avatar\} showEmojiAvatar \/>/);
   assert.match(categoryScreen, /<AccountAvatarButton user=\{user\} onPress=\{openAccount\} \/>/);
   assert.doesNotMatch(sellerProfileScreen, /AccountAvatarButton/);
-  assert.match(sellerProfileScreen, /showLogo=\{false\}/);
+  assert.match(sellerProfileScreen, /title=\{x\.name\}/);
   assert.doesNotMatch(marketScreen, /AccountAvatarButton/);
   assert.match(accountAvatarButton, /Ionicons name="person-outline" size=\{22\}/);
+  assert.match(accountAvatarButton, /showEmojiAvatar\s*\?\s*<Text style=\{s\.avatarEmoji\}>🧑🏽<\/Text>/);
   assert.match(accountAvatarButton, /borderRadius: 16/);
   assert.match(accountAvatarButton, /backgroundColor: colors\.softGreen/);
   assert.match(sellerProfileScreen, /<ShopBanner/);

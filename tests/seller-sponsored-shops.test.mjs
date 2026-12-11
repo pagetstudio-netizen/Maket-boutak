@@ -65,7 +65,7 @@ test('home renders the sponsored-shop carousel instead of a duplicate product ad
   const nameRowStart = section.indexOf('<View style={s.nameRow}>');
   const nameRowEnd = section.indexOf('</View>', nameRowStart);
   const nameRow = section.slice(nameRowStart, nameRowEnd);
-  assert.ok(nameRow.indexOf('MaterialIcons name="verified"') < nameRow.indexOf('<Text'));
+  assert.ok(nameRow.indexOf('<Text') < nameRow.indexOf('MaterialIcons name="verified"'));
 });
 
 test('sponsored shop arrow advances right until the end, then moves left to go back', () => {

@@ -1,5 +1,5 @@
 import React, { useId } from 'react';
-import { Image, ImageBackground, StyleSheet, View } from 'react-native';
+import { Image, ImageBackground, StyleSheet, Text, View } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { Pressable } from '../TekoPressable';
 import { Ionicons } from '@expo/vector-icons';
@@ -19,6 +19,8 @@ export default function ShopBanner({
   height = 140,
   logoSize = 58,
   showLogo = true,
+  title,
+  titleAccessory,
   style,
   onLogoPress,
   onLogoImageError,
@@ -68,6 +70,12 @@ export default function ShopBanner({
           ) : logo}
         </View>
       )}
+      {!!title && (
+        <View style={s.titleRow}>
+          <Text numberOfLines={2} style={s.title}>{title}</Text>
+          {titleAccessory}
+        </View>
+      )}
     </ImageBackground>
   );
 }
@@ -77,4 +85,6 @@ const s = StyleSheet.create({
   logoCenter: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   logo: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderWidth: 3, borderColor: 'rgba(255,255,255,0.92)' },
   logoImage: { width: '100%', height: '100%' },
+  titleRow: { position: 'absolute', left: 14, right: 14, bottom: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  title: { flex: 1, minWidth: 0, color: colors.white, fontSize: 18, lineHeight: 22, fontWeight: '900', textShadowColor: 'rgba(0,0,0,0.45)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 3 },
 });

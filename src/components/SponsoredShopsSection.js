@@ -51,8 +51,8 @@ function SponsoredShopCard({ item, width, onOpenShop, navigationControl }) {
         </View>
         <View style={s.shopDetails}>
           <View style={s.nameRow}>
-            {shop.cert && <MaterialIcons name="verified" size={18} color="#2481C5" accessibilityLabel="Boutique certifiée" />}
               <Text numberOfLines={1} style={s.shopName}>{shop.name || 'Boutique TEKO'}</Text>
+              {shop.cert && <MaterialIcons name="verified" size={18} color="#2481C5" accessibilityLabel="Boutique certifiée" />}
           </View>
           <View style={s.badges}>
             <View style={s.sponsoredBadge}>
@@ -169,8 +169,8 @@ const s = StyleSheet.create({
   avatar: { width: 42, height: 42, borderRadius: 21, backgroundColor: colors.softGreen, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   avatarImage: { width: '100%', height: '100%' },
   shopDetails: { flex: 1, minWidth: 0, gap: 5 },
-  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  shopName: { flexShrink: 1, color: colors.black, fontSize: 15, fontWeight: '800' },
+  nameRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 5 },
+  shopName: { flex: 1, minWidth: 0, color: colors.black, fontSize: 15, fontWeight: '800' },
   badges: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
   sponsoredBadge: { flexDirection: 'row', alignItems: 'center', gap: 3, borderRadius: 10, backgroundColor: '#FFF0E5', paddingHorizontal: 7, paddingVertical: 4 },
   sponsoredText: { color: '#A94F25', fontSize: 10, fontWeight: '800' },

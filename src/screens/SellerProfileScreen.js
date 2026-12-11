@@ -38,6 +38,7 @@ export default function SellerProfileScreen({ route, navigation }) {
   const isPrivateShop = isOwnShop && !isShopPublic(sellerShop);
   const [category, setCategory] = useState('Tout');
   const [search, setSearch] = useState('');
+  const [avatarFailed, setAvatarFailed] = useState(false);
   const [certificationOpen, setCertificationOpen] = useState(false);
   const shareInProgress = useRef(false);
   const lastShareStartedAt = useRef(0);
@@ -64,6 +65,11 @@ export default function SellerProfileScreen({ route, navigation }) {
     ].filter(Boolean).join(' '));
     return matchesCategory && (!normalizedSearch || searchableText.includes(normalizedSearch));
   });
+  const logoUri = typeof x?.logo === 'string'
+    ? x.logo
+    : x?.logo?.uri || x?.logo?.image || x?.avatar || x?.photo;
+  const logoIcon = typeof x?.logo === 'object' ? x.logo?.icon || 'storefront-outline' : 'storefront-outline';
+  const logoColor = typeof x?.logo === 'object' ? x.logo?.color || colors.softGreen : colors.softGreen;
   const bannerUri = getShopBannerUri(x);
   const shopTheme = isOwnShop && typeof x?.theme === 'object' ? x.theme : null;
   const themePrimary = shopTheme?.primaryColor || colors.forest;
@@ -149,24 +155,26 @@ export default function SellerProfileScreen({ route, navigation }) {
         <ShopBanner
           shop={x}
           bannerUri={bannerUri}
+          logoUri={avatarFailed ? '' : logoUri}
+          logoIcon={logoIcon}
+          logoColor={logoColor}
           height={198}
-          showLogo={false}
+          logoSize={74}
+          title={x.name}
+          titleAccessory={isCertified && (
+            <Pressable
+              onPress={() => setCertificationOpen(true)}
+              accessibilityRole="button"
+              accessibilityLabel="En savoir plus sur la certification de cette boutique"
+              hitSlop={8}
+            >
+              <MaterialIcons name="verified" size={24} color="#72C7FF" />
+            </Pressable>
+          )}
           style={s.profileBanner}
+          onLogoImageError={() => setAvatarFailed(true)}
         />
         <View style={s.identityCopy}>
-          <View style={s.nameRow}>
-            {isCertified && (
-              <Pressable
-                onPress={() => setCertificationOpen(true)}
-                accessibilityRole="button"
-                accessibilityLabel="En savoir plus sur la certification de cette boutique"
-                hitSlop={8}
-              >
-                <MaterialIcons name="verified" size={24} color="#2585E8" />
-              </Pressable>
-            )}
-            <Text style={[s.name, { color: themePrimary }]} numberOfLines={2}>{x.name}</Text>
-          </View>
           {isCertified && (
             <Pressable
               style={s.certificationLink}
@@ -405,8 +413,6 @@ const s = StyleSheet.create({
   page: { paddingHorizontal: 16, paddingTop: 18, paddingBottom: 32 },
   profileBanner: { marginBottom: 14, borderRadius: 18 },
   identityCopy: { minWidth: 0, gap: 4 },
-  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  name: { flex: 1, flexShrink: 1, color: '#17283A', fontSize: 21, lineHeight: 26, fontWeight: '900' },
   certificationLink: { alignSelf: 'flex-start', maxWidth: '100%' },
   certificationText: { color: '#498BC9', fontSize: 12, lineHeight: 17, fontWeight: '700' },
   ratingRow: { marginTop: 3, alignSelf: 'flex-start' },

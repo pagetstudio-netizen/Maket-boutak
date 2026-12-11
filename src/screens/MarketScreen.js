@@ -119,8 +119,8 @@ export default function MarketScreen({ navigation }) {
                     />
                     <View style={s.shopCopy}>
                       <View style={s.shopNameRow}>
-                        {shop.cert === true && <MaterialIcons name="verified" size={16} color="#248BD2" accessibilityLabel="Boutique certifiée" />}
                         <Text style={s.shopName} numberOfLines={1}>{shop.name}</Text>
+                        {shop.cert === true && <MaterialIcons name="verified" size={16} color="#248BD2" accessibilityLabel="Boutique certifiée" />}
                       </View>
                       {!!city && <Text style={s.cityText} numberOfLines={1}>{city}</Text>}
                       {!!(shop.desc || shop.description) && (
@@ -171,7 +171,7 @@ const s = StyleSheet.create({
   shopCard: { overflow: 'hidden', borderRadius: 13, borderWidth: 1, borderColor: '#EAEBEA', backgroundColor: '#FFFFFF' },
   shopBanner: { borderTopLeftRadius: 12, borderTopRightRadius: 12 },
   shopCopy: { minHeight: 82, paddingHorizontal: 9, paddingVertical: 9, gap: 3 },
-  shopNameRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  shopNameRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
   shopName: { flex: 1, minWidth: 0, color: '#25332B', fontSize: 12, lineHeight: 16, fontWeight: '800' },
   cityText: { color: '#78817B', fontSize: 10, lineHeight: 13 },
   shopDescription: { color: '#657069', fontSize: 10, lineHeight: 14, marginTop: 2 },

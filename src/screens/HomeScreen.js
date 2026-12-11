@@ -81,7 +81,7 @@ export default function HomeScreen({ navigation }) {
             <TextInput style={s.searchInput} value={q} onChangeText={setQ} placeholder="Que cherchez-vous ?" placeholderTextColor={colors.muted} returnKeyType="search" onSubmitEditing={submitSearch} accessibilityLabel="Rechercher un produit ou une boutique" />
             {!!q && <Pressable onPress={() => setQ('')} accessibilityRole="button" accessibilityLabel="Effacer la recherche"><Ionicons name="close-circle" size={19} color={colors.muted} /></Pressable>}
           </View>
-          <AccountAvatarButton user={user} onPress={goToAccount} style={s.avatar} />
+          <AccountAvatarButton user={user} onPress={goToAccount} style={s.avatar} showEmojiAvatar />
         </View>
         <Modal visible={menuOpen} transparent animationType="fade" onRequestClose={() => setMenuOpen(false)}>
           <View style={s.menuOverlay}>
