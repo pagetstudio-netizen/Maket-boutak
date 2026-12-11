@@ -392,7 +392,7 @@ const s = StyleSheet.create({
   pageHeading: { gap: 5 },
   accountTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   eyebrow: { color: '#74827B', fontSize: 9, fontWeight: '900', letterSpacing: 1.1 },
-  pageTitle: { color: colors.forest, fontSize: 23, lineHeight: 29, fontWeight: '900' },
+  pageTitle: { flex: 1, color: colors.forest, fontSize: 23, lineHeight: 29, fontWeight: '900', textAlign: 'center' },
   pageSubtitle: { color: colors.muted, fontSize: 12, lineHeight: 18 },
   availableCard: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 15, borderRadius: 18, backgroundColor: colors.forest },
   availableIcon: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.12)' },

@@ -196,6 +196,7 @@ function AppNavigation() {
           initialRouteName={initialRouteName}
           screenOptions={({ navigation, route }) => ({
             headerBackVisible: false,
+            headerTitleAlign: 'center',
             headerLeft: ({ canGoBack }) => {
               if (!canGoBack || ['SellerTransactions', 'SellerAnalytics'].includes(route.name)) return null;
               return <BackButton onPress={() => navigation.goBack()} />;

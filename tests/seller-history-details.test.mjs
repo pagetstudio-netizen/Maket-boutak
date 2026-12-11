@@ -17,6 +17,7 @@ test('seller order and transaction histories share the reference search header',
   assert.match(financeSource, /minimumFontScale=\{isTransactionTitle \? 0\.82 : undefined\}/);
   assert.match(financeSource, /isTransactionTitle && s\.transactionHeaderTitle/);
   assert.match(financeSource, /transactionHeaderTitle: \{ flexShrink: 1, minWidth: 0, fontSize: 20 \}/);
+  assert.match(financeSource, /historyTitle: \{[^}]*textAlign: 'center'/);
 });
 
 test('seller transaction history contains payments only and has no withdrawal controls', () => {

@@ -161,8 +161,9 @@ test('shop creation follows the seven-step TEKO flow and keeps physical addresse
 test('seller and client back controls share the Statistics chevron without changing forward arrows', () => {
   assert.match(backButtonSource, /name="chevron-back"/);
   assert.match(backButtonSource, /inset = true/);
-  assert.match(backButtonSource, /width: 32,\s*marginLeft: 6/);
+  assert.match(backButtonSource, /width: 32,\s*marginLeft: 10/);
   assert.match(appSource, /headerBackVisible: false/);
+  assert.match(appSource, /headerTitleAlign: 'center'/);
   assert.match(appSource, /headerLeft: \(\{ canGoBack \}\)/);
   assert.match(appSource, /\['SellerTransactions', 'SellerAnalytics'\]\.includes\(route\.name\)/);
   assert.match(analyticsSource, /<BackButton onPress=/);

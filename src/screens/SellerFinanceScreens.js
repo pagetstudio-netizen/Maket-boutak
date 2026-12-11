@@ -613,7 +613,7 @@ const s = StyleSheet.create({
   historyHeroTop: { flexDirection: 'row', alignItems: 'center', gap: 11 },
   historyHeroCopy: { flex: 1, minWidth: 0 },
   historyEyebrow: { color: '#B8D8C4', fontSize: 9, fontWeight: '900', letterSpacing: 1 },
-  historyTitle: { color: colors.white, fontSize: 19, fontWeight: '900', marginTop: 2 },
+  historyTitle: { color: colors.white, fontSize: 19, fontWeight: '900', marginTop: 2, textAlign: 'center' },
   historySearch: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 13, borderRadius: 14, borderWidth: 1, borderColor: '#527262', backgroundColor: '#294B3D' },
   historySearchInput: { flex: 1, minWidth: 0, color: colors.white, fontSize: 13, paddingVertical: 10 },
   ordersHero: { gap: 8, padding: 0, borderRadius: 0, backgroundColor: 'transparent' },

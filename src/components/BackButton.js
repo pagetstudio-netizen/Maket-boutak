@@ -33,6 +33,6 @@ const styles = {
   },
   insetLayout: {
     width: 32,
-    marginLeft: 6,
+    marginLeft: 10,
   },
 };
