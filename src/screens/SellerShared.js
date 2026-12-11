@@ -218,7 +218,6 @@ export function SellerPage({ children, navigation, active, user, shop, shops = [
               accessibilityLabel="Fermer le menu vendeur"
             />
             <Animated.View style={[s.drawerPanel, { width: drawerWidth, transform: [{ translateX: drawerX }] }]}>
-              <View style={s.drawerTopAccent} />
               <View style={s.drawerBrandBar}>
                 <Image source={require('../../assets/teko-logo.png')} style={s.drawerLogo} resizeMode="contain" accessibilityLabel="TEKO MARKET" />
                 <Pressable style={s.drawerCloseButton} onPress={closeDrawer} accessibilityRole="button" accessibilityLabel="Fermer le menu">
@@ -435,7 +434,6 @@ const s = StyleSheet.create({
   dashboardNotificationButton: { width: 43, height: 43, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
   drawerOverlay: { flex: 1, flexDirection: 'row', backgroundColor: 'rgba(18,24,21,0.38)' },
   drawerPanel: { maxWidth: 420, height: '100%', paddingBottom: 8, borderBottomRightRadius: 21, backgroundColor: colors.white, elevation: 18, shadowColor: '#101814', shadowOffset: { width: 5, height: 0 }, shadowOpacity: 0.2, shadowRadius: 15 },
-  drawerTopAccent: { height: 5, backgroundColor: '#36B56A' },
   drawerBrandBar: { minHeight: 83, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 19, paddingTop: 4, paddingBottom: 4, backgroundColor: colors.white },
   drawerLogo: { width: 170, height: 58 },
   drawerCloseButton: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 19, backgroundColor: colors.white },

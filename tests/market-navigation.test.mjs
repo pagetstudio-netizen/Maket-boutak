@@ -3,10 +3,11 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import {
   filterMarketShops,
+  getMarketSponsoredSections,
   getMarketShops,
-  splitMarketShopsAfterRows,
   splitMarketShopsBySponsored,
 } from '../src/marketShops.mjs';
+import { chunkSponsoredItems } from '../src/sponsoredCarousel.mjs';
 
 const appSource = readFileSync(new URL('../App.js', import.meta.url), 'utf8');
 const homeSource = readFileSync(new URL('../src/screens/HomeScreen.js', import.meta.url), 'utf8');
@@ -62,13 +63,24 @@ test('sponsored shops stay in their own section and never repeat in the regular 
   );
 });
 
-test('the Market list inserts its second sponsored carousel after two regular shop rows', () => {
-  const shops = Array.from({ length: 5 }, (_, index) => ({ id: `shop-${index + 1}` }));
-  const split = splitMarketShopsAfterRows(shops);
-  assert.deepEqual(split.before.map((shop) => shop.id), ['shop-1', 'shop-2', 'shop-3', 'shop-4']);
-  assert.deepEqual(split.after.map((shop) => shop.id), ['shop-5']);
-  assert.equal(split.hasTwoRows, true);
-  assert.equal(splitMarketShopsAfterRows(shops.slice(0, 3)).hasTwoRows, false);
+test('sponsored content is split into short carousels and continues after each two shop rows', () => {
+  const items = Array.from({ length: 8 }, (_, index) => ({ id: `ad-${index + 1}` }));
+  const batches = chunkSponsoredItems(items);
+  const shops = Array.from({ length: 9 }, (_, index) => ({ id: `shop-${index + 1}` }));
+  const sections = getMarketSponsoredSections(shops, batches.slice(1));
+
+  assert.deepEqual(batches.map((batch) => batch.map((item) => item.id)), [
+    ['ad-1', 'ad-2', 'ad-3'],
+    ['ad-4', 'ad-5', 'ad-6'],
+    ['ad-7', 'ad-8'],
+  ]);
+  assert.deepEqual(sections.map((section) => section.type), [
+    'regular', 'sponsored', 'regular', 'sponsored', 'regular',
+  ]);
+  assert.deepEqual(sections[0].items.map((shop) => shop.id), ['shop-1', 'shop-2', 'shop-3', 'shop-4']);
+  assert.deepEqual(sections[1].items.map((item) => item.id), ['ad-4', 'ad-5', 'ad-6']);
+  assert.deepEqual(sections[3].items.map((item) => item.id), ['ad-7', 'ad-8']);
+  assert.deepEqual(sections[4].items.map((shop) => shop.id), ['shop-9']);
 });
 
 test('Market uses a white surface, clear search, pinned filters, and a responsive two-column shop grid', () => {
@@ -91,10 +103,10 @@ test('Market uses a white surface, clear search, pinned filters, and a responsiv
   assert.match(marketScreen, /getSponsoredShopCards/);
   assert.match(marketScreen, /<SponsoredShopsSection/);
   const sponsoredSectionPositions = [...marketScreen.matchAll(/<SponsoredShopsSection/g)].map((match) => match.index);
-  const regularGridPosition = marketScreen.indexOf('renderShopGrid(shopsBeforeSecondCarousel)');
   assert.equal(sponsoredSectionPositions.length, 2);
-  assert.ok(sponsoredSectionPositions[0] < regularGridPosition && regularGridPosition < sponsoredSectionPositions[1]);
-  assert.match(marketScreen, /splitMarketShopsAfterRows/);
+  assert.match(marketScreen, /chunkSponsoredItems\(sponsoredShops\)/);
+  assert.match(marketScreen, /getMarketSponsoredSections\(regularShops, sponsoredShopBatches\.slice\(1\)\)/);
+  assert.match(marketScreen, /shops=\{sponsoredShopBatches\[0\] \|\| \[\]\}/);
   assert.match(marketScreen, /splitMarketShopsBySponsored/);
   assert.match(marketScreen, /Boutiques populaires/);
   assert.match(marketScreen, /stickyHeaderIndices=\{\[0\]\}/);

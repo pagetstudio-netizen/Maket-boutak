@@ -45,6 +45,7 @@ test('seller menu groups existing links and keeps responsive drawer sizing and r
   assert.match(source, /selected && s\.drawerItemSelected/);
   assert.match(source, /drawerOverlay:.*rgba\(18,24,21,0\.38\)/);
   assert.match(source, /drawerItemSelected: \{ backgroundColor: '#EAF4ED' \}/);
+  assert.doesNotMatch(source, /drawerTopAccent|#36B56A/);
   assert.match(source, /drawerItem: \{ minHeight: 47, flexDirection: 'row', alignItems: 'center', gap: 13, paddingHorizontal: 12, borderRadius: 12, backgroundColor: 'transparent' \}/);
   assert.match(source, /android_ripple=\{\{ color: selected \? '#D5EADC' : '#EEF1EF' \}\}/);
 });

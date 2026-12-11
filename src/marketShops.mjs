@@ -58,14 +58,23 @@ export function splitMarketShopsBySponsored(filteredShops = [], sponsoredCards =
   };
 }
 
-export function splitMarketShopsAfterRows(shops = [], { columns = 2, rows = 2 } = {}) {
-  const rowSize = Math.max(1, Math.floor(Number(columns)) || 2);
-  const rowCount = Math.max(1, Math.floor(Number(rows)) || 2);
-  const splitIndex = rowSize * rowCount;
+export function getMarketSponsoredSections(regularShops = [], sponsoredBatches = [], shopsPerGroup = 4) {
+  const groupSize = Math.max(1, Math.floor(Number(shopsPerGroup)) || 4);
+  const sections = [];
+  let sponsoredIndex = 0;
 
-  return {
-    before: shops.slice(0, splitIndex),
-    after: shops.slice(splitIndex),
-    hasTwoRows: shops.length >= splitIndex,
-  };
+  for (let start = 0; start < regularShops.length; start += groupSize) {
+    sections.push({ type: 'regular', items: regularShops.slice(start, start + groupSize) });
+    if (sponsoredIndex < sponsoredBatches.length) {
+      sections.push({ type: 'sponsored', items: sponsoredBatches[sponsoredIndex] });
+      sponsoredIndex += 1;
+    }
+  }
+
+  while (sponsoredIndex < sponsoredBatches.length) {
+    sections.push({ type: 'sponsored', items: sponsoredBatches[sponsoredIndex] });
+    sponsoredIndex += 1;
+  }
+
+  return sections;
 }

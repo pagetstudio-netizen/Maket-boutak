@@ -43,6 +43,11 @@ test('Home displays sponsored product cards as a separate horizontal section bef
   const popularProductsPosition = home.indexOf('<H t="Produits populaires"');
 
   assert.match(home, /getSponsoredProducts/);
+  assert.match(home, /chunkSponsoredItems/);
+  assert.match(home, /shops=\{sponsoredShopBatches\[0\] \|\| \[\]\}/);
+  assert.match(home, /products=\{sponsoredProductBatches\[0\] \|\| \[\]\}/);
+  assert.match(home, /sponsoredShopBatches\.slice\(1\)\.map/);
+  assert.match(home, /sponsoredProductBatches\.slice\(1\)\.map/);
   assert.ok(sponsoredProductsPosition > shopsPosition);
   assert.ok(sponsoredProductsPosition < popularProductsPosition);
   assert.match(section, /<FlatList[\s\S]*?horizontal/);

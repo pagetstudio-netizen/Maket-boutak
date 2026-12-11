@@ -12,6 +12,7 @@ import { getNextCategoryScrollOffset, isCategoryScrollAtEnd } from '../categoryS
 import { getPublicSellerProducts } from '../sellerShops.mjs';
 import { getSponsoredShopCards } from '../sponsoredShops.mjs';
 import { getSponsoredProducts } from '../sponsoredProducts.mjs';
+import { chunkSponsoredItems } from '../sponsoredCarousel.mjs';
 import SponsoredShopsSection from '../components/SponsoredShopsSection';
 import SponsoredProductsSection from '../components/SponsoredProductsSection';
 import AccountAvatarButton from '../components/AccountAvatarButton';
@@ -52,6 +53,9 @@ export default function HomeScreen({ navigation }) {
     currentShop: sv.shop,
     sellerProducts: sv.products || [],
   });
+  const sponsoredShopBatches = chunkSponsoredItems(sponsoredShops);
+  const sponsoredProductBatches = chunkSponsoredItems(sponsoredProducts);
+  const newArrivals = [...products].reverse().slice(0, 8);
   const go = (p) => navigation.navigate('Category', p);
   const submitSearch = () => go({ q: q.trim() });
   const scrollCategories = () => {
@@ -158,7 +162,7 @@ export default function HomeScreen({ navigation }) {
           ))}
         </ScrollView>
         <SponsoredShopsSection
-          shops={sponsoredShops}
+          shops={sponsoredShopBatches[0] || []}
           onOpenShop={(id) => navigation.navigate('SellerProfile', { id })}
         />
         {followedProducts.length > 0 && (
@@ -168,12 +172,23 @@ export default function HomeScreen({ navigation }) {
               ItemSeparatorComponent={() => <View style={{ width: 12 }} />} renderItem={({ item }) => <PCard p={item} w={160} />} />
           </>
         )}
-        <SponsoredProductsSection products={sponsoredProducts} />
+        <SponsoredProductsSection products={sponsoredProductBatches[0] || []} />
         <H t="Produits populaires" onPress={() => go({})} />
         <FlatList horizontal data={[...products].sort((a, b) => b.rating - a.rating).slice(0, 8)} keyExtractor={(p) => p.id} showsHorizontalScrollIndicator={false}
           ItemSeparatorComponent={() => <View style={{ width: 12 }} />} renderItem={({ item }) => <PCard p={item} w={160} />} />
         <H t="Nouveautés" onPress={() => go({})} />
-        <View style={s.grid}>{[...products].reverse().slice(0, 8).map((p) => <PCard key={p.id} p={p} w="48%" />)}</View>
+        <View style={s.grid}>{newArrivals.slice(0, 4).map((p) => <PCard key={p.id} p={p} w="48%" />)}</View>
+        {sponsoredShopBatches.slice(1).map((batch, index) => (
+          <SponsoredShopsSection
+            key={`sponsored-shops-${index + 1}`}
+            shops={batch}
+            onOpenShop={(id) => navigation.navigate('SellerProfile', { id })}
+          />
+        ))}
+        {sponsoredProductBatches.slice(1).map((batch, index) => (
+          <SponsoredProductsSection key={`sponsored-products-${index + 1}`} products={batch} />
+        ))}
+        <View style={s.grid}>{newArrivals.slice(4).map((p) => <PCard key={p.id} p={p} w="48%" />)}</View>
       </ScrollView>
     </SafeAreaView>
   );

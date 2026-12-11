@@ -17,9 +17,10 @@ import { formatShopLocations } from '../locationDisplay.mjs';
 import {
   getMarketShops,
   filterMarketShops,
-  splitMarketShopsAfterRows,
+  getMarketSponsoredSections,
   splitMarketShopsBySponsored,
 } from '../marketShops.mjs';
+import { chunkSponsoredItems } from '../sponsoredCarousel.mjs';
 import ShopBanner from '../components/ShopBanner';
 import SponsoredShopsSection from '../components/SponsoredShopsSection';
 import { getSponsoredShopCards } from '../sponsoredShops.mjs';
@@ -57,9 +58,13 @@ export default function MarketScreen({ navigation }) {
     () => splitMarketShopsBySponsored(visibleShops, sponsoredShopCards),
     [visibleShops, sponsoredShopCards],
   );
-  const { before: shopsBeforeSecondCarousel, after: shopsAfterSecondCarousel, hasTwoRows } = useMemo(
-    () => splitMarketShopsAfterRows(regularShops),
-    [regularShops],
+  const sponsoredShopBatches = useMemo(
+    () => chunkSponsoredItems(sponsoredShops),
+    [sponsoredShops],
+  );
+  const marketSections = useMemo(
+    () => getMarketSponsoredSections(regularShops, sponsoredShopBatches.slice(1)),
+    [regularShops, sponsoredShopBatches],
   );
 
   const submitSearch = () => setQuery(searchText.trim());
@@ -157,22 +162,22 @@ export default function MarketScreen({ navigation }) {
         {stickyControls}
         <View style={s.results}>
           <SponsoredShopsSection
-            shops={sponsoredShops}
+            shops={sponsoredShopBatches[0] || []}
             onOpenShop={(id) => navigation.navigate('SellerProfile', { id })}
           />
-          {regularShops.length ? (
-            <>
-              {sponsoredShops.length > 0 && <Text style={s.otherShopsTitle}>Boutiques populaires</Text>}
-              {renderShopGrid(shopsBeforeSecondCarousel)}
-              {sponsoredShops.length > 0 && hasTwoRows && (
-                <SponsoredShopsSection
-                  shops={sponsoredShops}
-                  onOpenShop={(id) => navigation.navigate('SellerProfile', { id })}
-                />
-              )}
-              {shopsAfterSecondCarousel.length > 0 && renderShopGrid(shopsAfterSecondCarousel)}
-            </>
-          ) : sponsoredShops.length === 0 ? (
+          {regularShops.length > 0 && sponsoredShops.length > 0 && (
+            <Text style={s.otherShopsTitle}>Boutiques populaires</Text>
+          )}
+          {marketSections.map((section, index) => section.type === 'sponsored' ? (
+            <SponsoredShopsSection
+              key={`sponsored-shops-${index}`}
+              shops={section.items}
+              onOpenShop={(id) => navigation.navigate('SellerProfile', { id })}
+            />
+          ) : (
+            <View key={`regular-shops-${index}`}>{renderShopGrid(section.items)}</View>
+          ))}
+          {regularShops.length === 0 && sponsoredShops.length === 0 ? (
             <View style={s.empty}>
               <View style={s.emptyMark}><Ionicons name="storefront-outline" size={28} color={colors.forest} /></View>
               <Text style={s.emptyTitle}>Aucune boutique trouvée</Text>

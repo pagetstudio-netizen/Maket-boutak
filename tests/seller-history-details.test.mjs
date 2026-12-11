@@ -25,6 +25,18 @@ test('seller transaction history contains payments only and has no withdrawal co
   assert.doesNotMatch(financeSource, /Voir mon solde|Consulter les commandes/);
 });
 
+test('SellerWallet mirrors the orders toolbar and filters real payment-history statuses', () => {
+  const walletSource = financeSource.split('export function SellerWallet({ navigation }) {')[1].split('\n}\n\nconst toolLinks')[0];
+  assert.match(walletSource, /<View style=\{s\.ordersToolbar\}>/);
+  assert.match(walletSource, /placeholder="Rechercher une transaction…"/);
+  assert.match(walletSource, /variant="orders"/);
+  assert.match(walletSource, /\['Tout', 'En attente', 'Disponible', 'À vérifier', 'Remboursé'\]/);
+  assert.match(walletSource, /paymentStatus\.label === filter/);
+  assert.match(walletSource, /Aucun paiement ne correspond à ce statut/);
+  assert.match(financeSource, /if \(!isVerifiedPayment\(order\)\) return \{ label: 'À vérifier', tone: 'pending' \}/);
+  assert.doesNotMatch(walletSource, /Annulé|Annulée/);
+});
+
 test('seller order history keeps only the search, useful filters, and order details', () => {
   assert.match(financeSource, /title="Commandes"/);
   assert.match(financeSource, /isOrdersHeader && <View style=\{s\.ordersDivider\}/);

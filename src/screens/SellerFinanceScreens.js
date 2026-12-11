@@ -73,8 +73,8 @@ function paymentMethodName(order) {
 function paymentHistoryStatus(order) {
   const raw = String(order?.paymentStatus || order?.payment?.status || '').toLowerCase();
   if (['refunded', 'reversed'].includes(raw)) return { label: 'Remboursé', tone: 'cancelled' };
-  if (String(order?.status || '').toLowerCase().includes('annul')) return { label: 'À vérifier', tone: 'cancelled' };
-  if (!isVerifiedPayment(order)) return { label: 'Non vérifié', tone: 'cancelled' };
+  if (String(order?.status || '').toLowerCase().includes('annul')) return { label: 'À vérifier', tone: 'pending' };
+  if (!isVerifiedPayment(order)) return { label: 'À vérifier', tone: 'pending' };
   return hasBuyerConfirmedReceipt(order)
     ? { label: 'Disponible', tone: 'delivered' }
     : { label: 'En attente', tone: 'pending' };
@@ -443,11 +443,16 @@ export function SellerWallet({ navigation }) {
   const productIds = useMemo(() => new Set(shopProducts.map((product) => String(product.id))), [shopProducts]);
   const sellerOrders = useMemo(() => getSellerOrders(orders, productIds), [orders, productIds]);
   const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState('Tout');
   const [selectedTransaction, setSelectedTransaction] = useState(null);
   const normalizedQuery = query.trim().toLocaleLowerCase('fr');
+  const paymentFilters = ['Tout', 'En attente', 'Disponible', 'À vérifier', 'Remboursé'];
   const transactionEntries = [...sellerOrders]
     .sort((a, b) => transactionTimestamp(b) - transactionTimestamp(a));
   const filteredTransactions = transactionEntries.filter((data) => {
+    const paymentStatus = paymentHistoryStatus(data);
+    const matchesFilter = filter === 'Tout' || paymentStatus.label === filter;
+    if (!matchesFilter) return false;
     if (!normalizedQuery) return true;
     const values = [data.id, data.status, paymentLabel(data), ...data.sellerItems.map((item) => item.p?.name)];
     return values.some((value) => String(value || '').toLocaleLowerCase('fr').includes(normalizedQuery));
@@ -455,13 +460,37 @@ export function SellerWallet({ navigation }) {
 
   return (
     <SellerPage navigation={navigation} active="wallet" safeAreaEdges={['top', 'bottom']}>
-      <HistoryHeader
-        navigation={navigation}
-        title="Historique des transactions"
-        query={query}
-        onChangeQuery={setQuery}
-        placeholder="Rechercher une transaction…"
-      />
+      <View style={s.ordersToolbar}>
+        <HistoryHeader
+          navigation={navigation}
+          title="Historique des transactions"
+          query={query}
+          onChangeQuery={setQuery}
+          placeholder="Rechercher une transaction…"
+          variant="orders"
+        />
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={s.statusFilterRow}
+          accessibilityLabel="Filtres de statut des paiements"
+        >
+          {paymentFilters.map((status) => {
+            const selected = filter === status;
+            return (
+              <Pressable
+                key={status}
+                onPress={() => setFilter(status)}
+                style={[s.statusFilter, selected && s.statusFilterSelected]}
+                accessibilityRole="button"
+                accessibilityState={{ selected }}
+              >
+                <Text style={[s.statusFilterText, selected && s.statusFilterTextSelected]}>{status}</Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      </View>
       <SellerSectionTitle>{filteredTransactions.length} paiement{filteredTransactions.length === 1 ? '' : 's'}</SellerSectionTitle>
       {filteredTransactions.length ? filteredTransactions.map((data) => {
         const paymentStatus = paymentHistoryStatus(data);
@@ -479,8 +508,12 @@ export function SellerWallet({ navigation }) {
           />
         );
       }) : <EmptyState
-        title={normalizedQuery ? 'Aucune transaction trouvée' : 'Aucune transaction'}
-        detail={normalizedQuery ? 'Essayez une autre référence ou un autre terme.' : 'Les paiements liés à vos commandes apparaîtront ici.'}
+        title={normalizedQuery ? 'Aucune transaction trouvée' : filter !== 'Tout' ? `Aucun paiement ${filter.toLocaleLowerCase('fr')}` : 'Aucune transaction'}
+        detail={normalizedQuery
+          ? 'Essayez une autre référence ou un autre terme.'
+          : filter !== 'Tout'
+            ? 'Aucun paiement ne correspond à ce statut pour le moment.'
+            : 'Les paiements liés à vos commandes apparaîtront ici.'}
       />}
       <DetailSheet
         visible={Boolean(selectedTransaction)}
