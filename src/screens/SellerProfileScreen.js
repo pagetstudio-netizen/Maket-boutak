@@ -71,11 +71,6 @@ export default function SellerProfileScreen({ route, navigation }) {
     : x?.logo?.uri || x?.logo?.image || x?.avatar || x?.photo;
   const logoIcon = typeof x?.logo === 'object' ? x.logo?.icon || 'storefront-outline' : 'storefront-outline';
   const logoColor = typeof x?.logo === 'object' ? x.logo?.color || colors.softGreen : colors.softGreen;
-  const logoUri = typeof x?.logo === 'string'
-    ? x.logo
-    : x?.logo?.uri || x?.logo?.image || x?.avatar || x?.photo;
-  const logoIcon = typeof x?.logo === 'object' ? x.logo?.icon || 'storefront-outline' : 'storefront-outline';
-  const logoColor = typeof x?.logo === 'object' ? x.logo?.color || colors.softGreen : colors.softGreen;
   const bannerUri = getShopBannerUri(x);
   const shopTheme = isOwnShop && typeof x?.theme === 'object' ? x.theme : null;
   const themePrimary = shopTheme?.primaryColor || colors.forest;
@@ -207,12 +202,6 @@ export default function SellerProfileScreen({ route, navigation }) {
           <Text style={s.description}>
             {x.desc?.trim() || 'Cette boutique n’a pas encore ajouté de description.'}
           </Text>
-          {!!x.city && (
-            <View style={s.locationRow}>
-              <Ionicons name="location-outline" size={17} color={colors.forest} />
-              <Text style={s.locationText}>{x.city}</Text>
-            </View>
-          )}
         </View>
 
         <View style={s.actionRow}>
@@ -433,8 +422,6 @@ const s = StyleSheet.create({
   descriptionBlock: { marginTop: 13, paddingHorizontal: 2 },
   blockTitle: { color: colors.black, fontSize: 14, fontWeight: '800', marginBottom: 7 },
   description: { color: '#4E565C', fontSize: 14, lineHeight: 20 },
-  locationRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 5, marginTop: 9 },
-  locationText: { flex: 1, color: colors.forest, fontSize: 12, lineHeight: 18, fontWeight: '700' },
   actionRow: { flexDirection: 'row', gap: 10, marginTop: 16 },
   actionButton: { minHeight: 46, flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 8, borderRadius: 14 },
   followButton: { backgroundColor: '#4D9EE8' },
