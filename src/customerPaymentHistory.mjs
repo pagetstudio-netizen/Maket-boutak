@@ -20,6 +20,8 @@ export function getCustomerPaymentReference(order = {}) {
 export function getCustomerPaymentStatus(order = {}) {
   const status = String(order.paymentStatus || order.payment?.status || '').toLowerCase();
   if (refundedPaymentStatuses.has(status)) return 'Remboursé';
+  if (order.refundStatus === 'manual_pending') return 'Remboursement en attente';
+  if (order.refundStatus === 'not_required' || status === 'not_due') return 'Non dû';
   if (failedPaymentStatuses.has(status)) return 'Échoué';
   if (pendingPaymentStatuses.has(status)) return 'En attente';
   if (paidPaymentStatuses.has(status)) return 'Payé';

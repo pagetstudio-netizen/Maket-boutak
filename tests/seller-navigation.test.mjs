@@ -57,7 +57,7 @@ test('seller headers show a neutral account shortcut except on analytics', () =>
   assert.match(sellerSharedSource, /sellerAccountTrigger:.*backgroundColor: 'transparent'/);
   assert.doesNotMatch(sellerScreenSource, /SellerAccountTrigger|SellerAccountWidget/);
   assert.match(financeSource, /SellerPageTitle contentStyle=\{\[s\.historyHeroTop/);
-  assert.match(withdrawalSource, /<Text style=\{styles\.dialogTitle\}>Retirer des fonds/);
+  assert.match(withdrawalSource, /<SellerSectionTitle>Compte de retrait<\/SellerSectionTitle>/);
   assert.match(analyticsSource, /showSellerAccountMenu=\{false\}/);
 });
 

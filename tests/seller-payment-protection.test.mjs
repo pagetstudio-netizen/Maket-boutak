@@ -23,17 +23,17 @@ test('checkout shows products, protection fees and final total before confirmati
   assert.match(checkoutSource, /fcfa\(payableTotal\)/);
   assert.match(checkoutSource, /deliveryFee,\s*discount,\s*protectionFee/s);
   assert.match(cartSource, /total: Math\.max\(0, subtotal - discount \+ deliveryFee \+ protectionFee\)/);
-  assert.match(checkoutSource, /Après la confirmation du paiement, le montant reste en attente chez Teko Market jusqu'à la remise de votre commande/);
+  assert.match(checkoutSource, /Après l’enregistrement, le paiement reste en attente de vérification manuelle par TEKO/);
 });
 
 test('buyer orders explain when the seller payment is held and label the action Recevoir', () => {
-  assert.match(ordersSource, /isVerifiedPayment\(order\) && !hasBuyerConfirmedReceipt\(order\)/);
-  assert.match(ordersSource, /Le montant reste en attente chez Tekomarket/);
-  assert.match(ordersSource, /<Text style=\{s\.receiptButtonText\}>Recevoir<\/Text>/);
+  assert.match(ordersSource, /tone === 'delivered' && isVerifiedPayment\(order\) && !hasBuyerConfirmedReceipt\(order\)/);
+  assert.match(ordersSource, /cliquez sur « Recevoir mon colis » pour régler le paiement au vendeur/);
+  assert.match(ordersSource, /<Text style=\{s\.receiptButtonText\}>Recevoir mon colis<\/Text>/);
 });
 
-test('seller orders show payment-received copy only after payment verification', () => {
-  assert.match(sellerOrdersSource, /function sellerPaymentMessage\(order\)[\s\S]*if \(!isVerifiedPayment\(order\)\) return null/);
+test('seller orders distinguish pending manual payment from verified payment', () => {
+  assert.match(sellerOrdersSource, /Paiement en attente de vérification manuelle par TEKO/);
   assert.match(sellerOrdersSource, /Nous avons bien reçu le paiement de vos produits/);
   assert.doesNotMatch(sellerOrdersSource, /Commande enregistrée · paiement réel non vérifié/);
 });

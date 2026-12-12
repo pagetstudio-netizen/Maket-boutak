@@ -18,6 +18,7 @@ import { hasBuyerConfirmedReceipt, isVerifiedPayment, paymentLabel, sellerNetAmo
 import { confirmAction, EmptyStateIllustration } from '../ui';
 import { SellerPage, SellerPageTitle, SellerSectionTitle } from './SellerShared';
 import { getShopProducts } from '../sellerShops.mjs';
+import { canSellerCancelOrder, getSellerOrderActionLabel } from '../orderLifecycle.mjs';
 import { BackButton } from '../components/BackButton';
 import { goBackOrNavigate } from '../navigation.mjs';
 
@@ -46,9 +47,9 @@ export function getSellerOrders(orders = [], productIds = null) {
 }
 
 function orderTone(status) {
-  const value = String(status || '').toLocaleLowerCase('fr');
-  if (value.includes('livr')) return 'delivered';
+  const value = String(status || '').toLocaleLowerCase('fr').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   if (value.includes('annul')) return 'cancelled';
+  if (value.includes('livree')) return 'delivered';
   return 'pending';
 }
 
@@ -73,7 +74,10 @@ function paymentMethodName(order) {
 function paymentHistoryStatus(order) {
   const raw = String(order?.paymentStatus || order?.payment?.status || '').toLowerCase();
   if (['refunded', 'reversed'].includes(raw)) return { label: 'Remboursé', tone: 'cancelled' };
+  if (order?.refundStatus === 'manual_pending') return { label: 'Remboursement en attente', tone: 'pending' };
+  if (order?.refundStatus === 'not_required' || raw === 'not_due') return { label: 'Non dû', tone: 'pending' };
   if (String(order?.status || '').toLowerCase().includes('annul')) return { label: 'À vérifier', tone: 'pending' };
+  if (['pending', 'processing', 'created', 'initiated', 'awaiting_payment', 'in_progress'].includes(raw)) return { label: 'En attente', tone: 'pending' };
   if (!isVerifiedPayment(order)) return { label: 'À vérifier', tone: 'pending' };
   return hasBuyerConfirmedReceipt(order)
     ? { label: 'Disponible', tone: 'delivered' }
@@ -81,7 +85,15 @@ function paymentHistoryStatus(order) {
 }
 
 function sellerPaymentMessage(order) {
-  if (!isVerifiedPayment(order)) return null;
+  if (order.refundStatus === 'manual_pending') {
+    return 'Le vendeur a annulé cette commande. Le remboursement éventuel reste à traiter manuellement par TEKO.';
+  }
+  if (order.refundStatus === 'not_required') return 'Commande annulée avant encaissement du paiement à la livraison.';
+  if (!isVerifiedPayment(order)) {
+    return order.pay === 'cash'
+      ? 'Paiement à la livraison : aucun paiement n’est confirmé pour le moment.'
+      : 'Paiement en attente de vérification manuelle par TEKO. Ne considérez pas la commande comme payée avant confirmation.';
+  }
   return hasBuyerConfirmedReceipt(order)
     ? 'La réception a été confirmée par le client. Le versement de vos produits est maintenant autorisé.'
     : 'Nous avons bien reçu le paiement de vos produits. Le montant reste en attente chez Tekomarket jusqu’à la confirmation de réception par le client.';
@@ -293,10 +305,13 @@ function OrderRow({ order, onRemind }) {
 }
 
 export function SellerTransactions({ navigation }) {
-  const { orders, sv, showActionFeedback } = useCart();
+  const { orders, sv, showActionFeedback, transitionSellerOrder, cancelSellerOrder } = useCart();
   const [filter, setFilter] = useState('Tout');
   const [query, setQuery] = useState('');
   const [selectedOrder, setSelectedOrder] = useState(null);
+  const [cancelOrderId, setCancelOrderId] = useState(null);
+  const [cancelReason, setCancelReason] = useState('');
+  const [cancelError, setCancelError] = useState('');
   const shareInProgress = useRef(false);
   const lastShareStartedAt = useRef(0);
   const shopCount = Math.max(sv.shops?.length || 0, 1);
@@ -411,7 +426,8 @@ export function SellerTransactions({ navigation }) {
             <DetailLine label="Référence" value={selectedOrder.id} />
             <DetailLine label="Date" value={displayDate(selectedOrder)} />
             <DetailLine label="État de la commande" value={selectedOrder.status || 'Enregistrée'} />
-            {isVerifiedPayment(selectedOrder) && <DetailLine label="Paiement" value={paymentLabel(selectedOrder)} />}
+            <DetailLine label="Paiement" value={paymentLabel(selectedOrder)} />
+            {selectedOrder.cancellationReason && <DetailLine label="Motif d’annulation" value={selectedOrder.cancellationReason} />}
             <Text style={s.detailSectionTitle}>Articles</Text>
             {selectedOrder.sellerItems.map((item, index) => (
               <View key={`${selectedOrder.id}-detail-${item.p?.id || index}`} style={s.detailItem}>
@@ -427,6 +443,36 @@ export function SellerTransactions({ navigation }) {
                 <Text style={s.paymentReceivedText}>{sellerPaymentMessage(selectedOrder)}</Text>
               </View>
             )}
+            {getSellerOrderActionLabel(selectedOrder.status) && (
+              <Pressable
+                style={s.orderProgressAction}
+                onPress={() => {
+                  const result = transitionSellerOrder(selectedOrder.id);
+                  if (result) setSelectedOrder(null);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={getSellerOrderActionLabel(selectedOrder.status)}
+              >
+                <Ionicons name="arrow-forward-circle-outline" size={18} color={colors.white} />
+                <Text style={s.sheetActionText}>{getSellerOrderActionLabel(selectedOrder.status)}</Text>
+              </Pressable>
+            )}
+            {canSellerCancelOrder(selectedOrder.status) && (
+              <Pressable
+                style={s.orderCancelAction}
+                onPress={() => {
+                  setCancelOrderId(selectedOrder.id);
+                  setCancelReason('');
+                  setCancelError('');
+                  setSelectedOrder(null);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={`Annuler la commande ${selectedOrder.id}`}
+              >
+                <Ionicons name="close-circle-outline" size={18} color="#A13D3D" />
+                <Text style={s.orderCancelActionText}>Annuler la commande</Text>
+              </Pressable>
+            )}
             {orderTone(selectedOrder.status) !== 'cancelled' && (
               <Pressable
                 style={s.sheetAction}
@@ -440,6 +486,60 @@ export function SellerTransactions({ navigation }) {
           </>
         )}
       </DetailSheet>
+      <Modal visible={Boolean(cancelOrderId)} transparent animationType="slide" onRequestClose={() => setCancelOrderId(null)}>
+        <View style={s.cancelOverlay}>
+          <Pressable
+            style={StyleSheet.absoluteFillObject}
+            onPress={() => setCancelOrderId(null)}
+            accessibilityRole="button"
+            accessibilityLabel="Fermer l’annulation"
+          />
+          <View style={s.cancelSheet}>
+            <View style={s.sheetHandle} />
+            <View style={s.cancelHeader}>
+              <View style={s.cancelIcon}><Ionicons name="close-circle-outline" size={22} color="#A13D3D" /></View>
+              <View style={{ flex: 1 }}>
+                <Text style={s.cancelTitle}>Annuler la commande</Text>
+                <Text style={s.cancelSubtitle}>Commande {cancelOrderId}</Text>
+              </View>
+            </View>
+            <Text style={s.cancelPrompt}>Indiquez le motif. Le client le verra dans le suivi de sa commande.</Text>
+            <TextInput
+              value={cancelReason}
+              onChangeText={(value) => { setCancelReason(value.slice(0, 500)); setCancelError(''); }}
+              placeholder="Motif obligatoire"
+              placeholderTextColor={colors.muted}
+              multiline
+              maxLength={500}
+              style={s.cancelInput}
+              accessibilityLabel="Motif obligatoire de l’annulation"
+            />
+            <Text style={s.cancelHelper}>Tout remboursement éventuel sera traité manuellement par TEKO. Aucun paiement n’est déclenché automatiquement.</Text>
+            {!!cancelError && <Text style={s.cancelError}>{cancelError}</Text>}
+            <Pressable
+              style={s.cancelConfirmAction}
+              onPress={() => {
+                if (!cancelReason.trim()) {
+                  setCancelError('Saisissez le motif avant de confirmer l’annulation.');
+                  return;
+                }
+                if (cancelSellerOrder(cancelOrderId, cancelReason)) {
+                  setCancelOrderId(null);
+                  setCancelReason('');
+                  setCancelError('');
+                }
+              }}
+              accessibilityRole="button"
+            >
+              <Ionicons name="close-circle-outline" size={18} color={colors.white} />
+              <Text style={s.cancelConfirmText}>Confirmer l’annulation</Text>
+            </Pressable>
+            <Pressable onPress={() => setCancelOrderId(null)} style={s.sheetCloseButton} accessibilityRole="button">
+              <Text style={s.sheetCloseText}>Garder la commande</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
     </SellerPage>
   );
 }
@@ -454,7 +554,7 @@ export function SellerWallet({ navigation }) {
   const [filter, setFilter] = useState('Tout');
   const [selectedTransaction, setSelectedTransaction] = useState(null);
   const normalizedQuery = query.trim().toLocaleLowerCase('fr');
-  const paymentFilters = ['Tout', 'En attente', 'Disponible', 'À vérifier', 'Remboursé'];
+  const paymentFilters = ['Tout', 'En attente', 'Remboursement en attente', 'Disponible', 'À vérifier', 'Non dû', 'Remboursé'];
   const transactionEntries = [...sellerOrders]
     .sort((a, b) => transactionTimestamp(b) - transactionTimestamp(a));
   const filteredTransactions = transactionEntries.filter((data) => {
@@ -675,6 +775,21 @@ const s = StyleSheet.create({
   detailNoticeText: { flex: 1, color: colors.forest, fontSize: 11, lineHeight: 16 },
   sheetAction: { minHeight: 45, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 4, borderRadius: 13, backgroundColor: colors.forest },
   sheetActionText: { color: colors.white, fontSize: 13, fontWeight: '800' },
+  orderProgressAction: { minHeight: 45, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 4, borderRadius: 13, backgroundColor: colors.forest },
+  orderCancelAction: { minHeight: 43, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 3, borderRadius: 13, backgroundColor: '#FFF1F1', borderWidth: 1, borderColor: '#F3D4D4' },
+  orderCancelActionText: { color: '#A13D3D', fontSize: 12, fontWeight: '900' },
+  cancelOverlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(14,27,21,0.48)' },
+  cancelSheet: { gap: 11, paddingHorizontal: 18, paddingTop: 10, paddingBottom: 26, borderTopLeftRadius: 25, borderTopRightRadius: 25, backgroundColor: colors.white },
+  cancelHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  cancelIcon: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: '#FFF1F1' },
+  cancelTitle: { color: colors.forest, fontSize: 17, fontWeight: '900' },
+  cancelSubtitle: { color: colors.muted, fontSize: 11, marginTop: 2 },
+  cancelPrompt: { color: colors.forest, fontSize: 12, lineHeight: 17, fontWeight: '700' },
+  cancelInput: { minHeight: 90, maxHeight: 150, padding: 12, borderRadius: 13, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white, color: colors.forest, fontSize: 13, textAlignVertical: 'top' },
+  cancelHelper: { color: colors.muted, fontSize: 10, lineHeight: 15 },
+  cancelError: { color: '#A13D3D', fontSize: 11, fontWeight: '800' },
+  cancelConfirmAction: { minHeight: 47, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 14, backgroundColor: '#A13D3D' },
+  cancelConfirmText: { color: colors.white, fontSize: 13, fontWeight: '900' },
   sheetCloseButton: { minHeight: 45, alignItems: 'center', justifyContent: 'center', marginTop: 8, borderRadius: 14, backgroundColor: colors.softGreen },
   sheetCloseText: { color: colors.forest, fontSize: 13, fontWeight: '900' },
   pageHeader: { gap: 4, paddingTop: 4 },

@@ -8,11 +8,13 @@ import { Btn, EmptyStateIllustration } from '../ui';
 import TrackingMap from '../components/TrackingMap';
 import { getTrackingSession } from '../trackingApi';
 import { getReadableAddressLabel } from '../locationDisplay.mjs';
+import { getCustomerPaymentStatus } from '../customerPaymentHistory.mjs';
+import { getOrderStatusProgress } from '../orderLifecycle.mjs';
 
 const steps = [
-  'Commande enregistrée',
-  'Préparation par le vendeur',
-  'En route',
+  'Commande reçue',
+  'En préparation',
+  'En livraison',
   'Livrée',
 ];
 
@@ -25,30 +27,31 @@ function normalizeStatus(status) {
 }
 
 function statusProgress(status) {
-  const value = normalizeStatus(status);
-  if (value.includes('livr')) return 3;
-  if (value.includes('route') || value.includes('prise en charge')) return 2;
-  if (value.includes('prepar')) return 1;
-  if (value.includes('confirm')) return 0;
-  return -1;
+  return getOrderStatusProgress(status);
 }
 
-function statusPresentation(status) {
+function statusPresentation(status, order = null) {
   const value = normalizeStatus(status);
   if (value.includes('annul')) {
-    return { label: 'Annulée', title: 'Commande annulée', detail: 'Cette commande a été annulée.', icon: 'close-circle', tone: 'cancelled' };
+    const reason = order?.cancellationReason ? `Motif : ${order.cancellationReason}` : 'Aucun motif communiqué.';
+    const refund = order?.refundStatus === 'manual_pending'
+      ? 'Le remboursement doit être traité manuellement par TEKO.'
+      : order?.refundStatus === 'not_required'
+        ? 'Aucun remboursement n’est dû pour un paiement à la livraison non encaissé.'
+        : 'Le paiement reste à vérifier par TEKO.';
+    return { label: 'Annulée', title: 'Commande annulée', detail: `${reason} ${refund}`, icon: 'close-circle', tone: 'cancelled' };
   }
-  if (value.includes('livr')) {
+  if (value.includes('livree')) {
     return { label: 'Livrée', title: 'Commande livrée', detail: 'La commande est indiquée comme livrée.', icon: 'checkmark-circle', tone: 'done' };
   }
-  if (value.includes('route') || value.includes('prise en charge')) {
-    return { label: 'En route', title: 'Commande en route', detail: 'La commande a été prise en charge pour la remise.', icon: 'navigate-circle-outline', tone: 'active' };
+  if (value.includes('livraison') || value.includes('route') || value.includes('prise en charge')) {
+    return { label: 'En livraison', title: 'Commande en livraison', detail: 'La commande est en cours de livraison.', icon: 'navigate-circle-outline', tone: 'active' };
   }
   if (value.includes('prepar')) {
     return { label: 'En préparation', title: 'Préparation en cours', detail: 'La boutique prépare cette commande.', icon: 'cube-outline', tone: 'active' };
   }
-  if (value.includes('confirm')) {
-    return { label: 'Enregistrée', title: 'Commande enregistrée', detail: 'La commande est sauvegardée dans l’application.', icon: 'checkmark-circle', tone: 'confirmed' };
+  if (value.includes('commande recue') || value.includes('confirm') || value.includes('enregistr')) {
+    return { label: 'Commande reçue', title: 'Commande reçue', detail: 'La commande est enregistrée et attend sa préparation par le vendeur.', icon: 'checkmark-circle', tone: 'confirmed' };
   }
   return { label: status || 'Statut non communiqué', title: 'Suivi de la commande', detail: 'Aucune mise à jour supplémentaire n’a été communiquée.', icon: 'time-outline', tone: 'pending' };
 }
@@ -66,11 +69,11 @@ export default function TrackingScreen({ route, navigation }) {
   const readableAddress = getReadableAddressLabel(order?.address);
   const selectableOrders = orders.filter((item) => {
     const value = normalizeStatus(item.status);
-    return !value.includes('livr') && !value.includes('annul');
+    return !value.includes('livree') && !value.includes('annul');
   });
   const coordinates = order?.deliveryCoordinates;
   const currentStep = order ? statusProgress(order.status) : -1;
-  const currentStatus = statusPresentation(order?.status);
+  const currentStatus = statusPresentation(order?.status, order);
   const [live, setLive] = useState(null);
 
   useEffect(() => {
@@ -150,7 +153,7 @@ export default function TrackingScreen({ route, navigation }) {
             <Text style={s.selectorNote}>Sélectionnez une commande en cours pour consulter son état et, si disponible, sa position.</Text>
           </View>
           {selectableOrders.length ? selectableOrders.map((item) => {
-            const presentation = statusPresentation(item.status);
+            const presentation = statusPresentation(item.status, item);
             return (
               <Pressable key={item.id} style={s.selectOrderCard} onPress={() => selectOrder(item)} accessibilityRole="button">
                 <View style={s.selectOrderIcon}><Ionicons name="receipt-outline" size={21} color={colors.forest} /></View>
@@ -193,6 +196,17 @@ export default function TrackingScreen({ route, navigation }) {
                 <Text style={s.statusPanelText}>{currentStatus.detail}</Text>
               </View>
               <Text style={[s.statusChip, s[`statusChip_${currentStatus.tone}`]]}>{currentStatus.label}</Text>
+            </View>
+            <View style={s.paymentPanel}>
+              <Ionicons name="card-outline" size={17} color={colors.forest} />
+              <View style={s.statusPanelCopy}>
+                <Text style={s.paymentPanelTitle}>Paiement : {getCustomerPaymentStatus(order)}</Text>
+                <Text style={s.paymentPanelText}>
+                  {order.refundStatus === 'manual_pending'
+                    ? 'Le remboursement éventuel reste à traiter manuellement par TEKO, sur le numéro utilisé pour le paiement.'
+                    : 'Le statut du paiement est distinct du statut de livraison.'}
+                </Text>
+              </View>
             </View>
           </View>
 
@@ -325,6 +339,9 @@ const s = StyleSheet.create({
   statusPanel_done: { backgroundColor: '#E8F6EE' },
   statusPanel_cancelled: { backgroundColor: '#FCEBED' },
   statusPanel_pending: { backgroundColor: colors.surface },
+  paymentPanel: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, padding: 11, borderRadius: 14, backgroundColor: colors.surface },
+  paymentPanelTitle: { color: colors.forest, fontSize: 11, fontWeight: '900' },
+  paymentPanelText: { color: colors.muted, fontSize: 10, lineHeight: 14 },
   statusPanelCopy: { flex: 1, minWidth: 0, gap: 2 },
   statusPanelTitle: { color: colors.forest, fontSize: 12, fontWeight: '900' },
   statusPanelText: { color: colors.muted, fontSize: 10, lineHeight: 14 },

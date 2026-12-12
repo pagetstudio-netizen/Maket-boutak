@@ -19,7 +19,7 @@ import {
 import { BackButton } from '../components/BackButton';
 import { goBackOrNavigate } from '../navigation.mjs';
 
-const paymentFilters = ['Tout', 'En attente', 'Payé', 'À vérifier', 'Remboursé', 'Échoué'];
+const paymentFilters = ['Tout', 'En attente', 'Remboursement en attente', 'Payé', 'À vérifier', 'Non dû', 'Remboursé', 'Échoué'];
 const paymentMethods = {
   mixx: 'Mixx by Yas',
   moov: 'Moov Money',
@@ -44,7 +44,7 @@ function paymentDate(order) {
 function paymentTone(status) {
   if (status === 'Payé') return 'paid';
   if (status === 'Remboursé' || status === 'Échoué') return 'failed';
-  if (status === 'En attente') return 'pending';
+  if (status === 'En attente' || status === 'Remboursement en attente') return 'pending';
   return 'verify';
 }
 
@@ -184,11 +184,26 @@ export function ClientTransactionsScreen({ navigation }) {
                   <PaymentRow label="Date" value={paymentDate(selectedPayment)} />
                   <PaymentRow label="Moyen de paiement" value={paymentMethod(selectedPayment)} />
                   <PaymentRow label="Statut du paiement" value={getCustomerPaymentStatus(selectedPayment)} />
+                  {selectedPayment.cancelledBy === 'seller' && (
+                    <PaymentRow label="Annulation par le vendeur" value={selectedPayment.cancellationReason || 'Motif non renseigné'} />
+                  )}
                   <PaymentRow label="Sous-total" value={fcfa(Number(selectedPayment.subtotal) || 0)} />
                   <PaymentRow label="Livraison" value={fcfa(Number(selectedPayment.deliveryFee ?? selectedPayment.fee) || 0)} />
                   <PaymentRow label="Frais de protection" value={fcfa(Number(selectedPayment.protectionFee) || 0)} />
                   <PaymentRow label="Réduction" value={fcfa(Number(selectedPayment.discount) || 0)} />
                   <PaymentRow label="Montant total" value={fcfa(getCustomerPaymentAmount(selectedPayment))} prominent />
+                  {selectedPayment.refundStatus === 'manual_pending' && (
+                    <View style={styles.manualRefundNotice}>
+                      <Ionicons name="time-outline" size={17} color="#8A6916" />
+                      <Text style={styles.manualRefundText}>Le vendeur a annulé la commande. Le remboursement doit être traité manuellement par TEKO sur le numéro utilisé pour le paiement; il n’a pas encore été exécuté.</Text>
+                    </View>
+                  )}
+                  {selectedPayment.refundStatus === 'not_required' && (
+                    <View style={styles.manualRefundNotice}>
+                      <Ionicons name="information-circle-outline" size={17} color={colors.forest} />
+                      <Text style={styles.manualRefundText}>La commande a été annulée avant l’encaissement du paiement à la livraison. Aucun remboursement n’est dû.</Text>
+                    </View>
+                  )}
                   <Pressable onPress={() => copyReference(selectedPayment)} style={styles.copyButton} accessibilityRole="button">
                     <Ionicons name="copy-outline" size={18} color={colors.white} />
                     <Text style={styles.copyButtonText}>Copier la référence</Text>
@@ -259,4 +274,6 @@ const styles = StyleSheet.create({
   detailValueProminent: { fontSize: 16, fontWeight: '900' },
   copyButton: { minHeight: 46, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 14, backgroundColor: colors.forest, marginTop: 9 },
   copyButtonText: { color: colors.white, fontSize: 12, fontWeight: '900' },
+  manualRefundNotice: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginTop: 8, padding: 11, borderRadius: 13, backgroundColor: '#FFF5DA' },
+  manualRefundText: { flex: 1, color: colors.forest, fontSize: 11, lineHeight: 16, fontWeight: '600' },
 });

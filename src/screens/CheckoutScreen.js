@@ -112,7 +112,7 @@ export default function CheckoutScreen({ navigation, route }) {
               <Text style={s.successOrderLabel}>RÉFÉRENCE DE COMMANDE</Text>
               <Text style={s.successOrderId}>{done.id}</Text>
             </View>
-            <View style={s.successStatus}><Ionicons name="checkmark-circle" size={14} color="#16844A" /><Text style={s.successStatusText}>Enregistrée</Text></View>
+             <View style={s.successStatus}><Ionicons name="checkmark-circle" size={14} color="#16844A" /><Text style={s.successStatusText}>Commande reçue</Text></View>
           </View>
           <View style={s.successDivider} />
           {(done.items || []).slice(0, 3).map((item, index) => (
@@ -132,6 +132,14 @@ export default function CheckoutScreen({ navigation, route }) {
           {doneDiscount > 0 && <View style={s.successMetaRow}><Text style={s.successMetaLabel}>Réduction</Text><Text style={s.successMetaValue}>-{fcfa(doneDiscount)}</Text></View>}
           {doneProtectionFee > 0 && <View style={s.successMetaRow}><Text style={s.successMetaLabel}>Frais de protection du paiement</Text><Text style={s.successMetaValue}>{fcfa(doneProtectionFee)}</Text></View>}
           <View style={[s.successMetaRow, s.successTotalRow]}><Text style={s.successTotalLabel}>Total de la commande</Text><Text style={s.successTotalValue}>{fcfa(done.total)}</Text></View>
+        </View>
+
+        <View style={s.paymentPendingNotice}>
+          <Ionicons name="time-outline" size={19} color="#8A6916" />
+          <View style={s.paymentPendingCopy}>
+            <Text style={s.paymentPendingTitle}>Paiement en attente de vérification</Text>
+            <Text style={s.paymentPendingText}>TEKO vérifie les règlements manuellement. Aucun paiement ni remboursement n’est exécuté automatiquement dans l’application.</Text>
+          </View>
         </View>
 
         {doneDigitalItems.length > 0 && (
@@ -187,6 +195,7 @@ export default function CheckoutScreen({ navigation, route }) {
       deliveryCoordinates,
       deliveryRequired: deliveryItems.length > 0,
       pay,
+      paymentPhone: pay === 'cash' ? '' : num.trim(),
       deliveryFee,
       discount,
       protectionFee,
@@ -245,7 +254,7 @@ export default function CheckoutScreen({ navigation, route }) {
           <Text style={s.eyebrow}>FINALISATION</Text>
           <Text style={s.pageTitle}>Paiement de la commande</Text>
           <Text style={s.pageSubtitle}>Vérifiez les articles et choisissez un moyen de paiement.</Text>
-          <Text style={s.pageProtectionText}>Après la confirmation du paiement, le montant reste en attente chez Teko Market jusqu'à la remise de votre commande.</Text>
+          <Text style={s.pageProtectionText}>Après l’enregistrement, le paiement reste en attente de vérification manuelle par TEKO.</Text>
         </View>
       </View>
       <View style={s.stepRow}>
@@ -564,6 +573,10 @@ const s = StyleSheet.create({
   successOrderId: { color: colors.forest, fontSize: 17, fontWeight: '900' },
   successStatus: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 7, paddingVertical: 5, borderRadius: 11, backgroundColor: '#E8F6EE' },
   successStatusText: { color: '#16844A', fontSize: 9, fontWeight: '800' },
+  paymentPendingNotice: { flexDirection: 'row', alignItems: 'flex-start', gap: 9, padding: 13, borderRadius: 15, backgroundColor: '#FFF5DA', borderWidth: 1, borderColor: '#F1D99B' },
+  paymentPendingCopy: { flex: 1, gap: 3 },
+  paymentPendingTitle: { color: '#806624', fontSize: 12, fontWeight: '900' },
+  paymentPendingText: { color: colors.forest, fontSize: 10, lineHeight: 15 },
   successDivider: { height: 1, backgroundColor: colors.line },
   successItemRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   successItemName: { flex: 1, color: colors.forest, fontSize: 11, fontWeight: '700' },

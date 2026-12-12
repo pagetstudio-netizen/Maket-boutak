@@ -9,6 +9,7 @@ import { fcfa } from '../demo';
 import { Btn, confirmAction, EmptyStateIllustration, Img, SelectField } from '../ui';
 import { canConfirmReceipt, getBuyerIdentity } from '../productReviews.mjs';
 import { hasBuyerConfirmedReceipt, isVerifiedPayment } from '../sellerLedger.mjs';
+import { getCustomerPaymentStatus } from '../customerPaymentHistory.mjs';
 import { useClientTabScroll } from '../clientTabScroll';
 
 const filters = ['Toutes', 'En cours', 'Livrées'];
@@ -21,10 +22,11 @@ const statusIconColors = {
 };
 
 function statusTone(status) {
-  const value = String(status || '').toLocaleLowerCase('fr');
-  if (value.includes('livr')) return 'delivered';
+  const value = String(status || '').toLocaleLowerCase('fr').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   if (value.includes('annul')) return 'cancelled';
+  if (value.includes('livree')) return 'delivered';
   if (value.includes('route') || value.includes('prise en charge')) return 'route';
+  if (value.includes('livraison')) return 'route';
   if (value.includes('prépar')) return 'preparing';
   return 'confirmed';
 }
@@ -63,6 +65,10 @@ function OrderCard({ order, buyerId, onTrack, onReport, onConfirmReceipt }) {
         <View style={s.metaDot} />
         <Text style={s.metaText}>{itemCount} article{itemCount === 1 ? '' : 's'}</Text>
       </View>
+      <View style={s.paymentState}>
+        <Ionicons name="card-outline" size={14} color={colors.muted} />
+        <Text style={s.paymentStateText}>Paiement : {getCustomerPaymentStatus(order)}</Text>
+      </View>
 
       {previewItems.map((item, index) => (
         <View key={`${order.id}-${item.p?.id || item.p?.name || index}`} style={s.productRow}>
@@ -96,10 +102,23 @@ function OrderCard({ order, buyerId, onTrack, onReport, onConfirmReceipt }) {
         </View>
       </View>
 
-      {isVerifiedPayment(order) && !hasBuyerConfirmedReceipt(order) && (
+      {tone === 'cancelled' && (
+        <View style={s.cancellationNotice}>
+          <Text style={s.cancellationTitle}>Le vendeur a annulé votre commande.</Text>
+          <Text style={s.cancellationText}>Motif : {order.cancellationReason || 'Aucun motif n’a été renseigné.'}</Text>
+          {order.refundStatus === 'manual_pending' ? (
+            <Text style={s.cancellationText}>Le remboursement doit être traité manuellement par TEKO sur le numéro utilisé pour le paiement. Il n’a pas été exécuté automatiquement.</Text>
+          ) : order.refundStatus === 'not_required' ? (
+            <Text style={s.cancellationText}>Aucun remboursement n’est dû pour un paiement à la livraison qui n’a pas été encaissé.</Text>
+          ) : (
+            <Text style={s.cancellationText}>Le statut du paiement reste à vérifier par TEKO.</Text>
+          )}
+        </View>
+      )}
+      {tone === 'delivered' && isVerifiedPayment(order) && !hasBuyerConfirmedReceipt(order) && (
         <View style={s.receiptHoldNote}>
           <Ionicons name="shield-checkmark-outline" size={17} color={colors.forest} />
-          <Text style={s.receiptHoldText}>Après la remise du colis, touchez « Recevoir » pour confirmer. Le montant reste en attente chez Tekomarket jusque-là et pourra ensuite être versé au vendeur.</Text>
+          <Text style={s.receiptHoldText}>Si vous avez reçu votre colis, cliquez sur « Recevoir mon colis » pour régler le paiement au vendeur.</Text>
         </View>
       )}
       {tone !== 'delivered' && tone !== 'cancelled' && <Pressable
@@ -118,7 +137,7 @@ function OrderCard({ order, buyerId, onTrack, onReport, onConfirmReceipt }) {
           accessibilityLabel={`Recevoir et confirmer la commande ${order.id}`}
         >
           <Ionicons name="checkmark-circle-outline" size={17} color={colors.forest} />
-          <Text style={s.receiptButtonText}>Recevoir</Text>
+          <Text style={s.receiptButtonText}>Recevoir mon colis</Text>
           <Ionicons name="chevron-forward" size={16} color={colors.forest} />
         </Pressable>
       )}
@@ -413,6 +432,8 @@ const s = StyleSheet.create({
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   metaText: { color: colors.muted, fontSize: 11 },
   metaDot: { width: 3, height: 3, borderRadius: 2, backgroundColor: colors.muted, marginHorizontal: 1 },
+  paymentState: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 2 },
+  paymentStateText: { color: colors.muted, fontSize: 10, fontWeight: '700' },
   productRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   thumb: { width: 44, height: 44, borderRadius: 11 },
   productCopy: { flex: 1, minWidth: 0, gap: 3 },
@@ -433,6 +454,9 @@ const s = StyleSheet.create({
   receiptConfirmedText: { color: '#387A4C', fontSize: 11, fontWeight: '800' },
   receiptHoldNote: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, padding: 11, borderRadius: 12, backgroundColor: colors.softGreen },
   receiptHoldText: { flex: 1, color: colors.forest, fontSize: 11, lineHeight: 16, fontWeight: '600' },
+  cancellationNotice: { gap: 5, padding: 12, borderRadius: 12, backgroundColor: '#FFF1F1', borderWidth: 1, borderColor: '#F3D4D4' },
+  cancellationTitle: { color: '#A13D3D', fontSize: 12, fontWeight: '900' },
+  cancellationText: { color: '#703F3F', fontSize: 11, lineHeight: 16 },
   reportButton: { minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, borderRadius: 12, backgroundColor: '#FFF5F4' },
   reportButtonText: { flex: 1, color: '#A13D3D', fontSize: 12, fontWeight: '800' },
   reportOverlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(13,23,18,0.5)' },

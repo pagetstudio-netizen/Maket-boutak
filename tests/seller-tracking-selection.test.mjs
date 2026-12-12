@@ -18,10 +18,10 @@ test('tracking opened without an order asks the customer to select an active ord
 });
 
 test('tracking status is based on the order, uses a light summary card, and avoids fake defaults', () => {
-  assert.match(tracking, /function statusPresentation\(status\)/);
+  assert.match(tracking, /function statusPresentation\(status, order = null\)/);
   assert.match(tracking, /Statut non communiqué/);
   assert.match(tracking, /orderCard: \{ backgroundColor: colors\.white/);
-  assert.doesNotMatch(tracking, /Commande reçue/);
+  assert.match(tracking, /'Commande reçue',\s*'En préparation',\s*'En livraison',\s*'Livrée'/);
 });
 
 test('delivery map and timeline are only shown when the order has delivery settings', () => {

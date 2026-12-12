@@ -14,8 +14,11 @@ test('order confirmation has a branded summary with its reference, items, date, 
   assert.match(checkout, /Total de la commande/);
 });
 
-test('orders stay unverified until an actual payment status is supplied', () => {
-  assert.match(cart, /paymentStatus: 'unverified'/);
+test('new orders keep payment pending until a manual verification is supplied', () => {
+  assert.match(cart, /paymentStatus: 'pending'/);
+  assert.match(cart, /status: 'Commande reçue'/);
+  assert.match(checkout, /Paiement en attente de vérification/);
+  assert.match(checkout, /paymentPhone: pay === 'cash' \? '' : num\.trim\(\)/);
   assert.doesNotMatch(checkout, /le paiement réel n’est pas encore traité dans l’application/);
 });
 

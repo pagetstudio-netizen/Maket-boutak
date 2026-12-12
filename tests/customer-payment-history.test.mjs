@@ -21,6 +21,8 @@ test('customer payment statuses distinguish pending, paid, verify, failed and re
   assert.equal(getCustomerPaymentStatus({ paymentStatus: 'unverified' }), 'À vérifier');
   assert.equal(getCustomerPaymentStatus({ paymentStatus: 'declined' }), 'Échoué');
   assert.equal(getCustomerPaymentStatus({ paymentStatus: 'refunded' }), 'Remboursé');
+  assert.equal(getCustomerPaymentStatus({ paymentStatus: 'pending', refundStatus: 'manual_pending' }), 'Remboursement en attente');
+  assert.equal(getCustomerPaymentStatus({ paymentStatus: 'not_due', refundStatus: 'not_required' }), 'Non dû');
 });
 
 test('payment history includes only the signed-in buyer and sorts newest first', () => {

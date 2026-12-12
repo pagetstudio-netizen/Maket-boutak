@@ -36,7 +36,7 @@ test('SellerWallet mirrors the orders toolbar and filters real payment-history s
   assert.match(walletSource, /<View style=\{s\.ordersToolbar\}>/);
   assert.match(walletSource, /placeholder="Rechercher une transaction…"/);
   assert.match(walletSource, /variant="orders"/);
-  assert.match(walletSource, /\['Tout', 'En attente', 'Disponible', 'À vérifier', 'Remboursé'\]/);
+  assert.match(walletSource, /\['Tout', 'En attente', 'Remboursement en attente', 'Disponible', 'À vérifier', 'Non dû', 'Remboursé'\]/);
   assert.match(walletSource, /paymentStatus\.label === filter/);
   assert.match(walletSource, /Aucun paiement ne correspond à ce statut/);
   assert.match(financeSource, /if \(!isVerifiedPayment\(order\)\) return \{ label: 'À vérifier', tone: 'pending' \}/);

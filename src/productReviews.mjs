@@ -10,8 +10,11 @@ export function getBuyerIdentity(user) {
 }
 
 export function isDeliveredOrder(order = {}) {
-  const status = String(order.status || '').toLocaleLowerCase('fr');
-  return status.includes('livr') && !status.includes('non livr') && !status.includes('annul');
+  const status = String(order.status || '')
+    .toLocaleLowerCase('fr')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+  return status.includes('livree') && !status.includes('annul');
 }
 
 export function canConfirmReceipt(order, buyerId) {

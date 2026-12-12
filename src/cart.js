@@ -5,6 +5,11 @@ import { ACTION_TOAST_DURATION_MS, isRepeatedActionResult, registerActionFeedbac
 import ActionFeedbackModal from './ActionFeedbackModal';
 import ActionFeedbackToast from './ActionFeedbackToast';
 import { canConfirmReceipt, getBuyerIdentity, getEligibleReviewOrder } from './productReviews.mjs';
+import {
+  buildSellerCancellationPatch,
+  buildSellerOrderTransitionPatch,
+  getNextSellerOrderStatus,
+} from './orderLifecycle.mjs';
 import { createUniqueShopId, getShopProducts } from './sellerShops.mjs';
 import { canPublishSellerProduct, canPublishSellerShop } from './sellerKyc.mjs';
 import { canPrepareShopCertification } from './sellerCertification.mjs';
@@ -18,6 +23,7 @@ import {
 import {
   createAdExpiryNotification,
   createOrderNotificationEvents,
+  createOrderStatusNotificationEvent,
   createReceiptNotificationEvents,
   createSellerReviewNotification,
   isNotificationVisibleToUser,
@@ -801,11 +807,13 @@ export function CartProvider({ children }) {
     const deliveryFee = Math.max(0, Number(info.deliveryFee ?? info.fee) || 0);
     const protectionFee = Math.max(0, Number(info.protectionFee) || 0);
     const id = `TK${1000 + orders.length + 1}`;
+    const createdAt = new Date().toISOString();
     const o = {
       id,
       date: new Date().toLocaleDateString('fr-FR'),
-      createdAt: new Date().toISOString(),
+      createdAt,
       ...info,
+      paymentPhone: info.pay === 'cash' ? '' : String(info.paymentPhone || '').trim(),
       paymentReference: `TekoMarket-${id}`,
       items,
       subtotal,
@@ -815,9 +823,10 @@ export function CartProvider({ children }) {
       protectionFee,
       total: Math.max(0, subtotal - discount + deliveryFee + protectionFee),
       buyerId: getBuyerIdentity(user),
-      status: 'Confirmée',
-      paymentStatus: 'unverified',
-      sellerFundsStatus: 'unverified',
+      status: 'Commande reçue',
+      statusHistory: [{ status: 'Commande reçue', at: createdAt }],
+      paymentStatus: 'pending',
+      sellerFundsStatus: 'pending',
     };
     setOrders((l) => [o, ...l]);
     setItems([]);
@@ -850,6 +859,41 @@ export function CartProvider({ children }) {
     return report;
   };
   const updateOrder = (id, patch) => setOrders((l) => l.map((o) => o.id === id ? { ...o, ...patch } : o));
+  const transitionSellerOrder = (orderId) => {
+    const order = orders.find((item) => item.id === orderId);
+    const nextStatus = getNextSellerOrderStatus(order?.status);
+    if (!order || !nextStatus) {
+      showActionFeedback('Statut non modifié', 'Cette commande ne peut plus avancer depuis son statut actuel.', 'alert-circle-outline', 'warning');
+      return false;
+    }
+    const updatedAt = new Date().toISOString();
+    const patch = buildSellerOrderTransitionPatch(order, nextStatus, updatedAt);
+    if (!patch) return false;
+    setOrders((list) => list.map((item) => item.id === orderId ? { ...item, ...patch } : item));
+    enqueueNotification(createOrderStatusNotificationEvent({ ...order, ...patch }));
+    showActionFeedback('Commande mise à jour', `La commande ${orderId} passe au statut « ${nextStatus} ».`, 'checkmark-circle-outline');
+    return nextStatus;
+  };
+  const cancelSellerOrder = (orderId, reason) => {
+    const order = orders.find((item) => item.id === orderId);
+    const cancelledAt = new Date().toISOString();
+    const patch = buildSellerCancellationPatch(order, reason, cancelledAt);
+    if (!patch) {
+      showActionFeedback('Annulation impossible', 'Indiquez le motif et vérifiez que la commande n’est pas déjà livrée ou annulée.', 'alert-circle-outline', 'error');
+      return false;
+    }
+    setOrders((list) => list.map((item) => item.id === orderId ? { ...item, ...patch } : item));
+    enqueueNotification(createOrderStatusNotificationEvent({ ...order, ...patch }));
+    showActionFeedback(
+      'Commande annulée',
+      patch.refundStatus === 'manual_pending'
+        ? 'Le remboursement éventuel reste à traiter manuellement par TEKO.'
+        : 'Aucun remboursement n’est dû pour un paiement à la livraison non encaissé.',
+      'close-circle-outline',
+      'warning',
+    );
+    return true;
+  };
   const confirmReceipt = (orderId) => {
     const order = orders.find((item) => item.id === orderId);
     if (!canConfirmReceipt(order, getBuyerIdentity(user))) {
@@ -857,7 +901,11 @@ export function CartProvider({ children }) {
       return false;
     }
     const receivedConfirmedAt = new Date().toISOString();
-    setOrders((list) => list.map((item) => item.id === orderId ? { ...item, receivedConfirmedAt } : item));
+    setOrders((list) => list.map((item) => item.id === orderId ? {
+      ...item,
+      receivedConfirmedAt,
+      sellerFundsStatus: 'available_for_manual_payout',
+    } : item));
     createReceiptNotificationEvents(order, { fallbackShopId: sv.shop?.id })
       .forEach((event) => enqueueNotification(event, { push: true }));
     enqueueNotification({
@@ -878,7 +926,7 @@ export function CartProvider({ children }) {
         createdAt: receivedConfirmedAt,
       }));
     }
-    showActionFeedback('Réception confirmée', 'Votre confirmation autorise le versement au vendeur. Vous pouvez aussi laisser un avis vérifié.', 'checkmark-circle-outline');
+    showActionFeedback('Réception confirmée', 'Votre confirmation autorise le versement manuel au vendeur. Vous pouvez aussi laisser un avis vérifié.', 'checkmark-circle-outline');
     return true;
   };
   const addProductReview = ({ orderId, productId, rating, comment = '' }) => {
@@ -908,7 +956,7 @@ export function CartProvider({ children }) {
     showActionFeedback('Avis publié', 'Votre avis est associé à une commande reçue et vérifiée.', 'star');
     return true;
   };
-  const value = { items, favs, followedShops, orders, productReviews, referralTransactions, orderReports, submitOrderReport, confirmReceipt, addProductReview, user, add, setQty, remove, toggleFav, toggleFollowShop, total, count, login, loginGoogle, register, resetPass, changePassword, logout, updateProfile, checkReferralCode, ensureReferralCode, updateReferralCode, convertReferralCoins, requestReferralWithdrawal, settings, updateSettings, placeOrder, updateOrder, sv, hasVerifiedKyc, notifs, notify, notifySellerReview, showActionFeedback, showActionModal, saveShop, updateShop, publishShop, publishProduct, unpublishProduct, selectShop, saveWithdrawalAccount, addWithdrawal, addProduct, updateProduct, deleteProduct, promote, stopAd, addCode, updateCode, removeCode };
+  const value = { items, favs, followedShops, orders, productReviews, referralTransactions, orderReports, submitOrderReport, confirmReceipt, addProductReview, user, add, setQty, remove, toggleFav, toggleFollowShop, total, count, login, loginGoogle, register, resetPass, changePassword, logout, updateProfile, checkReferralCode, ensureReferralCode, updateReferralCode, convertReferralCoins, requestReferralWithdrawal, settings, updateSettings, placeOrder, updateOrder, transitionSellerOrder, cancelSellerOrder, sv, hasVerifiedKyc, notifs, notify, notifySellerReview, showActionFeedback, showActionModal, saveShop, updateShop, publishShop, publishProduct, unpublishProduct, selectShop, saveWithdrawalAccount, addWithdrawal, addProduct, updateProduct, deleteProduct, promote, stopAd, addCode, updateCode, removeCode };
   return (
     <Ctx.Provider value={value}>
       <View style={{ flex: 1 }}>

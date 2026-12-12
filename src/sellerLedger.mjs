@@ -71,7 +71,10 @@ export function getSellerWalletSummary(orders = [], withdrawals = []) {
 export function paymentLabel(order = {}) {
   const paymentStatus = String(order.paymentStatus || order.payment?.status || '').toLowerCase();
   if (['refunded', 'reversed'].includes(paymentStatus)) return 'Paiement remboursé';
+  if (order.refundStatus === 'manual_pending') return 'Remboursement à traiter manuellement par TEKO';
+  if (order.refundStatus === 'not_required' || paymentStatus === 'not_due') return 'Aucun paiement à rembourser';
   if (String(order.status || '').toLowerCase().includes('annul')) return 'Commande annulée · paiement à vérifier';
+  if (['pending', 'processing', 'created', 'initiated', 'awaiting_payment', 'in_progress'].includes(paymentStatus)) return 'Paiement en attente de vérification manuelle';
   if (!isVerifiedPayment(order)) return 'Paiement non vérifié';
   return hasBuyerConfirmedReceipt(order)
     ? 'Disponible après réception confirmée'

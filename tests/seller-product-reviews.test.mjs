@@ -95,5 +95,5 @@ test('product detail and order screens show only verified-purchase review paths'
   assert.match(cart, /canConfirmReceipt/);
   const createOrderBlock = cart.slice(cart.indexOf('const placeOrder'), cart.indexOf('const submitOrderReport'));
   assert.ok(createOrderBlock.indexOf('...info') < createOrderBlock.indexOf('buyerId: getBuyerIdentity(user)'));
-  assert.match(createOrderBlock, /paymentStatus: 'unverified'/);
+  assert.match(createOrderBlock, /paymentStatus: 'pending'/);
 });

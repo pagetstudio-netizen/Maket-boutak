@@ -52,6 +52,24 @@ export function createReceiptNotificationEvents(order = {}, { fallbackShopId } =
   }));
 }
 
+export function createOrderStatusNotificationEvent(order = {}) {
+  const status = String(order.status || 'Commande mise à jour');
+  const isCancelled = status.toLocaleLowerCase('fr').includes('annul');
+  return {
+    type: isCancelled ? 'order_cancelled_by_seller' : 'order_status_updated',
+    category: 'order',
+    recipientRole: 'Client',
+    recipientId: order.buyerId ? String(order.buyerId) : undefined,
+    title: isCancelled ? 'Commande annulée par le vendeur' : `Commande ${status.toLocaleLowerCase('fr')}`,
+    body: isCancelled
+      ? order.refundStatus === 'not_required'
+        ? `Commande ${order.id} annulée. Motif : ${order.cancellationReason || 'non renseigné'}. Aucun remboursement n’est dû pour le paiement à la livraison non encaissé.`
+        : `Commande ${order.id} annulée. Motif : ${order.cancellationReason || 'non renseigné'}. Tout remboursement éventuel reste à traiter manuellement par TEKO.`
+      : `La commande ${order.id} est maintenant au statut « ${status} ».`,
+    icon: isCancelled ? 'close-circle-outline' : 'receipt-outline',
+  };
+}
+
 export function createSellerReviewNotification({ kind, status, shopId, campaignId } = {}) {
   const decision = String(status || '').toLowerCase();
   const isKyc = kind === 'kyc';
