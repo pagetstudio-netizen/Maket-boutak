@@ -123,3 +123,12 @@ export function normalizeShopDeliveryRates(rates = []) {
     .filter((rate) => String(rate?.area || '').trim() && String(rate?.amount ?? '').trim())
     .map((rate) => ({ area: String(rate.area).trim(), amount: Number(rate.amount) }));
 }
+
+export function getShopDeliveryDisplayInfo(shop) {
+  const rates = normalizeShopDeliveryRates(shop?.deliveryRates);
+  const areas = [...new Set([
+    ...normalizeShopDeliveryAreas(shop?.deliveryAreas),
+    ...normalizeShopDeliveryAreas(undefined, rates),
+  ])];
+  return { areas, rates };
+}

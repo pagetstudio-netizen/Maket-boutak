@@ -9,6 +9,7 @@ import { fcfa } from './demo';
 import { useCart } from './cart';
 import { openActionFeedback } from './actionFeedback';
 import { hasProductDiscount, productDiscountLabel } from './productPricing';
+import { getShopDeliveryDisplayInfo } from './sellerShopSetup.mjs';
 
 const tints = ['#19352B', '#294B3D', '#385C4C'];
 const emptyStateArt = {
@@ -321,9 +322,15 @@ export function SelectField({
 }
 export function PCard({ p, w }) {
   const nav = useNavigation();
-  const { favs, toggleFav, add } = useCart();
+  const { favs, toggleFav, add, sv } = useCart();
   const f = favs.includes(p.id);
   const image = p.images?.[0] || p.image || p.gallery?.[0];
+  const sellerShops = sv?.shops?.length ? sv.shops : sv?.shop ? [sv.shop] : [];
+  const productShop = p.seller === 'me'
+    ? sellerShops.find((shop) => String(shop.id) === String(p.shopId || sv.shop?.id))
+      || (sellerShops.length === 1 ? sellerShops[0] : null)
+    : null;
+  const shopDelivery = p.productType === 'digital' ? { areas: [], rates: [] } : getShopDeliveryDisplayInfo(productShop);
   return (
     <Pressable style={[u.card, w ? { width: w } : { flex: 1 }]} onPress={() => nav.navigate('Product', { id: p.id })}>
       <View style={u.imageFrame}>
@@ -344,6 +351,16 @@ export function PCard({ p, w }) {
       </View>
       <Text numberOfLines={1} style={{ fontWeight: '700', marginTop: 8 }}>{p.name}</Text>
       {p.rating != null && p.rating !== '' && Number.isFinite(Number(p.rating)) && <Rating r={Number(p.rating)} />}
+      {!!shopDelivery.areas.length && (
+        <View style={u.deliverySummary}>
+          <Text numberOfLines={2} style={u.deliverySummaryText}>Zones : {shopDelivery.areas.join(' · ')}</Text>
+          {!!shopDelivery.rates.length && (
+            <Text numberOfLines={2} style={u.deliverySummaryText}>
+              Livraison : {shopDelivery.rates.map(({ area, amount }) => `${area} ${amount === 0 ? 'offerte' : fcfa(amount)}`).join(' · ')}
+            </Text>
+          )}
+        </View>
+      )}
       <View style={u.pr}>
         <View><Text style={{ fontWeight: '800', fontSize: 12 }}>{fcfa(p.price)}</Text>{hasProductDiscount(p) && <Text style={u.old}>{fcfa(p.oldPrice)}</Text>}</View>
         <Pressable style={u.add} onPress={() => add(p)} accessibilityLabel="Ajouter au panier"><Ionicons name="add" size={18} color={colors.black} /></Pressable>
@@ -370,6 +387,8 @@ const u = StyleSheet.create({
   promo: { position: 'absolute', left: 6, top: 6, backgroundColor: accent.coral, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 3 }, promoT: { color: colors.white, fontSize: 11, fontWeight: '800' },
   ad: { position: 'absolute', left: 6, bottom: 6, backgroundColor: accent.gold, borderRadius: 8, paddingHorizontal: 7, paddingVertical: 2, zIndex: 2 },
   old: { color: colors.muted, fontSize: 11, textDecorationLine: 'line-through' },
+  deliverySummary: { gap: 2, marginTop: 5 },
+  deliverySummaryText: { color: colors.muted, fontSize: 9, lineHeight: 13 },
   imageFrame: { width: '100%', height: 124, borderRadius: 15, overflow: 'hidden' },
   img: { width: '100%', height: '100%', borderRadius: 15, overflow: 'hidden' },
   heart: { position: 'absolute', right: 7, top: 7, width: 34, height: 34, borderRadius: 17, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center', elevation: 2 },

@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import {
   areShopDeliveryRatesValid,
+  getShopDeliveryDisplayInfo,
   normalizeShopDeliveryAreas,
   normalizeShopDeliveryRates,
   prepareShopDeliveryRates,
@@ -53,6 +54,25 @@ test('delivery tariffs accept explicit free delivery and reject incomplete or in
     ]),
     [{ area: 'Lomé', amount: 0 }],
   );
+});
+
+test('shop delivery display preserves configured areas and only displays explicit prices', () => {
+  assert.deepEqual(getShopDeliveryDisplayInfo({
+    deliveryAreas: ['Lomé', 'Kara'],
+    deliveryRates: [
+      { area: 'Lomé', amount: 0 },
+      { area: 'Kara', amount: '' },
+    ],
+  }), {
+    areas: ['Lomé', 'Kara'],
+    rates: [{ area: 'Lomé', amount: 0 }],
+  });
+  assert.deepEqual(getShopDeliveryDisplayInfo({
+    deliveryRates: [{ area: 'Aného', amount: '900' }],
+  }), {
+    areas: ['Aného'],
+    rates: [{ area: 'Aného', amount: 900 }],
+  });
 });
 
 test('selecting a delivery area keeps the onboarding state valid and removes its tariff when deselected', () => {

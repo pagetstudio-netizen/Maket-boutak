@@ -14,6 +14,7 @@ import { DIGITAL_PRODUCT_FORMATS } from '../digitalProducts.mjs';
 import { formatShopLocations } from '../locationDisplay.mjs';
 import { getPublicSellerProducts, getShopProducts } from '../sellerShops.mjs';
 import { getShopRatingSummary } from '../shopRating.mjs';
+import { getShopDeliveryDisplayInfo } from '../sellerShopSetup.mjs';
 
 export default function ProductScreen({ route, navigation }) {
   const { sv, favs, toggleFav, add, user, orders, productReviews, addProductReview } = useCart();
@@ -78,7 +79,14 @@ export default function ProductScreen({ route, navigation }) {
   const f = favs.includes(p.id);
   const productCoupon = eligibleCouponsForProduct(sv.sellerCodes, p)[0];
   const isDigitalProduct = p.productType === 'digital';
-  const hasSellerDeliveryInfo = !isDigitalProduct && Boolean(p.deliveryTime || p.deliveryInstructions || p.deliveryFee != null);
+  const shopDelivery = isDigitalProduct ? { areas: [], rates: [] } : getShopDeliveryDisplayInfo(productShop);
+  const hasSellerDeliveryInfo = !isDigitalProduct && Boolean(
+    p.deliveryTime
+    || p.deliveryInstructions
+    || p.deliveryFee != null
+    || shopDelivery.areas.length
+    || shopDelivery.rates.length,
+  );
   return (
     <SafeAreaView edges={['bottom']} style={{ flex: 1, backgroundColor: colors.canvas }}>
       <ScrollView>
@@ -196,6 +204,12 @@ export default function ProductScreen({ route, navigation }) {
               {!!p.deliveryTime && <Text style={s.deliveryText}>Délai : {p.deliveryTime}</Text>}
               {p.deliveryFee != null && <Text style={s.deliveryText}>Frais : {Number(p.deliveryFee) === 0 ? 'offerts' : fcfa(Number(p.deliveryFee))} par article</Text>}
               {!!p.deliveryInstructions && <Text style={s.deliveryText}>{p.deliveryInstructions}</Text>}
+              {!!shopDelivery.areas.length && <Text style={s.deliveryText}>Zones desservies : {shopDelivery.areas.join(' · ')}</Text>}
+              {!!shopDelivery.rates.length && (
+                <Text style={s.deliveryText}>
+                  Tarifs par zone : {shopDelivery.rates.map(({ area, amount }) => `${area} : ${amount === 0 ? 'livraison offerte' : fcfa(amount)}`).join(' · ')}
+                </Text>
+              )}
             </View>
           )}
           <Text style={s.h}>Caractéristiques</Text>
