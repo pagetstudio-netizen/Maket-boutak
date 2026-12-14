@@ -24,7 +24,7 @@ npm run migrate
 npm start
 ```
 
-For Plesk, upload the contents of this directory as the Node.js application root and use `teko-api-server.js` as the startup file. Plesk supplies the listening `PORT`. The schema migration is additive and can be re-run; it does not drop application data.
+For Plesk, set the Node.js application root to this `server` directory, the document root to its `public` subdirectory, and the startup file to `teko-api-server.js`. If deploying the full repository, the application root is `<repository>/server`; do not use the Expo repository root. Plesk supplies the listening `PORT`. The schema migration is additive and can be re-run; it does not drop application data.
 
 Create an Admin account by first registering a normal TEKO account, then running the following command from the server console:
 
