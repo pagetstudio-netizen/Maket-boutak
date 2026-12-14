@@ -9,7 +9,8 @@
     "start": "node teko-api-server.js",
     "migrate": "node teko-api-migrate.js",
     "set-admin": "node teko-api-set-admin.js",
-    "kyc:cleanup": "node teko-api-kyc-cleanup.js"
+    "kyc:cleanup": "node teko-api-kyc-cleanup.js",
+    "certification:reminders": "node teko-api-certification-reminders.js"
   },
   "dependencies": {
     "pg": "^8.23.1"

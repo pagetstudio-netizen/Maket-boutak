@@ -37,8 +37,10 @@ export function SellerProducts({ navigation }) {
 
   return (
     <SellerPage navigation={navigation} active="more">
-      <SellerNotice title="Catalogue vendeur">
-        Les produits enregistrés ici ne sont pas encore visibles par les clients.
+      <SellerNotice title={shopIsPublic ? 'Visibilité des produits' : 'Catalogue vendeur'}>
+        {shopIsPublic
+          ? 'Utilisez le bouton de visibilité de chaque produit pour le rendre public ou privé.'
+          : 'Les produits restent privés tant que la boutique n’est pas approuvée et rendue publique.'}
       </SellerNotice>
       {!sv.shop ? (
         <View style={s.empty}>
@@ -87,7 +89,7 @@ export function SellerProducts({ navigation }) {
                 }}
                 style={s.action}
                 accessibilityRole="button"
-                accessibilityLabel={product.status === 'published' ? `Retirer ${product.name} de la boutique publique` : `Publier ${product.name}`}
+                accessibilityLabel={product.status === 'published' ? `Rendre ${product.name} privé` : `Rendre ${product.name} public`}
               >
                 <Ionicons
                   name={product.status === 'published' ? 'eye-off-outline' : 'cloud-upload-outline'}

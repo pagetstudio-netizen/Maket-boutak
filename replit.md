@@ -12,7 +12,7 @@ This is the imported React Native / Expo application. Keep its existing structur
 
 ## Current scope
 
-The Expo client uses the Plesk API for authentication, public catalog, customer cart/favorites/follows/orders/reports/reviews, seller shops/products/codes/withdrawals, seller KYC submissions, referrals, account settings, and order status changes. The API is in `server/`; it connects directly to Supabase PostgreSQL through server-only `SUPABASE_DATABASE_URL`, uses the bundled Supabase CA certificate, and keeps RLS enabled without public policies. Never expose the database URL to the mobile or web client.
+The Expo client uses the Plesk API for authentication, public catalog, customer cart/favorites/follows/orders/reports/reviews, seller shops/products/codes/withdrawals, seller KYC submissions and certification subscriptions, device push-token registration, referrals, account settings, and order status changes. The API is in `server/`; it connects directly to Supabase PostgreSQL through server-only `SUPABASE_DATABASE_URL`, uses the bundled Supabase CA certificate, and keeps RLS enabled without public policies. Never expose the database URL to the mobile or web client.
 
 The deployed API at `https://api.sendavapay.com` was verified to return a healthy database connection. The client URL defaults to this API and can be overridden with `EXPO_PUBLIC_API_BASE_URL`. Payment verification, refunds, and seller payouts remain manual. Public seller-media uploads and secure digital-product delivery are not connected. Seller KYC documents are stored privately on the API host, never on the public media host; see `server/KYC.md` for required Plesk configuration and migration steps. Administrator review APIs exist, but there is no KYC administration screen yet.
 

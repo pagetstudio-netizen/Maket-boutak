@@ -320,7 +320,7 @@ export function SelectField({
     </>
   );
 }
-export function PCard({ p, w }) {
+export function PCard({ p, w, showShopIdentity = false, shopIdentity }) {
   const nav = useNavigation();
   const { favs, toggleFav, add, sv } = useCart();
   const f = favs.includes(p.id);
@@ -330,6 +330,9 @@ export function PCard({ p, w }) {
     ? sellerShops.find((shop) => String(shop.id) === String(p.shopId || sv.shop?.id))
       || (sellerShops.length === 1 ? sellerShops[0] : null)
     : null;
+  const displayShop = shopIdentity || productShop || p.shop || null;
+  const displayShopName = displayShop?.name || p.shopName || p.sellerName || '';
+  const isCertifiedShop = displayShop?.cert === true;
   const shopDelivery = p.productType === 'digital' ? { areas: [], rates: [] } : getShopDeliveryDisplayInfo(productShop);
   return (
     <Pressable style={[u.card, w ? { width: w } : { flex: 1 }]} onPress={() => nav.navigate('Product', { id: p.id })}>
@@ -351,7 +354,14 @@ export function PCard({ p, w }) {
       </View>
       <Text numberOfLines={1} style={{ fontWeight: '700', marginTop: 8 }}>{p.name}</Text>
       {p.rating != null && p.rating !== '' && Number.isFinite(Number(p.rating)) && <Rating r={Number(p.rating)} />}
-      {!!shopDelivery.areas.length && (
+      {showShopIdentity ? (
+        !!displayShopName && (
+          <View style={u.shopIdentity} accessibilityLabel={isCertifiedShop ? `${displayShopName}, boutique certifiée` : displayShopName}>
+            <Text numberOfLines={1} style={u.shopIdentityName}>{displayShopName}</Text>
+            {isCertifiedShop && <MaterialIcons name="verified" size={16} color="#2585E8" accessibilityLabel="Boutique certifiée" />}
+          </View>
+        )
+      ) : !!shopDelivery.areas.length && (
         <View style={u.deliverySummary}>
           <Text numberOfLines={2} style={u.deliverySummaryText}>Zones : {shopDelivery.areas.join(' · ')}</Text>
           {!!shopDelivery.rates.length && (
@@ -389,6 +399,8 @@ const u = StyleSheet.create({
   old: { color: colors.muted, fontSize: 11, textDecorationLine: 'line-through' },
   deliverySummary: { gap: 2, marginTop: 5 },
   deliverySummaryText: { color: colors.muted, fontSize: 9, lineHeight: 13 },
+  shopIdentity: { minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 5 },
+  shopIdentityName: { flexShrink: 1, color: colors.muted, fontSize: 10, lineHeight: 14, fontWeight: '700' },
   imageFrame: { width: '100%', height: 124, borderRadius: 15, overflow: 'hidden' },
   img: { width: '100%', height: '100%', borderRadius: 15, overflow: 'hidden' },
   heart: { position: 'absolute', right: 7, top: 7, width: 34, height: 34, borderRadius: 17, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center', elevation: 2 },

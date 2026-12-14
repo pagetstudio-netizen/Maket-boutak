@@ -20,3 +20,9 @@ export function takeUniqueProducts(products = [], seenIds = new Set(), limit = I
   }
   return selected;
 }
+
+export function hasUnshownProducts(products = [], displayedIds = new Set()) {
+  return products.some((product) => (
+    product?.id != null && !displayedIds.has(String(product.id))
+  ));
+}

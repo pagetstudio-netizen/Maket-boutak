@@ -9,7 +9,7 @@ import { useCart } from '../cart';
 import { icons } from '../icons';
 import { PCard } from '../ui';
 import { getNextCategoryScrollOffset, isCategoryScrollAtEnd } from '../categoryScroll.mjs';
-import { getHomeProductCatalog, takeUniqueProducts } from '../homeProducts.mjs';
+import { getHomeProductCatalog, hasUnshownProducts, takeUniqueProducts } from '../homeProducts.mjs';
 import { getSponsoredShopCards } from '../sponsoredShops.mjs';
 import { getSponsoredProducts } from '../sponsoredProducts.mjs';
 import { chunkSponsoredItems } from '../sponsoredCarousel.mjs';
@@ -19,7 +19,7 @@ import AccountAvatarButton from '../components/AccountAvatarButton';
 import { useClientTabScroll } from '../clientTabScroll';
 import { customerActionRequiresAuth } from '../customerAccess.mjs';
 
-const MAX_HOME_PRODUCTS = 35;
+const MAX_HOME_PRODUCTS = 30;
 
 export default function HomeScreen({ navigation }) {
   const { user, followedShops, productReviews, catalog } = useCart();
@@ -66,6 +66,7 @@ export default function HomeScreen({ navigation }) {
     selectedProductIds,
     MAX_HOME_PRODUCTS - selectedHomeProductCount,
   );
+  const hasMoreHomeProducts = hasUnshownProducts(homeProducts, selectedProductIds);
   const go = (p) => navigation.navigate('Category', p);
   const submitSearch = () => go({ q: q.trim() });
   const scrollCategories = () => {
@@ -168,16 +169,19 @@ export default function HomeScreen({ navigation }) {
           onMomentumScrollEnd={updateCategoryScroll}
           style={s.categoryStrip}
         >
-          {categories.map((c) => (
-            <Pressable key={c.name} style={[s.categoryItem, { width: categoryItemWidth }]} onPress={() => go({ cat: c.name })}>
-              <View style={[s.categoryTile, { backgroundColor: catTint[c.name] }]}>
-                {icons[c.name]
-                  ? <Image source={icons[c.name]} style={s.categoryIcon} resizeMode="contain" />
-                  : <Ionicons name={c.icon || 'grid-outline'} size={31} color={colors.forest} />}
-              </View>
-              <Text numberOfLines={2} style={s.categoryLabel}>{c.name}</Text>
-            </Pressable>
-          ))}
+          {categories.map((c) => {
+            const categoryImage = icons[c.name];
+            return (
+              <Pressable key={c.name} style={[s.categoryItem, { width: categoryItemWidth }]} onPress={() => go({ cat: c.name })}>
+                <View style={[s.categoryTile, { backgroundColor: catTint[c.name] }]}>
+                  {categoryImage
+                    ? <Image source={categoryImage} style={s.categoryIcon} resizeMode="contain" />
+                    : <Ionicons name={c.icon || 'grid-outline'} size={31} color={colors.forest} />}
+                </View>
+                <Text numberOfLines={2} style={s.categoryLabel}>{c.name}</Text>
+              </Pressable>
+            );
+          })}
         </ScrollView>
         <SponsoredShopsSection
           shops={sponsoredShopBatches[0] || []}
@@ -194,8 +198,12 @@ export default function HomeScreen({ navigation }) {
         <H t="Produits populaires" onPress={() => go({})} />
         <FlatList horizontal data={popularProducts} keyExtractor={(p) => String(p.id)} showsHorizontalScrollIndicator={false}
           ItemSeparatorComponent={() => <View style={{ width: 12 }} />} renderItem={({ item }) => <PCard p={item} w={160} />} />
-        <H t="Autres produits" />
-        <View style={s.grid}>{remainingProducts.map((p) => <PCard key={p.id} p={p} w="48%" />)}</View>
+        {remainingProducts.length > 0 && (
+          <>
+            <H t="À découvrir" />
+            <View style={s.grid}>{remainingProducts.map((p) => <PCard key={p.id} p={p} w="48%" />)}</View>
+          </>
+        )}
         {sponsoredShopBatches.slice(1).map((batch, index) => (
           <SponsoredShopsSection
             key={`sponsored-shops-${index + 1}`}
@@ -206,14 +214,16 @@ export default function HomeScreen({ navigation }) {
         {sponsoredProductBatches.slice(1).map((batch, index) => (
           <SponsoredProductsSection key={`sponsored-products-${index + 1}`} products={batch} />
         ))}
-        <Pressable
-          style={s.marketLink}
-          onPress={() => navigation.navigate('Market')}
-          accessibilityRole="button"
-        >
-          <Text style={s.marketLinkText}>Aller sur l’onglet Market pour voir tous les produits</Text>
-          <Ionicons name="arrow-forward" size={18} color={colors.white} />
-        </Pressable>
+        {hasMoreHomeProducts && (
+          <Pressable
+            style={s.marketLink}
+            onPress={() => navigation.navigate('Market')}
+            accessibilityRole="button"
+          >
+            <Text style={s.marketLinkText}>Aller sur l’onglet Market pour voir tous les produits</Text>
+            <Ionicons name="arrow-forward" size={18} color={colors.white} />
+          </Pressable>
+        )}
       </ScrollView>
     </SafeAreaView>
   );

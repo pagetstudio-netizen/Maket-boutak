@@ -14,6 +14,7 @@ const appSource = readFileSync(new URL('../App.js', import.meta.url), 'utf8');
 const homeSource = readFileSync(new URL('../src/screens/HomeScreen.js', import.meta.url), 'utf8');
 const productSource = readFileSync(new URL('../src/screens/ProductScreen.js', import.meta.url), 'utf8');
 const marketScreen = readFileSync(new URL('../src/screens/MarketScreen.js', import.meta.url), 'utf8');
+const sharedUi = readFileSync(new URL('../src/ui.js', import.meta.url), 'utf8');
 const categoryScreen = readFileSync(new URL('../src/screens/CategoryScreen.js', import.meta.url), 'utf8');
 const sellerProfileScreen = readFileSync(new URL('../src/screens/SellerProfileScreen.js', import.meta.url), 'utf8');
 const accountAvatarButton = readFileSync(new URL('../src/components/AccountAvatarButton.js', import.meta.url), 'utf8');
@@ -92,6 +93,14 @@ test('Market filters products and retains its sponsored-shop carousels', () => {
   assert.deepEqual(filterMarketProducts(products, { query: 'cuir' }).map((item) => item.id), ['1']);
   assert.deepEqual(filterMarketProducts(products, { category: 'Alimentation' }).map((item) => item.id), ['2']);
   assert.deepEqual(filterMarketProducts(products, { query: 'cafe' }).map((item) => item.id), ['2']);
+  assert.deepEqual(
+    filterMarketProducts([
+      { id: 'mode', cat: 'Mode' },
+      { id: 'pagnes', cat: 'Pagnes' },
+      { id: 'beauty', cat: 'Beauté' },
+    ], { category: ['Mode', 'Pagnes'] }).map((item) => item.id),
+    ['mode', 'pagnes'],
+  );
   assert.match(marketScreen, /getMarketShops/);
   assert.match(marketScreen, /filterMarketShops/);
   assert.match(marketScreen, /getSponsoredShopCards/);
@@ -102,9 +111,19 @@ test('Market filters products and retains its sponsored-shop carousels', () => {
   assert.match(marketScreen, /shops=\{sponsoredShopBatches\[0\] \|\| \[\]\}/);
   assert.match(marketScreen, /splitMarketShopsBySponsored/);
   assert.match(marketScreen, /sponsoredShopBatches\.slice\(1\)\.map/);
-  assert.match(marketScreen, /filterMarketProducts\(products, \{ query, category: activeCategory \}\)/);
+  assert.match(marketScreen, /filterMarketProducts\(products, \{ query, category: activeProductCategory \}\)/);
+  assert.match(marketScreen, /const discoveryCategories = \[/);
+  assert.match(marketScreen, /label: 'Mode homme'/);
+  assert.match(marketScreen, /label: 'Animaux', filter: 'Animaux'/);
+  assert.match(marketScreen, /<ScrollView[\s\S]*?horizontal[\s\S]*?contentContainerStyle=\{s\.discoveryRow\}/);
+  assert.doesNotMatch(marketScreen, /label: 'Animaux', filter: 'Tout'/);
+  assert.match(marketScreen, /query \|\| activeCategory !== 'Tout' \|\| activeDiscoveryCategory/);
   assert.match(marketScreen, /placeholder="Rechercher un produit"/);
-  assert.match(marketScreen, /<PCard p=\{product\}/);
+  assert.match(marketScreen, /<PCard[\s\S]*?p=\{product\}[\s\S]*?showShopIdentity/);
+  assert.match(marketScreen, /marketShopsById\.get\(String\(product\.shopId/);
+  assert.match(sharedUi, /showShopIdentity = false/);
+  assert.match(sharedUi, /displayShop\?\.cert === true/);
+  assert.match(sharedUi, /MaterialIcons name="verified"/);
   assert.match(marketScreen, /Produits à découvrir/);
   assert.match(marketScreen, /stickyHeaderIndices=\{\[0\]\}/);
   assert.match(marketScreen, /<View style=\{s\.sticky\} key="controls">[\s\S]*?Rechercher[\s\S]*?<ScrollView horizontal[\s\S]*?categoryRow/);

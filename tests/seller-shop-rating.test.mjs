@@ -27,6 +27,17 @@ test('shops without verified product reviews have no star rating', () => {
   }), { rating: null, reviewCount: 0 });
 });
 
+test('hidden reviews do not contribute to public shop ratings', () => {
+  assert.deepEqual(getShopRatingSummary({
+    products: [{ id: 'p1' }],
+    productReviews: [
+      { orderId: 'o1', productId: 'p1', rating: 1, verifiedPurchase: true, isHidden: true },
+      { orderId: 'o2', productId: 'p1', rating: 5, verifiedPurchase: true, is_hidden: true },
+      { orderId: 'o3', productId: 'p1', rating: 4, verifiedPurchase: true },
+    ],
+  }), { rating: 4, reviewCount: 1 });
+});
+
 test('shop rating UI uses verified product reviews instead of saved shop scores', () => {
   const profile = readFileSync(new URL('../src/screens/SellerProfileScreen.js', import.meta.url), 'utf8');
   const product = readFileSync(new URL('../src/screens/ProductScreen.js', import.meta.url), 'utf8');

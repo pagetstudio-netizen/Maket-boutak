@@ -28,6 +28,17 @@ test('customer home has an accessible button to advance and return through categ
   assert.match(home, /Retour/);
 });
 
+test('customer home uses the old generic category icons without changing Market images', () => {
+  const market = readFileSync(new URL('../src/screens/MarketScreen.js', import.meta.url), 'utf8');
+  assert.match(home, /const categoryImage = icons\[c\.name\]/);
+  assert.doesNotMatch(home, /homeCategoryImages|market-category-|attached_assets\/.*resize_w214/);
+  assert.match(market, /discoveryCategories/);
+  assert.match(market, /market-category-personal-care\.webp/);
+  assert.match(market, /market-category-makeup\.webp/);
+  assert.match(market, /market-category-shoes\.webp/);
+  assert.match(market, /market-category-motors\.webp/);
+});
+
 test('category advance moves by one icon per press and returns only from the end', () => {
   const itemWidth = 72;
   const maxOffset = itemWidth * 4;

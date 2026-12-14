@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { View, Text, Image, Animated } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { Asset } from 'expo-asset';
-import { NavigationContainer } from '@react-navigation/native';
+import { createNavigationContainerRef, NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { initialWindowMetrics, SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -16,6 +16,12 @@ import { ClientTabScrollProvider } from './src/clientTabScroll';
 import ClientTabBar from './src/ClientTabBar';
 import { startupImageSources } from './src/startupImages';
 import { requestFirstLaunchNotificationPermission } from './src/localNotifications';
+import {
+  addRemotePushResponseListener,
+  clearLastRemotePushResponse,
+  getLastRemotePushResponse,
+} from './src/remotePushNotifications';
+import { getNotificationDestination } from './src/notificationNavigation.mjs';
 import HomeScreen from './src/screens/HomeScreen';
 import MarketScreen from './src/screens/MarketScreen';
 import CartScreen from './src/screens/CartScreen';
@@ -43,6 +49,7 @@ import CustomerAuthRequiredScreen from './src/screens/CustomerAuthRequiredScreen
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
+const navigationRef = createNavigationContainerRef();
 
 function CustomerOrdersTab(props) {
   const { user } = useCart();
@@ -201,13 +208,18 @@ const splashStyles = {
   progressFill: { height: '100%', borderRadius: 3, backgroundColor: colors.green },
 };
 function AppNavigation() {
-  const { user, updateSettings } = useCart();
+  const { user, updateSettings, registerPushDevice } = useCart();
   const initialRouteName = getAuthStartRoute(user);
   const sessionKey = user?.id ? `user-${user.id}` : 'anonymous';
+  const [pushPermissionGranted, setPushPermissionGranted] = useState(false);
+  const [readySessionKey, setReadySessionKey] = useState(null);
+  const [pendingPushResponse, setPendingPushResponse] = useState(null);
+  const handledPushResponseId = useRef(null);
   useEffect(() => {
     let active = true;
     requestFirstLaunchNotificationPermission()
       .then((permission) => {
+        if (active) setPushPermissionGranted(Boolean(permission.granted));
         if (active && !permission.granted) {
           updateSettings({ notifications: false, promotions: false }, { silent: true });
         }
@@ -217,9 +229,43 @@ function AppNavigation() {
       });
     return () => { active = false; };
   }, []);
+  useEffect(() => {
+    if (user?.id && pushPermissionGranted) void registerPushDevice();
+  }, [user?.id, pushPermissionGranted, registerPushDevice]);
+  const handlePushResponse = useCallback((response) => {
+    if (!response) return;
+    const responseId = response.notification?.request?.identifier || null;
+    if (responseId && responseId === handledPushResponseId.current) return;
+    if (responseId) handledPushResponseId.current = responseId;
+    setPendingPushResponse({
+      id: responseId,
+      data: response.notification?.request?.content?.data || {},
+    });
+    void clearLastRemotePushResponse().catch(() => {});
+  }, []);
+  useEffect(() => {
+    const subscription = addRemotePushResponseListener(handlePushResponse);
+    void getLastRemotePushResponse().then(handlePushResponse).catch(() => {});
+    return () => subscription.remove();
+  }, [handlePushResponse]);
+  useEffect(() => {
+    if (!pendingPushResponse || readySessionKey !== sessionKey || !navigationRef.isReady()) return;
+    if (!user?.id) {
+      navigationRef.navigate('Login');
+      return;
+    }
+    const destination = getNotificationDestination(pendingPushResponse.data, user);
+    navigationRef.navigate(destination.routeName);
+    setPendingPushResponse(null);
+  }, [pendingPushResponse, readySessionKey, sessionKey, user]);
   return (
     <NetworkBoundary>
-      <NavigationContainer key={sessionKey} linking={user ? linking : undefined}>
+      <NavigationContainer
+        key={sessionKey}
+        ref={navigationRef}
+        onReady={() => setReadySessionKey(sessionKey)}
+        linking={user ? linking : undefined}
+      >
         <StatusBar style="auto" />
         <Stack.Navigator
           initialRouteName={initialRouteName}

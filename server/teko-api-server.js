@@ -17,6 +17,7 @@ const {
   storeKycFiles,
 } = require('./teko-kyc');
 const { purgeRejectedKycPhotos } = require('./teko-kyc-retention');
+const { sendPushToUser } = require('./teko-api-push');
 
 const PORT = Number(process.env.PORT || process.env.TEKO_API_PORT || process.env.TRACKING_API_PORT || 3000);
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -185,8 +186,13 @@ function ensureAdmin(user) {
 }
 
 function asShop(row) {
+  const data = { ...(row.data || {}) };
+  const certificationExpiresAt = Date.parse(data.certificationExpiresAt);
+  if (data.certificationExpiresAt && Number.isFinite(certificationExpiresAt) && certificationExpiresAt <= Date.now()) {
+    data.cert = false;
+  }
   return {
-    ...(row.data || {}),
+    ...data,
     id: row.id,
     ownerId: row.owner_id,
     name: row.name,
@@ -704,7 +710,10 @@ async function handleRequest(req, res) {
     if (!existing.rowCount) throw fail(404, 'SHOP_NOT_FOUND', 'Shop not found.');
     const row = existing.rows[0];
     const currentData = row.data || {};
-    const patch = body.data && typeof body.data === 'object' ? body.data : body;
+    const sourcePatch = body.data && typeof body.data === 'object' ? body.data : body;
+    const requestedVisibility = body.visibility ?? sourcePatch.visibility;
+    const patch = { ...sourcePatch };
+    delete patch.visibility;
     const data = {
       ...currentData,
       ...patch,
@@ -714,7 +723,21 @@ async function handleRequest(req, res) {
     };
     const name = String(body.name || data.name || row.name).trim().slice(0, 120);
     const status = row.status === 'published' ? 'published' : 'draft';
-    const visibility = row.visibility === 'public' ? 'public' : 'private';
+    const visibility = requestedVisibility === undefined
+      ? (row.visibility === 'public' ? 'public' : 'private')
+      : String(requestedVisibility);
+    if (!['public', 'private'].includes(visibility)) throw fail(400, 'INVALID_SHOP_VISIBILITY', 'Shop visibility must be public or private.');
+    if (visibility === 'public') {
+      if (status !== 'published') throw fail(409, 'SHOP_REVIEW_REQUIRED', 'TEKO must approve the shop before it can be made public.');
+      const approvedKyc = user.profile?.kycStatus === 'approved'
+        || currentData.kycStatus === 'approved'
+        || (await pool.query(
+          `SELECT 1 FROM teko_seller_kyc_submissions
+            WHERE owner_id = $1 AND status = 'approved' LIMIT 1`,
+          [user.id],
+        )).rowCount > 0;
+      if (!approvedKyc) throw fail(403, 'KYC_REQUIRED', 'An approved seller identity verification is required before making the shop public.');
+    }
     const result = await pool.query(
       `UPDATE teko_shops
           SET name = $3, city = $4, status = $5, visibility = $6, data = $7::jsonb, updated_at = now()
@@ -751,6 +774,58 @@ async function handleRequest(req, res) {
     );
     return sendJson(res, 201, { product: asProduct(result.rows[0]) });
   }
+  const productVisibilityMatch = route.match(/^\/v1\/products\/([A-Za-z0-9_-]{1,100})\/visibility$/);
+  if (productVisibilityMatch && req.method === 'PATCH') {
+    ensureSeller(user);
+    const body = await readJson(req);
+    const visibility = String(body.visibility || '');
+    if (!['public', 'private'].includes(visibility)) throw fail(400, 'INVALID_PRODUCT_VISIBILITY', 'Product visibility must be public or private.');
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const existing = await client.query(
+        `SELECT p.*, s.status AS shop_status, s.visibility AS shop_visibility, s.data AS shop_data
+           FROM teko_products p
+           JOIN teko_shops s ON s.id = p.shop_id
+          WHERE p.id = $1 AND p.owner_id = $2
+          FOR UPDATE OF p, s`,
+        [productVisibilityMatch[1], user.id],
+      );
+      if (!existing.rowCount) throw fail(404, 'PRODUCT_NOT_FOUND', 'Product not found.');
+      const product = existing.rows[0];
+      let status = 'private';
+      if (visibility === 'public') {
+        if (product.shop_status !== 'published' || product.shop_visibility === 'private') {
+          throw fail(409, 'SHOP_REVIEW_REQUIRED', 'The shop must be approved and public before publishing this product.');
+        }
+        const approvedKyc = user.profile?.kycStatus === 'approved'
+          || product.shop_data?.kycStatus === 'approved'
+          || (await client.query(
+            `SELECT 1 FROM teko_seller_kyc_submissions
+              WHERE owner_id = $1 AND status = 'approved' LIMIT 1`,
+            [user.id],
+          )).rowCount > 0;
+        if (!approvedKyc) throw fail(403, 'KYC_REQUIRED', 'An approved seller identity verification is required before publishing.');
+        status = 'published';
+      }
+      const result = await client.query(
+        'UPDATE teko_products SET status = $3, updated_at = now() WHERE id = $1 AND owner_id = $2 RETURNING *',
+        [product.id, user.id, status],
+      );
+      await client.query(
+        `INSERT INTO teko_audit_events (id, actor_user_id, event_type, entity_type, entity_id, data)
+         VALUES ($1, $2, 'seller_product_visibility_changed', 'product', $3, $4::jsonb)`,
+        [`audit-${randomUUID()}`, user.id, product.id, JSON.stringify({ visibility })],
+      );
+      await client.query('COMMIT');
+      return sendJson(res, 200, { product: asProduct(result.rows[0]) });
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
   if (productMatch && ['PATCH', 'PUT'].includes(req.method)) {
     ensureSeller(user);
     const body = await readJson(req);
@@ -779,12 +854,59 @@ async function handleRequest(req, res) {
     return sendJson(res, 200, { ok: true, archivedId: result.rows[0].id });
   }
 
+  if (route === '/v1/seller/reviews' && req.method === 'GET') {
+    ensureSeller(user);
+    const shopId = String(url.searchParams.get('shopId') || '').trim();
+    if (!shopId) throw fail(400, 'SHOP_REQUIRED', 'Choose a shop to view its reviews.');
+    const shop = await pool.query(
+      'SELECT id FROM teko_shops WHERE id = $1 AND owner_id = $2 LIMIT 1',
+      [shopId, user.id],
+    );
+    if (!shop.rowCount) throw fail(404, 'SHOP_NOT_FOUND', 'Shop not found.');
+    const result = await pool.query(
+      `SELECT review.id, review.order_id, review.product_id, review.rating, review.comment,
+              review.is_hidden, review.hidden_at, review.created_at,
+              buyer.full_name AS reviewer_name, product.name AS product_name
+         FROM teko_reviews AS review
+         JOIN teko_products AS product ON product.id = review.product_id
+         JOIN teko_users AS buyer ON buyer.id = review.buyer_id
+        WHERE product.shop_id = $1
+        ORDER BY review.created_at DESC
+        LIMIT 300`,
+      [shopId],
+    );
+    return sendJson(res, 200, { reviews: result.rows });
+  }
+
+  const sellerReviewVisibilityMatch = route.match(/^\/v1\/seller\/reviews\/([A-Za-z0-9_-]{1,120})\/visibility$/);
+  if (sellerReviewVisibilityMatch && req.method === 'PATCH') {
+    ensureSeller(user);
+    const body = await readJson(req);
+    if (typeof body.hidden !== 'boolean') throw fail(400, 'INVALID_REVIEW_VISIBILITY', 'Choose whether this review should be hidden.');
+    const result = await pool.query(
+      `UPDATE teko_reviews AS review
+          SET is_hidden = $2,
+              hidden_at = CASE WHEN $2 THEN now() ELSE NULL END,
+              hidden_by = CASE WHEN $2 THEN $3 ELSE NULL END
+         FROM teko_products AS product
+         JOIN teko_shops AS shop ON shop.id = product.shop_id
+        WHERE review.id = $1
+          AND review.product_id = product.id
+          AND shop.owner_id = $3
+        RETURNING review.id, review.is_hidden, review.hidden_at`,
+      [sellerReviewVisibilityMatch[1], body.hidden, user.id],
+    );
+    if (!result.rowCount) throw fail(404, 'REVIEW_NOT_FOUND', 'Review not found for this seller.');
+    return sendJson(res, 200, { review: result.rows[0] });
+  }
+
   const reviewsMatch = route.match(/^\/v1\/products\/([A-Za-z0-9_-]{1,100})\/reviews$/);
   if (reviewsMatch && req.method === 'GET') {
     const result = await pool.query(
       `SELECT r.id, r.order_id, r.product_id, r.rating, r.comment, r.created_at, u.full_name AS reviewer_name
          FROM teko_reviews r JOIN teko_users u ON u.id = r.buyer_id
-        WHERE r.product_id = $1 ORDER BY r.created_at DESC LIMIT 200`,
+        WHERE r.product_id = $1 AND r.is_hidden = false
+        ORDER BY r.created_at DESC LIMIT 200`,
       [reviewsMatch[1]],
     );
     return sendJson(res, 200, { reviews: result.rows });
@@ -797,25 +919,62 @@ async function handleRequest(req, res) {
     const comment = String(body.comment || '').trim().slice(0, 1000);
     if (!Number.isInteger(rating) || rating < 1 || rating > 5) throw fail(400, 'INVALID_RATING', 'Choose a rating from 1 to 5.');
     const eligible = await pool.query(
-      `SELECT 1 FROM teko_orders o
+      `SELECT oi.seller_id, oi.shop_id, p.name AS product_name
+         FROM teko_orders o
         JOIN teko_order_items oi ON oi.order_id = o.id
+        JOIN teko_products p ON p.id = oi.product_id
        WHERE o.id = $1 AND o.buyer_id = $2 AND oi.product_id = $3
          AND o.status = 'Livrée' AND o.payment_status = 'paid' AND o.received_confirmed_at IS NOT NULL
-       LIMIT 1`,
+        LIMIT 1`,
       [orderId, user.id, reviewsMatch[1]],
     );
     if (!eligible.rowCount) throw fail(403, 'REVIEW_NOT_ELIGIBLE', 'A verified, delivered order with confirmed receipt is required.');
+    const client = await pool.connect();
     try {
-      const result = await pool.query(
+      await client.query('BEGIN');
+      const result = await client.query(
         `INSERT INTO teko_reviews (id, order_id, product_id, buyer_id, rating, comment)
          VALUES ($1, $2, $3, $4, $5, $6)
          RETURNING id, order_id, product_id, rating, comment, created_at`,
         [`review-${randomUUID()}`, orderId, reviewsMatch[1], user.id, rating, comment],
       );
+      const seller = eligible.rows[0];
+      const notificationData = {
+        type: 'seller_product_review',
+        route: 'SellerReviews',
+        shopId: seller.shop_id,
+        productId: reviewsMatch[1],
+        reviewId: result.rows[0].id,
+        rating,
+        icon: 'star-outline',
+      };
+      const notificationTitle = 'Nouvel avis client';
+      const notificationBody = `Un acheteur a laissé un avis de ${rating}/5 pour « ${seller.product_name} ».`;
+      await client.query(
+        `INSERT INTO teko_notifications (id, user_id, category, title, body, data)
+         VALUES ($1, $2, 'reviews', $3, $4, $5::jsonb)`,
+        [
+          `notification-review-${result.rows[0].id}`,
+          seller.seller_id,
+          notificationTitle,
+          notificationBody,
+          JSON.stringify(notificationData),
+        ],
+      );
+      await client.query('COMMIT');
+      await sendPushToUser(pool, seller.seller_id, {
+        title: notificationTitle,
+        body: notificationBody,
+        channelId: 'teko-notifications',
+        data: notificationData,
+      }).catch(() => {});
       return sendJson(res, 201, { review: { ...result.rows[0], reviewer_name: user.full_name } });
     } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
       if (error.code === '23505') throw fail(409, 'REVIEW_ALREADY_EXISTS', 'This order already has a review for the product.');
       throw error;
+    } finally {
+      client.release();
     }
   }
 
@@ -2005,11 +2164,149 @@ async function handleRequest(req, res) {
     );
     return sendJson(res, 200, { notifications: result.rows });
   }
+  if (route === '/v1/me/push-token' && (req.method === 'POST' || req.method === 'DELETE')) {
+    ensureAuth(user);
+    const body = await readJson(req);
+    const token = String(body.token || '').trim();
+    if (!/^(ExpoPushToken|ExponentPushToken)\[[A-Za-z0-9_-]{8,200}\]$/.test(token)) {
+      throw fail(400, 'INVALID_PUSH_TOKEN', 'Expo push token is invalid.');
+    }
+    if (req.method === 'POST') {
+      const platform = String(body.platform || '');
+      if (!['ios', 'android'].includes(platform)) throw fail(400, 'INVALID_PUSH_PLATFORM', 'Unsupported push platform.');
+      await pool.query(
+        `INSERT INTO teko_push_tokens (token, user_id, platform, enabled)
+         VALUES ($1, $2, $3, true)
+         ON CONFLICT (token) DO UPDATE
+           SET user_id = EXCLUDED.user_id, platform = EXCLUDED.platform, enabled = true, updated_at = now()`,
+        [token, user.id, platform],
+      );
+      return sendJson(res, 200, { ok: true });
+    }
+    await pool.query('DELETE FROM teko_push_tokens WHERE token = $1 AND user_id = $2', [token, user.id]);
+    return sendJson(res, 200, { ok: true });
+  }
   const notificationReadMatch = route.match(/^\/v1\/notifications\/([A-Za-z0-9_-]{1,100})\/read$/);
   if (notificationReadMatch && req.method === 'POST') {
     ensureAuth(user);
     await pool.query('UPDATE teko_notifications SET read_at = now() WHERE id = $1 AND user_id = $2', [notificationReadMatch[1], user.id]);
     return sendJson(res, 200, { ok: true });
+  }
+
+  if (route === '/v1/seller/certification-subscriptions' && req.method === 'GET') {
+    ensureSeller(user);
+    const shopId = String(url.searchParams.get('shopId') || '').trim();
+    if (!shopId) throw fail(400, 'SHOP_REQUIRED', 'Choose a shop.');
+    const shop = await pool.query('SELECT id FROM teko_shops WHERE id = $1 AND owner_id = $2', [shopId, user.id]);
+    if (!shop.rowCount) throw fail(404, 'SHOP_NOT_FOUND', 'Shop not found.');
+    const result = await pool.query(
+      `SELECT id, owner_id, shop_id, amount_xof,
+              CASE WHEN status = 'active' AND expires_at <= now() THEN 'expired' ELSE status END AS status,
+              payment_status, payment_method, payment_reference, starts_at, expires_at, created_at, updated_at
+         FROM teko_seller_certification_subscriptions
+        WHERE owner_id = $1 AND shop_id = $2
+        ORDER BY created_at DESC
+        LIMIT 100`,
+      [user.id, shopId],
+    );
+    const subscriptions = result.rows;
+    return sendJson(res, 200, {
+      monthlyFeeXof: 5000,
+      paymentAvailable: false,
+      subscriptions,
+      active: subscriptions.find((subscription) => subscription.status === 'active') || null,
+      pending: subscriptions.find((subscription) => subscription.status === 'pending_payment') || null,
+    });
+  }
+  if (route === '/v1/seller/certification-subscriptions' && req.method === 'POST') {
+    ensureSeller(user);
+    const body = await readJson(req);
+    const shopId = String(body.shopId || '').trim();
+    if (!shopId) throw fail(400, 'SHOP_REQUIRED', 'Choose a shop.');
+    const shop = await pool.query(
+      `SELECT s.id, COUNT(p.id)::int AS product_count
+         FROM teko_shops AS s
+         LEFT JOIN teko_products AS p ON p.shop_id = s.id
+        WHERE s.id = $1 AND s.owner_id = $2
+        GROUP BY s.id`,
+      [shopId, user.id],
+    );
+    if (!shop.rowCount) throw fail(404, 'SHOP_NOT_FOUND', 'Shop not found.');
+    if (Number(shop.rows[0].product_count) < 3) {
+      throw fail(409, 'CERTIFICATION_PRODUCTS_REQUIRED', 'At least three products are required.');
+    }
+    const kyc = await pool.query(
+      `SELECT id
+         FROM teko_seller_kyc_submissions
+        WHERE owner_id = $1 AND status = 'approved'
+        ORDER BY reviewed_at DESC NULLS LAST
+        LIMIT 1`,
+      [user.id],
+    );
+    if (!kyc.rowCount) throw fail(403, 'CERTIFICATION_KYC_REQUIRED', 'Approved seller identity verification is required.');
+
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const lockedShop = await client.query(
+        'SELECT id FROM teko_shops WHERE id = $1 AND owner_id = $2 FOR UPDATE',
+        [shopId, user.id],
+      );
+      if (!lockedShop.rowCount) throw fail(404, 'SHOP_NOT_FOUND', 'Shop not found.');
+      const pending = await client.query(
+        `SELECT id, owner_id, shop_id, amount_xof, status, payment_status, payment_reference, starts_at, expires_at, created_at
+           FROM teko_seller_certification_subscriptions
+          WHERE shop_id = $1 AND status = 'pending_payment'
+          LIMIT 1
+          FOR UPDATE`,
+        [shopId],
+      );
+      if (pending.rowCount) {
+        await client.query('COMMIT');
+        return sendJson(res, 200, { subscription: pending.rows[0], monthlyFeeXof: 5000, paymentAvailable: false });
+      }
+
+      const id = `certsub-${randomUUID()}`;
+      const paymentReference = `TKT${randomBytes(6).toString('hex').toUpperCase()}`;
+      const created = await client.query(
+        `INSERT INTO teko_seller_certification_subscriptions
+           (id, owner_id, shop_id, amount_xof, status, payment_status, payment_reference, data)
+         VALUES ($1, $2, $3, 5000, 'pending_payment', 'pending', $4, $5::jsonb)
+         ON CONFLICT (shop_id) WHERE status = 'pending_payment' DO NOTHING
+         RETURNING id, owner_id, shop_id, amount_xof, status, payment_status, payment_reference, starts_at, expires_at, created_at`,
+        [id, user.id, shopId, paymentReference, JSON.stringify({ periodMonths: 1 })],
+      );
+      if (!created.rowCount) {
+        const current = await client.query(
+          `SELECT id, owner_id, shop_id, amount_xof, status, payment_status, payment_reference, starts_at, expires_at, created_at
+             FROM teko_seller_certification_subscriptions
+            WHERE shop_id = $1 AND status = 'pending_payment'
+            LIMIT 1
+            FOR UPDATE`,
+          [shopId],
+        );
+        if (!current.rowCount) throw fail(409, 'SUBSCRIPTION_CREATE_CONFLICT', 'The subscription could not be prepared.');
+        await client.query('COMMIT');
+        return sendJson(res, 200, { subscription: current.rows[0], monthlyFeeXof: 5000, paymentAvailable: false });
+      }
+      await client.query(
+        `INSERT INTO teko_notifications (id, user_id, category, title, body, data)
+         VALUES ($1, $2, 'certification', 'Abonnement préparé', $3, $4::jsonb)`,
+        [
+          `notification-cert-${id}`,
+          user.id,
+          'Le paiement de 5 000 F CFA par mois sera disponible après la connexion des opérateurs.',
+          JSON.stringify({ subscriptionId: id, shopId, status: 'pending_payment' }),
+        ],
+      );
+      await client.query('COMMIT');
+      return sendJson(res, 201, { subscription: created.rows[0], monthlyFeeXof: 5000, paymentAvailable: false });
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw error;
+    } finally {
+      client.release();
+    }
   }
 
   if (route === '/v1/reports' && req.method === 'POST') {

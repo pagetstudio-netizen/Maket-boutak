@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useLayoutEffect, useRef, useState } from 'react';
+import React, { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Animated, Image, Linking, Modal, ScrollView, Text, TextInput, View, StyleSheet, useWindowDimensions } from 'react-native';
 import { Pressable } from '../TekoPressable';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -42,6 +42,34 @@ const nativeHeaderRoutes = new Set([
   'SellerTools',
 ]);
 const SellerAccountContext = createContext({ enabled: false, open: () => {} });
+
+function shopLogoUri(shop) {
+  const logo = shop?.logo;
+  const source = typeof logo === 'string'
+    ? logo
+    : logo?.uri || logo?.image || shop?.avatar || shop?.photo;
+  if (typeof source === 'string') return source;
+  return typeof source?.uri === 'string' ? source.uri : '';
+}
+
+function ShopLogo({ shop, style, iconSize = 20 }) {
+  const uri = shopLogoUri(shop);
+  const [imageFailed, setImageFailed] = useState(false);
+  useEffect(() => setImageFailed(false), [uri]);
+  return (
+    <View style={[style, { backgroundColor: shop?.logo?.color || colors.softGreen, overflow: 'hidden' }]}>
+      {uri && !imageFailed
+        ? <Image
+          source={{ uri }}
+          style={s.shopLogoImage}
+          resizeMode="cover"
+          onError={() => setImageFailed(true)}
+          accessibilityLabel={`Logo de la boutique ${shop?.name || ''}`}
+        />
+        : <Ionicons name={shop?.logo?.icon || 'storefront-outline'} size={iconSize} color={colors.forest} />}
+    </View>
+  );
+}
 
 export function SellerPage({ children, navigation, active, user, shop, shops = [], onSelectShop, onAddShop, header, footer, pageBackground = colors.white, safeAreaEdges, showSellerAccountMenu = true }) {
   const { width } = useWindowDimensions();
@@ -116,9 +144,7 @@ export function SellerPage({ children, navigation, active, user, shop, shops = [
             accessibilityRole="button"
             accessibilityLabel="Choisir une boutique"
           >
-            <View style={[s.shopPickerIcon, { backgroundColor: shop?.logo?.color || colors.softGreen }]}>
-              <Ionicons name={shop?.logo?.icon || 'storefront'} size={18} color={colors.forest} />
-            </View>
+            <ShopLogo shop={shop} style={s.shopPickerIcon} iconSize={18} />
             <View style={s.dashboardHeaderCopy}>
               <Text style={s.dashboardEyebrow}>{shop ? 'BOUTIQUE ACTIVE' : 'ESPACE VENDEUR'}</Text>
               <Text style={s.dashboardHeaderTitle} numberOfLines={1}>{shop?.name || 'Créer une boutique'}</Text>
@@ -223,9 +249,7 @@ export function SellerPage({ children, navigation, active, user, shop, shops = [
                 </Pressable>
               </View>
               <View style={s.drawerShopCard}>
-                <View style={[s.drawerMark, { backgroundColor: shop?.logo?.color || colors.softGreen }]}>
-                  <Ionicons name={shop?.logo?.icon || 'storefront-outline'} size={21} color={colors.forest} />
-                </View>
+                <ShopLogo shop={shop} style={s.drawerMark} iconSize={21} />
                 <View style={s.drawerHeadingCopy}>
                   <Text style={s.drawerEyebrow}>{shop ? 'BOUTIQUE ACTIVE' : 'ESPACE VENDEUR'}</Text>
                   <Text style={s.drawerTitle} numberOfLines={1}>{shop?.name || user?.name || 'Espace vendeur'}</Text>
@@ -307,9 +331,7 @@ export function SellerPage({ children, navigation, active, user, shop, shops = [
                       accessibilityRole="button"
                       accessibilityState={{ selected }}
                     >
-                      <View style={[s.shopOptionIcon, { backgroundColor: item.logo?.color || colors.softGreen }]}>
-                        <Ionicons name={item.logo?.icon || 'storefront'} size={19} color={colors.forest} />
-                      </View>
+                      <ShopLogo shop={item} style={s.shopOptionIcon} iconSize={19} />
                       <View style={s.shopOptionCopy}>
                         <Text style={s.shopOptionName} numberOfLines={1}>{item.name}</Text>
                         <Text style={s.shopOptionMeta} numberOfLines={1}>{item.city || 'Boutique TEKO'}</Text>
@@ -425,6 +447,7 @@ const s = StyleSheet.create({
   dashboardMenuButton: { width: 43, height: 43, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
   shopPickerButton: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 43, paddingHorizontal: 9, borderRadius: 15, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
   shopPickerIcon: { width: 31, height: 31, alignItems: 'center', justifyContent: 'center', borderRadius: 11 },
+  shopLogoImage: { width: '100%', height: '100%' },
   dashboardHeaderCopy: { flex: 1, minWidth: 0, gap: 2 },
   dashboardEyebrow: { color: colors.muted, fontSize: 8, fontWeight: '900', letterSpacing: 0.7 },
   dashboardHeaderTitle: { color: colors.forest, fontSize: 12, fontWeight: '900' },

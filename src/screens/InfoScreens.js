@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react';
-import { View, Text, TextInput, FlatList, ScrollView, Switch, StyleSheet, Platform, Linking } from 'react-native';
+import React, { useCallback, useEffect, useState } from 'react';
+import { View, Text, TextInput, FlatList, ScrollView, Switch, StyleSheet, Platform, Linking, RefreshControl } from 'react-native';
 import { Pressable } from '../TekoPressable';
 import { Ionicons } from '@expo/vector-icons';
+import { useFocusEffect } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors } from '../theme';
 import { products, fcfa } from '../demo';
@@ -12,6 +13,8 @@ import { BackButton } from '../components/BackButton';
 import { goBackOrNavigate } from '../navigation.mjs';
 import { requestLocalNotificationPermission } from '../localNotifications';
 import { isNotificationVisibleToUser } from '../notificationEvents.mjs';
+import { formatNotificationTimestamp } from '../notificationPresentation.mjs';
+import { getNotificationDestination } from '../notificationNavigation.mjs';
 
 const Empty = ({ icon, t }) => <View style={s.c}><Ionicons name={icon} size={60} color={colors.muted} /><Text style={{ color: colors.muted, marginTop: 10 }}>{t}</Text></View>;
 const Top = ({ t, children }) => <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.canvas }}><Text style={s.h1}>{t}</Text>{children}</SafeAreaView>;
@@ -68,27 +71,54 @@ export function FavoritesScreen({ navigation }) {
 
 export { OrdersScreen } from './OrdersScreen';
 
-export function NotificationsScreen() {
-  const { notifs, user, sv } = useCart();
+export function NotificationsScreen({ navigation }) {
+  const { notifs, user, sv, refreshNotifications, markNotificationRead } = useCart();
+  const [refreshing, setRefreshing] = useState(false);
   const visibleNotifications = notifs.filter((notification) => (
     isNotificationVisibleToUser(notification, user, sv.shop?.id)
   ));
+  const refresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await refreshNotifications();
+    } finally {
+      setRefreshing(false);
+    }
+  }, [refreshNotifications]);
+  useFocusEffect(useCallback(() => {
+    void refresh();
+  }, [refresh]));
   return (
     <ScrollView
       style={s.notificationsRoot}
       contentContainerStyle={s.notificationsContent}
       showsVerticalScrollIndicator={false}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.forest} colors={[colors.forest]} />}
     >
       {visibleNotifications.map((notification) => (
-        <View key={notification.id} style={s.notificationCard} accessibilityRole="summary">
-          <View style={s.notificationIcon}>
+        <Pressable
+          key={notification.id}
+          style={[s.notificationCard, !notification.read && s.notificationCardUnread]}
+          onPress={() => {
+            void markNotificationRead(notification.id);
+            const destination = getNotificationDestination(notification.data, user);
+            if (destination.routeName !== 'Notifications') navigation.navigate(destination.routeName);
+          }}
+          accessibilityRole="button"
+          accessibilityLabel={`${notification.title || notification.t}. ${notification.body || notification.m}`}
+        >
+          <View style={[s.notificationIcon, !notification.read && s.notificationIconUnread]}>
             <Ionicons name={notification.icon || 'notifications-outline'} size={23} color={colors.forest} />
           </View>
           <View style={s.notificationCopy}>
-            <Text style={s.notificationTitle}>{notification.title || notification.t}</Text>
+            <View style={s.notificationHeading}>
+              <Text style={s.notificationTitle}>{notification.title || notification.t}</Text>
+              {!notification.read && <View style={s.notificationUnreadDot} accessibilityLabel="Non lue" />}
+            </View>
             <Text style={s.notificationBody}>{notification.body || notification.m}</Text>
+            <Text style={s.notificationTime}>{formatNotificationTimestamp(notification.createdAt || notification.created_at)}</Text>
           </View>
-        </View>
+        </Pressable>
       ))}
       {visibleNotifications.length === 0 && (
         <View style={s.notificationsEmpty}>
@@ -200,10 +230,6 @@ export function SettingsScreen({ navigation }) {
             <View style={s.settingsCopy}><Text style={s.settingsTitle}>Langue</Text><Text style={s.settingsHelp}>Langue de l’application</Text></View>
             <Text style={s.settingsValue}>Français</Text>
           </View>
-        </View>
-        <View style={s.localNotice}>
-          <Ionicons name="information-circle-outline" size={18} color={colors.forest} />
-          <Text style={s.localNoticeText}>Les alertes locales arrivent sur cet appareil. L’envoi vers un autre téléphone attend la connexion du backend TEKO.</Text>
         </View>
         {!!permissionMessage && <View style={s.permissionNotice}>
           <Text accessibilityLiveRegion="polite" style={s.permissionMessage}>{permissionMessage}</Text>
@@ -501,11 +527,16 @@ export function LegalInfoScreen({ route, navigation }) {
 const s = StyleSheet.create({
   notificationsRoot: { flex: 1, backgroundColor: colors.white },
   notificationsContent: { paddingHorizontal: 16, paddingTop: 14, paddingBottom: 28, gap: 12 },
-  notificationCard: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, padding: 15, borderRadius: 18, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E8ECE9', shadowColor: '#19372B', shadowOpacity: 0.035, shadowRadius: 7, shadowOffset: { width: 0, height: 2 }, elevation: 1 },
-  notificationIcon: { width: 42, height: 42, flexShrink: 0, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: '#EEF5F0' },
-  notificationCopy: { flex: 1, minWidth: 0, gap: 4, paddingTop: 1 },
-  notificationTitle: { color: '#1F2823', fontSize: 14, lineHeight: 19, fontWeight: '800' },
-  notificationBody: { color: '#737C76', fontSize: 13, lineHeight: 19 },
+  notificationCard: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, padding: 15, borderRadius: 18, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E8ECE9' },
+  notificationCardUnread: { backgroundColor: '#F4F8F4', borderColor: '#B9D8B9' },
+  notificationIcon: { width: 44, height: 44, flexShrink: 0, alignItems: 'center', justifyContent: 'center', borderRadius: 15, backgroundColor: '#EEF2EF' },
+  notificationIconUnread: { backgroundColor: '#E0F0D9' },
+  notificationCopy: { flex: 1, minWidth: 0, gap: 5, paddingTop: 1 },
+  notificationHeading: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+  notificationTitle: { flex: 1, color: '#1F2823', fontSize: 14, lineHeight: 19, fontWeight: '800' },
+  notificationUnreadDot: { width: 9, height: 9, marginTop: 5, borderRadius: 5, backgroundColor: colors.green },
+  notificationBody: { color: '#58635C', fontSize: 13, lineHeight: 19 },
+  notificationTime: { color: '#89918B', fontSize: 11, lineHeight: 15, fontWeight: '600' },
   notificationsEmpty: { alignItems: 'center', gap: 7, paddingHorizontal: 24, paddingVertical: 44 },
   notificationsEmptyIcon: { width: 58, height: 58, alignItems: 'center', justifyContent: 'center', marginBottom: 5, borderRadius: 20, backgroundColor: '#EEF5F0' },
   notificationsEmptyTitle: { color: colors.forest, fontSize: 16, fontWeight: '800' },
@@ -572,8 +603,6 @@ const s = StyleSheet.create({
   settingHelp: { color: colors.muted, fontSize: 12, lineHeight: 17 },
   settingValue: { color: colors.forest, fontSize: 13, fontWeight: '700' },
   settingDivider: { height: 1, backgroundColor: colors.line, marginLeft: 49 },
-  localNotice: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, backgroundColor: colors.softGreen, borderRadius: 14, padding: 13, marginTop: 4, marginBottom: 14 },
-  localNoticeText: { flex: 1, color: colors.forest, fontSize: 12, lineHeight: 18 },
   permissionNotice: { backgroundColor: '#FFF4D6', borderRadius: 14, padding: 13, marginBottom: 14, gap: 8 },
   permissionMessage: { color: '#6E4B00', fontSize: 12, lineHeight: 18 },
   permissionLink: { color: colors.forest, fontSize: 12, fontWeight: '800', textDecorationLine: 'underline' },

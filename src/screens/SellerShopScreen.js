@@ -39,8 +39,10 @@ const storeCategoryOptions = [
 ];
 
 export function SellerShop({ navigation, route }) {
-  const { sv, saveShop, user, hasVerifiedKyc, showActionModal } = useCart();
+  const { sv, saveShop, updateShop, user, hasVerifiedKyc, showActionModal } = useCart();
   const shop = route?.params?.createNew ? null : sv.shop;
+  const shopIsPublished = shop?.status === 'published';
+  const shopIsPublic = shopIsPublished && shop.visibility !== 'private';
   const [name, setName] = useState(shop?.name || '');
   const [description, setDescription] = useState(shop?.description || shop?.desc || '');
   const [phone, setPhone] = useState(shop?.phone || user?.phone || '');
@@ -245,6 +247,10 @@ export function SellerShop({ navigation, route }) {
         );
       }, 300);
     }
+  };
+  const toggleShopVisibility = () => {
+    if (!shopIsPublished) return;
+    void updateShop({ visibility: shopIsPublic ? 'private' : 'public' });
   };
 
   const continueStep = () => {
@@ -628,6 +634,34 @@ export function SellerShop({ navigation, route }) {
         </View>
       )}
     >
+      {shop && (
+        <View style={s.visibilityCard}>
+          <View style={s.visibilityHeading}>
+            <Ionicons name={shopIsPublished ? (shopIsPublic ? 'eye-outline' : 'eye-off-outline') : 'time-outline'} size={21} color={shopIsPublic ? colors.green : colors.muted} />
+            <View style={s.visibilityCopy}>
+              <Text style={s.visibilityTitle}>
+                {!shopIsPublished ? 'Boutique en attente de validation' : shopIsPublic ? 'Boutique publique' : 'Boutique privée'}
+              </Text>
+              <Text style={s.visibilityText}>
+                {!shopIsPublished
+                  ? 'La boutique restera privée jusqu’à son approbation par TEKO.'
+                  : shopIsPublic
+                    ? 'Vos produits publics sont visibles par les clients.'
+                    : 'Votre boutique et ses produits sont masqués aux clients.'}
+              </Text>
+            </View>
+          </View>
+          {shopIsPublished && (
+            <Btn
+              light
+              tone="blue"
+              t={shopIsPublic ? 'Passer la boutique en privé' : 'Rendre la boutique publique'}
+              icon={shopIsPublic ? 'eye-off-outline' : 'eye-outline'}
+              onPress={toggleShopVisibility}
+            />
+          )}
+        </View>
+      )}
       <View style={s.wizardMeta}>
         <View style={s.metaRow}>
           <Text style={s.eyebrow}>{shop ? 'MODIFIER LA BOUTIQUE' : 'CRÉATION DE LA BOUTIQUE'}</Text>
@@ -659,6 +693,11 @@ export function SellerShop({ navigation, route }) {
 }
 
 const s = StyleSheet.create({
+  visibilityCard: { gap: 12, padding: 14, borderRadius: 17, backgroundColor: '#F5F8F5', borderWidth: 1, borderColor: '#DCE9DF' },
+  visibilityHeading: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+  visibilityCopy: { flex: 1, gap: 4 },
+  visibilityTitle: { color: colors.forest, fontSize: 13, fontWeight: '900' },
+  visibilityText: { color: colors.muted, fontSize: 11, lineHeight: 16 },
   wizardMeta: { gap: 10 },
   metaRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   eyebrow: { color: colors.muted, fontSize: 9, fontWeight: '900', letterSpacing: 0.9 },

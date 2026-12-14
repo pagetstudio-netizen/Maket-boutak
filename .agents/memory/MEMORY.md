@@ -25,8 +25,9 @@
 - [Login screen corner radius](login-screen-layout.md) — keep a clearly rounded transition from the dark header to the white login form.
 - [Home sponsored products](home-sponsored-products.md) — show seller-sponsored product cards horizontally in the middle of Home, separate from sponsored shops.
 - [Seller transaction history](seller-transaction-history.md) — match the seller orders screen’s layout without changing that screen; filter using real payment states.
+- [Seller certification subscription](seller-certification-subscription.md) — charge 5,000 F CFA monthly; activate only after confirmed payment, remind at five and two days, and remove the badge at expiry.
 - [Home product cap and Market link](home-product-catalog.md) — show at most 35 unique product cards on Home and link to Market for the full catalog.
-- [Notifications before backend](notifications-before-backend.md) — keep local alerts honest; remote delivery and review decisions require backend events.
+- [Notification delivery](notification-delivery.md) — show persisted account notifications from the API; keep local device alerts distinct from cross-device push.
 - [Startup splash loading](startup-splash-loading.md) — progress should reflect image preloading and finish before the app opens, not run as a timer-only animation.
 - [Customer payment history](customer-payment-history.md) — show only the signed-in customer’s order payments, with TekoMarket-prefixed references and shareable transaction details.
 - [Order and transaction references](order-transaction-references.md) — display TKOE order and TKT transaction references without year segments; preserve internal IDs.

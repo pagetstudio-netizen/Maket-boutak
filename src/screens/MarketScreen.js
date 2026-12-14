@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Image,
   ScrollView,
   StyleSheet,
   Text,
@@ -28,6 +29,24 @@ import { filterMarketProducts } from '../marketProducts.mjs';
 
 const allCategories = ['Tout', ...categories.map((item) => item.name)];
 
+const discoveryCategories = [
+  { label: 'Mode homme', filter: ['Mode', 'Pagnes'], image: require('../../attached_assets/2e9bfe13ce9cecfbfad8010b843651f6@resize_w214_nl_1797283615301.webp') },
+  { label: 'Mobiles & gadgets', filter: 'Électronique', image: require('../../attached_assets/b3ae45e4ea16d61f0f6cf98ed623bb67@resize_w214_nl_1797283615462.webp') },
+  { label: 'Accessoires mobiles', filter: 'Électronique', image: require('../../attached_assets/9f2080fe651867bceb3a4d0f474247b3@resize_w214_nl_1797283615492.webp') },
+  { label: 'Divertissement maison', filter: 'Électronique', image: require('../../attached_assets/f88a53eadc71460a50ba49316235a5a5@resize_w214_nl_1797283615534.webp') },
+  { label: 'Mode femme', filter: ['Mode', 'Pagnes'], image: require('../../attached_assets/372cf1ccdb799772760d819408df35ba@resize_w214_nl_(1)_1797283615646.webp') },
+  { label: 'Santé & soins personnels', filter: 'Beauté', image: require('../../assets/market-category-personal-care.webp') },
+  { label: 'Maquillage & parfums', filter: 'Beauté', image: require('../../assets/market-category-makeup.webp') },
+  { label: 'Électroménager', filter: 'Maison', image: require('../../attached_assets/d31d29d2f160baeb7592964cd9090a52@resize_w214_nl_1797283615554.webp') },
+  { label: 'Accessoires femme', filter: ['Mode', 'Pagnes'], image: require('../../attached_assets/9ab43516f83df1b1bc400edf56bccac7@resize_w214_nl_1797283615736.webp') },
+  { label: 'Chaussures femme', filter: ['Mode', 'Pagnes'], image: require('../../assets/market-category-shoes.webp') },
+  { label: 'Animaux', filter: 'Animaux', image: require('../../attached_assets/e5b8744b3e1839a74a0fb37ae03fd525@resize_w214_nl_1797283615714.webp') },
+  { label: 'Audio', filter: 'Électronique', image: require('../../attached_assets/a116f9d1bba1320f6af1da6ea8163ffe@resize_w214_nl_1797283615695.webp') },
+  { label: 'Auto & motos', filter: 'Auto & motos', image: require('../../assets/market-category-motors.webp') },
+  { label: 'Loisirs & papeterie', filter: 'Loisirs & papeterie', image: require('../../attached_assets/a737581aaa07e6297b43da92b4734e94@resize_w214_nl_1797283615664.webp') },
+  { label: 'Jeux vidéo', filter: ['Produits digitaux', 'Électronique'], image: require('../../attached_assets/0e6683c898fca05fbb5297fa271367dc@resize_w214_nl_1797283615680.webp') },
+];
+
 export default function MarketScreen({ navigation }) {
   const { catalog, productReviews } = useCart();
   const { width } = useWindowDimensions();
@@ -35,13 +54,20 @@ export default function MarketScreen({ navigation }) {
   const [query, setQuery] = useState('');
   const [searchText, setSearchText] = useState('');
   const [activeCategory, setActiveCategory] = useState('Tout');
+  const [activeDiscoveryCategory, setActiveDiscoveryCategory] = useState(null);
+  const selectedDiscoveryCategory = discoveryCategories.find((category) => category.label === activeDiscoveryCategory);
+  const activeProductCategory = selectedDiscoveryCategory?.filter || activeCategory;
   const products = useMemo(
     () => getHomeProductCatalog(catalog.products || [], []),
     [catalog.products],
   );
+  const marketShopsById = useMemo(
+    () => new Map((catalog.shops || []).map((shop) => [String(shop.id), shop])),
+    [catalog.shops],
+  );
   const visibleProducts = useMemo(
-    () => filterMarketProducts(products, { query, category: activeCategory }),
-    [products, query, activeCategory],
+    () => filterMarketProducts(products, { query, category: activeProductCategory }),
+    [products, query, activeProductCategory],
   );
   const shopList = useMemo(() => getMarketShops({
     demoSellers: [],
@@ -90,11 +116,11 @@ export default function MarketScreen({ navigation }) {
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.categoryRow}>
         {allCategories.map((name, index) => {
-          const selected = activeCategory === name;
+          const selected = !activeDiscoveryCategory && activeCategory === name;
           return (
             <Pressable
               key={`${name}-${index}`}
-              onPress={() => setActiveCategory(name)}
+              onPress={() => { setActiveCategory(name); setActiveDiscoveryCategory(null); }}
               style={[s.categoryChip, selected && s.categoryChipActive]}
               accessibilityRole="button"
               accessibilityState={{ selected }}
@@ -119,6 +145,42 @@ export default function MarketScreen({ navigation }) {
       >
         {stickyControls}
         <View style={s.results}>
+          <View style={s.discovery}>
+            <View style={s.discoveryHeading}>
+              <Text style={s.discoveryTitle}>Catégories</Text>
+              <Text style={s.discoveryHint}>Défiler</Text>
+            </View>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={s.discoveryRow}
+              accessibilityLabel="Catégories à découvrir"
+            >
+              {discoveryCategories.map((category) => {
+                const selected = activeDiscoveryCategory === category.label;
+                return (
+                  <Pressable
+                    key={category.label}
+                    onPress={() => {
+                      setActiveCategory('Tout');
+                      setActiveDiscoveryCategory(category.label);
+                    }}
+                    style={s.discoveryTile}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected }}
+                    accessibilityLabel={`Filtrer par ${category.label}`}
+                  >
+                    <View style={[s.discoveryImageWrap, selected && s.discoveryImageWrapActive]}>
+                      <Image source={category.image} style={s.discoveryImage} resizeMode="contain" />
+                    </View>
+                    <Text style={[s.discoveryLabel, selected && s.discoveryLabelActive]} numberOfLines={2}>
+                      {category.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          </View>
           <SponsoredShopsSection
             shops={sponsoredShopBatches[0] || []}
             onOpenShop={(id) => navigation.navigate('SellerProfile', { id })}
@@ -131,7 +193,11 @@ export default function MarketScreen({ navigation }) {
             <View style={s.productGrid}>
               {visibleProducts.map((product) => (
                 <View key={String(product.id)} style={[s.productCell, { width: (width - 44) / 2 }]}>
-                  <PCard p={product} />
+                  <PCard
+                    p={product}
+                    showShopIdentity
+                    shopIdentity={marketShopsById.get(String(product.shopId || product.shop?.id || '')) || product.shop}
+                  />
                 </View>
               ))}
             </View>
@@ -148,9 +214,9 @@ export default function MarketScreen({ navigation }) {
               <View style={s.emptyMark}><Ionicons name="cube-outline" size={28} color={colors.forest} /></View>
               <Text style={s.emptyTitle}>Aucun produit trouvé</Text>
               <Text style={s.emptyCopy}>Modifiez votre recherche ou choisissez une autre catégorie.</Text>
-              {(query || activeCategory !== 'Tout') && (
+              {(query || activeCategory !== 'Tout' || activeDiscoveryCategory) && (
                 <Pressable
-                  onPress={() => { setQuery(''); setSearchText(''); setActiveCategory('Tout'); }}
+                  onPress={() => { setQuery(''); setSearchText(''); setActiveCategory('Tout'); setActiveDiscoveryCategory(null); }}
                   style={s.resetButton}
                   accessibilityRole="button"
                 >
@@ -178,6 +244,17 @@ const s = StyleSheet.create({
   categoryChipActive: { backgroundColor: '#D9DDDA' },
   categoryText: { color: '#59625D', fontSize: 11, fontWeight: '700' },
   categoryTextActive: { color: '#35413A', fontWeight: '800' },
+  discovery: { marginHorizontal: -16, paddingTop: 17, paddingBottom: 2, borderBottomWidth: 1, borderBottomColor: '#F0F1EF' },
+  discoveryHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, marginBottom: 10 },
+  discoveryTitle: { color: '#25332B', fontSize: 15, fontWeight: '800' },
+  discoveryHint: { color: '#969E98', fontSize: 10, fontWeight: '700', letterSpacing: 0.4, textTransform: 'uppercase' },
+  discoveryRow: { gap: 8, paddingHorizontal: 16, paddingBottom: 13 },
+  discoveryTile: { width: 92, alignItems: 'center' },
+  discoveryImageWrap: { width: 72, height: 72, alignItems: 'center', justifyContent: 'center', borderRadius: 36, backgroundColor: '#F4F5F3', borderWidth: 1, borderColor: '#EEF0ED' },
+  discoveryImageWrapActive: { backgroundColor: '#E9F0E9', borderColor: colors.forest },
+  discoveryImage: { width: 66, height: 66 },
+  discoveryLabel: { minHeight: 34, marginTop: 6, color: '#515D55', fontSize: 10, lineHeight: 14, fontWeight: '700', textAlign: 'center' },
+  discoveryLabelActive: { color: colors.forest, fontWeight: '800' },
   results: { paddingHorizontal: 16, paddingTop: 14 },
   productsHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 20, marginBottom: 12 },
   productsTitle: { color: '#25332B', fontSize: 18, fontWeight: '800' },

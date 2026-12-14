@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { getHomeProductCatalog, takeUniqueProducts } from '../src/homeProducts.mjs';
+import { getHomeProductCatalog, hasUnshownProducts, takeUniqueProducts } from '../src/homeProducts.mjs';
 
 test('Home catalog includes every demo and public seller product once by ID', () => {
   const catalog = getHomeProductCatalog(
@@ -19,23 +19,44 @@ test('Home catalog includes every demo and public seller product once by ID', ()
   assert.equal(catalog.find((product) => product.id === 'shared-id').name, 'Produit public vendeur');
 });
 
-test('Home product sections share a 35-card cap without repeating product IDs', () => {
+test('Home product sections share a 30-card cap without repeating product IDs', () => {
   const seen = new Set();
   const firstSection = takeUniqueProducts([{ id: '1' }, { id: '2' }], seen, 2);
   const nextSection = takeUniqueProducts([{ id: '2' }, { id: '3' }], seen, 2);
   assert.deepEqual([...firstSection, ...nextSection].map((product) => product.id), ['1', '2', '3']);
 });
 
-test('Home caps product cards at 35 and links to the full Market catalog', () => {
+test('Home caps product cards at 30 and only links when products are hidden', () => {
   const home = readFileSync(new URL('../src/screens/HomeScreen.js', import.meta.url), 'utf8');
 
   assert.match(home, /getHomeProductCatalog\(catalog\.products \|\| \[\], \[\]\)/);
   assert.match(home, /catalog\.ads \|\| \[\]/);
-  assert.match(home, /const MAX_HOME_PRODUCTS = 35/);
+  assert.match(home, /const MAX_HOME_PRODUCTS = 30/);
   assert.match(home, /takeUniqueProducts/);
   assert.match(home, /MAX_HOME_PRODUCTS - selectedHomeProductCount/);
+  assert.match(home, /hasMoreHomeProducts && \(/);
+  assert.match(home, /<H t="À découvrir" \/>/);
+  assert.doesNotMatch(home, /Autres produits/);
   assert.match(home, /Aller sur l’onglet Market pour voir tous les produits/);
   assert.match(home, /navigation\.navigate\('Market'\)/);
   assert.doesNotMatch(home, /allProducts\.slice/);
   assert.doesNotMatch(home, /newArrivals = .*slice\(0, 8\)/);
+});
+
+test('Home uses its generic category icons while Market keeps its category images', () => {
+  const home = readFileSync(new URL('../src/screens/HomeScreen.js', import.meta.url), 'utf8');
+  const market = readFileSync(new URL('../src/screens/MarketScreen.js', import.meta.url), 'utf8');
+  assert.match(home, /const categoryImage = icons\[c\.name\]/);
+  assert.doesNotMatch(home, /homeCategoryImages|market-category-|attached_assets\/.*resize_w214/);
+  assert.match(market, /market-category-personal-care\.webp/);
+  assert.match(market, /market-category-makeup\.webp/);
+  assert.match(market, /market-category-shoes\.webp/);
+  assert.match(market, /market-category-motors\.webp/);
+});
+
+test('the Market link is needed only when unique products remain hidden', () => {
+  const products = Array.from({ length: 31 }, (_, index) => ({ id: String(index + 1) }));
+  const displayed = new Set(products.slice(0, 30).map((product) => product.id));
+  assert.equal(hasUnshownProducts(products.slice(0, 30), displayed), false);
+  assert.equal(hasUnshownProducts(products, displayed), true);
 });

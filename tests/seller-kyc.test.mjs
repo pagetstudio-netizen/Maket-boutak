@@ -45,14 +45,14 @@ test('new seller registration opens the KYC submission page with a draft escape 
   assert.match(screens, /Seul un administrateur TEKO peut approuver le dossier/);
 });
 
-test('shop and product publishing both enforce the KYC gate', async () => {
+test('shop and product visibility both enforce the KYC gate', async () => {
   const [cart, dashboard, products, shopForm] = await Promise.all([
     readFile(new URL('../src/cart.js', import.meta.url), 'utf8'),
     readFile(new URL('../src/screens/SellerScreen.js', import.meta.url), 'utf8'),
     readFile(new URL('../src/screens/SellerProductScreens.js', import.meta.url), 'utf8'),
     readFile(new URL('../src/screens/SellerShopScreen.js', import.meta.url), 'utf8'),
   ]);
-  assert.match(cart, /if \(!canPublishSellerShop\(sv\.shop, hasVerifiedKyc\)\)/);
+  assert.match(cart, /patch\?\.visibility === 'public' && \(!hasVerifiedKyc \|\| sv\.shop\.status !== 'published'\)/);
   assert.match(cart, /if \(patch\?\.status === 'published' && !canPublishSellerShop/);
   assert.match(cart, /canPublishSellerProduct\(sv\.shop, product, hasVerifiedKyc\)/);
   assert.doesNotMatch(dashboard, /Vérifier mon identité/);

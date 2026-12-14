@@ -1,4 +1,4 @@
--- TEKO API schema v3. Additive only; no existing data is dropped or rewritten.
+-- TEKO API schema v5. Additive only; no existing data is dropped or rewritten.
 
 CREATE TABLE IF NOT EXISTS teko_schema_migrations (
   version integer PRIMARY KEY,
@@ -151,10 +151,17 @@ CREATE TABLE IF NOT EXISTS teko_reviews (
   buyer_id text NOT NULL REFERENCES teko_users(id) ON DELETE CASCADE,
   rating smallint NOT NULL CHECK (rating BETWEEN 1 AND 5),
   comment text NOT NULL DEFAULT '',
+  is_hidden boolean NOT NULL DEFAULT false,
+  hidden_at timestamptz,
+  hidden_by text REFERENCES teko_users(id) ON DELETE SET NULL,
   created_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (order_id, product_id)
 );
+ALTER TABLE teko_reviews ADD COLUMN IF NOT EXISTS is_hidden boolean NOT NULL DEFAULT false;
+ALTER TABLE teko_reviews ADD COLUMN IF NOT EXISTS hidden_at timestamptz;
+ALTER TABLE teko_reviews ADD COLUMN IF NOT EXISTS hidden_by text REFERENCES teko_users(id) ON DELETE SET NULL;
 CREATE INDEX IF NOT EXISTS teko_reviews_product_idx ON teko_reviews (product_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS teko_reviews_visible_product_idx ON teko_reviews (product_id, created_at DESC) WHERE is_hidden = false;
 
 CREATE TABLE IF NOT EXISTS teko_favorites (
   user_id text NOT NULL REFERENCES teko_users(id) ON DELETE CASCADE,
@@ -181,6 +188,66 @@ CREATE TABLE IF NOT EXISTS teko_notifications (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS teko_notifications_user_idx ON teko_notifications (user_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS teko_seller_certification_subscriptions (
+  id text PRIMARY KEY,
+  owner_id text NOT NULL REFERENCES teko_users(id) ON DELETE CASCADE,
+  shop_id text NOT NULL REFERENCES teko_shops(id) ON DELETE CASCADE,
+  amount_xof integer NOT NULL DEFAULT 5000 CHECK (amount_xof = 5000),
+  status text NOT NULL DEFAULT 'pending_payment'
+    CHECK (status IN ('pending_payment', 'active', 'expired', 'cancelled')),
+  payment_status text NOT NULL DEFAULT 'pending'
+    CHECK (payment_status IN ('pending', 'paid', 'failed')),
+  payment_method text
+    CHECK (payment_method IS NULL OR payment_method IN ('mixx', 'moov', 'wallet')),
+  payment_reference text NOT NULL UNIQUE,
+  provider_reference text,
+  starts_at timestamptz,
+  expires_at timestamptz,
+  data jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  CHECK (status <> 'active' OR (starts_at IS NOT NULL AND expires_at IS NOT NULL))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS teko_seller_cert_pending_shop_uq
+  ON teko_seller_certification_subscriptions (shop_id)
+  WHERE status = 'pending_payment';
+CREATE INDEX IF NOT EXISTS teko_seller_cert_owner_history_idx
+  ON teko_seller_certification_subscriptions (owner_id, shop_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS teko_seller_cert_expiry_idx
+  ON teko_seller_certification_subscriptions (expires_at)
+  WHERE status = 'active';
+CREATE UNIQUE INDEX IF NOT EXISTS teko_seller_cert_provider_reference_uq
+  ON teko_seller_certification_subscriptions (provider_reference)
+  WHERE provider_reference IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS teko_seller_certification_reminders (
+  id text PRIMARY KEY,
+  subscription_id text NOT NULL REFERENCES teko_seller_certification_subscriptions(id) ON DELETE CASCADE,
+  owner_id text NOT NULL REFERENCES teko_users(id) ON DELETE CASCADE,
+  shop_id text NOT NULL REFERENCES teko_shops(id) ON DELETE CASCADE,
+  days_before smallint NOT NULL CHECK (days_before IN (5, 2)),
+  status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'sent', 'failed')),
+  attempts integer NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+  last_error text,
+  sent_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (subscription_id, days_before)
+);
+CREATE INDEX IF NOT EXISTS teko_seller_cert_reminder_retry_idx
+  ON teko_seller_certification_reminders (status, updated_at);
+
+CREATE TABLE IF NOT EXISTS teko_push_tokens (
+  token text PRIMARY KEY,
+  user_id text NOT NULL REFERENCES teko_users(id) ON DELETE CASCADE,
+  platform text NOT NULL CHECK (platform IN ('ios', 'android')),
+  enabled boolean NOT NULL DEFAULT true,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS teko_push_tokens_user_idx
+  ON teko_push_tokens (user_id, enabled);
 
 CREATE TABLE IF NOT EXISTS teko_order_reports (
   id text PRIMARY KEY,
@@ -365,6 +432,9 @@ ALTER TABLE teko_reviews ENABLE ROW LEVEL SECURITY;
 ALTER TABLE teko_favorites ENABLE ROW LEVEL SECURITY;
 ALTER TABLE teko_shop_follows ENABLE ROW LEVEL SECURITY;
 ALTER TABLE teko_notifications ENABLE ROW LEVEL SECURITY;
+ALTER TABLE teko_seller_certification_subscriptions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE teko_seller_certification_reminders ENABLE ROW LEVEL SECURITY;
+ALTER TABLE teko_push_tokens ENABLE ROW LEVEL SECURITY;
 ALTER TABLE teko_order_reports ENABLE ROW LEVEL SECURITY;
 ALTER TABLE teko_withdrawal_accounts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE teko_withdrawals ENABLE ROW LEVEL SECURITY;

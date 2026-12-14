@@ -8,6 +8,7 @@ export function getShopRatingSummary({ products = [], productReviews = [] } = {}
 
   for (const review of productReviews) {
     if (review?.verifiedPurchase !== true || !review.orderId || !review.productId) continue;
+    if (review.isHidden === true || review.is_hidden === true) continue;
     const productId = String(review.productId);
     const rating = Number(review.rating);
     if (!productIds.has(productId) || !Number.isInteger(rating) || rating < 1 || rating > 5) continue;

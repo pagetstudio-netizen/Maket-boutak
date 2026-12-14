@@ -13,6 +13,7 @@ const categoryScreen = readFileSync(new URL('../src/screens/CategoryScreen.js', 
 const productScreen = readFileSync(new URL('../src/screens/ProductScreen.js', import.meta.url), 'utf8');
 const profileScreen = readFileSync(new URL('../src/screens/SellerProfileScreen.js', import.meta.url), 'utf8');
 const sellerScreen = readFileSync(new URL('../src/screens/SellerScreen.js', import.meta.url), 'utf8');
+const sellerShopScreen = readFileSync(new URL('../src/screens/SellerShopScreen.js', import.meta.url), 'utf8');
 const sellerProductsScreen = readFileSync(new URL('../src/screens/SellerProductScreens.js', import.meta.url), 'utf8');
 const cartSource = readFileSync(new URL('../src/cart.js', import.meta.url), 'utf8');
 const apiSource = readFileSync(new URL('../server/teko-api-server.js', import.meta.url), 'utf8');
@@ -71,4 +72,17 @@ test('seller dashboard hides shop-status cards and KYC still gates publishing', 
   assert.match(cartSource, /tekoApi\(`\/v1\/products\/\$\{encodeURIComponent\(id\)\}`/);
   assert.match(apiSource, /p\.status = 'published' AND s\.status = 'published'/);
   assert.match(cartSource, /Votre boutique et ses produits ne sont plus visibles publiquement/);
+});
+
+test('seller visibility controls persist shop and product changes while retaining approval gates', () => {
+  assert.match(sellerShopScreen, /visibilityCard/);
+  assert.match(sellerShopScreen, /updateShop\(\{ visibility: shopIsPublic \? 'private' : 'public' \}\)/);
+  assert.match(sellerProductsScreen, /Rendre \$\{product\.name\} public/);
+  assert.match(sellerProductsScreen, /Visibilité des produits/);
+  assert.match(cartSource, /\/v1\/products\/\$\{encodeURIComponent\(id\)\}\/visibility/);
+  assert.match(apiSource, /const productVisibilityMatch = route\.match/);
+  assert.match(apiSource, /shop_status !== 'published'/);
+  assert.match(apiSource, /INVALID_PRODUCT_VISIBILITY/);
+  assert.match(apiSource, /requestedVisibility = body\.visibility \?\? sourcePatch\.visibility/);
+  assert.match(apiSource, /INVALID_SHOP_VISIBILITY/);
 });

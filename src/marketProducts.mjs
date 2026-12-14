@@ -8,9 +8,10 @@ function normalize(value) {
 
 export function filterMarketProducts(products = [], { query = '', category = 'Tout' } = {}) {
   const search = normalize(query);
+  const categories = Array.isArray(category) ? category : [category];
   return products.filter((product) => {
     const productCategory = product.cat || product.category;
-    if (category !== 'Tout' && productCategory !== category) return false;
+    if (!categories.includes('Tout') && !categories.includes(productCategory)) return false;
     if (!search) return true;
     const searchable = normalize([
       product.name,

@@ -1,0 +1,63 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { getNotificationDestination } from '../src/notificationNavigation.mjs';
+
+test('push notifications route to the seller destination that matches their event', () => {
+  assert.deepEqual(getNotificationDestination(
+    { type: 'seller_product_review', route: 'SellerReviews' },
+    { role: 'Vendeur' },
+  ), { routeName: 'SellerReviews' });
+  assert.deepEqual(getNotificationDestination(
+    { type: 'certification_expiry' },
+    { role: 'Vendeur' },
+  ), { routeName: 'Certification' });
+  assert.deepEqual(getNotificationDestination(
+    { type: 'seller_product_review' },
+    { role: 'Client' },
+  ), { routeName: 'Notifications' });
+  assert.deepEqual(getNotificationDestination({}, { role: 'Client' }), { routeName: 'Notifications' });
+});
+
+test('sellers can hide or restore reviews and review visibility is enforced by the API', async () => {
+  const [sellerScreens, api, schema, cart] = await Promise.all([
+    readFile(new URL('../src/screens/SellerScreens.js', import.meta.url), 'utf8'),
+    readFile(new URL('../server/teko-api-server.js', import.meta.url), 'utf8'),
+    readFile(new URL('../server/teko-api-schema.sql', import.meta.url), 'utf8'),
+    readFile(new URL('../src/cart.js', import.meta.url), 'utf8'),
+  ]);
+
+  assert.match(sellerScreens, /Masquer de la boutique/);
+  assert.match(sellerScreens, /Réafficher sur la boutique/);
+  assert.match(sellerScreens, /getSellerReviews/);
+  assert.match(api, /sellerReviewVisibilityMatch/);
+  assert.match(api, /INVALID_REVIEW_VISIBILITY/);
+  assert.match(api, /shop\.owner_id = \$3/);
+  assert.match(api, /r\.is_hidden = false/);
+  assert.match(schema, /is_hidden boolean NOT NULL DEFAULT false/);
+  assert.match(schema, /ADD COLUMN IF NOT EXISTS is_hidden/);
+  assert.match(cart, /setSellerReviewVisibility/);
+});
+
+test('posting a verified review saves an account notification and attempts a push', async () => {
+  const api = await readFile(new URL('../server/teko-api-server.js', import.meta.url), 'utf8');
+  assert.match(api, /seller_product_review/);
+  assert.match(api, /INSERT INTO teko_notifications/);
+  assert.match(api, /sendPushToUser\(pool, seller\.seller_id/);
+});
+
+test('push response handlers support cold starts and notification-specific destinations', async () => {
+  const [app, push, infoScreens, pushServer] = await Promise.all([
+    readFile(new URL('../App.js', import.meta.url), 'utf8'),
+    readFile(new URL('../src/remotePushNotifications.js', import.meta.url), 'utf8'),
+    readFile(new URL('../src/screens/InfoScreens.js', import.meta.url), 'utf8'),
+    readFile(new URL('../server/teko-api-push.js', import.meta.url), 'utf8'),
+  ]);
+  assert.match(app, /addRemotePushResponseListener/);
+  assert.match(app, /getLastRemotePushResponse/);
+  assert.match(app, /navigationRef\.navigate\(destination\.routeName\)/);
+  assert.match(push, /addNotificationResponseReceivedListener/);
+  assert.match(infoScreens, /navigation\.navigate\(destination\.routeName\)/);
+  assert.match(pushServer, /sendPushToUser/);
+  assert.match(pushServer, /teko-notifications/);
+});

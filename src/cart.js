@@ -1,5 +1,5 @@
-import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
-import { View } from 'react-native';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { Platform, View } from 'react-native';
 import { ACTION_TOAST_DURATION_MS, isRepeatedActionResult, registerActionFeedbackHandler } from './actionFeedback';
 import ActionFeedbackModal from './ActionFeedbackModal';
 import ActionFeedbackToast from './ActionFeedbackToast';
@@ -10,10 +10,10 @@ import {
 } from './orderLifecycle.mjs';
 import { getShopProducts } from './sellerShops.mjs';
 import { canPublishSellerProduct, canPublishSellerShop } from './sellerKyc.mjs';
-import { canPrepareShopCertification } from './sellerCertification.mjs';
 import { getSellerWalletSummary } from './sellerLedger.mjs';
 import { calculateSellerWithdrawalAmounts, prepareWithdrawalAccount, validateSellerWithdrawal } from './sellerWithdrawal.mjs';
 import { sendLocalNotification } from './localNotifications';
+import { addRemotePushReceivedListener, getExpoPushToken } from './remotePushNotifications';
 import {
   createSellerReviewNotification,
   isNotificationVisibleToUser,
@@ -28,6 +28,21 @@ import {
 } from './referrals.mjs';
 import { clearApiSessionToken, setApiSessionToken, tekoApi } from './tekoApi';
 const Ctx = createContext(null);
+const mapBackendNotifications = (items) => (Array.isArray(items) ? items : []).map((item) => ({
+  ...item,
+  t: item.title,
+  m: item.body,
+  icon: item.data?.icon || 'notifications-outline',
+  read: Boolean(item.read_at),
+  createdAt: item.created_at || item.createdAt,
+  source: 'server',
+}));
+const hideExpiredCertification = (shop, now = Date.now()) => {
+  const expiresAt = Date.parse(shop?.certificationExpiresAt);
+  return shop?.cert && Number.isFinite(expiresAt) && expiresAt <= now
+    ? { ...shop, cert: false }
+    : shop;
+};
 export const useCart = () => useContext(Ctx);
 const toAppUser = (user) => user ? {
   ...user,
@@ -63,6 +78,7 @@ export function CartProvider({ children }) {
   const toastSequence = useRef(0);
   const referralActionLock = useRef(false);
   const [notifs, setNotifs] = useState([]);
+  const [registeredPushToken, setRegisteredPushToken] = useState(null);
   const [sv, setSv] = useState({
     shop: null,
     shops: [],
@@ -79,7 +95,7 @@ export function CartProvider({ children }) {
   const hasVerifiedKyc = user?.kycStatus === 'approved' || sv.shop?.kycStatus === 'approved';
   const updSv = (p) => setSv((s) => ({ ...s, ...p }));
   const hydrateFromBackend = (data) => {
-    const shops = Array.isArray(data.shops) ? data.shops : [];
+    const shops = Array.isArray(data.shops) ? data.shops.map((shop) => hideExpiredCertification(shop)) : [];
     const accountId = String(data.user?.id || '');
     const orders = Array.isArray(data.orders) ? data.orders.map((order) => ({
       ...order,
@@ -91,13 +107,7 @@ export function CartProvider({ children }) {
         },
       })),
     })) : [];
-    const notifications = (Array.isArray(data.notifications) ? data.notifications : []).map((item) => ({
-      ...item,
-      t: item.title,
-      m: item.body,
-      icon: item.data?.icon || 'notifications-outline',
-      read: Boolean(item.read_at),
-    }));
+    const notifications = mapBackendNotifications(data.notifications);
     setUser(toAppUser(data.user));
     setItems(Array.isArray(data.cart) ? data.cart : []);
     setFavs(Array.isArray(data.favorites) ? data.favorites : []);
@@ -166,7 +176,7 @@ export function CartProvider({ children }) {
         if (!health.ok || health.database !== 'connected') throw new Error('API_DATABASE_UNAVAILABLE');
         if (!active) return;
         setCatalog({
-          shops: Array.isArray(publicCatalog.shops) ? publicCatalog.shops : [],
+          shops: Array.isArray(publicCatalog.shops) ? publicCatalog.shops.map((shop) => hideExpiredCertification(shop)) : [],
           products: Array.isArray(publicCatalog.products) ? publicCatalog.products : [],
           ads: Array.isArray(publicCatalog.ads) ? publicCatalog.ads : [],
         });
@@ -186,12 +196,97 @@ export function CartProvider({ children }) {
     void initializeBackend();
     return () => { active = false; };
   }, []);
+  useEffect(() => {
+    let timer;
+    const candidates = [
+      ...(Array.isArray(catalog.shops) ? catalog.shops : []),
+      ...(Array.isArray(sv.shops) ? sv.shops : []),
+      sv.shop,
+    ].filter(Boolean);
+    const nextExpiry = candidates
+      .map((shop) => Date.parse(shop.certificationExpiresAt))
+      .filter((timestamp) => Number.isFinite(timestamp) && timestamp > Date.now())
+      .sort((a, b) => a - b)[0];
+    if (!nextExpiry) return undefined;
+    const checkExpiry = () => {
+      const now = Date.now();
+      setCatalog((current) => {
+        let changed = false;
+        const shops = current.shops.map((shop) => {
+          const updated = hideExpiredCertification(shop, now);
+          if (updated !== shop) changed = true;
+          return updated;
+        });
+        return changed ? { ...current, shops } : current;
+      });
+      setSv((current) => {
+        const shop = hideExpiredCertification(current.shop, now);
+        let changed = shop !== current.shop;
+        const shops = current.shops.map((item) => {
+          const updated = hideExpiredCertification(item, now);
+          if (updated !== item) changed = true;
+          return updated;
+        });
+        return changed ? { ...current, shop, shops } : current;
+      });
+      const remaining = nextExpiry - Date.now();
+      if (remaining > 0) timer = setTimeout(checkExpiry, Math.min(remaining, 24 * 60 * 60 * 1000));
+    };
+    const delay = Math.min(Math.max(nextExpiry - Date.now(), 1), 24 * 60 * 60 * 1000);
+    timer = setTimeout(checkExpiry, delay);
+    return () => clearTimeout(timer);
+  }, [catalog.shops, sv.shop, sv.shops]);
   // Les réglages masquent les notifications du centre, pas le retour nécessaire à une action.
   const notify = (t, m, icon = 'notifications-outline', category = 'general', tone = 'success') => {
     if (settings.notifications && !(category === 'promotion' && !settings.promotions)) {
-      setNotifs((list) => [{ id: String(Date.now() + Math.random()), icon, t, m, category }, ...list]);
+      setNotifs((list) => [{
+        id: String(Date.now() + Math.random()),
+        icon,
+        t,
+        m,
+        category,
+        read: false,
+        createdAt: new Date().toISOString(),
+        source: 'local',
+      }, ...list]);
     }
     showActionFeedback(t, m, icon, tone);
+  };
+  const refreshNotifications = useCallback(async () => {
+    try {
+      const response = await tekoApi('/v1/notifications');
+      const serverNotifications = mapBackendNotifications(response.notifications);
+      setNotifs((current) => {
+        const localNotifications = current.filter((notification) => notification.source !== 'server');
+        const combined = [...serverNotifications, ...localNotifications];
+        return [...new Map(combined.map((notification) => [notification.id, notification])).values()]
+          .sort((a, b) => new Date(b.createdAt || b.created_at || 0) - new Date(a.createdAt || a.created_at || 0));
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  }, []);
+  useEffect(() => {
+    if (!user?.id) return undefined;
+    const subscription = addRemotePushReceivedListener(() => {
+      void refreshNotifications();
+    });
+    return () => subscription.remove();
+  }, [user?.id, refreshNotifications]);
+  const markNotificationRead = async (id) => {
+    const notification = notifs.find((item) => String(item.id) === String(id));
+    if (!notification || notification.read) return true;
+    setNotifs((list) => list.map((item) => String(item.id) === String(id) ? { ...item, read: true } : item));
+    if (notification.source !== 'server') return true;
+    try {
+      await tekoApi(`/v1/notifications/${encodeURIComponent(id)}/read`, { method: 'POST' });
+      return true;
+    } catch {
+      setNotifs((list) => list.map((item) => String(item.id) === String(id) ? { ...item, read: false } : item));
+      showActionFeedback('Notification non mise à jour', 'Le serveur n’a pas pu enregistrer sa lecture.', 'alert-circle-outline', 'error');
+      return false;
+    }
   };
   const enqueueNotification = (event, { push = true } = {}) => {
     const notification = {
@@ -199,6 +294,8 @@ export function CartProvider({ children }) {
       id: `notification-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       createdAt: new Date().toISOString(),
       deviceNotifiedAt: null,
+      read: false,
+      source: 'local',
     };
     if (!settings.notifications) return null;
     setNotifs((list) => [notification, ...list]);
@@ -297,6 +394,103 @@ export function CartProvider({ children }) {
       return { ok: true, submission: response.submission };
     } catch (error) {
       return { ok: false, code: error.code || 'API_ERROR' };
+    }
+  };
+  const getSellerCertificationSubscriptions = async (shopId) => {
+    if (!shopId) return { subscriptions: [], active: null, pending: null, monthlyFeeXof: 5000, paymentAvailable: false };
+    const response = await tekoApi(`/v1/seller/certification-subscriptions?shopId=${encodeURIComponent(shopId)}`);
+    const hasSubscriptionHistory = Array.isArray(response.subscriptions) && response.subscriptions.length > 0;
+    setSv((current) => {
+      const updateCertification = (shop) => {
+        if (!shop || String(shop.id) !== String(shopId)) return shop;
+        return {
+          ...shop,
+          ...(response.active ? { cert: true, certificationExpiresAt: response.active.expires_at } : {}),
+          ...(!response.active && hasSubscriptionHistory ? { cert: false } : {}),
+        };
+      };
+      const shop = updateCertification(current.shop);
+      let changed = shop !== current.shop;
+      const shops = current.shops.map((item) => {
+        const updated = updateCertification(item);
+        if (updated !== item) changed = true;
+        return updated;
+      });
+      return changed ? { ...current, shop, shops } : current;
+    });
+    return response;
+  };
+  const prepareSellerCertificationSubscription = async (shopId) => {
+    if (!shopId) return { ok: false, code: 'SHOP_REQUIRED' };
+    try {
+      const response = await tekoApi('/v1/seller/certification-subscriptions', {
+        method: 'POST',
+        body: { shopId },
+      });
+      await refreshNotifications();
+      return { ok: true, ...response };
+    } catch (error) {
+      return { ok: false, code: error.code || 'API_ERROR' };
+    }
+  };
+  const getSellerReviews = async (shopId) => {
+    if (!shopId) return { reviews: [] };
+    return tekoApi(`/v1/seller/reviews?shopId=${encodeURIComponent(shopId)}`);
+  };
+  const setSellerReviewVisibility = async (reviewId, hidden) => {
+    try {
+      const response = await tekoApi(`/v1/seller/reviews/${encodeURIComponent(reviewId)}/visibility`, {
+        method: 'PATCH',
+        body: { hidden: Boolean(hidden) },
+      });
+      showActionFeedback(
+        hidden ? 'Avis masqué' : 'Avis réaffiché',
+        hidden ? 'Cet avis n’apparaît plus sur la boutique.' : 'Cet avis est de nouveau visible sur la boutique.',
+        hidden ? 'eye-off-outline' : 'eye-outline',
+      );
+      return { ok: true, review: response.review };
+    } catch {
+      showActionFeedback('Visibilité non modifiée', 'Le serveur n’a pas pu modifier cet avis.', 'alert-circle-outline', 'error');
+      return { ok: false };
+    }
+  };
+  const registerPushDevice = useCallback(async ({ requestPermission = false } = {}) => {
+    if (!user?.id) return false;
+    try {
+      const device = await getExpoPushToken({ requestPermission });
+      if (!device) return false;
+      await tekoApi('/v1/me/push-token', { method: 'POST', body: device });
+      setRegisteredPushToken(device.token);
+      return true;
+    } catch {
+      return false;
+    }
+  }, [user?.id]);
+  const enableCertificationPushReminders = async () => {
+    if (!user) return false;
+    try {
+      const device = await getExpoPushToken({ requestPermission: true });
+      if (!device) {
+        showActionFeedback(
+          'Rappels non activés',
+          Platform.OS === 'web'
+            ? 'Les rappels push sont disponibles dans l’application mobile TEKO.'
+            : 'Autorisez les notifications dans les réglages de votre téléphone, puis réessayez.',
+          'notifications-off-outline',
+          'warning',
+        );
+        return false;
+      }
+      await tekoApi('/v1/me/push-token', {
+        method: 'POST',
+        body: device,
+      });
+      setRegisteredPushToken(device.token);
+      showActionFeedback('Rappels activés', 'Vous recevrez les rappels avant l’expiration de votre certification.', 'notifications-outline');
+      return true;
+    } catch {
+      showActionFeedback('Rappels non activés', 'Le serveur n’a pas pu enregistrer cet appareil.', 'alert-circle-outline', 'error');
+      return false;
     }
   };
   const checkReferralCode = (value) => {
@@ -435,28 +629,6 @@ export function CartProvider({ children }) {
   };
   const updateShop = async (patch) => {
     if (!sv.shop) return false;
-    if (patch?.certificationRequest?.status === 'prepared_locally') {
-      const shopProductCount = getShopProducts(
-        sv.products,
-        sv.shop.id,
-        Math.max(sv.shops?.length || 0, 1),
-      ).length;
-      const canPrepare = canPrepareShopCertification({
-        shop: sv.shop,
-        productCount: shopProductCount,
-        hasVerifiedKyc,
-        hasPreparedRequest: Boolean(sv.shop.certificationRequest?.preparedAt),
-      });
-      if (!canPrepare) {
-        showActionFeedback(
-          'Conditions non remplies',
-          'La boutique doit avoir au moins trois produits et une approbation KYC réelle.',
-          'shield-checkmark-outline',
-          'warning',
-        );
-        return false;
-      }
-    }
     if (patch?.status === 'published' && !canPublishSellerShop(sv.shop, hasVerifiedKyc)) {
       showActionFeedback(
         'Vérification requise',
@@ -466,10 +638,12 @@ export function CartProvider({ children }) {
       );
       return false;
     }
-    if (patch?.visibility === 'public' && sv.shop.status !== 'published') {
+    if (patch?.visibility === 'public' && (!hasVerifiedKyc || sv.shop.status !== 'published')) {
       showActionFeedback(
         'Boutique non publiée',
-        'La boutique doit être publiée avant de pouvoir apparaître dans la marketplace.',
+        hasVerifiedKyc
+          ? 'La boutique doit d’abord être approuvée par TEKO avant de pouvoir apparaître dans la marketplace.'
+          : 'Votre identité doit être approuvée par TEKO avant de rendre la boutique publique.',
         'storefront-outline',
         'warning',
       );
@@ -479,7 +653,12 @@ export function CartProvider({ children }) {
     try {
       const response = await tekoApi(`/v1/shops/${encodeURIComponent(sv.shop.id)}`, {
         method: 'PATCH',
-        body: { name: patch.name || sv.shop.name, city: patch.city || sv.shop.city, data: patch },
+        body: {
+          name: patch.name || sv.shop.name,
+          city: patch.city || sv.shop.city,
+          ...(patch.visibility ? { visibility: patch.visibility } : {}),
+          data: patch,
+        },
       });
       updatedShop = response.shop;
       setSv((current) => {
@@ -491,14 +670,7 @@ export function CartProvider({ children }) {
       showActionFeedback('Boutique non modifiée', 'Le serveur n’a pas pu enregistrer ces informations.', 'alert-circle-outline', 'error');
       return false;
     }
-    if (patch?.certificationRequest?.status === 'prepared_locally') {
-      showActionFeedback(
-        'Demande préparée',
-        'La demande est enregistrée, mais son approbation doit être effectuée par TEKO.',
-        'document-text-outline',
-        'warning',
-      );
-    } else if (patch?.visibility === 'private') {
+    if (patch?.visibility === 'private') {
       showActionFeedback('Boutique passée en privé', 'Votre boutique et ses produits ne sont plus visibles publiquement.', 'eye-off-outline');
     } else if (patch?.visibility === 'public') {
       showActionFeedback('Boutique rendue publique', 'Votre boutique et ses produits publics apparaissent dans la marketplace.', 'eye-outline');
@@ -508,28 +680,7 @@ export function CartProvider({ children }) {
     return true;
   };
   const publishShop = () => {
-    if (!canPublishSellerShop(sv.shop, hasVerifiedKyc)) {
-      showActionFeedback(
-        'Vérification requise',
-        'Votre boutique reste en brouillon jusqu’à l’approbation réelle de votre identité par TEKO.',
-        'shield-checkmark-outline',
-        'warning',
-      );
-      return false;
-    }
-    const now = new Date().toISOString();
-    setSv((current) => {
-      if (!canPublishSellerShop(current.shop, hasVerifiedKyc)) return current;
-      const publishedShop = { ...current.shop, status: 'published', visibility: 'public', updatedAt: now };
-      const currentShops = current.shops?.length ? current.shops : [current.shop];
-      return {
-        ...current,
-        shop: publishedShop,
-        shops: currentShops.map((item) => item.id === publishedShop.id ? publishedShop : item),
-      };
-    });
-    showActionFeedback('Boutique publiée', 'Votre boutique TEKO est maintenant publique.', 'storefront-outline');
-    return true;
+    return updateShop({ visibility: 'public' });
   };
   const publishProduct = async (id) => {
     const product = sv.products.find((item) => item.id === id);
@@ -542,15 +693,14 @@ export function CartProvider({ children }) {
       );
       return false;
     }
-    if (user?.role !== 'admin') {
-      showActionFeedback('Publication en attente', 'Seul un administrateur TEKO peut publier ce produit.', 'shield-checkmark-outline', 'warning');
-      return false;
-    }
     try {
-      await tekoApi(`/v1/admin/products/${encodeURIComponent(id)}/publish`, { method: 'POST', body: {} });
+      const response = await tekoApi(`/v1/products/${encodeURIComponent(id)}/visibility`, {
+        method: 'PATCH',
+        body: { visibility: 'public' },
+      });
       setSv((current) => ({
         ...current,
-        products: current.products.map((item) => item.id === id ? { ...item, status: 'published' } : item),
+        products: current.products.map((item) => item.id === id ? response.product : item),
       }));
       showActionFeedback('Produit publié', 'Le produit est maintenant visible dans votre boutique.', 'cube-outline');
       return true;
@@ -561,9 +711,9 @@ export function CartProvider({ children }) {
   };
   const unpublishProduct = async (id) => {
     try {
-      const response = await tekoApi(`/v1/products/${encodeURIComponent(id)}`, {
+      const response = await tekoApi(`/v1/products/${encodeURIComponent(id)}/visibility`, {
         method: 'PATCH',
-        body: { status: 'draft' },
+        body: { visibility: 'private' },
       });
       setSv((current) => ({
         ...current,
@@ -1025,9 +1175,18 @@ export function CartProvider({ children }) {
   };
   const logout = async () => {
     try {
+      const device = registeredPushToken
+        ? { token: registeredPushToken }
+        : await getExpoPushToken({ requestPermission: false });
+      if (device?.token) {
+        await tekoApi('/v1/me/push-token', { method: 'DELETE', body: { token: device.token } });
+      }
+    } catch {}
+    try {
       await tekoApi('/v1/auth/logout', { method: 'POST' });
     } catch {}
     await clearApiSessionToken();
+    setRegisteredPushToken(null);
     setUser(null);
     setItems([]);
     setFavs([]);
@@ -1209,7 +1368,7 @@ export function CartProvider({ children }) {
       return false;
     }
   };
-  const value = { items, favs, followedShops, orders, productReviews, referralTransactions, orderReports, submitOrderReport, confirmReceipt, addProductReview, user, catalog, apiStatus, add, setQty, remove, toggleFav, toggleFollowShop, total, count, login, loginGoogle, register, resetPass, changePassword, logout, updateProfile, getSellerKyc, submitSellerKyc, checkReferralCode, ensureReferralCode, updateReferralCode, convertReferralCoins, requestReferralWithdrawal, settings, updateSettings, placeOrder, updateOrder, transitionSellerOrder, cancelSellerOrder, sv, hasVerifiedKyc, notifs, notify, notifySellerReview, showActionFeedback, showActionModal, saveShop, updateShop, publishShop, publishProduct, unpublishProduct, selectShop, saveWithdrawalAccount, addWithdrawal, addProduct, updateProduct, deleteProduct, promote, stopAd, addCode, updateCode, removeCode };
+  const value = { items, favs, followedShops, orders, productReviews, referralTransactions, orderReports, submitOrderReport, confirmReceipt, addProductReview, user, catalog, apiStatus, add, setQty, remove, toggleFav, toggleFollowShop, total, count, login, loginGoogle, register, resetPass, changePassword, logout, updateProfile, getSellerKyc, submitSellerKyc, getSellerCertificationSubscriptions, prepareSellerCertificationSubscription, getSellerReviews, setSellerReviewVisibility, enableCertificationPushReminders, registerPushDevice, registeredPushToken, checkReferralCode, ensureReferralCode, updateReferralCode, convertReferralCoins, requestReferralWithdrawal, settings, updateSettings, placeOrder, updateOrder, transitionSellerOrder, cancelSellerOrder, sv, hasVerifiedKyc, notifs, notify, notifySellerReview, refreshNotifications, markNotificationRead, showActionFeedback, showActionModal, saveShop, updateShop, publishShop, publishProduct, unpublishProduct, selectShop, saveWithdrawalAccount, addWithdrawal, addProduct, updateProduct, deleteProduct, promote, stopAd, addCode, updateCode, removeCode };
   return (
     <Ctx.Provider value={value}>
       <View style={{ flex: 1 }}>

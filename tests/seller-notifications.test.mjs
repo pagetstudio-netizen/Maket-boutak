@@ -74,9 +74,13 @@ test('local event wiring is present without claiming remote delivery', async () 
   assert.match(api, /route === '\/v1\/notifications'/);
   assert.match(cart, /notifySellerReview/);
   assert.match(notificationsScreen, /isNotificationVisibleToUser/);
-  assert.match(notificationsScreen, /style=\{s\.notificationCard\}/);
+  assert.match(notificationsScreen, /style=\{\[s\.notificationCard/);
   assert.match(notificationsScreen, /notificationBody/);
   assert.doesNotMatch(notificationsScreen, /Les alertes locales s’affichent sur cet appareil/);
+  assert.match(notificationsScreen, /refreshControl=\{<RefreshControl/);
+  assert.match(notificationsScreen, /notificationUnreadDot/);
+  assert.match(cart, /tekoApi\('\/v1\/notifications'\)/);
+  assert.match(cart, /\/v1\/notifications\/\$\{encodeURIComponent\(id\)\}\/read/);
   assert.match(settings, /requestLocalNotificationPermission/);
   assert.match(app, /requestFirstLaunchNotificationPermission\(\)/);
   assert.match(app, /updateSettings\(\{ notifications: false, promotions: false \}, \{ silent: true \}\)/);

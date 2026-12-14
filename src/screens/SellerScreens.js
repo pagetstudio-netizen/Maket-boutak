@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Image, ScrollView, View, Text, TextInput, StyleSheet } from 'react-native';
+import { ActivityIndicator, Image, Platform, ScrollView, View, Text, TextInput, StyleSheet } from 'react-native';
 import { Pressable } from '../TekoPressable';
 import { Ionicons, MaterialIcons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
@@ -10,7 +10,6 @@ import { useCart } from '../cart';
 import { Btn, confirmAction, EmptyStateIllustration, SelectField } from '../ui';
 import { SellerNotice, SellerPage } from './SellerShared';
 import { getShopProducts } from '../sellerShops.mjs';
-import { canPrepareShopCertification } from '../sellerCertification.mjs';
 import { isSponsoredCampaignActive } from '../sponsoredShops.mjs';
 
 export { SellerShop } from './SellerShopScreen';
@@ -338,13 +337,48 @@ export function SellerAds({ navigation }) {
 }
 
 export function SellerCert({ navigation }) {
-  const { sv, updateShop, hasVerifiedKyc } = useCart();
+  const {
+    sv,
+    hasVerifiedKyc,
+    getSellerCertificationSubscriptions,
+    prepareSellerCertificationSubscription,
+    enableCertificationPushReminders,
+    registeredPushToken,
+    showActionFeedback,
+  } = useCart();
+  const [subscriptionState, setSubscriptionState] = useState({ subscriptions: [], active: null, pending: null });
+  const [loadingSubscriptions, setLoadingSubscriptions] = useState(Boolean(sv.shop?.id));
+  const [preparingSubscription, setPreparingSubscription] = useState(false);
+  const [pushEnabled, setPushEnabled] = useState(false);
   const shopProducts = getShopProducts(
     sv.products,
     sv.shop?.id,
     Math.max(sv.shops?.length || 0, 1),
   );
-  const hasPreparedRequest = Boolean(sv.shop?.certificationRequest?.preparedAt);
+  useEffect(() => {
+    let active = true;
+    if (!sv.shop?.id) {
+      setSubscriptionState({ subscriptions: [], active: null, pending: null });
+      setLoadingSubscriptions(false);
+      return () => { active = false; };
+    }
+    setSubscriptionState({ subscriptions: [], active: null, pending: null });
+    setLoadingSubscriptions(true);
+    getSellerCertificationSubscriptions(sv.shop.id)
+      .then((result) => {
+        if (active) setSubscriptionState(result);
+      })
+      .catch(() => {
+        if (active) showActionFeedback('Abonnement indisponible', 'Le serveur n’a pas pu charger votre historique de certification.', 'alert-circle-outline', 'error');
+      })
+      .finally(() => {
+        if (active) setLoadingSubscriptions(false);
+      });
+    return () => { active = false; };
+  }, [sv.shop?.id]);
+  useEffect(() => {
+    if (registeredPushToken) setPushEnabled(true);
+  }, [registeredPushToken]);
   const requirements = [
     {
       label: 'Au moins trois produits ajoutés à votre boutique',
@@ -361,29 +395,49 @@ export function SellerCert({ navigation }) {
       detail: hasVerifiedKyc ? 'Approbation confirmée' : 'Approbation TEKO requise',
     },
   ];
-  const canPrepare = canPrepareShopCertification({
-    shop: sv.shop,
-    productCount: shopProducts.length,
-    hasVerifiedKyc,
-    hasPreparedRequest,
-  });
-  const prepareRequest = () => {
-    if (!sv.shop || !canPrepare || hasPreparedRequest) return;
-    updateShop({
-      certificationRequest: {
-        status: 'prepared_locally',
-        preparedAt: new Date().toISOString(),
-      },
-    });
+  const canPrepare = Boolean(sv.shop && shopProducts.length >= 3 && hasVerifiedKyc && !subscriptionState.pending);
+  const prepareSubscription = async () => {
+    if (!canPrepare || preparingSubscription) return;
+    setPreparingSubscription(true);
+    const result = await prepareSellerCertificationSubscription(sv.shop.id);
+    if (result.ok) {
+      setSubscriptionState((current) => ({
+        ...current,
+        pending: result.subscription,
+        subscriptions: [result.subscription, ...(current.subscriptions || []).filter((item) => item.id !== result.subscription.id)],
+      }));
+      showActionFeedback('Abonnement préparé', 'Le paiement sera disponible après la connexion des opérateurs. Votre certification reste inactive jusque-là.', 'card-outline');
+    } else {
+      const message = result.code === 'CERTIFICATION_KYC_REQUIRED'
+        ? 'Faites approuver votre vérification d’identité avant de préparer l’abonnement.'
+        : result.code === 'CERTIFICATION_PRODUCTS_REQUIRED'
+          ? 'Ajoutez au moins trois produits à votre boutique.'
+          : 'Le serveur n’a pas pu préparer votre abonnement.';
+      showActionFeedback('Abonnement non préparé', message, 'alert-circle-outline', 'error');
+    }
+    setPreparingSubscription(false);
   };
+  const activatePushReminders = async () => {
+    const enabled = await enableCertificationPushReminders();
+    if (enabled) setPushEnabled(true);
+  };
+  const formatDate = (value) => value
+    ? new Date(value).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })
+    : 'Date à confirmer';
+  const statusLabel = (status) => ({
+    pending_payment: 'En attente de paiement',
+    active: 'Actif',
+    expired: 'Expiré',
+    cancelled: 'Annulé',
+  }[status] || status);
 
   return (
     <Page navigation={navigation}>
       <View style={[s.hero, s.certHero]}>
         <MaterialIcons name="verified" size={40} color="#9CC8D0" />
-        <Text style={{ color: colors.white, fontSize: 20, fontWeight: '800' }}>Demande de certification</Text>
+        <Text style={{ color: colors.white, fontSize: 20, fontWeight: '800' }}>Abonnement de certification</Text>
         <Text style={{ color: '#DDE9E1', textAlign: 'center', lineHeight: 19 }}>
-          Préparez votre boutique avant son examen par l’équipe TEKO.
+          5 000 F CFA par mois. Le badge s’active uniquement après confirmation du paiement.
         </Text>
       </View>
       {!sv.shop ? (
@@ -393,29 +447,16 @@ export function SellerCert({ navigation }) {
           </SellerNotice>
           <Btn tone="blue" t="Créer ma boutique" icon="storefront-outline" onPress={() => navigation.navigate('SellerShop')} />
         </>
-      ) : hasPreparedRequest ? (
-        <>
-          <View style={[s.card, { backgroundColor: colors.softGreen, borderColor: '#D5E8C8' }]}>
-            <Ionicons name="document-text-outline" size={25} color={colors.forest} />
-            <View style={{ flex: 1, gap: 4 }}>
-              <Text style={{ fontWeight: '800', color: colors.forest }}>Demande préparée</Text>
-              <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 17 }}>
-                Elle est enregistrée sur votre boutique, mais n’a pas été transmise à TEKO pour examen.
-              </Text>
-            </View>
-          </View>
-          {requirements.map((item) => (
-            <View key={item.route} style={s.card}>
-              <Ionicons name={item.complete ? 'checkmark-circle' : 'ellipse-outline'} size={22} color={item.complete ? '#188B62' : colors.muted} />
-              <View style={{ flex: 1, gap: 3 }}>
-                <Text style={{ color: colors.forest, fontWeight: '700' }}>{item.label}</Text>
-                <Text style={{ color: colors.muted, fontSize: 11 }}>{item.detail}</Text>
-              </View>
-            </View>
-          ))}
-        </>
       ) : (
         <>
+          <View style={s.card}>
+            <Ionicons name="storefront-outline" size={23} color={colors.forest} />
+            <View style={{ flex: 1, gap: 3 }}>
+              <Text style={{ color: colors.forest, fontWeight: '800' }}>Boutique concernée</Text>
+              <Text style={{ color: colors.muted, fontSize: 12 }}>{sv.shop.name}</Text>
+            </View>
+            <Text style={{ color: colors.forest, fontWeight: '900' }}>5 000 / mois</Text>
+          </View>
           <Text style={s.lab}>Conditions requises</Text>
           {requirements.map((item) => (
             <View key={item.route} style={s.card}>
@@ -431,20 +472,78 @@ export function SellerCert({ navigation }) {
               </View>
             </View>
           ))}
-          <SellerNotice title="Préparation de la demande" tone="warning">
-            La préparation sera enregistrée sur votre boutique, mais ne sera pas transmise à TEKO pour examen.
-          </SellerNotice>
-          <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 18 }}>
-            Le tarif et les modalités de paiement seront définis ultérieurement.
-          </Text>
-          <Btn
-            tone="blue"
-            t="Préparer la demande"
-            icon="save-outline"
-            disabled={!canPrepare}
-            style={{ opacity: canPrepare ? 1 : 0.48 }}
-            onPress={prepareRequest}
-          />
+          {loadingSubscriptions ? <ActivityIndicator color={colors.forest} /> : null}
+          {!loadingSubscriptions && subscriptionState.active && (
+            <View style={[s.card, { backgroundColor: colors.softGreen, borderColor: '#D5E8C8' }]}>
+              <Ionicons name="checkmark-circle" size={25} color="#188B62" />
+              <View style={{ flex: 1, gap: 4 }}>
+                <Text style={{ fontWeight: '800', color: colors.forest }}>Certification active</Text>
+                <Text style={{ color: colors.muted, fontSize: 12 }}>
+                  Valide jusqu’au {formatDate(subscriptionState.active.expires_at)}.
+                </Text>
+              </View>
+            </View>
+          )}
+          {!loadingSubscriptions && subscriptionState.pending && (
+            <SellerNotice title="En attente de paiement" tone="warning">
+              L’abonnement est enregistré sous la référence {subscriptionState.pending.payment_reference}. Le paiement par opérateur sera connecté ultérieurement; aucun badge n’est activé avant confirmation.
+            </SellerNotice>
+          )}
+          {!loadingSubscriptions && !subscriptionState.pending && (
+            <>
+              <SellerNotice title="Paiement bientôt disponible" tone="warning">
+                Vous pouvez préparer l’abonnement. Le mois et la certification commenceront après la confirmation réelle du paiement.
+              </SellerNotice>
+              <Btn
+                tone="blue"
+                t={preparingSubscription
+                  ? 'Préparation…'
+                  : subscriptionState.active
+                    ? 'Préparer le renouvellement'
+                    : 'Préparer mon abonnement'}
+                icon="card-outline"
+                disabled={!canPrepare || preparingSubscription}
+                style={{ opacity: canPrepare && !preparingSubscription ? 1 : 0.48 }}
+                onPress={prepareSubscription}
+              />
+            </>
+          )}
+          {subscriptionState.active && (
+            Platform.OS === 'web' ? (
+              <SellerNotice title="Rappels push sur mobile" tone="warning">
+                Activez les rappels depuis l’application TEKO sur iOS ou Android.
+              </SellerNotice>
+            ) : (
+              <Btn
+                tone="blue"
+                t={pushEnabled ? 'Rappels push activés' : 'Activer les rappels push'}
+                icon={pushEnabled ? 'notifications' : 'notifications-outline'}
+                disabled={pushEnabled}
+                onPress={activatePushReminders}
+              />
+            )
+          )}
+          {(subscriptionState.subscriptions || []).length > 0 && (
+            <>
+              <Text style={s.lab}>Historique des abonnements</Text>
+              {subscriptionState.subscriptions.map((subscription) => (
+                <View key={subscription.id} style={s.card}>
+                  <Ionicons name="receipt-outline" size={22} color={colors.forest} />
+                  <View style={{ flex: 1, gap: 3 }}>
+                    <Text style={{ color: colors.forest, fontWeight: '800' }}>{statusLabel(subscription.status)}</Text>
+                    <Text style={{ color: colors.muted, fontSize: 11 }}>
+                      {subscription.payment_reference} · {fcfa(subscription.amount_xof)} · {formatDate(subscription.created_at)}
+                    </Text>
+                    {subscription.starts_at && subscription.expires_at && (
+                      <Text style={{ color: colors.muted, fontSize: 11 }}>
+                        Du {formatDate(subscription.starts_at)} au {formatDate(subscription.expires_at)}
+                      </Text>
+                    )}
+                  </View>
+                </View>
+              ))}
+            </>
+          )}
         </>
       )}
     </Page>
@@ -452,15 +551,93 @@ export function SellerCert({ navigation }) {
 }
 
 export function SellerReviews({ navigation }) {
-  const { sv, productReviews } = useCart();
+  const { sv, getSellerReviews, setSellerReviewVisibility, showActionFeedback } = useCart();
+  const [reviews, setReviews] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [updatingId, setUpdatingId] = useState(null);
   const shopProducts = getShopProducts(sv.products, sv.shop?.id, Math.max(sv.shops?.length || 0, 1));
   const sellerProducts = new Map(shopProducts.map((product) => [String(product.id), product]));
-  const list = productReviews
-    .filter((review) => sellerProducts.has(String(review.productId)))
-    .map((review) => ({ p: sellerProducts.get(String(review.productId)), review }));
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    getSellerReviews(sv.shop?.id)
+      .then((response) => {
+        if (!active) return;
+        setReviews((response.reviews || []).map((review) => ({
+          ...review,
+          orderId: review.order_id || review.orderId,
+          productId: review.product_id || review.productId,
+          productName: review.product_name || review.productName,
+          buyerName: review.reviewer_name || review.buyerName || 'Acheteur vérifié',
+          isHidden: Boolean(review.is_hidden ?? review.isHidden),
+        })));
+      })
+      .catch(() => {
+        if (!active) return;
+        setReviews([]);
+        showActionFeedback('Avis non chargés', 'Le serveur n’a pas pu récupérer les avis de cette boutique.', 'alert-circle-outline', 'error');
+      })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [sv.shop?.id]);
+  const list = reviews.map((review) => ({
+    p: sellerProducts.get(String(review.productId)),
+    review,
+  }));
+  const toggleVisibility = async (review) => {
+    setUpdatingId(review.id);
+    const result = await setSellerReviewVisibility(review.id, !review.isHidden);
+    if (result.ok) {
+      const isHidden = Boolean(result.review?.is_hidden ?? !review.isHidden);
+      setReviews((current) => current.map((item) => String(item.id) === String(review.id)
+        ? { ...item, isHidden, is_hidden: isHidden }
+        : item));
+    }
+    setUpdatingId(null);
+  };
   return (
-    <Page navigation={navigation}>{list.length === 0 && <View style={{ alignItems: 'center', gap: 8, paddingVertical: 12 }}><EmptyStateIllustration variant="default" width={170} height={125} /><Note t="Aucun avis client pour le moment. Les avis de vos acheteurs apparaîtront ici." /></View>}
-      {list.map(({ p, review }) => <View key={review.id} style={s.card}><View style={{ flex: 1, gap: 4 }}><Text style={{ fontWeight: '700', color: colors.forest }}>{review.buyerName} • {review.rating}/5</Text><Text style={{ color: colors.muted }}>{review.comment || 'Note laissée sans commentaire.'}</Text><Text style={{ fontSize: 12, color: colors.forest }}>{p.name} · Achat vérifié · {review.orderId}</Text></View></View>)}</Page>
+    <Page navigation={navigation}>
+      <SellerNotice title="Gérez les avis affichés">
+        Vous pouvez masquer ou réafficher chaque avis, quelle que soit sa note. Le masquage ne supprime pas l’avis.
+      </SellerNotice>
+      {loading && <ActivityIndicator color={colors.forest} style={{ paddingVertical: 20 }} />}
+      {!loading && list.length === 0 && <View style={{ alignItems: 'center', gap: 8, paddingVertical: 12 }}><EmptyStateIllustration variant="default" width={170} height={125} /><Note t="Aucun avis client pour le moment. Les avis de vos acheteurs apparaîtront ici." /></View>}
+      {list.map(({ p, review }) => (
+        <View key={review.id} style={s.card}>
+          <View style={{ flex: 1, gap: 5 }}>
+            <Text style={{ fontWeight: '800', color: colors.forest }}>{review.buyerName} · {review.rating}/5</Text>
+            <Text style={{ color: colors.muted }}>{review.comment || 'Note laissée sans commentaire.'}</Text>
+            <Text style={{ fontSize: 12, color: colors.forest }}>{review.productName || p?.name || 'Produit'} · Achat vérifié · {review.orderId}</Text>
+            {review.isHidden && <Text style={{ color: '#8A5741', fontSize: 11, fontWeight: '800' }}>Masqué de la boutique</Text>}
+            <Pressable
+              onPress={() => { void toggleVisibility(review); }}
+              disabled={updatingId === review.id}
+              style={{
+                alignSelf: 'flex-start',
+                minHeight: 38,
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 7,
+                marginTop: 5,
+                paddingHorizontal: 12,
+                borderRadius: 12,
+                backgroundColor: review.isHidden ? '#E8F1E9' : '#F4ECE6',
+                opacity: updatingId === review.id ? 0.55 : 1,
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={review.isHidden ? 'Réafficher cet avis sur la boutique' : 'Masquer cet avis de la boutique'}
+            >
+              {updatingId === review.id
+                ? <ActivityIndicator size="small" color={colors.forest} />
+                : <Ionicons name={review.isHidden ? 'eye-outline' : 'eye-off-outline'} size={16} color={colors.forest} />}
+              <Text style={{ color: colors.forest, fontSize: 11, fontWeight: '800' }}>
+                {review.isHidden ? 'Réafficher sur la boutique' : 'Masquer de la boutique'}
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+      ))}
+    </Page>
   );
 }
 const s = StyleSheet.create({
