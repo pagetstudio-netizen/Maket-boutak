@@ -1,0 +1,16 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "OQ_oW7jK6zNQPYmsVQeZj"
+uri = "file://generated-artifacts/teko-api-plesk.zip"
+type = "unspecified"
+title = "API TEKO pour Plesk"
+description = "Archive autonome avec le serveur Node.js, les migrations Supabase, le certificat CA et les instructions Plesk."
+logical_id = "387c6cfb-e5b4-4e0d-8b12-e604fa2d1344"
+content_hash = "sha256:c4534a2fa8ed1e269d517fb5c9b9a78ae7585e8fa706aaa6689d038ff41d03f2"
+size = 26047
+mtime_ms = 1797256783370
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:79e38621-64d2-41b5-900e-e9c8093358ff/387c6cfb-e5b4-4e0d-8b12-e604fa2d1344/8fb2dd6c-46c1-4f2c-8b73-7b6772feb29a"
+storage_version_token = "1797256882815013"
+content_type = "application/octet-stream"

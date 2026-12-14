@@ -1,0 +1,16 @@
+{
+  "name": "teko-api",
+  "version": "1.0.0",
+  "private": true,
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "start": "node teko-api-server.js",
+    "migrate": "node teko-api-migrate.js",
+    "set-admin": "node teko-api-set-admin.js"
+  },
+  "dependencies": {
+    "pg": "^8.23.1"
+  }
+}

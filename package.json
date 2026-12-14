@@ -9,10 +9,13 @@
   "scripts": {
     "start": "expo start",
     "web": "expo start --web --host lan --port 5000",
-    "tracking": "node server/tracking-api.js",
+    "tracking": "TRACKING_API_PORT=3001 node server/teko-api-server.js",
     "android": "expo start --android",
     "ios": "expo start --ios",
     "doctor": "expo-doctor",
+    "api": "node server/teko-api-server.js",
+    "api:migrate": "node server/teko-api-migrate.js",
+    "api:set-admin": "node server/teko-api-set-admin.js",
     "test:seller-navigation": "node --test tests/seller-*.test.mjs tests/market-navigation.test.mjs tests/offline-screen.test.mjs tests/welcome-screen.test.mjs tests/auth-email.test.mjs tests/role-signup-routing.test.mjs"
   },
   "dependencies": {
@@ -34,6 +37,7 @@
     "expo-navigation-bar": "~57.0.3",
     "expo-network": "~57.0.3",
     "expo-notifications": "~57.0.25",
+    "expo-secure-store": "~57.0.4",
     "expo-sharing": "~57.0.25",
     "expo-status-bar": "~57.0.1",
     "pg": "^8.23.1",

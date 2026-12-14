@@ -12,7 +12,9 @@ This is the imported React Native / Expo application. Keep its existing structur
 
 ## Current scope
 
-The app uses demo data and local state. No backend credentials are needed to preview it. Authentication, payments, and live delivery tracking are not connected to real services.
+The Expo client still contains demo data and local state, so do not treat its screens as connected to production data yet. The Plesk API is in `server/`; it connects directly to Supabase PostgreSQL through the server-only `SUPABASE_DATABASE_URL`, uses the bundled Supabase CA certificate, and keeps RLS enabled without public policies. Never expose the database URL to the mobile or web client.
+
+The API stores TEKO accounts, shops, products, carts, orders, reviews, notifications, referrals, seller codes, ads, withdrawals, and tracking sessions. Payment verification/refunds and seller payouts remain manual. The API has not been deployed to Plesk yet; the client URL defaults to `https://api.sendavapay.com` and can be overridden with `EXPO_PUBLIC_API_BASE_URL`.
 
 Web support uses React Native Web with the same application entry point; no separate web app or framework migration was introduced.
 

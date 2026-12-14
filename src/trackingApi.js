@@ -1,7 +1,10 @@
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
+import { tekoApi } from './tekoApi';
 
 function getBaseUrl() {
+  const apiBaseUrl = Constants.expoConfig?.extra?.apiBaseUrl;
+  if (apiBaseUrl) return apiBaseUrl.replace(/\/$/, '');
   const configured = Constants.expoConfig?.extra?.trackingApiUrl;
   if (configured) return configured.replace(/\/$/, '');
 
@@ -18,22 +21,7 @@ export const trackingApiBase = getBaseUrl();
 
 async function request(path, init) {
   if (!trackingApiBase) throw new Error('Tracking server URL is not configured');
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 8000);
-  try {
-    const headers = { ...(init?.headers || {}) };
-    if (init?.body && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
-    const response = await fetch(`${trackingApiBase}${path}`, {
-      ...init,
-      signal: controller.signal,
-      headers,
-    });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.error || 'Tracking request failed');
-    return data;
-  } finally {
-    clearTimeout(timeout);
-  }
+  return tekoApi(path, { ...init, timeoutMs: 8000 });
 }
 
 export function createTrackingSession({ orderId, address, destination }) {

@@ -199,6 +199,8 @@ export default function CheckoutScreen({ navigation, route }) {
       deliveryFee,
       discount,
       protectionFee,
+      promoCode: appliedCode?.code || '',
+      promoShopId: appliedCode?.shopId || '',
     });
     try {
       if (order.deliveryRequired && order.address) {

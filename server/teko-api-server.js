@@ -1,0 +1,1791 @@
+const http = require('node:http');
+const {
+  createHash,
+  randomBytes,
+  randomUUID,
+  scrypt,
+  timingSafeEqual,
+} = require('node:crypto');
+const { promisify } = require('node:util');
+const { createDatabasePool } = require('./teko-api-db');
+
+const PORT = Number(process.env.PORT || process.env.TEKO_API_PORT || process.env.TRACKING_API_PORT || 3000);
+const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const MAX_BODY_BYTES = 1_000_000;
+const ORDER_STATUSES = ['Commande reçue', 'En préparation', 'En livraison', 'Livrée'];
+const scryptAsync = promisify(scrypt);
+const authAttempts = new Map();
+const pool = createDatabasePool();
+
+function sendJson(res, status, body) {
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'no-referrer',
+  });
+  res.end(JSON.stringify(body));
+}
+
+function fail(status, code, message) {
+  const error = new Error(message);
+  error.status = status;
+  error.code = code;
+  return error;
+}
+
+function allowedOrigins() {
+  return new Set(String(process.env.CORS_ALLOWED_ORIGINS || '')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean));
+}
+
+function applyCors(req, res) {
+  const origin = req.headers.origin;
+  if (!origin) return true;
+  const allowed = allowedOrigins();
+  if (!allowed.has(origin)) return false;
+  res.setHeader('Access-Control-Allow-Origin', origin);
+  res.setHeader('Vary', 'Origin');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, PUT, DELETE, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+  res.setHeader('Access-Control-Max-Age', '600');
+  return true;
+}
+
+async function readJson(req) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > MAX_BODY_BYTES) throw fail(413, 'BODY_TOO_LARGE', 'Request body is too large.');
+    chunks.push(chunk);
+  }
+  if (!size) return {};
+  try {
+    const value = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+      throw fail(400, 'INVALID_JSON', 'A JSON object is required.');
+    }
+    return value;
+  } catch (error) {
+    if (error.status) throw error;
+    throw fail(400, 'INVALID_JSON', 'Request body must be valid JSON.');
+  }
+}
+
+function normalizedEmail(value) {
+  return String(value || '').trim().toLowerCase();
+}
+
+function publicUser(row) {
+  return {
+    id: row.id,
+    name: row.full_name,
+    fullName: row.full_name,
+    email: row.email,
+    phone: row.phone || '',
+    role: row.role,
+    provider: row.provider,
+    inviteCode: row.invite_code,
+    referredBy: row.referred_by,
+    profile: row.profile || {},
+    createdAt: row.created_at,
+  };
+}
+
+function hashToken(token) {
+  return createHash('sha256').update(token).digest('hex');
+}
+
+async function hashPassword(password) {
+  const salt = randomBytes(16);
+  const derived = await scryptAsync(password, salt, 64);
+  return `scrypt$${salt.toString('base64url')}$${Buffer.from(derived).toString('base64url')}`;
+}
+
+async function verifyPassword(password, stored) {
+  const [scheme, saltValue, hashValue] = String(stored || '').split('$');
+  if (scheme !== 'scrypt' || !saltValue || !hashValue) return false;
+  const salt = Buffer.from(saltValue, 'base64url');
+  const expected = Buffer.from(hashValue, 'base64url');
+  const actual = Buffer.from(await scryptAsync(password, salt, expected.length));
+  return actual.length === expected.length && timingSafeEqual(actual, expected);
+}
+
+function rateLimitAuth(req) {
+  const now = Date.now();
+  const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'unknown')
+    .split(',')[0]
+    .trim();
+  const attempts = (authAttempts.get(ip) || []).filter((timestamp) => now - timestamp < 15 * 60_000);
+  attempts.push(now);
+  authAttempts.set(ip, attempts);
+  if (attempts.length > 20) throw fail(429, 'TOO_MANY_ATTEMPTS', 'Too many authentication attempts. Try again later.');
+}
+
+function createSessionToken() {
+  return randomBytes(32).toString('base64url');
+}
+
+async function persistSession(client, userId) {
+  const token = createSessionToken();
+  const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
+  await client.query(
+    'INSERT INTO teko_sessions (token_hash, user_id, expires_at) VALUES ($1, $2, $3)',
+    [hashToken(token), userId, expiresAt],
+  );
+  return { token, expiresAt: expiresAt.toISOString() };
+}
+
+async function authenticatedUser(req) {
+  const authorization = String(req.headers.authorization || '');
+  const token = authorization.startsWith('Bearer ') ? authorization.slice(7).trim() : '';
+  if (!token || token.length < 32 || token.length > 128) return null;
+  const result = await pool.query(
+    `SELECT u.*, s.token_hash
+       FROM teko_sessions s
+       JOIN teko_users u ON u.id = s.user_id
+      WHERE s.token_hash = $1
+        AND s.expires_at > now()
+        AND u.disabled_at IS NULL
+      LIMIT 1`,
+    [hashToken(token)],
+  );
+  return result.rows[0] || null;
+}
+
+function ensureAuth(user) {
+  if (!user) throw fail(401, 'AUTH_REQUIRED', 'Sign in to continue.');
+  return user;
+}
+
+function ensureSeller(user) {
+  ensureAuth(user);
+  if (!['Vendeur', 'Admin'].includes(user.role)) throw fail(403, 'SELLER_REQUIRED', 'Seller access is required.');
+  return user;
+}
+
+function ensureAdmin(user) {
+  ensureAuth(user);
+  if (user.role !== 'Admin') throw fail(403, 'ADMIN_REQUIRED', 'TEKO administrator access is required.');
+  return user;
+}
+
+function asShop(row) {
+  return {
+    ...(row.data || {}),
+    id: row.id,
+    ownerId: row.owner_id,
+    name: row.name,
+    status: row.status,
+    visibility: row.visibility,
+    city: row.city || '',
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function asProduct(row) {
+  return {
+    ...(row.data || {}),
+    id: row.id,
+    shopId: row.shop_id,
+    ownerId: row.owner_id,
+    name: row.name,
+    cat: row.category,
+    category: row.category,
+    price: Number(row.price),
+    stock: row.stock,
+    productType: row.product_type,
+    status: row.status,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function normalizeArea(value) {
+  return String(value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLocaleLowerCase('fr')
+    .trim();
+}
+
+function shopDeliveryFee(shopData, requestedArea) {
+  const rates = Array.isArray(shopData?.deliveryRates) ? shopData.deliveryRates : [];
+  if (!rates.length) return 0;
+  const area = normalizeArea(requestedArea);
+  const match = rates.find((rate) => {
+    const configured = normalizeArea(rate?.area);
+    return configured && area && (area.includes(configured) || configured.includes(area));
+  });
+  if (!match) {
+    throw fail(400, 'DELIVERY_AREA_UNAVAILABLE', 'A delivery area with a configured rate is required.');
+  }
+  const amount = Number(match.amount);
+  return Number.isFinite(amount) && amount >= 0 ? amount : 0;
+}
+
+async function getOrderForUser(orderId, user) {
+  const result = await pool.query(
+    `SELECT o.*,
+            COALESCE(jsonb_agg(jsonb_build_object(
+              'p', oi.item_snapshot || jsonb_build_object('id', oi.product_id, 'shopId', oi.shop_id, 'sellerId', oi.seller_id),
+              'q', oi.quantity,
+              'unitPrice', oi.unit_price
+            ) ORDER BY oi.id) FILTER (WHERE oi.id IS NOT NULL), '[]'::jsonb) AS items,
+            COALESCE((
+              SELECT jsonb_agg(jsonb_build_object('status', h.status, 'reason', h.reason, 'at', h.created_at) ORDER BY h.created_at)
+              FROM teko_order_status_history h WHERE h.order_id = o.id
+            ), '[]'::jsonb) AS status_history
+       FROM teko_orders o
+       LEFT JOIN teko_order_items oi ON oi.order_id = o.id
+      WHERE o.id = $1
+        AND (
+          o.buyer_id = $2
+          OR EXISTS (SELECT 1 FROM teko_order_items own WHERE own.order_id = o.id AND own.seller_id = $2)
+          OR $3 = 'Admin'
+        )
+      GROUP BY o.id
+      LIMIT 1`,
+    [orderId, user.id, user.role],
+  );
+  return result.rows[0] || null;
+}
+
+function asOrder(row, includePaymentPhone) {
+  const data = row.data || {};
+  const result = {
+    ...data,
+    id: row.id,
+    buyerId: row.buyer_id,
+    status: row.status,
+    paymentStatus: row.payment_status,
+    refundStatus: row.refund_status,
+    pay: row.payment_method,
+    paymentReference: row.payment_reference,
+    subtotal: Number(row.subtotal),
+    deliveryFee: Number(row.delivery_fee),
+    protectionFee: Number(row.protection_fee),
+    discount: Number(row.discount),
+    total: Number(row.total),
+    address: row.delivery_address,
+    deliveryCoordinates: row.delivery_latitude == null || row.delivery_longitude == null
+      ? null
+      : { latitude: row.delivery_latitude, longitude: row.delivery_longitude },
+    receivedConfirmedAt: row.received_confirmed_at,
+    cancellationReason: row.cancellation_reason,
+    cancelledBy: row.cancelled_by,
+    cancelledAt: row.cancelled_at,
+    statusHistory: row.status_history || [],
+    items: row.items || [],
+    createdAt: row.created_at,
+    date: new Date(row.created_at).toLocaleDateString('fr-FR'),
+  };
+  if (includePaymentPhone) result.paymentPhone = row.payment_phone || '';
+  return result;
+}
+
+async function listOrders(user) {
+  const result = await pool.query(
+    `SELECT DISTINCT o.id
+       FROM teko_orders o
+       LEFT JOIN teko_order_items oi ON oi.order_id = o.id
+      WHERE o.buyer_id = $1 OR oi.seller_id = $1 OR $2 = 'Admin'
+      ORDER BY o.id DESC
+      LIMIT 200`,
+    [user.id, user.role],
+  );
+  const orders = [];
+  for (const { id } of result.rows) {
+    const row = await getOrderForUser(id, user);
+    if (row) orders.push(asOrder(row, user.role === 'Admin' || row.buyer_id === user.id));
+  }
+  return orders;
+}
+
+function statusIndex(status) {
+  const value = normalizeArea(status);
+  if (value.includes('annul')) return -1;
+  if (value.includes('livree')) return 3;
+  if (value.includes('livraison') || value.includes('route')) return 2;
+  if (value.includes('prepar')) return 1;
+  if (value.includes('commande recue') || value.includes('confirmee') || value.includes('enregistr')) return 0;
+  return -1;
+}
+
+async function handleRequest(req, res) {
+  if (!applyCors(req, res)) return sendJson(res, 403, { error: 'ORIGIN_NOT_ALLOWED' });
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204, { 'Content-Length': '0' });
+    return res.end();
+  }
+
+  const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+  const route = url.pathname.replace(/\/+$/, '') || '/';
+
+  if (req.method === 'GET' && route === '/health') {
+    try {
+      await pool.query('SELECT 1');
+      return sendJson(res, 200, { ok: true, database: 'connected', apiVersion: 1 });
+    } catch {
+      return sendJson(res, 503, { ok: false, error: 'DATABASE_UNAVAILABLE' });
+    }
+  }
+
+  if (req.method === 'GET' && route === '/v1/catalog') {
+    const [shops, products, ads] = await Promise.all([
+      pool.query(
+        `SELECT id, owner_id, name, status, visibility, city, data, created_at, updated_at
+           FROM teko_shops
+          WHERE status = 'published' AND visibility <> 'private'
+          ORDER BY updated_at DESC LIMIT 500`,
+      ),
+      pool.query(
+        `SELECT p.id, p.shop_id, p.owner_id, p.name, p.category, p.price, p.stock, p.product_type, p.status, p.data, p.created_at, p.updated_at,
+                s.name AS shop_name, s.city AS shop_city, s.data AS shop_data
+           FROM teko_products p
+           JOIN teko_shops s ON s.id = p.shop_id
+          WHERE p.status = 'published' AND s.status = 'published' AND s.visibility <> 'private'
+          ORDER BY p.updated_at DESC LIMIT 1000`,
+      ),
+      pool.query(
+        `SELECT id, shop_id, owner_id, product_id, starts_at, ends_at, data
+           FROM teko_ads WHERE status = 'active' AND ends_at > now()
+          ORDER BY starts_at DESC LIMIT 100`,
+      ),
+    ]);
+    const catalogProducts = products.rows.map((row) => asProduct({
+      ...row,
+      data: {
+        ...(row.data || {}),
+        shop: {
+          id: row.shop_id,
+          name: row.shop_name,
+          city: row.shop_city,
+          deliveryAreas: row.shop_data?.deliveryAreas || [],
+          deliveryRates: row.shop_data?.deliveryRates || [],
+        },
+      },
+    }));
+    return sendJson(res, 200, {
+      shops: shops.rows.map(asShop),
+      products: catalogProducts,
+      ads: ads.rows.map((row) => ({ ...(row.data || {}), id: row.id, shopId: row.shop_id, ownerId: row.owner_id, productId: row.product_id, startsAt: row.starts_at, endsAt: row.ends_at, status: 'active' })),
+    });
+  }
+
+  if (req.method === 'POST' && route === '/v1/auth/register') {
+    rateLimitAuth(req);
+    const body = await readJson(req);
+    const email = normalizedEmail(body.email);
+    const fullName = String(body.fullName || body.name || '').trim().slice(0, 120);
+    const password = String(body.password || '');
+    const phone = String(body.phone || '').trim().slice(0, 40) || null;
+    const role = body.role === 'Vendeur' ? 'Vendeur' : 'Client';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw fail(400, 'INVALID_EMAIL', 'Enter a valid email address.');
+    if (fullName.length < 2) throw fail(400, 'INVALID_NAME', 'Enter your name.');
+    if (password.length < 8) throw fail(400, 'WEAK_PASSWORD', 'Use a password with at least 8 characters.');
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const existing = await client.query('SELECT id FROM teko_users WHERE lower(email) = $1 LIMIT 1', [email]);
+      if (existing.rowCount) throw fail(409, 'EMAIL_IN_USE', 'An account already uses this email.');
+      let referredBy = null;
+      const referralCode = String(body.referralCode || '').trim();
+      if (referralCode) {
+        const referral = await client.query('SELECT id FROM teko_users WHERE lower(invite_code) = lower($1) LIMIT 1', [referralCode]);
+        if (!referral.rowCount) throw fail(400, 'INVALID_REFERRAL_CODE', 'The referral code was not found.');
+        referredBy = referral.rows[0].id;
+      }
+      const id = randomUUID();
+      const inviteCode = randomBytes(5).toString('hex').toUpperCase();
+      const passwordHash = await hashPassword(password);
+      const created = await client.query(
+        `INSERT INTO teko_users (id, email, full_name, phone, role, password_hash, invite_code, referred_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         RETURNING *`,
+        [id, email, fullName, phone, role, passwordHash, inviteCode, referredBy],
+      );
+      await client.query('INSERT INTO teko_user_settings (user_id) VALUES ($1)', [id]);
+      const session = await persistSession(client, id);
+      await client.query('COMMIT');
+      return sendJson(res, 201, { user: publicUser(created.rows[0]), ...session });
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
+      if (error.code === '23505') throw fail(409, 'ACCOUNT_CONFLICT', 'Email, phone, or referral code is already in use.');
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  if (req.method === 'POST' && route === '/v1/auth/login') {
+    rateLimitAuth(req);
+    const body = await readJson(req);
+    const email = normalizedEmail(body.email);
+    const password = String(body.password || '');
+    const result = await pool.query('SELECT * FROM teko_users WHERE lower(email) = $1 LIMIT 1', [email]);
+    const account = result.rows[0];
+    if (!account || account.disabled_at || !(await verifyPassword(password, account.password_hash))) {
+      throw fail(401, 'INVALID_CREDENTIALS', 'Email or password is incorrect.');
+    }
+    const client = await pool.connect();
+    try {
+      const session = await persistSession(client, account.id);
+      return sendJson(res, 200, { user: publicUser(account), ...session });
+    } finally {
+      client.release();
+    }
+  }
+
+  if (req.method === 'POST' && route === '/v1/auth/google') {
+    throw fail(501, 'GOOGLE_AUTH_NOT_CONFIGURED', 'Google sign-in must be verified by a configured identity provider before it can be enabled.');
+  }
+
+  const user = await authenticatedUser(req);
+
+  if (req.method === 'POST' && route === '/v1/auth/logout') {
+    ensureAuth(user);
+    const token = String(req.headers.authorization || '').slice(7).trim();
+    await pool.query('DELETE FROM teko_sessions WHERE token_hash = $1', [hashToken(token)]);
+    return sendJson(res, 200, { ok: true });
+  }
+
+  if (req.method === 'GET' && route === '/v1/auth/me') {
+    ensureAuth(user);
+    return sendJson(res, 200, { user: publicUser(user) });
+  }
+
+  if (req.method === 'PATCH' && route === '/v1/me') {
+    ensureAuth(user);
+    const body = await readJson(req);
+    const fullName = String(body.fullName || body.name || user.full_name).trim().slice(0, 120);
+    const email = normalizedEmail(body.email || user.email);
+    const phone = String(body.phone ?? user.phone ?? '').trim().slice(0, 40) || null;
+    if (fullName.length < 2 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      throw fail(400, 'INVALID_PROFILE', 'A valid name and email address are required.');
+    }
+    const profilePatch = body.profile && typeof body.profile === 'object' ? body.profile : {};
+    try {
+      const result = await pool.query(
+        `UPDATE teko_users SET full_name = $2, email = $3, phone = $4,
+           profile = profile || $5::jsonb, updated_at = now()
+         WHERE id = $1 RETURNING *`,
+        [user.id, fullName, email, phone, JSON.stringify(profilePatch)],
+      );
+      return sendJson(res, 200, { user: publicUser(result.rows[0]) });
+    } catch (error) {
+      if (error.code === '23505') throw fail(409, 'PROFILE_CONFLICT', 'Email or phone is already in use.');
+      throw error;
+    }
+  }
+
+  if (req.method === 'POST' && route === '/v1/auth/password') {
+    ensureAuth(user);
+    const body = await readJson(req);
+    const currentPassword = String(body.currentPassword || '');
+    const newPassword = String(body.newPassword || '');
+    if (newPassword.length < 8) throw fail(400, 'WEAK_PASSWORD', 'Use a password with at least 8 characters.');
+    if (!(await verifyPassword(currentPassword, user.password_hash))) throw fail(401, 'INVALID_CREDENTIALS', 'Current password is incorrect.');
+    const passwordHash = await hashPassword(newPassword);
+    const token = String(req.headers.authorization || '').slice(7).trim();
+    const currentTokenHash = hashToken(token);
+    await pool.query('UPDATE teko_users SET password_hash = $2, updated_at = now() WHERE id = $1', [user.id, passwordHash]);
+    await pool.query('DELETE FROM teko_sessions WHERE user_id = $1 AND token_hash <> $2', [user.id, currentTokenHash]);
+    return sendJson(res, 200, { ok: true });
+  }
+
+  if (req.method === 'GET' && route === '/v1/bootstrap') {
+    ensureAuth(user);
+    const [settings, shops, products, orders, favorites, follows, notifications, cart, reports, referrals, codes, ads, withdrawalAccounts, withdrawals] = await Promise.all([
+      pool.query('SELECT settings FROM teko_user_settings WHERE user_id = $1', [user.id]),
+      pool.query('SELECT * FROM teko_shops WHERE owner_id = $1 ORDER BY updated_at DESC', [user.id]),
+      pool.query('SELECT * FROM teko_products WHERE owner_id = $1 ORDER BY updated_at DESC', [user.id]),
+      listOrders(user),
+      pool.query('SELECT product_id FROM teko_favorites WHERE user_id = $1 ORDER BY created_at DESC', [user.id]),
+      pool.query('SELECT shop_id FROM teko_shop_follows WHERE user_id = $1 ORDER BY created_at DESC', [user.id]),
+      pool.query('SELECT id, category, title, body, data, read_at, created_at FROM teko_notifications WHERE user_id = $1 ORDER BY created_at DESC LIMIT 200', [user.id]),
+      pool.query(
+        `SELECT c.product_id, c.quantity, c.data, p.name, p.category, p.price, p.data AS product_data, p.product_type
+           FROM teko_cart_items c LEFT JOIN teko_products p ON p.id = c.product_id
+          WHERE c.user_id = $1 ORDER BY c.updated_at DESC`,
+        [user.id],
+      ),
+      pool.query('SELECT id, order_id, issues, details, status, created_at, updated_at FROM teko_order_reports WHERE reporter_id = $1 ORDER BY created_at DESC LIMIT 200', [user.id]),
+      pool.query('SELECT id, type, coins_delta, amount_xof, status, data, created_at FROM teko_referral_transactions WHERE user_id = $1 ORDER BY created_at DESC LIMIT 500', [user.id]),
+      pool.query('SELECT id, shop_id, code, status, data, created_at, updated_at FROM teko_seller_codes WHERE owner_id = $1 ORDER BY updated_at DESC LIMIT 300', [user.id]),
+      pool.query('SELECT id, shop_id, product_id, status, starts_at, ends_at, data, created_at, updated_at FROM teko_ads WHERE owner_id = $1 ORDER BY created_at DESC LIMIT 200', [user.id]),
+      pool.query('SELECT id, shop_id, operator_id, owner_name, phone, data, created_at, updated_at FROM teko_withdrawal_accounts WHERE owner_id = $1 ORDER BY created_at DESC', [user.id]),
+      pool.query('SELECT id, shop_id, account_id, amount, fee_amount, payout_amount, status, data, created_at, updated_at FROM teko_withdrawals WHERE owner_id = $1 ORDER BY created_at DESC LIMIT 200', [user.id]),
+    ]);
+    return sendJson(res, 200, {
+      user: publicUser(user),
+      settings: settings.rows[0]?.settings || { notifications: true, promotions: true },
+      shops: shops.rows.map(asShop),
+      products: products.rows.map(asProduct),
+      orders,
+      cart: cart.rows.map((row) => ({ p: { ...(row.product_data || {}), id: row.product_id, name: row.name, cat: row.category, price: Number(row.price), productType: row.product_type }, q: row.quantity, ...row.data })),
+      favorites: favorites.rows.map((row) => row.product_id),
+      followedShops: follows.rows.map((row) => row.shop_id),
+      notifications: notifications.rows,
+      orderReports: reports.rows,
+      referralTransactions: referrals.rows.map((row) => ({ ...row.data, id: row.id, type: row.type, coinsDelta: row.coins_delta, xofDelta: Number(row.amount_xof), status: row.status, createdAt: row.created_at })),
+      sellerCodes: codes.rows.map((row) => ({ ...row.data, id: row.id, shopId: row.shop_id, code: row.code, status: row.status, createdAt: row.created_at, updatedAt: row.updated_at })),
+      ads: ads.rows.map((row) => ({ ...row.data, id: row.id, shopId: row.shop_id, productId: row.product_id, status: row.status, startsAt: row.starts_at, endsAt: row.ends_at, createdAt: row.created_at, updatedAt: row.updated_at })),
+      withdrawalAccounts: withdrawalAccounts.rows.map((row) => ({ ...row.data, id: row.id, shopId: row.shop_id, operatorId: row.operator_id, ownerName: row.owner_name, phone: row.phone, createdAt: row.created_at, updatedAt: row.updated_at })),
+      withdrawals: withdrawals.rows.map((row) => ({ ...row.data, id: row.id, shopId: row.shop_id, accountId: row.account_id, amount: Number(row.amount), feeAmount: Number(row.fee_amount), payoutAmount: Number(row.payout_amount), status: row.status, createdAt: row.created_at, updatedAt: row.updated_at })),
+    });
+  }
+
+  const shopCollection = route === '/v1/shops';
+  const shopMatch = route.match(/^\/v1\/shops\/([A-Za-z0-9_-]{1,100})$/);
+  if (shopCollection && req.method === 'GET') {
+    ensureSeller(user);
+    const result = await pool.query('SELECT * FROM teko_shops WHERE owner_id = $1 ORDER BY updated_at DESC', [user.id]);
+    return sendJson(res, 200, { shops: result.rows.map(asShop) });
+  }
+  if (shopCollection && req.method === 'POST') {
+    ensureSeller(user);
+    const body = await readJson(req);
+    const name = String(body.name || '').trim().slice(0, 120);
+    if (name.length < 2) throw fail(400, 'INVALID_SHOP_NAME', 'Enter a shop name.');
+    const id = `shop-${randomUUID()}`;
+    const data = body.data && typeof body.data === 'object' ? body.data : body;
+    const result = await pool.query(
+      `INSERT INTO teko_shops (id, owner_id, name, status, visibility, city, data)
+       VALUES ($1, $2, $3, 'draft', 'private', $4, $5::jsonb)
+       RETURNING *`,
+      [id, user.id, name, String(body.city || data.city || '').trim(), JSON.stringify(data)],
+    );
+    return sendJson(res, 201, { shop: asShop(result.rows[0]) });
+  }
+  if (shopMatch && ['PATCH', 'PUT'].includes(req.method)) {
+    ensureSeller(user);
+    const body = await readJson(req);
+    const existing = await pool.query('SELECT * FROM teko_shops WHERE id = $1 AND owner_id = $2 LIMIT 1', [shopMatch[1], user.id]);
+    if (!existing.rowCount) throw fail(404, 'SHOP_NOT_FOUND', 'Shop not found.');
+    const row = existing.rows[0];
+    const currentData = row.data || {};
+    const patch = body.data && typeof body.data === 'object' ? body.data : body;
+    const data = { ...currentData, ...patch };
+    const name = String(body.name || data.name || row.name).trim().slice(0, 120);
+    const status = row.status === 'published' ? 'published' : 'draft';
+    const visibility = row.visibility === 'public' ? 'public' : 'private';
+    const result = await pool.query(
+      `UPDATE teko_shops
+          SET name = $3, city = $4, status = $5, visibility = $6, data = $7::jsonb, updated_at = now()
+        WHERE id = $1 AND owner_id = $2
+        RETURNING *`,
+      [row.id, user.id, name, String(data.city || row.city || '').trim(), status, visibility, JSON.stringify(data)],
+    );
+    return sendJson(res, 200, { shop: asShop(result.rows[0]) });
+  }
+
+  const productCollection = route === '/v1/products';
+  const productMatch = route.match(/^\/v1\/products\/([A-Za-z0-9_-]{1,100})$/);
+  if (productCollection && req.method === 'GET') {
+    ensureSeller(user);
+    const result = await pool.query('SELECT * FROM teko_products WHERE owner_id = $1 ORDER BY updated_at DESC', [user.id]);
+    return sendJson(res, 200, { products: result.rows.map(asProduct) });
+  }
+  if (productCollection && req.method === 'POST') {
+    ensureSeller(user);
+    const body = await readJson(req);
+    const shopId = String(body.shopId || '').trim();
+    const shop = await pool.query('SELECT id FROM teko_shops WHERE id = $1 AND owner_id = $2', [shopId, user.id]);
+    if (!shop.rowCount) throw fail(404, 'SHOP_NOT_FOUND', 'Create or select your shop first.');
+    const name = String(body.name || '').trim().slice(0, 140);
+    const price = Number(body.price);
+    if (name.length < 2 || !Number.isFinite(price) || price < 0) throw fail(400, 'INVALID_PRODUCT', 'Product name and a non-negative price are required.');
+    const id = `product-${randomUUID()}`;
+    const data = body.data && typeof body.data === 'object' ? body.data : body;
+    const result = await pool.query(
+      `INSERT INTO teko_products (id, shop_id, owner_id, name, category, price, status, product_type, stock, data)
+       VALUES ($1, $2, $3, $4, $5, $6, 'draft', $7, $8, $9::jsonb)
+       RETURNING *`,
+      [id, shopId, user.id, name, String(body.category || body.cat || ''), price, body.productType === 'digital' ? 'digital' : 'physical', Number.isInteger(body.stock) ? body.stock : null, JSON.stringify(data)],
+    );
+    return sendJson(res, 201, { product: asProduct(result.rows[0]) });
+  }
+  if (productMatch && ['PATCH', 'PUT'].includes(req.method)) {
+    ensureSeller(user);
+    const body = await readJson(req);
+    const existing = await pool.query('SELECT * FROM teko_products WHERE id = $1 AND owner_id = $2 LIMIT 1', [productMatch[1], user.id]);
+    if (!existing.rowCount) throw fail(404, 'PRODUCT_NOT_FOUND', 'Product not found.');
+    const row = existing.rows[0];
+    const data = { ...(row.data || {}), ...(body.data && typeof body.data === 'object' ? body.data : body) };
+    const name = String(body.name || data.name || row.name).trim().slice(0, 140);
+    const price = body.price === undefined ? Number(row.price) : Number(body.price);
+    if (!Number.isFinite(price) || price < 0) throw fail(400, 'INVALID_PRICE', 'Price must be non-negative.');
+    const result = await pool.query(
+      `UPDATE teko_products SET name = $3, category = $4, price = $5, stock = $6, data = $7::jsonb, status = 'draft', updated_at = now()
+       WHERE id = $1 AND owner_id = $2 RETURNING *`,
+      [row.id, user.id, name, String(body.category || body.cat || row.category || ''), price, Number.isInteger(body.stock) ? body.stock : row.stock, JSON.stringify(data)],
+    );
+    return sendJson(res, 200, { product: asProduct(result.rows[0]) });
+  }
+  if (productMatch && req.method === 'DELETE') {
+    ensureSeller(user);
+    const result = await pool.query(
+      `UPDATE teko_products SET status = 'private', updated_at = now()
+        WHERE id = $1 AND owner_id = $2 RETURNING id`,
+      [productMatch[1], user.id],
+    );
+    if (!result.rowCount) throw fail(404, 'PRODUCT_NOT_FOUND', 'Product not found.');
+    return sendJson(res, 200, { ok: true, archivedId: result.rows[0].id });
+  }
+
+  const reviewsMatch = route.match(/^\/v1\/products\/([A-Za-z0-9_-]{1,100})\/reviews$/);
+  if (reviewsMatch && req.method === 'GET') {
+    const result = await pool.query(
+      `SELECT r.id, r.order_id, r.product_id, r.rating, r.comment, r.created_at, u.full_name AS reviewer_name
+         FROM teko_reviews r JOIN teko_users u ON u.id = r.buyer_id
+        WHERE r.product_id = $1 ORDER BY r.created_at DESC LIMIT 200`,
+      [reviewsMatch[1]],
+    );
+    return sendJson(res, 200, { reviews: result.rows });
+  }
+  if (reviewsMatch && req.method === 'POST') {
+    ensureAuth(user);
+    const body = await readJson(req);
+    const orderId = String(body.orderId || '').trim();
+    const rating = Number(body.rating);
+    const comment = String(body.comment || '').trim().slice(0, 1000);
+    if (!Number.isInteger(rating) || rating < 1 || rating > 5) throw fail(400, 'INVALID_RATING', 'Choose a rating from 1 to 5.');
+    const eligible = await pool.query(
+      `SELECT 1 FROM teko_orders o
+        JOIN teko_order_items oi ON oi.order_id = o.id
+       WHERE o.id = $1 AND o.buyer_id = $2 AND oi.product_id = $3
+         AND o.status = 'Livrée' AND o.payment_status = 'paid' AND o.received_confirmed_at IS NOT NULL
+       LIMIT 1`,
+      [orderId, user.id, reviewsMatch[1]],
+    );
+    if (!eligible.rowCount) throw fail(403, 'REVIEW_NOT_ELIGIBLE', 'A verified, delivered order with confirmed receipt is required.');
+    try {
+      const result = await pool.query(
+        `INSERT INTO teko_reviews (id, order_id, product_id, buyer_id, rating, comment)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         RETURNING id, order_id, product_id, rating, comment, created_at`,
+        [`review-${randomUUID()}`, orderId, reviewsMatch[1], user.id, rating, comment],
+      );
+      return sendJson(res, 201, { review: { ...result.rows[0], reviewer_name: user.full_name } });
+    } catch (error) {
+      if (error.code === '23505') throw fail(409, 'REVIEW_ALREADY_EXISTS', 'This order already has a review for the product.');
+      throw error;
+    }
+  }
+
+  if (route === '/v1/cart' && req.method === 'GET') {
+    ensureAuth(user);
+    const result = await pool.query(
+      `SELECT c.product_id, c.quantity, c.data, p.name, p.category, p.price, p.data AS product_data
+         FROM teko_cart_items c LEFT JOIN teko_products p ON p.id = c.product_id
+        WHERE c.user_id = $1 ORDER BY c.updated_at DESC`,
+      [user.id],
+    );
+    return sendJson(res, 200, { items: result.rows.map((row) => ({ p: { ...(row.product_data || {}), id: row.product_id, name: row.name, cat: row.category, price: Number(row.price) }, q: row.quantity, ...row.data })) });
+  }
+  const cartItemMatch = route.match(/^\/v1\/cart\/([A-Za-z0-9_-]{1,100})$/);
+  if (cartItemMatch && req.method === 'PUT') {
+    ensureAuth(user);
+    const body = await readJson(req);
+    const quantity = Number(body.quantity);
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 100) throw fail(400, 'INVALID_QUANTITY', 'Quantity must be from 1 to 100.');
+    const product = await pool.query('SELECT id FROM teko_products WHERE id = $1 AND status = $2', [cartItemMatch[1], 'published']);
+    if (!product.rowCount) throw fail(404, 'PRODUCT_NOT_FOUND', 'Product not found.');
+    await pool.query(
+      `INSERT INTO teko_cart_items (user_id, product_id, quantity, data) VALUES ($1, $2, $3, $4::jsonb)
+       ON CONFLICT (user_id, product_id) DO UPDATE SET quantity = EXCLUDED.quantity, data = EXCLUDED.data, updated_at = now()`,
+      [user.id, cartItemMatch[1], quantity, JSON.stringify(body.data || {})],
+    );
+    return sendJson(res, 200, { ok: true });
+  }
+  if (cartItemMatch && req.method === 'DELETE') {
+    ensureAuth(user);
+    await pool.query('DELETE FROM teko_cart_items WHERE user_id = $1 AND product_id = $2', [user.id, cartItemMatch[1]]);
+    return sendJson(res, 200, { ok: true });
+  }
+
+  if (route === '/v1/orders' && req.method === 'GET') {
+    ensureAuth(user);
+    return sendJson(res, 200, { orders: await listOrders(user) });
+  }
+  if (route === '/v1/orders' && req.method === 'POST') {
+    ensureAuth(user);
+    const body = await readJson(req);
+    const rawItems = Array.isArray(body.items) ? body.items : [];
+    const quantities = new Map();
+    for (const item of rawItems) {
+      const productId = String(item.productId || item.p?.id || '').trim();
+      const quantity = Number(item.quantity ?? item.q);
+      if (!productId || !Number.isInteger(quantity) || quantity < 1 || quantity > 100) throw fail(400, 'INVALID_ORDER_ITEM', 'Each order item needs a product and quantity from 1 to 100.');
+      quantities.set(productId, (quantities.get(productId) || 0) + quantity);
+    }
+    if (!quantities.size || quantities.size > 50) throw fail(400, 'INVALID_ORDER_ITEMS', 'An order must contain between 1 and 50 distinct products.');
+    const ids = [...quantities.keys()];
+    const records = await pool.query(
+      `SELECT p.id, p.shop_id, p.owner_id, p.name, p.category, p.price, p.stock, p.product_type, p.status, p.data,
+              s.name AS shop_name, s.status AS shop_status, s.visibility AS shop_visibility, s.data AS shop_data
+         FROM teko_products p JOIN teko_shops s ON s.id = p.shop_id
+        WHERE p.id = ANY($1::text[])`,
+      [ids],
+    );
+    if (records.rowCount !== ids.length) throw fail(400, 'PRODUCT_UNAVAILABLE', 'One or more products are no longer available.');
+    const itemRows = records.rows;
+    for (const product of itemRows) {
+      if (product.status !== 'published' || product.shop_status !== 'published' || product.shop_visibility === 'private') {
+        throw fail(400, 'PRODUCT_UNAVAILABLE', 'One or more products are no longer available.');
+      }
+    }
+    const address = String(body.address || '').trim().slice(0, 500);
+    if (!address) throw fail(400, 'DELIVERY_ADDRESS_REQUIRED', 'A delivery address is required.');
+    const deliveryArea = String(body.deliveryArea || address).trim();
+    const deliveryByShop = new Map();
+    for (const product of itemRows) {
+      if (!deliveryByShop.has(product.shop_id)) {
+        deliveryByShop.set(product.shop_id, shopDeliveryFee(product.shop_data, deliveryArea));
+      }
+    }
+    const subtotal = itemRows.reduce((sum, product) => sum + Number(product.price) * quantities.get(product.id), 0);
+    const deliveryFee = [...deliveryByShop.values()].reduce((sum, fee) => sum + fee, 0);
+    let discount = 0;
+    const promoCode = String(body.promoCode || '').trim().toUpperCase();
+    if (promoCode) {
+      const shopIds = [...new Set(itemRows.map((product) => product.shop_id))];
+      const codeResult = await pool.query(
+        `SELECT id, shop_id, code, data
+           FROM teko_seller_codes
+          WHERE lower(code) = lower($1) AND status = 'active'
+            AND shop_id = ANY($2::text[])
+            AND ($3 = '' OR shop_id = $3)
+          ORDER BY shop_id LIMIT 1`,
+        [promoCode, shopIds, String(body.promoShopId || '')],
+      );
+      if (!codeResult.rowCount) throw fail(400, 'PROMO_CODE_INVALID', 'This discount code is not active for your cart.');
+      const coupon = codeResult.rows[0];
+      const couponData = coupon.data || {};
+      const eligibleProducts = itemRows.filter((product) => {
+        if (product.shop_id !== coupon.shop_id) return false;
+        if (couponData.scope === 'products') {
+          return Array.isArray(couponData.productIds) && couponData.productIds.map(String).includes(String(product.id));
+        }
+        return couponData.scope === 'shop' || !couponData.scope;
+      });
+      const eligibleSubtotal = eligibleProducts.reduce((sum, product) => sum + Number(product.price) * quantities.get(product.id), 0);
+      if (!eligibleSubtotal) throw fail(400, 'PROMO_CODE_NOT_APPLICABLE', 'This discount code does not apply to the products in your cart.');
+      const fixed = couponData.type === 'fixed';
+      const amount = fixed
+        ? Number(couponData.value)
+        : Math.round(eligibleSubtotal * Number(couponData.pct ?? couponData.value) / 100);
+      if (!Number.isFinite(amount) || amount <= 0) throw fail(400, 'PROMO_CODE_INVALID', 'This discount code is not configured correctly.');
+      discount = Math.min(eligibleSubtotal, amount);
+    }
+    const paymentMethod = String(body.pay || body.paymentMethod || 'mixx').toLowerCase();
+    const hasDigital = itemRows.some((product) => product.product_type === 'digital');
+    if (hasDigital && paymentMethod === 'cash') throw fail(400, 'DIGITAL_CASH_NOT_ALLOWED', 'Digital products require an electronic payment method.');
+    const protectionBase = paymentMethod === 'cash' ? 0 : subtotal - discount + deliveryFee;
+    const protectionFee = Math.round(protectionBase * 0.03);
+    const total = subtotal - discount + deliveryFee + protectionFee;
+    const id = `TK${Date.now().toString(36).toUpperCase()}${randomBytes(3).toString('hex').toUpperCase()}`;
+    const paymentPhone = paymentMethod === 'cash' ? null : String(body.paymentPhone || '').trim().slice(0, 40);
+    const coordinates = body.deliveryCoordinates || null;
+    const latitude = Number(coordinates?.latitude);
+    const longitude = Number(coordinates?.longitude);
+    if (coordinates && (!Number.isFinite(latitude) || !Number.isFinite(longitude) || Math.abs(latitude) > 90 || Math.abs(longitude) > 180)) {
+      throw fail(400, 'INVALID_DELIVERY_COORDINATES', 'Delivery coordinates are invalid.');
+    }
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(
+        `INSERT INTO teko_orders
+          (id, buyer_id, status, payment_status, payment_method, payment_reference, payment_phone,
+           subtotal, delivery_fee, protection_fee, discount, total, delivery_address, delivery_latitude, delivery_longitude, data)
+         VALUES ($1, $2, 'Commande reçue', 'pending', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14::jsonb)`,
+        [id, user.id, paymentMethod, `TekoMarket-${id}`, paymentPhone, subtotal, deliveryFee, protectionFee, discount, total, address, coordinates ? latitude : null, coordinates ? longitude : null, JSON.stringify({ deliveryRequired: !hasDigital || itemRows.some((product) => product.product_type !== 'digital'), promoCode: promoCode || null })],
+      );
+      await client.query(
+        `INSERT INTO teko_order_status_history (order_id, status, actor_user_id)
+         VALUES ($1, 'Commande reçue', $2)`,
+        [id, user.id],
+      );
+      for (const product of itemRows) {
+        const quantity = quantities.get(product.id);
+        if (product.stock !== null) {
+          const stockUpdate = await client.query(
+            `UPDATE teko_products SET stock = stock - $2, updated_at = now()
+              WHERE id = $1 AND stock IS NOT NULL AND stock >= $2`,
+            [product.id, quantity],
+          );
+          if (!stockUpdate.rowCount) throw fail(409, 'INSUFFICIENT_STOCK', `${product.name} is no longer available in that quantity.`);
+        }
+        const snapshot = {
+          ...(product.data || {}),
+          id: product.id,
+          shopId: product.shop_id,
+          shopName: product.shop_name,
+          sellerId: product.owner_id,
+          name: product.name,
+          cat: product.category,
+          price: Number(product.price),
+          productType: product.product_type,
+          shop: {
+            id: product.shop_id,
+            name: product.shop_name,
+            deliveryAreas: product.shop_data?.deliveryAreas || [],
+            deliveryRates: product.shop_data?.deliveryRates || [],
+          },
+        };
+        await client.query(
+          `INSERT INTO teko_order_items (order_id, product_id, shop_id, seller_id, quantity, unit_price, item_snapshot)
+           VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb)`,
+          [id, product.id, product.shop_id, product.owner_id, quantity, product.price, JSON.stringify(snapshot)],
+        );
+        await client.query(
+          `INSERT INTO teko_notifications (id, user_id, category, title, body, data)
+           VALUES ($1, $2, 'orders', 'Nouvelle commande', $3, $4::jsonb)`,
+          [`notification-${randomUUID()}`, product.owner_id, `Commande ${id}`, JSON.stringify({ orderId: id, status: 'Commande reçue' })],
+        );
+      }
+      await client.query('DELETE FROM teko_cart_items WHERE user_id = $1', [user.id]);
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw error;
+    } finally {
+      client.release();
+    }
+    const created = await getOrderForUser(id, user);
+    return sendJson(res, 201, { order: asOrder(created, true) });
+  }
+
+  const orderStatusMatch = route.match(/^\/v1\/orders\/([A-Za-z0-9_-]{1,100})\/status$/);
+  if (orderStatusMatch && req.method === 'POST') {
+    ensureSeller(user);
+    const body = await readJson(req);
+    const order = await getOrderForUser(orderStatusMatch[1], user);
+    if (!order) throw fail(404, 'ORDER_NOT_FOUND', 'Order not found.');
+    if (!order.items.some((item) => item.p?.sellerId === user.id)) throw fail(403, 'ORDER_NOT_OWNED', 'This order does not belong to your shop.');
+    const currentIndex = statusIndex(order.status);
+    const requested = String(body.status || '').trim();
+    const isCancel = normalizeArea(requested) === 'annulee' || normalizeArea(requested) === 'annule';
+    if (isCancel) {
+      const reason = String(body.reason || '').trim().slice(0, 500);
+      if (reason.length < 3) throw fail(400, 'CANCELLATION_REASON_REQUIRED', 'Enter a reason for cancelling the order.');
+      if (currentIndex < 0 || currentIndex >= 3) throw fail(409, 'INVALID_ORDER_TRANSITION', 'This order cannot be cancelled now.');
+      const refundNotRequired = order.payment_status !== 'paid';
+      const refundStatus = refundNotRequired ? 'not_required' : 'manual_pending';
+      const paymentStatus = order.payment_method === 'cash' && refundNotRequired ? 'not_due' : order.payment_status;
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const update = await client.query(
+          `UPDATE teko_orders SET status = 'Annulée', cancellation_reason = $3, cancelled_by = 'seller',
+             cancelled_at = now(), refund_status = $4, payment_status = $5, updated_at = now()
+           WHERE id = $1 AND status = $6
+             AND EXISTS (SELECT 1 FROM teko_order_items WHERE order_id = $1 AND seller_id = $2)
+           RETURNING id`,
+          [order.id, user.id, reason, refundStatus, paymentStatus, order.status],
+        );
+        if (!update.rowCount) throw fail(409, 'ORDER_CHANGED', 'The order changed. Reload it before trying again.');
+        await client.query(
+          `INSERT INTO teko_order_status_history (order_id, status, actor_user_id, reason)
+           VALUES ($1, 'Annulée', $2, $3)`,
+          [order.id, user.id, reason],
+        );
+        await client.query(
+          `UPDATE teko_products p
+              SET stock = p.stock + oi.quantity, updated_at = now()
+             FROM teko_order_items oi
+            WHERE oi.order_id = $1 AND oi.product_id = p.id AND p.stock IS NOT NULL`,
+          [order.id],
+        );
+        await client.query(
+          `INSERT INTO teko_notifications (id, user_id, category, title, body, data)
+           VALUES ($1, $2, 'orders', 'Commande annulée', $3, $4::jsonb)`,
+          [`notification-${randomUUID()}`, order.buyer_id, reason, JSON.stringify({ orderId: order.id, status: 'Annulée', cancellationReason: reason })],
+        );
+        await client.query('COMMIT');
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw error;
+      } finally {
+        client.release();
+      }
+    } else {
+      const nextIndex = currentIndex + 1;
+      if (nextIndex < 1 || nextIndex >= ORDER_STATUSES.length || requested !== ORDER_STATUSES[nextIndex]) {
+        throw fail(409, 'INVALID_ORDER_TRANSITION', 'Order statuses must advance one step at a time.');
+      }
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const update = await client.query(
+          `UPDATE teko_orders SET status = $3, updated_at = now()
+            WHERE id = $1 AND status = $4
+              AND EXISTS (SELECT 1 FROM teko_order_items WHERE order_id = $1 AND seller_id = $2)
+            RETURNING id`,
+          [order.id, user.id, requested, order.status],
+        );
+        if (!update.rowCount) throw fail(403, 'ORDER_NOT_OWNED', 'This order does not belong to your shop.');
+        await client.query(
+          'INSERT INTO teko_order_status_history (order_id, status, actor_user_id) VALUES ($1, $2, $3)',
+          [order.id, requested, user.id],
+        );
+        await client.query(
+          `INSERT INTO teko_notifications (id, user_id, category, title, body, data)
+           VALUES ($1, $2, 'orders', 'Mise à jour de commande', $3, $4::jsonb)`,
+          [`notification-${randomUUID()}`, order.buyer_id, requested, JSON.stringify({ orderId: order.id, status: requested })],
+        );
+        await client.query('COMMIT');
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw error;
+      } finally {
+        client.release();
+      }
+    }
+    const updated = await getOrderForUser(order.id, user);
+    return sendJson(res, 200, { order: asOrder(updated, false) });
+  }
+
+  const receiptMatch = route.match(/^\/v1\/orders\/([A-Za-z0-9_-]{1,100})\/receipt$/);
+  if (receiptMatch && req.method === 'POST') {
+    ensureAuth(user);
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const result = await client.query(
+        `UPDATE teko_orders
+            SET received_confirmed_at = now(), updated_at = now(), data = jsonb_set(data, '{sellerFundsStatus}', '"available_for_manual_payout"', true)
+          WHERE id = $1 AND buyer_id = $2 AND status = 'Livrée' AND payment_status = 'paid' AND received_confirmed_at IS NULL
+          RETURNING id, buyer_id, received_confirmed_at`,
+        [receiptMatch[1], user.id],
+      );
+      if (!result.rowCount) throw fail(409, 'RECEIPT_NOT_ALLOWED', 'Only the buyer can confirm receipt after delivery and verified payment.');
+      const referral = await client.query(
+        `SELECT referred_by, full_name FROM teko_users WHERE id = $1`,
+        [user.id],
+      );
+      const referrerId = referral.rows[0]?.referred_by;
+      if (referrerId) {
+        const reward = await client.query(
+          `INSERT INTO teko_referral_transactions (id, user_id, type, coins_delta, amount_xof, status, data)
+           VALUES ($1, $2, 'reward', 75, 0, 'available', $3::jsonb)
+           ON CONFLICT DO NOTHING
+           RETURNING id`,
+          [`referral-reward-${user.id}`, referrerId, JSON.stringify({ referredUserId: user.id, referredUserName: referral.rows[0].full_name, orderId: result.rows[0].id })],
+        );
+        if (reward.rowCount) {
+          await client.query(
+            `INSERT INTO teko_notifications (id, user_id, category, title, body, data)
+             VALUES ($1, $2, 'referrals', 'Récompense de parrainage', 'Votre ami a confirmé la réception de sa première commande.', $3::jsonb)`,
+            [`notification-${randomUUID()}`, referrerId, JSON.stringify({ orderId: result.rows[0].id, coins: 75 })],
+          );
+        }
+      }
+      await client.query('COMMIT');
+      return sendJson(res, 200, { ok: true, orderId: result.rows[0].id });
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  if (req.method === 'POST' && (route === '/api/sessions' || route === '/v1/tracking/sessions')) {
+    ensureAuth(user);
+    const body = await readJson(req);
+    const orderId = String(body.orderId || '').trim();
+    const destination = body.destination || null;
+    if (!orderId || orderId.length > 100) throw fail(400, 'INVALID_ORDER', 'A valid order is required.');
+    if (destination && (!Number.isFinite(Number(destination.latitude)) || !Number.isFinite(Number(destination.longitude))
+      || Math.abs(Number(destination.latitude)) > 90 || Math.abs(Number(destination.longitude)) > 180)) {
+      throw fail(400, 'INVALID_DELIVERY_LOCATION', 'Delivery coordinates are invalid.');
+    }
+    const orderResult = await pool.query(
+      `SELECT id, delivery_address, delivery_latitude, delivery_longitude, data
+         FROM teko_orders
+        WHERE id = $1 AND buyer_id = $2 AND status <> 'Annulée'
+        LIMIT 1`,
+      [orderId, user.id],
+    );
+    if (!orderResult.rowCount) throw fail(404, 'ORDER_NOT_FOUND', 'Order not found.');
+    const customerToken = randomBytes(24).toString('base64url');
+    const courierToken = randomBytes(24).toString('base64url');
+    const expiresAt = new Date(Date.now() + 12 * 60 * 60_000);
+    const existing = await pool.query(
+      `UPDATE teko_tracking_sessions
+          SET customer_token_hash = $2, courier_token_hash = $3, destination = $4::jsonb,
+              courier_location = NULL, updated_at = NULL, expires_at = $5
+        WHERE order_id = $1 RETURNING id`,
+      [orderId, hashToken(customerToken), hashToken(courierToken), JSON.stringify(destination), expiresAt],
+    );
+    if (!existing.rowCount) {
+      await pool.query(
+        `INSERT INTO teko_tracking_sessions (id, order_id, customer_token_hash, courier_token_hash, destination, expires_at)
+         VALUES ($1, $2, $3, $4, $5::jsonb, $6)`,
+        [`tracking-${randomUUID()}`, orderId, hashToken(customerToken), hashToken(courierToken), JSON.stringify(destination), expiresAt],
+      );
+    }
+    return sendJson(res, 201, { customerToken, courierToken, expiresAt: expiresAt.getTime() });
+  }
+
+  const trackingSessionMatch = route.match(/^\/api\/sessions\/([A-Za-z0-9_-]{32})$/);
+  if (trackingSessionMatch && req.method === 'GET') {
+    const result = await pool.query(
+      `SELECT t.order_id, o.delivery_address, t.destination, t.courier_location, t.updated_at, t.expires_at
+         FROM teko_tracking_sessions t JOIN teko_orders o ON o.id = t.order_id
+        WHERE t.customer_token_hash = $1 AND t.expires_at > now()
+        LIMIT 1`,
+      [hashToken(trackingSessionMatch[1])],
+    );
+    if (!result.rowCount) throw fail(404, 'TRACKING_UNAVAILABLE', 'Tracking session unavailable.');
+    const session = result.rows[0];
+    const active = session.updated_at && Date.now() - new Date(session.updated_at).getTime() < 15 * 60_000;
+    return sendJson(res, 200, {
+      orderId: session.order_id,
+      address: session.delivery_address,
+      destination: session.destination,
+      courierLocation: active ? session.courier_location : null,
+      updatedAt: active ? new Date(session.updated_at).getTime() : null,
+      courierOnline: !!active && Date.now() - new Date(session.updated_at).getTime() < 20_000,
+      expiresAt: new Date(session.expires_at).getTime(),
+    });
+  }
+
+  const courierMatch = route.match(/^\/api\/courier\/([A-Za-z0-9_-]{32})\/(location|stop)$/);
+  if (courierMatch && req.method === 'POST') {
+    const body = await readJson(req);
+    const tokenHash = hashToken(courierMatch[1]);
+    if (courierMatch[2] === 'stop') {
+      const stopped = await pool.query(
+        `UPDATE teko_tracking_sessions
+            SET courier_location = NULL, updated_at = NULL
+          WHERE courier_token_hash = $1 AND expires_at > now()
+          RETURNING id`,
+        [tokenHash],
+      );
+      if (!stopped.rowCount) throw fail(404, 'TRACKING_UNAVAILABLE', 'Tracking session unavailable.');
+      return sendJson(res, 200, { ok: true });
+    }
+    const latitude = Number(body.latitude);
+    const longitude = Number(body.longitude);
+    const accuracy = Number(body.accuracy);
+    if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) {
+      throw fail(400, 'INVALID_LOCATION', 'Courier location is invalid.');
+    }
+    const result = await pool.query(
+      `UPDATE teko_tracking_sessions
+          SET courier_location = $2::jsonb, updated_at = now()
+        WHERE courier_token_hash = $1 AND expires_at > now()
+          AND (updated_at IS NULL OR updated_at < now() - interval '3 seconds')
+        RETURNING updated_at`,
+      [tokenHash, JSON.stringify({ latitude, longitude, accuracy: Number.isFinite(accuracy) ? accuracy : null })],
+    );
+    if (!result.rowCount) throw fail(429, 'TRACKING_RATE_LIMIT', 'Please wait before sending another update.');
+    return sendJson(res, 200, { ok: true, updatedAt: new Date(result.rows[0].updated_at).getTime() });
+  }
+
+  const paymentAdminMatch = route.match(/^\/v1\/admin\/orders\/([A-Za-z0-9_-]{1,100})\/payment$/);
+  if (paymentAdminMatch && req.method === 'POST') {
+    ensureAdmin(user);
+    const body = await readJson(req);
+    const nextStatus = String(body.paymentStatus || '');
+    if (!['paid', 'failed', 'refunded'].includes(nextStatus)) throw fail(400, 'INVALID_PAYMENT_STATUS', 'Unsupported manual payment status.');
+    const note = String(body.note || '').trim().slice(0, 500);
+    if (nextStatus === 'refunded' && note.length < 3) throw fail(400, 'REFUND_NOTE_REQUIRED', 'Add a note for the manually processed refund.');
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const current = await client.query('SELECT id, payment_status, buyer_id FROM teko_orders WHERE id = $1 FOR UPDATE', [paymentAdminMatch[1]]);
+      if (!current.rowCount) throw fail(404, 'ORDER_NOT_FOUND', 'Order not found.');
+      if (nextStatus === 'refunded' && current.rows[0].payment_status !== 'paid') {
+        throw fail(409, 'REFUND_NOT_ALLOWED', 'Only a verified payment can be marked as refunded.');
+      }
+      const result = await client.query(
+        `UPDATE teko_orders SET payment_status = $2,
+            refund_status = CASE WHEN $2 = 'refunded' THEN 'completed' ELSE refund_status END,
+            updated_at = now()
+          WHERE id = $1 RETURNING id, payment_status, buyer_id`,
+        [paymentAdminMatch[1], nextStatus],
+      );
+      await client.query(
+        `INSERT INTO teko_payment_events (id, order_id, actor_user_id, event_type, previous_status, next_status, note)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [`payment-${randomUUID()}`, paymentAdminMatch[1], user.id, nextStatus === 'refunded' ? 'refund' : 'verification', current.rows[0].payment_status, nextStatus, note],
+      );
+      await client.query(
+        `INSERT INTO teko_notifications (id, user_id, category, title, body, data)
+         VALUES ($1, $2, 'payments', 'État du paiement mis à jour', $3, $4::jsonb)`,
+        [`notification-${randomUUID()}`, current.rows[0].buyer_id, nextStatus, JSON.stringify({ orderId: paymentAdminMatch[1], paymentStatus: nextStatus })],
+      );
+      await client.query('COMMIT');
+      return sendJson(res, 200, { ok: true, orderId: result.rows[0].id, paymentStatus: result.rows[0].payment_status });
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  const adminShopPublish = route.match(/^\/v1\/admin\/shops\/([A-Za-z0-9_-]{1,100})\/publish$/);
+  if (adminShopPublish && req.method === 'POST') {
+    ensureAdmin(user);
+    const body = await readJson(req);
+    const note = String(body.reviewNote || '').trim().slice(0, 500);
+    if (note.length < 5) throw fail(400, 'REVIEW_NOTE_REQUIRED', 'Record the administrator review note.');
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const result = await client.query(
+        `UPDATE teko_shops
+            SET status = 'published', visibility = 'public',
+                data = data || jsonb_build_object('kycStatus', 'approved', 'kycApprovedAt', now(), 'kycApprovedBy', $2),
+                updated_at = now()
+          WHERE id = $1 RETURNING id, owner_id`,
+        [adminShopPublish[1], user.id],
+      );
+      if (!result.rowCount) throw fail(404, 'SHOP_NOT_FOUND', 'Shop not found.');
+      await client.query(
+        `INSERT INTO teko_audit_events (id, actor_user_id, event_type, entity_type, entity_id, data)
+         VALUES ($1, $2, 'shop_approved', 'shop', $3, $4::jsonb)`,
+        [`audit-${randomUUID()}`, user.id, result.rows[0].id, JSON.stringify({ reviewNote: note })],
+      );
+      await client.query(
+        `INSERT INTO teko_notifications (id, user_id, category, title, body, data)
+         VALUES ($1, $2, 'shops', 'Boutique approuvée', $3, $4::jsonb)`,
+        [`notification-${randomUUID()}`, result.rows[0].owner_id, 'Votre boutique est maintenant visible sur TEKO.', JSON.stringify({ shopId: result.rows[0].id, status: 'published' })],
+      );
+      await client.query('COMMIT');
+      return sendJson(res, 200, { ok: true, shopId: result.rows[0].id, status: 'published' });
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  const adminProductPublish = route.match(/^\/v1\/admin\/products\/([A-Za-z0-9_-]{1,100})\/publish$/);
+  if (adminProductPublish && req.method === 'POST') {
+    ensureAdmin(user);
+    const result = await pool.query(
+      `UPDATE teko_products p SET status = 'published', updated_at = now()
+        WHERE p.id = $1
+          AND EXISTS (
+            SELECT 1 FROM teko_shops s
+             WHERE s.id = p.shop_id AND s.status = 'published' AND s.data->>'kycStatus' = 'approved'
+          )
+        RETURNING p.id`,
+      [adminProductPublish[1]],
+    );
+    if (!result.rowCount) throw fail(409, 'SHOP_REVIEW_REQUIRED', 'Approve the seller shop before publishing this product.');
+    await pool.query(
+      `INSERT INTO teko_audit_events (id, actor_user_id, event_type, entity_type, entity_id, data)
+       VALUES ($1, $2, 'product_published', 'product', $3, '{}'::jsonb)`,
+      [`audit-${randomUUID()}`, user.id, result.rows[0].id],
+    );
+    return sendJson(res, 200, { ok: true, productId: result.rows[0].id, status: 'published' });
+  }
+
+  if (route === '/v1/referrals' && req.method === 'GET') {
+    ensureAuth(user);
+    const result = await pool.query(
+      `SELECT id, type, coins_delta, amount_xof, status, data, created_at
+         FROM teko_referral_transactions WHERE user_id = $1 ORDER BY created_at DESC LIMIT 500`,
+      [user.id],
+    );
+    const transactions = result.rows.map((row) => ({
+      ...row.data,
+      id: row.id,
+      userId: user.id,
+      type: row.type,
+      coinsDelta: row.coins_delta,
+      xofDelta: Number(row.amount_xof),
+      status: row.status,
+      createdAt: row.created_at,
+    }));
+    return sendJson(res, 200, {
+      inviteCode: user.invite_code,
+      coins: Math.max(0, transactions.reduce((sum, item) => sum + (Number(item.coinsDelta) || 0), 0)),
+      commissionXof: Math.max(0, transactions.reduce((sum, item) => sum + (Number(item.xofDelta) || 0), 0)),
+      transactions,
+    });
+  }
+  if (route === '/v1/referrals/code' && req.method === 'PATCH') {
+    ensureAuth(user);
+    const body = await readJson(req);
+    const code = String(body.code || '').trim().toUpperCase().replace(/\s+/g, '');
+    if (!/^[A-Z0-9]{4,12}$/.test(code)) throw fail(400, 'INVALID_REFERRAL_CODE', 'Referral codes must contain 4 to 12 letters or numbers.');
+    try {
+      const result = await pool.query(
+        'UPDATE teko_users SET invite_code = $2, updated_at = now() WHERE id = $1 RETURNING invite_code',
+        [user.id, code],
+      );
+      return sendJson(res, 200, { inviteCode: result.rows[0].invite_code });
+    } catch (error) {
+      if (error.code === '23505') throw fail(409, 'REFERRAL_CODE_IN_USE', 'Choose another referral code.');
+      throw error;
+    }
+  }
+  if (route === '/v1/referrals/convert' && req.method === 'POST') {
+    ensureAuth(user);
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('SELECT id FROM teko_users WHERE id = $1 FOR UPDATE', [user.id]);
+      const balance = await client.query(
+        `SELECT COALESCE(SUM(coins_delta), 0)::int AS coins FROM teko_referral_transactions WHERE user_id = $1`,
+        [user.id],
+      );
+      if (balance.rows[0].coins < 75) throw fail(409, 'INSUFFICIENT_REFERRAL_COINS', 'At least 75 Teko coins are required.');
+      const transaction = {
+        id: `referral-conversion-${randomUUID()}`,
+        type: 'conversion',
+        coinsDelta: -75,
+        xofDelta: 105,
+        status: 'available',
+        createdAt: new Date().toISOString(),
+      };
+      await client.query(
+        `INSERT INTO teko_referral_transactions (id, user_id, type, coins_delta, amount_xof, status, data)
+         VALUES ($1, $2, 'conversion', -75, 105, 'available', $3::jsonb)`,
+        [transaction.id, user.id, JSON.stringify({})],
+      );
+      await client.query('COMMIT');
+      return sendJson(res, 201, { transaction });
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+  if (route === '/v1/referrals/withdrawals' && req.method === 'POST') {
+    ensureAuth(user);
+    const body = await readJson(req);
+    const amount = Number(body.amount);
+    const phone = String(body.phone || '').trim();
+    if (!Number.isSafeInteger(amount) || amount < 1) throw fail(400, 'INVALID_AMOUNT', 'Enter a positive whole-number withdrawal amount.');
+    if (phone.replace(/\D/g, '').length < 8) throw fail(400, 'INVALID_PHONE', 'Enter a valid mobile money number.');
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('SELECT id FROM teko_users WHERE id = $1 FOR UPDATE', [user.id]);
+      const balance = await client.query(
+        `SELECT COALESCE(SUM(amount_xof), 0)::numeric AS xof FROM teko_referral_transactions WHERE user_id = $1`,
+        [user.id],
+      );
+      if (amount > Number(balance.rows[0].xof)) throw fail(409, 'INSUFFICIENT_REFERRAL_BALANCE', 'The amount exceeds your available commission.');
+      const id = `referral-withdrawal-${randomUUID()}`;
+      await client.query(
+        `INSERT INTO teko_referral_transactions (id, user_id, type, coins_delta, amount_xof, status, data)
+         VALUES ($1, $2, 'withdrawal', 0, $3, 'pending', $4::jsonb)`,
+        [id, user.id, -amount, JSON.stringify({ phone, amountXof: amount })],
+      );
+      await client.query('COMMIT');
+      return sendJson(res, 201, { id, type: 'withdrawal', amountXof: amount, status: 'pending' });
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  if (route === '/v1/seller/codes' && req.method === 'GET') {
+    ensureSeller(user);
+    const shopId = String(url.searchParams.get('shopId') || '');
+    const result = await pool.query(
+      `SELECT id, shop_id, owner_id, code, status, data, created_at, updated_at
+         FROM teko_seller_codes WHERE owner_id = $1 AND ($2 = '' OR shop_id = $2)
+        ORDER BY updated_at DESC LIMIT 300`,
+      [user.id, shopId],
+    );
+    return sendJson(res, 200, {
+      codes: result.rows.map((row) => ({
+        ...(row.data || {}),
+        id: row.id,
+        shopId: row.shop_id,
+        ownerId: row.owner_id,
+        code: row.code,
+        status: row.status,
+        createdAt: row.created_at,
+        updatedAt: row.updated_at,
+      })),
+    });
+  }
+  if (route === '/v1/seller/codes' && req.method === 'POST') {
+    ensureSeller(user);
+    const body = await readJson(req);
+    const shopId = String(body.shopId || '').trim();
+    const code = String(body.code || '').trim().toUpperCase();
+    const type = body.type === 'fixed' ? 'fixed' : 'percent';
+    const value = Number(body.value ?? body.pct);
+    const scope = body.scope === 'products' ? 'products' : 'shop';
+    const productIds = Array.isArray(body.productIds) ? [...new Set(body.productIds.map(String))] : [];
+    if (!/^[A-Z0-9]{3,20}$/.test(code) || !Number.isFinite(value) || value <= 0 || (type === 'percent' && value > 100)) {
+      throw fail(400, 'INVALID_SELLER_CODE', 'Enter a valid code and discount value.');
+    }
+    const shop = await pool.query('SELECT id FROM teko_shops WHERE id = $1 AND owner_id = $2', [shopId, user.id]);
+    if (!shop.rowCount) throw fail(404, 'SHOP_NOT_FOUND', 'Shop not found.');
+    if (scope === 'products') {
+      const productsInShop = await pool.query(
+        'SELECT id FROM teko_products WHERE owner_id = $1 AND shop_id = $2 AND id = ANY($3::text[])',
+        [user.id, shopId, productIds],
+      );
+      if (!productIds.length || productsInShop.rowCount !== productIds.length) throw fail(400, 'INVALID_PRODUCT_SCOPE', 'Choose products belonging to this shop.');
+    }
+    const id = `code-${randomUUID()}`;
+    const data = { type, value, pct: type === 'percent' ? value : null, scope, productIds, shopId };
+    try {
+      const result = await pool.query(
+        `INSERT INTO teko_seller_codes (id, shop_id, owner_id, code, status, data)
+         VALUES ($1, $2, $3, $4, 'draft', $5::jsonb) RETURNING *`,
+        [id, shopId, user.id, code, JSON.stringify(data)],
+      );
+      return sendJson(res, 201, { code: { ...data, id: result.rows[0].id, code, status: 'draft' } });
+    } catch (error) {
+      if (error.code === '23505') throw fail(409, 'SELLER_CODE_EXISTS', 'This code already exists for the shop.');
+      throw error;
+    }
+  }
+  const sellerCodeMatch = route.match(/^\/v1\/seller\/codes\/([A-Za-z0-9_-]{1,100})$/);
+  if (sellerCodeMatch && req.method === 'PATCH') {
+    ensureSeller(user);
+    const body = await readJson(req);
+    const existing = await pool.query(
+      'SELECT * FROM teko_seller_codes WHERE id = $1 AND owner_id = $2',
+      [sellerCodeMatch[1], user.id],
+    );
+    if (!existing.rowCount) throw fail(404, 'SELLER_CODE_NOT_FOUND', 'Discount code not found.');
+    const row = existing.rows[0];
+    const current = row.data || {};
+    const code = String(body.code || row.code).trim().toUpperCase();
+    const type = body.type === undefined ? current.type : body.type === 'fixed' ? 'fixed' : 'percent';
+    const value = Number(body.value ?? body.pct ?? current.value);
+    const scope = body.scope === undefined ? current.scope : body.scope === 'products' ? 'products' : 'shop';
+    const productIds = Array.isArray(body.productIds) ? [...new Set(body.productIds.map(String))] : current.productIds || [];
+    if (!/^[A-Z0-9]{3,20}$/.test(code) || !Number.isFinite(value) || value <= 0 || (type === 'percent' && value > 100)) {
+      throw fail(400, 'INVALID_SELLER_CODE', 'Enter a valid code and discount value.');
+    }
+    if (scope === 'products') {
+      const productsInShop = await pool.query(
+        'SELECT id FROM teko_products WHERE owner_id = $1 AND shop_id = $2 AND id = ANY($3::text[])',
+        [user.id, row.shop_id, productIds],
+      );
+      if (!productIds.length || productsInShop.rowCount !== productIds.length) throw fail(400, 'INVALID_PRODUCT_SCOPE', 'Choose products belonging to this shop.');
+    }
+    const status = body.status === 'pending_review' ? 'pending_review' : 'draft';
+    try {
+      const data = { ...current, type, value, pct: type === 'percent' ? value : null, scope, productIds };
+      const result = await pool.query(
+        `UPDATE teko_seller_codes SET code = $3, status = $4, data = $5::jsonb, updated_at = now()
+          WHERE id = $1 AND owner_id = $2 RETURNING *`,
+        [row.id, user.id, code, status, JSON.stringify(data)],
+      );
+      return sendJson(res, 200, { code: { ...result.rows[0].data, id: result.rows[0].id, shopId: row.shop_id, code, status } });
+    } catch (error) {
+      if (error.code === '23505') throw fail(409, 'SELLER_CODE_EXISTS', 'This code already exists for the shop.');
+      throw error;
+    }
+  }
+  if (sellerCodeMatch && req.method === 'DELETE') {
+    ensureSeller(user);
+    const result = await pool.query(
+      `DELETE FROM teko_seller_codes WHERE id = $1 AND owner_id = $2 AND status <> 'active' RETURNING id`,
+      [sellerCodeMatch[1], user.id],
+    );
+    if (!result.rowCount) throw fail(409, 'SELLER_CODE_CANNOT_DELETE', 'Only inactive codes can be deleted.');
+    return sendJson(res, 200, { ok: true });
+  }
+  const adminCodeMatch = route.match(/^\/v1\/admin\/codes\/([A-Za-z0-9_-]{1,100})\/status$/);
+  if (adminCodeMatch && req.method === 'POST') {
+    ensureAdmin(user);
+    const body = await readJson(req);
+    const status = String(body.status || '');
+    const note = String(body.note || '').trim().slice(0, 500);
+    if (!['active', 'rejected', 'draft'].includes(status) || note.length < 3) {
+      throw fail(400, 'INVALID_CODE_REVIEW', 'Choose a review status and add a note.');
+    }
+    const result = await pool.query(
+      `UPDATE teko_seller_codes c SET status = $2, updated_at = now()
+        WHERE c.id = $1
+          AND ($2 <> 'active' OR EXISTS (
+            SELECT 1 FROM teko_shops s WHERE s.id = c.shop_id AND s.status = 'published' AND s.data->>'kycStatus' = 'approved'
+          ))
+        RETURNING c.id, c.owner_id`,
+      [adminCodeMatch[1], status],
+    );
+    if (!result.rowCount) throw fail(409, 'SELLER_REVIEW_REQUIRED', 'The seller must be approved before this code can be activated.');
+    await pool.query(
+      `INSERT INTO teko_audit_events (id, actor_user_id, event_type, entity_type, entity_id, data)
+       VALUES ($1, $2, 'seller_code_reviewed', 'seller_code', $3, $4::jsonb)`,
+      [`audit-${randomUUID()}`, user.id, result.rows[0].id, JSON.stringify({ status, note })],
+    );
+    return sendJson(res, 200, { id: result.rows[0].id, status });
+  }
+
+  if (route === '/v1/seller/ads' && req.method === 'GET') {
+    ensureSeller(user);
+    const result = await pool.query(
+      `SELECT id, shop_id, owner_id, product_id, status, starts_at, ends_at, data, created_at, updated_at
+         FROM teko_ads WHERE owner_id = $1 ORDER BY created_at DESC LIMIT 200`,
+      [user.id],
+    );
+    return sendJson(res, 200, { ads: result.rows.map((row) => ({ ...(row.data || {}), id: row.id, shopId: row.shop_id, ownerId: row.owner_id, productId: row.product_id, status: row.status, startsAt: row.starts_at, endsAt: row.ends_at, createdAt: row.created_at, updatedAt: row.updated_at })) });
+  }
+  if (route === '/v1/seller/ads' && req.method === 'POST') {
+    ensureSeller(user);
+    const body = await readJson(req);
+    const productId = String(body.productId || '').trim();
+    const days = Number(body.days);
+    const price = Number(body.price);
+    if (!Number.isInteger(days) || days < 1 || days > 90 || !Number.isSafeInteger(price) || price < 0) {
+      throw fail(400, 'INVALID_AD_CAMPAIGN', 'Choose a duration from 1 to 90 days and a valid amount.');
+    }
+    const product = await pool.query(
+      `SELECT p.id, p.shop_id, s.data AS shop_data
+         FROM teko_products p JOIN teko_shops s ON s.id = p.shop_id
+        WHERE p.id = $1 AND p.owner_id = $2 AND p.status = 'published'
+          AND s.status = 'published' AND s.data->>'kycStatus' = 'approved'`,
+      [productId, user.id],
+    );
+    if (!product.rowCount) throw fail(403, 'AD_NOT_AVAILABLE', 'A published product and approved shop are required.');
+    const id = `ad-${randomUUID()}`;
+    const result = await pool.query(
+      `INSERT INTO teko_ads (id, shop_id, owner_id, product_id, status, data)
+       VALUES ($1, $2, $3, $4, 'pending_payment', $5::jsonb)
+       RETURNING id, shop_id, owner_id, product_id, status, data, created_at`,
+      [id, product.rows[0].shop_id, user.id, productId, JSON.stringify({ days, price, paymentStatus: 'pending_manual_review' })],
+    );
+    return sendJson(res, 201, { ad: { ...result.rows[0].data, id: result.rows[0].id, shopId: result.rows[0].shop_id, ownerId: result.rows[0].owner_id, productId: result.rows[0].product_id, status: result.rows[0].status, createdAt: result.rows[0].created_at } });
+  }
+  const sellerAdStop = route.match(/^\/v1\/seller\/ads\/([A-Za-z0-9_-]{1,100})\/stop$/);
+  if (sellerAdStop && req.method === 'POST') {
+    ensureSeller(user);
+    const result = await pool.query(
+      `UPDATE teko_ads SET status = 'stopped', updated_at = now()
+        WHERE id = $1 AND owner_id = $2 AND status IN ('active', 'pending_payment', 'pending_review')
+        RETURNING id, status`,
+      [sellerAdStop[1], user.id],
+    );
+    if (!result.rowCount) throw fail(404, 'AD_NOT_FOUND', 'Campaign not found.');
+    return sendJson(res, 200, result.rows[0]);
+  }
+  const adminAdMatch = route.match(/^\/v1\/admin\/ads\/([A-Za-z0-9_-]{1,100})\/activate$/);
+  if (adminAdMatch && req.method === 'POST') {
+    ensureAdmin(user);
+    const body = await readJson(req);
+    const note = String(body.note || '').trim().slice(0, 500);
+    if (body.paymentVerified !== true || note.length < 3) throw fail(400, 'AD_PAYMENT_REVIEW_REQUIRED', 'Confirm the manual payment and add an administrator note.');
+    const result = await pool.query(
+      `UPDATE teko_ads SET status = 'active', starts_at = now(),
+          ends_at = now() + make_interval(days => (data->>'days')::int),
+          data = data || jsonb_build_object('paymentStatus', 'manually_verified', 'reviewNote', $2, 'reviewedBy', $3),
+          updated_at = now()
+        WHERE id = $1 AND status IN ('pending_payment', 'pending_review')
+        RETURNING id, shop_id, owner_id, product_id, starts_at, ends_at`,
+      [adminAdMatch[1], note, user.id],
+    );
+    if (!result.rowCount) throw fail(404, 'AD_NOT_FOUND', 'Campaign not found or already processed.');
+    await pool.query(
+      `INSERT INTO teko_audit_events (id, actor_user_id, event_type, entity_type, entity_id, data)
+       VALUES ($1, $2, 'ad_manually_activated', 'ad', $3, $4::jsonb)`,
+      [`audit-${randomUUID()}`, user.id, result.rows[0].id, JSON.stringify({ note })],
+    );
+    await pool.query(
+      `INSERT INTO teko_notifications (id, user_id, category, title, body, data)
+       VALUES ($1, $2, 'ads', 'Publicité activée', 'Votre campagne sponsorisée est en ligne.', $3::jsonb)`,
+      [`notification-${randomUUID()}`, result.rows[0].owner_id, JSON.stringify({ adId: result.rows[0].id, status: 'active' })],
+    );
+    return sendJson(res, 200, { id: result.rows[0].id, status: 'active', startsAt: result.rows[0].starts_at, endsAt: result.rows[0].ends_at, payoutMethod: 'manual' });
+  }
+
+  if (route === '/v1/seller/withdrawal-accounts' && req.method === 'GET') {
+    ensureSeller(user);
+    const shopId = String(url.searchParams.get('shopId') || '');
+    const result = await pool.query(
+      `SELECT id, owner_id, shop_id, operator_id, owner_name, phone, data, created_at, updated_at
+         FROM teko_withdrawal_accounts
+        WHERE owner_id = $1 AND ($2 = '' OR shop_id = $2)
+        ORDER BY created_at DESC`,
+      [user.id, shopId],
+    );
+    return sendJson(res, 200, {
+      accounts: result.rows.map((row) => ({
+        ...(row.data || {}),
+        id: row.id,
+        ownerId: row.owner_id,
+        shopId: row.shop_id,
+        operatorId: row.operator_id,
+        ownerName: row.owner_name,
+        phone: row.phone,
+        createdAt: row.created_at,
+        updatedAt: row.updated_at,
+      })),
+    });
+  }
+  if (route === '/v1/seller/withdrawal-accounts' && req.method === 'POST') {
+    ensureSeller(user);
+    const body = await readJson(req);
+    const shopId = String(body.shopId || '').trim();
+    const operatorId = String(body.operatorId || '');
+    const ownerName = String(body.ownerName || '').trim().slice(0, 120);
+    const phone = String(body.phone || '').trim().slice(0, 40);
+    const phoneDigits = phone.replace(/\D/g, '');
+    if (!['mixx', 'moov'].includes(operatorId)) throw fail(400, 'INVALID_OPERATOR', 'Choose Mixx by Yas or Moov Money.');
+    if (ownerName.length < 2 || phoneDigits.length < 8 || phoneDigits.length > 15) throw fail(400, 'INVALID_WITHDRAWAL_ACCOUNT', 'A holder name and valid mobile money number are required.');
+    const shop = await pool.query('SELECT id FROM teko_shops WHERE id = $1 AND owner_id = $2', [shopId, user.id]);
+    if (!shop.rowCount) throw fail(404, 'SHOP_NOT_FOUND', 'Shop not found.');
+    const id = `withdrawal-account-${randomUUID()}`;
+    const result = await pool.query(
+      `INSERT INTO teko_withdrawal_accounts (id, owner_id, shop_id, operator_id, owner_name, phone)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       ON CONFLICT (shop_id, operator_id)
+       DO UPDATE SET owner_name = EXCLUDED.owner_name, phone = EXCLUDED.phone, updated_at = now()
+       RETURNING id, owner_id, shop_id, operator_id, owner_name, phone, created_at, updated_at`,
+      [id, user.id, shopId, operatorId, ownerName, phone],
+    );
+    return sendJson(res, 200, { account: result.rows[0] });
+  }
+  if (route === '/v1/seller/withdrawals' && req.method === 'GET') {
+    ensureSeller(user);
+    const shopId = String(url.searchParams.get('shopId') || '');
+    const [shopResult, withdrawals] = await Promise.all([
+      pool.query(
+        `SELECT id, data FROM teko_shops WHERE owner_id = $1 AND ($2 = '' OR id = $2)
+         ORDER BY updated_at DESC LIMIT 1`,
+        [user.id, shopId],
+      ),
+      pool.query(
+        `SELECT id, owner_id, shop_id, account_id, amount, fee_amount, payout_amount, status, data, created_at, updated_at
+           FROM teko_withdrawals
+          WHERE owner_id = $1 AND ($2 = '' OR shop_id = $2)
+          ORDER BY created_at DESC LIMIT 200`,
+        [user.id, shopId],
+      ),
+    ]);
+    const earnings = await pool.query(
+      `SELECT COALESCE(SUM(oi.unit_price * oi.quantity), 0)::numeric AS gross
+         FROM teko_order_items oi JOIN teko_orders o ON o.id = oi.order_id
+        WHERE oi.seller_id = $1 AND o.status = 'Livrée' AND o.payment_status = 'paid' AND o.received_confirmed_at IS NOT NULL
+          AND ($2 = '' OR oi.shop_id = $2)`,
+      [user.id, shopId],
+    );
+    const reserved = withdrawals.rows
+      .filter((row) => !['rejected', 'cancelled'].includes(row.status))
+      .reduce((sum, row) => sum + Number(row.amount), 0);
+    return sendJson(res, 200, {
+      kycApproved: shopResult.rows[0]?.data?.kycStatus === 'approved',
+      earned: Number(earnings.rows[0].gross),
+      reserved,
+      available: Math.max(0, Number(earnings.rows[0].gross) - reserved),
+      withdrawals: withdrawals.rows,
+    });
+  }
+  if (route === '/v1/seller/withdrawals' && req.method === 'POST') {
+    ensureSeller(user);
+    const body = await readJson(req);
+    const shopId = String(body.shopId || '').trim();
+    const accountId = String(body.accountId || '').trim();
+    const amount = Number(body.amount);
+    if (!Number.isSafeInteger(amount) || amount < 500 || amount > 1_000_000) {
+      throw fail(400, 'INVALID_WITHDRAWAL_AMOUNT', 'Withdrawal amount must be between 500 and 1,000,000 FCFA.');
+    }
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const shop = await client.query(
+        'SELECT id, data FROM teko_shops WHERE id = $1 AND owner_id = $2 FOR UPDATE',
+        [shopId, user.id],
+      );
+      if (!shop.rowCount) throw fail(404, 'SHOP_NOT_FOUND', 'Shop not found.');
+      if (shop.rows[0].data?.kycStatus !== 'approved') throw fail(403, 'KYC_REQUIRED', 'Approved seller verification is required before withdrawals.');
+      const account = await client.query(
+        'SELECT id, operator_id FROM teko_withdrawal_accounts WHERE id = $1 AND owner_id = $2 AND shop_id = $3',
+        [accountId, user.id, shopId],
+      );
+      if (!account.rowCount) throw fail(400, 'WITHDRAWAL_ACCOUNT_REQUIRED', 'Choose a saved withdrawal account for this shop.');
+      const earned = await client.query(
+        `SELECT COALESCE(SUM(oi.unit_price * oi.quantity), 0)::numeric AS gross
+           FROM teko_order_items oi JOIN teko_orders o ON o.id = oi.order_id
+          WHERE oi.seller_id = $1 AND oi.shop_id = $2 AND o.status = 'Livrée'
+            AND o.payment_status = 'paid' AND o.received_confirmed_at IS NOT NULL`,
+        [user.id, shopId],
+      );
+      const reserved = await client.query(
+        `SELECT COALESCE(SUM(amount), 0)::numeric AS amount FROM teko_withdrawals
+          WHERE owner_id = $1 AND shop_id = $2 AND status NOT IN ('rejected', 'cancelled')`,
+        [user.id, shopId],
+      );
+      const available = Number(earned.rows[0].gross) - Number(reserved.rows[0].amount);
+      if (amount > available) throw fail(409, 'INSUFFICIENT_BALANCE', 'Withdrawal amount exceeds the available balance.');
+      const feeAmount = Math.round(amount * 0.04);
+      const payoutAmount = amount - feeAmount;
+      const id = `withdrawal-${randomUUID()}`;
+      await client.query(
+        `INSERT INTO teko_withdrawals (id, owner_id, shop_id, account_id, amount, fee_amount, payout_amount, status, data)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, 'requested', $8::jsonb)`,
+        [id, user.id, shopId, accountId, amount, feeAmount, payoutAmount, JSON.stringify({ operatorId: account.rows[0].operator_id })],
+      );
+      await client.query('COMMIT');
+      return sendJson(res, 201, { withdrawal: { id, amount, feeAmount, payoutAmount, status: 'requested', payoutMethod: 'manual' } });
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+  const adminWithdrawalMatch = route.match(/^\/v1\/admin\/withdrawals\/([A-Za-z0-9_-]{1,100})\/status$/);
+  if (adminWithdrawalMatch && req.method === 'POST') {
+    ensureAdmin(user);
+    const body = await readJson(req);
+    const status = String(body.status || '');
+    const note = String(body.note || '').trim().slice(0, 500);
+    if (!['processing', 'completed', 'rejected'].includes(status) || note.length < 3) {
+      throw fail(400, 'INVALID_WITHDRAWAL_UPDATE', 'Select a status and add an administrator note.');
+    }
+    const result = await pool.query(
+      `UPDATE teko_withdrawals SET status = $2, data = data || $3::jsonb, updated_at = now()
+        WHERE id = $1 RETURNING id, status`,
+      [adminWithdrawalMatch[1], status, JSON.stringify({ adminNote: note, processedBy: user.id })],
+    );
+    if (!result.rowCount) throw fail(404, 'WITHDRAWAL_NOT_FOUND', 'Withdrawal not found.');
+    await pool.query(
+      `INSERT INTO teko_audit_events (id, actor_user_id, event_type, entity_type, entity_id, data)
+       VALUES ($1, $2, 'withdrawal_status_updated', 'withdrawal', $3, $4::jsonb)`,
+      [`audit-${randomUUID()}`, user.id, result.rows[0].id, JSON.stringify({ status, note })],
+    );
+    return sendJson(res, 200, { id: result.rows[0].id, status: result.rows[0].status, payoutMethod: 'manual' });
+  }
+
+  if (route === '/v1/me/settings' && req.method === 'GET') {
+    ensureAuth(user);
+    const result = await pool.query('SELECT settings FROM teko_user_settings WHERE user_id = $1', [user.id]);
+    return sendJson(res, 200, { settings: result.rows[0]?.settings || { notifications: true, promotions: true } });
+  }
+  if (route === '/v1/me/settings' && req.method === 'PUT') {
+    ensureAuth(user);
+    const body = await readJson(req);
+    const safeSettings = {
+      notifications: body.notifications !== false,
+      promotions: body.notifications === false ? false : body.promotions !== false,
+    };
+    await pool.query(
+      `INSERT INTO teko_user_settings (user_id, settings) VALUES ($1, $2::jsonb)
+       ON CONFLICT (user_id) DO UPDATE SET settings = EXCLUDED.settings, updated_at = now()`,
+      [user.id, JSON.stringify(safeSettings)],
+    );
+    return sendJson(res, 200, { settings: safeSettings });
+  }
+
+  if (route === '/v1/favorites' && req.method === 'GET') {
+    ensureAuth(user);
+    const result = await pool.query('SELECT product_id FROM teko_favorites WHERE user_id = $1 ORDER BY created_at DESC', [user.id]);
+    return sendJson(res, 200, { favorites: result.rows.map((row) => row.product_id) });
+  }
+  const favoriteMatch = route.match(/^\/v1\/favorites\/([A-Za-z0-9_-]{1,100})$/);
+  if (favoriteMatch && req.method === 'PUT') {
+    ensureAuth(user);
+    await pool.query('INSERT INTO teko_favorites (user_id, product_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [user.id, favoriteMatch[1]]);
+    return sendJson(res, 200, { ok: true });
+  }
+  if (favoriteMatch && req.method === 'DELETE') {
+    ensureAuth(user);
+    await pool.query('DELETE FROM teko_favorites WHERE user_id = $1 AND product_id = $2', [user.id, favoriteMatch[1]]);
+    return sendJson(res, 200, { ok: true });
+  }
+
+  if (route === '/v1/follows' && req.method === 'GET') {
+    ensureAuth(user);
+    const result = await pool.query('SELECT shop_id FROM teko_shop_follows WHERE user_id = $1 ORDER BY created_at DESC', [user.id]);
+    return sendJson(res, 200, { followedShops: result.rows.map((row) => row.shop_id) });
+  }
+  const followMatch = route.match(/^\/v1\/follows\/([A-Za-z0-9_-]{1,100})$/);
+  if (followMatch && req.method === 'PUT') {
+    ensureAuth(user);
+    await pool.query('INSERT INTO teko_shop_follows (user_id, shop_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [user.id, followMatch[1]]);
+    return sendJson(res, 200, { ok: true });
+  }
+  if (followMatch && req.method === 'DELETE') {
+    ensureAuth(user);
+    await pool.query('DELETE FROM teko_shop_follows WHERE user_id = $1 AND shop_id = $2', [user.id, followMatch[1]]);
+    return sendJson(res, 200, { ok: true });
+  }
+
+  if (route === '/v1/notifications' && req.method === 'GET') {
+    ensureAuth(user);
+    const result = await pool.query(
+      'SELECT id, category, title, body, data, read_at, created_at FROM teko_notifications WHERE user_id = $1 ORDER BY created_at DESC LIMIT 200',
+      [user.id],
+    );
+    return sendJson(res, 200, { notifications: result.rows });
+  }
+  const notificationReadMatch = route.match(/^\/v1\/notifications\/([A-Za-z0-9_-]{1,100})\/read$/);
+  if (notificationReadMatch && req.method === 'POST') {
+    ensureAuth(user);
+    await pool.query('UPDATE teko_notifications SET read_at = now() WHERE id = $1 AND user_id = $2', [notificationReadMatch[1], user.id]);
+    return sendJson(res, 200, { ok: true });
+  }
+
+  if (route === '/v1/reports' && req.method === 'POST') {
+    ensureAuth(user);
+    const body = await readJson(req);
+    const order = await getOrderForUser(String(body.orderId || ''), user);
+    if (!order || order.buyer_id !== user.id) throw fail(404, 'ORDER_NOT_FOUND', 'Order not found.');
+    const allowedIssues = new Set([
+      'Produit non reçu',
+      'Produit différent du catalogue',
+      'Produit différent de sa description',
+      'Article endommagé ou défectueux',
+      'Autre problème avec la commande',
+    ]);
+    const issues = [...new Set((Array.isArray(body.issues) ? body.issues : []).filter((item) => allowedIssues.has(item)))];
+    if (!issues.length) throw fail(400, 'REPORT_ISSUE_REQUIRED', 'Choose at least one issue.');
+    const id = `report-${randomUUID()}`;
+    await pool.query(
+      `INSERT INTO teko_order_reports (id, order_id, reporter_id, issues, details, status)
+       VALUES ($1, $2, $3, $4::jsonb, $5, 'pending')`,
+      [id, order.id, user.id, JSON.stringify(issues), String(body.details || '').trim().slice(0, 500)],
+    );
+    return sendJson(res, 201, { id, status: 'pending' });
+  }
+
+  return sendJson(res, 404, { error: 'NOT_FOUND' });
+}
+
+const server = http.createServer(async (req, res) => {
+  try {
+    await handleRequest(req, res);
+  } catch (error) {
+    const status = Number.isInteger(error.status) ? error.status : 500;
+    if (status >= 500) console.error(JSON.stringify({ code: error.code || 'API_ERROR', message: 'Request failed.' }));
+    sendJson(res, status, {
+      error: error.code || 'API_ERROR',
+      message: status >= 500 ? 'The request could not be completed.' : error.message,
+    });
+  }
+});
+
+server.headersTimeout = 15_000;
+server.requestTimeout = 30_000;
+server.keepAliveTimeout = 5_000;
+
+server.listen(PORT, '0.0.0.0', () => {
+  console.log(`TEKO API listening on port ${PORT}`);
+});
+
+async function shutdown() {
+  server.close(() => {});
+  await pool.end().catch(() => {});
+}
+process.on('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);

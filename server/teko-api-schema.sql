@@ -1,0 +1,324 @@
+-- TEKO API schema v1. Additive only; no existing data is dropped or rewritten.
+
+CREATE TABLE IF NOT EXISTS teko_schema_migrations (
+  version integer PRIMARY KEY,
+  applied_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS teko_users (
+  id text PRIMARY KEY,
+  email text NOT NULL,
+  full_name text NOT NULL,
+  phone text,
+  role text NOT NULL DEFAULT 'Client' CHECK (role IN ('Client', 'Vendeur', 'Admin')),
+  password_hash text NOT NULL,
+  provider text NOT NULL DEFAULT 'email' CHECK (provider IN ('email', 'google')),
+  invite_code text,
+  referred_by text REFERENCES teko_users(id) ON DELETE SET NULL,
+  profile jsonb NOT NULL DEFAULT '{}'::jsonb,
+  disabled_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS teko_users_email_ci_uq ON teko_users (lower(email));
+CREATE UNIQUE INDEX IF NOT EXISTS teko_users_phone_uq ON teko_users (phone) WHERE phone IS NOT NULL AND phone <> '';
+CREATE UNIQUE INDEX IF NOT EXISTS teko_users_invite_code_ci_uq ON teko_users (lower(invite_code)) WHERE invite_code IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS teko_sessions (
+  token_hash text PRIMARY KEY,
+  user_id text NOT NULL REFERENCES teko_users(id) ON DELETE CASCADE,
+  expires_at timestamptz NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  last_seen_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS teko_sessions_user_expiry_idx ON teko_sessions (user_id, expires_at);
+
+CREATE TABLE IF NOT EXISTS teko_user_settings (
+  user_id text PRIMARY KEY REFERENCES teko_users(id) ON DELETE CASCADE,
+  settings jsonb NOT NULL DEFAULT '{"notifications":true,"promotions":true}'::jsonb,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS teko_shops (
+  id text PRIMARY KEY,
+  owner_id text NOT NULL REFERENCES teko_users(id) ON DELETE CASCADE,
+  name text NOT NULL,
+  status text NOT NULL DEFAULT 'draft',
+  visibility text NOT NULL DEFAULT 'private',
+  city text,
+  data jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS teko_shops_public_idx ON teko_shops (status, visibility, updated_at DESC);
+CREATE INDEX IF NOT EXISTS teko_shops_owner_idx ON teko_shops (owner_id, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS teko_products (
+  id text PRIMARY KEY,
+  shop_id text NOT NULL REFERENCES teko_shops(id) ON DELETE CASCADE,
+  owner_id text NOT NULL REFERENCES teko_users(id) ON DELETE CASCADE,
+  name text NOT NULL,
+  category text,
+  price numeric(14,2) NOT NULL CHECK (price >= 0),
+  status text NOT NULL DEFAULT 'draft',
+  product_type text NOT NULL DEFAULT 'physical',
+  stock integer CHECK (stock IS NULL OR stock >= 0),
+  data jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS teko_products_public_idx ON teko_products (status, category, updated_at DESC);
+CREATE INDEX IF NOT EXISTS teko_products_shop_idx ON teko_products (shop_id, updated_at DESC);
+CREATE INDEX IF NOT EXISTS teko_products_owner_idx ON teko_products (owner_id, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS teko_cart_items (
+  user_id text NOT NULL REFERENCES teko_users(id) ON DELETE CASCADE,
+  product_id text NOT NULL REFERENCES teko_products(id) ON DELETE CASCADE,
+  quantity integer NOT NULL CHECK (quantity > 0),
+  data jsonb NOT NULL DEFAULT '{}'::jsonb,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, product_id)
+);
+
+CREATE TABLE IF NOT EXISTS teko_orders (
+  id text PRIMARY KEY,
+  buyer_id text NOT NULL REFERENCES teko_users(id) ON DELETE RESTRICT,
+  status text NOT NULL DEFAULT 'Commande reçue',
+  payment_status text NOT NULL DEFAULT 'pending',
+  refund_status text,
+  payment_method text,
+  payment_reference text,
+  payment_phone text,
+  subtotal numeric(14,2) NOT NULL DEFAULT 0 CHECK (subtotal >= 0),
+  delivery_fee numeric(14,2) NOT NULL DEFAULT 0 CHECK (delivery_fee >= 0),
+  protection_fee numeric(14,2) NOT NULL DEFAULT 0 CHECK (protection_fee >= 0),
+  discount numeric(14,2) NOT NULL DEFAULT 0 CHECK (discount >= 0),
+  total numeric(14,2) NOT NULL DEFAULT 0 CHECK (total >= 0),
+  delivery_address text,
+  delivery_latitude double precision,
+  delivery_longitude double precision,
+  received_confirmed_at timestamptz,
+  cancellation_reason text,
+  cancelled_by text,
+  cancelled_at timestamptz,
+  data jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS teko_orders_buyer_idx ON teko_orders (buyer_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS teko_orders_status_idx ON teko_orders (status, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS teko_order_items (
+  id bigserial PRIMARY KEY,
+  order_id text NOT NULL REFERENCES teko_orders(id) ON DELETE CASCADE,
+  product_id text NOT NULL,
+  shop_id text NOT NULL,
+  seller_id text NOT NULL REFERENCES teko_users(id) ON DELETE RESTRICT,
+  quantity integer NOT NULL CHECK (quantity > 0),
+  unit_price numeric(14,2) NOT NULL CHECK (unit_price >= 0),
+  item_snapshot jsonb NOT NULL DEFAULT '{}'::jsonb
+);
+CREATE INDEX IF NOT EXISTS teko_order_items_order_idx ON teko_order_items (order_id);
+CREATE INDEX IF NOT EXISTS teko_order_items_seller_idx ON teko_order_items (seller_id, order_id);
+
+CREATE TABLE IF NOT EXISTS teko_order_status_history (
+  id bigserial PRIMARY KEY,
+  order_id text NOT NULL REFERENCES teko_orders(id) ON DELETE CASCADE,
+  status text NOT NULL,
+  actor_user_id text REFERENCES teko_users(id) ON DELETE SET NULL,
+  reason text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS teko_order_history_idx ON teko_order_status_history (order_id, created_at);
+
+CREATE TABLE IF NOT EXISTS teko_payment_events (
+  id text PRIMARY KEY,
+  order_id text NOT NULL REFERENCES teko_orders(id) ON DELETE CASCADE,
+  actor_user_id text REFERENCES teko_users(id) ON DELETE SET NULL,
+  event_type text NOT NULL CHECK (event_type IN ('verification', 'refund')),
+  previous_status text,
+  next_status text NOT NULL,
+  note text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS teko_payment_events_order_idx ON teko_payment_events (order_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS teko_reviews (
+  id text PRIMARY KEY,
+  order_id text NOT NULL REFERENCES teko_orders(id) ON DELETE CASCADE,
+  product_id text NOT NULL REFERENCES teko_products(id) ON DELETE CASCADE,
+  buyer_id text NOT NULL REFERENCES teko_users(id) ON DELETE CASCADE,
+  rating smallint NOT NULL CHECK (rating BETWEEN 1 AND 5),
+  comment text NOT NULL DEFAULT '',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (order_id, product_id)
+);
+CREATE INDEX IF NOT EXISTS teko_reviews_product_idx ON teko_reviews (product_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS teko_favorites (
+  user_id text NOT NULL REFERENCES teko_users(id) ON DELETE CASCADE,
+  product_id text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, product_id)
+);
+
+CREATE TABLE IF NOT EXISTS teko_shop_follows (
+  user_id text NOT NULL REFERENCES teko_users(id) ON DELETE CASCADE,
+  shop_id text NOT NULL REFERENCES teko_shops(id) ON DELETE CASCADE,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, shop_id)
+);
+
+CREATE TABLE IF NOT EXISTS teko_notifications (
+  id text PRIMARY KEY,
+  user_id text NOT NULL REFERENCES teko_users(id) ON DELETE CASCADE,
+  category text NOT NULL DEFAULT 'general',
+  title text NOT NULL,
+  body text NOT NULL DEFAULT '',
+  data jsonb NOT NULL DEFAULT '{}'::jsonb,
+  read_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS teko_notifications_user_idx ON teko_notifications (user_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS teko_order_reports (
+  id text PRIMARY KEY,
+  order_id text NOT NULL REFERENCES teko_orders(id) ON DELETE CASCADE,
+  reporter_id text NOT NULL REFERENCES teko_users(id) ON DELETE CASCADE,
+  issues jsonb NOT NULL DEFAULT '[]'::jsonb,
+  details text NOT NULL DEFAULT '',
+  status text NOT NULL DEFAULT 'pending',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS teko_withdrawal_accounts (
+  id text PRIMARY KEY,
+  owner_id text NOT NULL REFERENCES teko_users(id) ON DELETE CASCADE,
+  shop_id text NOT NULL REFERENCES teko_shops(id) ON DELETE CASCADE,
+  operator_id text NOT NULL,
+  owner_name text NOT NULL,
+  phone text NOT NULL,
+  data jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (shop_id, operator_id)
+);
+
+CREATE TABLE IF NOT EXISTS teko_withdrawals (
+  id text PRIMARY KEY,
+  owner_id text NOT NULL REFERENCES teko_users(id) ON DELETE RESTRICT,
+  shop_id text NOT NULL REFERENCES teko_shops(id) ON DELETE RESTRICT,
+  account_id text REFERENCES teko_withdrawal_accounts(id) ON DELETE SET NULL,
+  amount numeric(14,2) NOT NULL CHECK (amount > 0),
+  fee_amount numeric(14,2) NOT NULL DEFAULT 0 CHECK (fee_amount >= 0),
+  payout_amount numeric(14,2) NOT NULL CHECK (payout_amount >= 0),
+  status text NOT NULL DEFAULT 'requested',
+  data jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS teko_referral_transactions (
+  id text PRIMARY KEY,
+  user_id text NOT NULL REFERENCES teko_users(id) ON DELETE CASCADE,
+  type text NOT NULL,
+  coins_delta integer NOT NULL DEFAULT 0,
+  amount_xof numeric(14,2) NOT NULL DEFAULT 0,
+  status text NOT NULL DEFAULT 'available',
+  data jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS teko_referral_user_idx ON teko_referral_transactions (user_id, created_at DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS teko_referral_reward_referee_uq
+  ON teko_referral_transactions ((data->>'referredUserId'))
+  WHERE type = 'reward' AND data ? 'referredUserId';
+
+CREATE TABLE IF NOT EXISTS teko_seller_codes (
+  id text PRIMARY KEY,
+  shop_id text NOT NULL REFERENCES teko_shops(id) ON DELETE CASCADE,
+  owner_id text NOT NULL REFERENCES teko_users(id) ON DELETE CASCADE,
+  code text NOT NULL,
+  status text NOT NULL DEFAULT 'draft',
+  data jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (shop_id, code)
+);
+
+CREATE TABLE IF NOT EXISTS teko_ads (
+  id text PRIMARY KEY,
+  shop_id text NOT NULL REFERENCES teko_shops(id) ON DELETE CASCADE,
+  owner_id text NOT NULL REFERENCES teko_users(id) ON DELETE CASCADE,
+  product_id text NOT NULL REFERENCES teko_products(id) ON DELETE CASCADE,
+  status text NOT NULL DEFAULT 'draft',
+  starts_at timestamptz,
+  ends_at timestamptz,
+  data jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS teko_media_assets (
+  id text PRIMARY KEY,
+  owner_id text NOT NULL REFERENCES teko_users(id) ON DELETE CASCADE,
+  shop_id text REFERENCES teko_shops(id) ON DELETE CASCADE,
+  product_id text REFERENCES teko_products(id) ON DELETE CASCADE,
+  storage_key text NOT NULL UNIQUE,
+  public_url text,
+  mime_type text NOT NULL,
+  byte_size bigint NOT NULL CHECK (byte_size >= 0),
+  is_private boolean NOT NULL DEFAULT false,
+  data jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS teko_tracking_sessions (
+  id text PRIMARY KEY,
+  order_id text NOT NULL REFERENCES teko_orders(id) ON DELETE CASCADE,
+  customer_token_hash text NOT NULL UNIQUE,
+  courier_token_hash text NOT NULL UNIQUE,
+  destination jsonb,
+  courier_location jsonb,
+  updated_at timestamptz,
+  expires_at timestamptz NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS teko_audit_events (
+  id text PRIMARY KEY,
+  actor_user_id text REFERENCES teko_users(id) ON DELETE SET NULL,
+  event_type text NOT NULL,
+  entity_type text NOT NULL,
+  entity_id text NOT NULL,
+  data jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS teko_audit_entity_idx ON teko_audit_events (entity_type, entity_id, created_at DESC);
+
+-- TEKO traffic goes through the Plesk API. Keep the Supabase REST surface closed.
+ALTER TABLE teko_schema_migrations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE teko_users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE teko_sessions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE teko_user_settings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE teko_shops ENABLE ROW LEVEL SECURITY;
+ALTER TABLE teko_products ENABLE ROW LEVEL SECURITY;
+ALTER TABLE teko_cart_items ENABLE ROW LEVEL SECURITY;
+ALTER TABLE teko_orders ENABLE ROW LEVEL SECURITY;
+ALTER TABLE teko_order_items ENABLE ROW LEVEL SECURITY;
+ALTER TABLE teko_order_status_history ENABLE ROW LEVEL SECURITY;
+ALTER TABLE teko_payment_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE teko_reviews ENABLE ROW LEVEL SECURITY;
+ALTER TABLE teko_favorites ENABLE ROW LEVEL SECURITY;
+ALTER TABLE teko_shop_follows ENABLE ROW LEVEL SECURITY;
+ALTER TABLE teko_notifications ENABLE ROW LEVEL SECURITY;
+ALTER TABLE teko_order_reports ENABLE ROW LEVEL SECURITY;
+ALTER TABLE teko_withdrawal_accounts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE teko_withdrawals ENABLE ROW LEVEL SECURITY;
+ALTER TABLE teko_referral_transactions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE teko_seller_codes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE teko_ads ENABLE ROW LEVEL SECURITY;
+ALTER TABLE teko_media_assets ENABLE ROW LEVEL SECURITY;
+ALTER TABLE teko_tracking_sessions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE teko_audit_events ENABLE ROW LEVEL SECURITY;
