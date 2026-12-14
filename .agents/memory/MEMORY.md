@@ -4,7 +4,7 @@
 - [Seller withdrawal fee](seller-withdrawal-fee.md) — deduct 4% from the gross withdrawal amount and show the net payout.
 - [Payment protection fee](payment-protection-fee.md) — show the calculated 3% fee without exposing the rate; keep it adjustable for future buyer controls.
 - [Seller setup and delivery terms](seller-setup-and-delivery.md) — create in three steps; configure required regional places afterward; show delivery details only when sellers add them.
-- [Digital product delivery](digital-product-delivery.md) — keep digital files private and downloads locked until payment is verified and secure storage is connected.
+- [Media storage and digital delivery](digital-product-delivery.md) — host uploaded images on medias.myteko.me, store only URLs in Supabase, and keep digital files private until payment is verified.
 - [Shop profile and following](shop-profile-and-following.md) — show each shop’s own catalog, searchable categories, certification details, follow feed, and a share link using the current app domain.
 - [Market tab discovers shops](market-tab-shops-only.md) — keep the Market tab shop-only, with search and categories pinned while scrolling and certification badges tied to actual status.
 - [Shop-specific references](shop-identifiers.md) — each shop has its own reference; switching shops must update the visible and copied value.
