@@ -12,6 +12,7 @@ import { getSellerOrders } from './SellerFinanceScreens';
 import { getSellerDailySales, getSellerWalletSummary } from '../sellerLedger.mjs';
 import { getShopProducts, getShopRecords } from '../sellerShops.mjs';
 import { SellerWithdrawalModal } from './SellerWithdrawalModal';
+import { getOrderReference } from '../orderReferences.mjs';
 
 export default function SellerScreen({ navigation }) {
   const { user, sv, orders, selectShop, showActionFeedback, hasVerifiedKyc } = useCart();
@@ -230,7 +231,7 @@ export default function SellerScreen({ navigation }) {
             <View style={s.orderIcon}><Ionicons name="receipt-outline" size={18} color={colors.forest} /></View>
             <View style={s.orderCopy}>
               <Text numberOfLines={1} style={s.orderName}>{order.sellerItems.map((item) => item.p?.name).filter(Boolean).join(', ') || 'Commande vendeur'}</Text>
-              <Text style={s.orderMeta}>{order.id} • {order.date || 'Date inconnue'}</Text>
+              <Text style={s.orderMeta}>{getOrderReference(order)} • {order.date || 'Date inconnue'}</Text>
             </View>
             <Text style={s.orderAmount}>{fcfa(order.sellerAmount)}</Text>
           </Pressable>

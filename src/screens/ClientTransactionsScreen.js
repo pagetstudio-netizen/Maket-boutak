@@ -9,6 +9,7 @@ import { fcfa } from '../demo';
 import { useCart } from '../cart';
 import { EmptyStateIllustration } from '../ui';
 import { getBuyerIdentity } from '../productReviews.mjs';
+import { getOrderReference } from '../orderReferences.mjs';
 import {
   customerPaymentMatches,
   getCustomerPaymentAmount,
@@ -146,7 +147,7 @@ export function ClientTransactionsScreen({ navigation }) {
               </View>
               <View style={styles.cardBottom}>
                 <PaymentStatus status={status} />
-                <Text style={styles.orderReference}>Commande : {order.id}</Text>
+                <Text style={styles.orderReference}>Commande : {getOrderReference(order)}</Text>
                 <Ionicons name="chevron-forward" size={17} color={colors.muted} />
               </View>
             </Pressable>
@@ -180,7 +181,7 @@ export function ClientTransactionsScreen({ navigation }) {
               {selectedPayment && (
                 <>
                   <PaymentRow label="Référence du paiement" value={getCustomerPaymentReference(selectedPayment)} numberOfLines={2} />
-                  <PaymentRow label="Référence de commande" value={selectedPayment.id} />
+                  <PaymentRow label="Référence de commande" value={getOrderReference(selectedPayment)} />
                   <PaymentRow label="Date" value={paymentDate(selectedPayment)} />
                   <PaymentRow label="Moyen de paiement" value={paymentMethod(selectedPayment)} />
                   <PaymentRow label="Statut du paiement" value={getCustomerPaymentStatus(selectedPayment)} />

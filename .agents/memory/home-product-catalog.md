@@ -1,10 +1,10 @@
 ---
-name: Complete Home product catalog
-description: Home lists the complete public product catalog rather than a small sample.
+name: Home product cap and Market link
+description: Home limits product cards and points to Market for the full catalog.
 ---
 
-Show every demo product and every published product from a public seller shop in Home’s full product grid. Keep private shops and unpublished seller products excluded. The popular-products carousel may remain a ranked selection.
+Show at most 35 product cards total across Home sections, including followed, sponsored, popular, and grid cards. Avoid duplicating a product across those sections. Keep the rest of the public catalog available in Market and end Home with a button to the Market tab. Keep private shops and unpublished seller products excluded.
 
-**Why:** The user asked for all products to appear on the Home page, not only the first eight.
+**Why:** The user asked to cap products on Home and direct shoppers to Market to see the full catalog.
 
-**How to apply:** Build the catalog from demo products plus the existing public-seller-product filter, deduplicate by product ID, and do not limit the complete grid with a fixed slice.
+**How to apply:** Build the public catalog, count unique visible product cards across all Home sections against the 35-card limit, and use the Market button for the full catalog.

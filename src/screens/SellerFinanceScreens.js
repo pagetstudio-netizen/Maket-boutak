@@ -19,6 +19,7 @@ import { confirmAction, EmptyStateIllustration } from '../ui';
 import { SellerPage, SellerPageTitle, SellerSectionTitle } from './SellerShared';
 import { getShopProducts } from '../sellerShops.mjs';
 import { canSellerCancelOrder, getSellerOrderActionLabel } from '../orderLifecycle.mjs';
+import { getOrderReference, getTransactionReference } from '../orderReferences.mjs';
 import { BackButton } from '../components/BackButton';
 import { goBackOrNavigate } from '../navigation.mjs';
 
@@ -241,7 +242,7 @@ function orderReminderMessage(order, shopName) {
     .map((item) => `• ${item.p?.name || 'Produit'} × ${Number(item.q) || 1} — ${fcfa((Number(item.p?.price) || 0) * (Number(item.q) || 1))}`)
     .join('\n');
   return [
-    `Bonjour, un message au sujet de votre commande TEKO ${order.id}.`,
+    `Bonjour, un message au sujet de votre commande TEKO ${getOrderReference(order)}.`,
     shopName ? `Boutique : ${shopName}` : null,
     `Date : ${displayDate(order)}`,
     'Articles :',
@@ -262,7 +263,7 @@ function OrderRow({ order, onRemind }) {
       <View style={s.orderHead}>
         <View style={{ flex: 1 }}>
           <Text style={s.eyebrow}>COMMANDE</Text>
-          <Text style={s.orderId}>{order.id}</Text>
+          <Text style={s.orderId}>{getOrderReference(order)}</Text>
         </View>
         <View style={[s.badge, toneStyle]}>
           <Text style={s.badgeText}>{order.status || 'Enregistrée'}</Text>
@@ -292,7 +293,7 @@ function OrderRow({ order, onRemind }) {
             style={s.remindButton}
             onPress={onRemind}
             accessibilityRole="button"
-            accessibilityLabel={`Relancer le client pour la commande ${order.id} via WhatsApp ou une autre application`}
+            accessibilityLabel={`Relancer le client pour la commande ${getOrderReference(order)} via WhatsApp ou une autre application`}
           >
             <Ionicons name="share-social-outline" size={17} color={colors.forest} />
             <Text style={s.remindText}>Préparer la relance</Text>
@@ -326,7 +327,8 @@ export function SellerTransactions({ navigation }) {
       || (filter === 'Annulées' && tone === 'cancelled');
     const search = query.trim().toLocaleLowerCase('fr');
     const matchesQuery = !search
-      || String(order.id || '').toLocaleLowerCase('fr').includes(search)
+       || String(order.id || '').toLocaleLowerCase('fr').includes(search)
+       || getOrderReference(order).toLocaleLowerCase('fr').includes(search)
       || String(order.status || '').toLocaleLowerCase('fr').includes(search)
       || order.sellerItems.some((item) => String(item.p?.name || '').toLocaleLowerCase('fr').includes(search));
     return matchesFilter && matchesQuery;
@@ -335,25 +337,25 @@ export function SellerTransactions({ navigation }) {
     if (shareInProgress.current || Date.now() - lastShareStartedAt.current < 1000) return;
     shareInProgress.current = true;
     lastShareStartedAt.current = Date.now();
-    const title = `Commande TEKO ${order.id}`;
+    const title = `Commande TEKO ${getOrderReference(order)}`;
     const message = orderReminderMessage(order, sv.shop?.name);
     try {
       if (Platform.OS === 'web') {
         if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
           await navigator.share({ title, text: message });
-          showActionFeedback('Relance prête', `Le message de la commande ${order.id} a été partagé.`, 'share-social-outline');
+          showActionFeedback('Relance prête', `Le message de la commande ${getOrderReference(order)} a été partagé.`, 'share-social-outline');
         } else if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
           await navigator.clipboard.writeText(message);
-          showActionFeedback('Message copié', `La relance de la commande ${order.id} est prête à être envoyée.`, 'copy-outline');
+          showActionFeedback('Message copié', `La relance de la commande ${getOrderReference(order)} est prête à être envoyée.`, 'copy-outline');
         } else if (typeof window !== 'undefined') {
           window.open(`https://wa.me/?text=${encodeURIComponent(message)}`, '_blank', 'noopener,noreferrer');
-          showActionFeedback('WhatsApp ouvert', `La relance de la commande ${order.id} est prête.`, 'logo-whatsapp');
+          showActionFeedback('WhatsApp ouvert', `La relance de la commande ${getOrderReference(order)} est prête.`, 'logo-whatsapp');
         } else {
           throw new Error('Le partage est indisponible sur cet appareil.');
         }
       } else {
         const result = await Share.share({ title, message });
-        if (result.action === Share.sharedAction) showActionFeedback('Relance partagée', `Le message de la commande ${order.id} a été partagé.`, 'share-social-outline');
+        if (result.action === Share.sharedAction) showActionFeedback('Relance partagée', `Le message de la commande ${getOrderReference(order)} a été partagé.`, 'share-social-outline');
       }
     } catch (error) {
       if (error?.name === 'AbortError') return;
@@ -402,12 +404,12 @@ export function SellerTransactions({ navigation }) {
           <HistoryCard
             key={order.id}
             icon="receipt-outline"
-            title={`Commande ${order.id}`}
+            title={`Commande ${getOrderReference(order)}`}
             subtitle={`${order.sellerItems[0]?.p?.name || `${order.sellerItems.length} produit(s)`} · ${displayDate(order)}`}
             status={order.status || 'Enregistrée'}
             tone={orderTone(order.status)}
             amount={order.sellerAmount}
-            reference={order.id}
+            reference={getOrderReference(order)}
             onDetails={() => setSelectedOrder(order)}
           />
         ))
@@ -423,7 +425,7 @@ export function SellerTransactions({ navigation }) {
       >
         {selectedOrder && (
           <>
-            <DetailLine label="Référence" value={selectedOrder.id} />
+            <DetailLine label="Référence" value={getOrderReference(selectedOrder)} />
             <DetailLine label="Date" value={displayDate(selectedOrder)} />
             <DetailLine label="État de la commande" value={selectedOrder.status || 'Enregistrée'} />
             <DetailLine label="Paiement" value={paymentLabel(selectedOrder)} />
@@ -468,7 +470,7 @@ export function SellerTransactions({ navigation }) {
                   setSelectedOrder(null);
                 }}
                 accessibilityRole="button"
-                accessibilityLabel={`Annuler la commande ${selectedOrder.id}`}
+                accessibilityLabel={`Annuler la commande ${getOrderReference(selectedOrder)}`}
               >
                 <Ionicons name="close-circle-outline" size={18} color="#A13D3D" />
                 <Text style={s.orderCancelActionText}>Annuler la commande</Text>
@@ -501,7 +503,7 @@ export function SellerTransactions({ navigation }) {
               <View style={s.cancelIcon}><Ionicons name="close-circle-outline" size={22} color="#A13D3D" /></View>
               <View style={{ flex: 1 }}>
                 <Text style={s.cancelTitle}>Annuler la commande</Text>
-                <Text style={s.cancelSubtitle}>Commande {cancelOrderId}</Text>
+                <Text style={s.cancelSubtitle}>Commande {getOrderReference(cancelOrderId)}</Text>
               </View>
             </View>
             <Text style={s.cancelPrompt}>Indiquez le motif. Le client le verra dans le suivi de sa commande.</Text>
@@ -564,7 +566,7 @@ export function SellerWallet({ navigation }) {
     const matchesFilter = filter === 'Tout' || paymentStatus.label === filter;
     if (!matchesFilter) return false;
     if (!normalizedQuery) return true;
-    const values = [data.id, data.status, paymentLabel(data), ...data.sellerItems.map((item) => item.p?.name)];
+     const values = [data.id, getTransactionReference(data), data.status, paymentLabel(data), ...data.sellerItems.map((item) => item.p?.name)];
     return values.some((value) => String(value || '').toLocaleLowerCase('fr').includes(normalizedQuery));
   });
 
@@ -608,12 +610,12 @@ export function SellerWallet({ navigation }) {
           <HistoryCard
             key={`payment-${data.id}`}
             icon={isVerifiedPayment(data) ? 'card-outline' : 'time-outline'}
-            title={`Paiement · ${data.id}`}
+            title={`Paiement · ${getTransactionReference(data)}`}
             subtitle={`${displayDate(data)} · ${paymentLabel(data)}`}
             status={paymentStatus.label}
             tone={paymentStatus.tone}
             amount={sellerNetAmount(data)}
-            reference={data.id}
+            reference={getTransactionReference(data)}
             onDetails={() => setSelectedTransaction(data)}
           />
         );
@@ -634,7 +636,7 @@ export function SellerWallet({ navigation }) {
         {selectedTransaction && (
           <>
             <DetailLine label="Opération" value="Paiement lié à une commande" />
-            <DetailLine label="Référence" value={selectedTransaction.id} />
+            <DetailLine label="Référence" value={getTransactionReference(selectedTransaction)} />
             <DetailLine label="Date" value={displayDate(selectedTransaction)} />
             <DetailLine label="Moyen de paiement" value={paymentMethodName(selectedTransaction)} />
             <DetailLine label="Statut" value={paymentLabel(selectedTransaction)} />

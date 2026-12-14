@@ -9,10 +9,10 @@ import {
   getCustomerPaymentStatus,
 } from '../src/customerPaymentHistory.mjs';
 
-test('payment references always begin with TekoMarket', () => {
-  assert.equal(getCustomerPaymentReference({ id: 'TK1007' }), 'TekoMarket-TK1007');
-  assert.equal(getCustomerPaymentReference({ paymentReference: 'TekoMarket-abc' }), 'TekoMarket-abc');
-  assert.equal(getCustomerPaymentReference({ paymentReference: 'PAY-abc' }), 'TekoMarket-PAY-abc');
+test('payment references use TKT and omit year-based segments', () => {
+  assert.equal(getCustomerPaymentReference({ id: 'TK1007' }), 'TKT-1007');
+  assert.equal(getCustomerPaymentReference({ paymentReference: 'TekoMarket-TKabc' }), 'TKT-ABC');
+  assert.equal(getCustomerPaymentReference({ paymentReference: 'TKT-2026-P9D2' }), 'TKT-P9D2');
 });
 
 test('customer payment statuses distinguish pending, paid, verify, failed and refunded', () => {
@@ -37,7 +37,7 @@ test('payment history includes only the signed-in buyer and sorts newest first',
 
 test('payment search matches references and amount uses the full order total', () => {
   const order = { id: 'TK1007', total: 2530, paymentStatus: 'pending', pay: 'mixx' };
-  assert.equal(customerPaymentMatches(order, 'Tout', 'tekomarket-tk1007'), true);
+  assert.equal(customerPaymentMatches(order, 'Tout', 'tkt-1007'), true);
   assert.equal(customerPaymentMatches(order, 'En attente', ''), true);
   assert.equal(customerPaymentMatches(order, 'Payé', ''), false);
   assert.equal(getCustomerPaymentAmount(order), 2530);

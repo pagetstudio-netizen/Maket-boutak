@@ -119,7 +119,8 @@ test('the form saves a selected theme, logo, delivery areas, and optional tariff
   assert.match(form, /toggleShopDeliveryAreaSelection\(deliveryAreas, deliveryRates, area\)/);
   assert.match(profile, /themePrimary/);
   assert.doesNotMatch(profile, /<ShopBanner|bannerUri=\{bannerUri\}/);
-  assert.match(market, /<ShopBanner/);
+  assert.match(market, /<SponsoredShopsSection/);
+  assert.doesNotMatch(market, /<ShopBanner/);
 });
 
 test('the first screen asks only for the shop name and description before moving to categories', async () => {

@@ -12,7 +12,6 @@ import { colors } from './src/theme';
 import { BackButton } from './src/components/BackButton';
 import NetworkBoundary from './src/components/NetworkBoundary';
 import { getAuthStartRoute } from './src/authStartRoute.mjs';
-import { customerActionRequiresAuth } from './src/customerAccess.mjs';
 import { ClientTabScrollProvider } from './src/clientTabScroll';
 import ClientTabBar from './src/ClientTabBar';
 import { startupImageSources } from './src/startupImages';
@@ -40,12 +39,26 @@ import SupportScreen from './src/screens/SupportScreen';
 import ContactScreen from './src/screens/ContactScreen';
 import ReferralWalletScreen from './src/screens/ReferralWalletScreen';
 import { FavoritesScreen, OrdersScreen, NotificationsScreen, SettingsScreen, ChangePasswordScreen, ProfileEditScreen, LegalInfoScreen, ProfileScreen } from './src/screens/InfoScreens';
+import CustomerAuthRequiredScreen from './src/screens/CustomerAuthRequiredScreen';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
 
-function ClientTabs() {
+function CustomerOrdersTab(props) {
   const { user } = useCart();
+  return user?.id
+    ? <OrdersScreen {...props} />
+    : <CustomerAuthRequiredScreen {...props} target="Commandes" />;
+}
+
+function CustomerAccountTab(props) {
+  const { user } = useCart();
+  return user?.id
+    ? <ProfileScreen {...props} />
+    : <CustomerAuthRequiredScreen {...props} target="Profil" />;
+}
+
+function ClientTabs() {
   const insets = useSafeAreaInsets();
   const [scrolling, setScrolling] = useState(false);
   const scrollEndTimer = useRef(null);
@@ -56,13 +69,6 @@ function ClientTabs() {
   }, []);
   useEffect(() => () => clearTimeout(scrollEndTimer.current), []);
   const contentUnderSystemBar = { sceneStyle: { paddingBottom: 0 } };
-  const requireAuthentication = (action) => ({ navigation }) => ({
-    tabPress: (event) => {
-      if (!customerActionRequiresAuth(action, Boolean(user?.id))) return;
-      event.preventDefault();
-      navigation.getParent()?.navigate('Login');
-    },
-  });
   return (
     <ClientTabScrollProvider value={reportScroll}>
       <Tab.Navigator
@@ -81,8 +87,8 @@ function ClientTabs() {
       >
       <Tab.Screen name="Accueil" component={HomeScreen} options={contentUnderSystemBar} />
       <Tab.Screen name="Market" component={MarketScreen} options={contentUnderSystemBar} />
-      <Tab.Screen name="Commandes" component={OrdersScreen} listeners={requireAuthentication('orders')} />
-      <Tab.Screen name="Profil" component={ProfileScreen} options={contentUnderSystemBar} listeners={requireAuthentication('profile')} />
+      <Tab.Screen name="Commandes" component={CustomerOrdersTab} />
+      <Tab.Screen name="Profil" component={CustomerAccountTab} options={contentUnderSystemBar} />
       </Tab.Navigator>
     </ClientTabScrollProvider>
   );

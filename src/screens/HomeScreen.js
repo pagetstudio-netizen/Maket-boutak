@@ -9,7 +9,7 @@ import { useCart } from '../cart';
 import { icons } from '../icons';
 import { PCard } from '../ui';
 import { getNextCategoryScrollOffset, isCategoryScrollAtEnd } from '../categoryScroll.mjs';
-import { getHomeProductCatalog } from '../homeProducts.mjs';
+import { getHomeProductCatalog, takeUniqueProducts } from '../homeProducts.mjs';
 import { getSponsoredShopCards } from '../sponsoredShops.mjs';
 import { getSponsoredProducts } from '../sponsoredProducts.mjs';
 import { chunkSponsoredItems } from '../sponsoredCarousel.mjs';
@@ -18,6 +18,8 @@ import SponsoredProductsSection from '../components/SponsoredProductsSection';
 import AccountAvatarButton from '../components/AccountAvatarButton';
 import { useClientTabScroll } from '../clientTabScroll';
 import { customerActionRequiresAuth } from '../customerAccess.mjs';
+
+const MAX_HOME_PRODUCTS = 35;
 
 export default function HomeScreen({ navigation }) {
   const { user, followedShops, productReviews, catalog } = useCart();
@@ -34,25 +36,36 @@ export default function HomeScreen({ navigation }) {
   const categoriesAtEnd = isCategoryScrollAtEnd(categoryScrollX, categoryMaxScroll, categoryItemWidth);
   const followedIds = followedShops;
   const homeProducts = getHomeProductCatalog(catalog.products || [], []);
-  const followedProducts = homeProducts
-    .filter((product) => followedIds.includes(product.seller) || followedIds.includes(product.shopId));
   const sponsoredShops = getSponsoredShopCards({
     campaigns: catalog.ads || [],
     demoProducts: catalog.products || [],
     demoSellers: catalog.shops || [],
     productReviews,
   });
-  const sponsoredProducts = getSponsoredProducts({
+  const selectedProductIds = new Set();
+  const followedProducts = takeUniqueProducts(
+    homeProducts.filter((product) => followedIds.includes(product.seller) || followedIds.includes(product.shopId)),
+    selectedProductIds,
+    5,
+  );
+  const sponsoredProducts = takeUniqueProducts(getSponsoredProducts({
     campaigns: catalog.ads || [],
     demoProducts: catalog.products || [],
     sellerShops: catalog.shops || [],
-  });
+  }), selectedProductIds, 6);
   const sponsoredShopBatches = chunkSponsoredItems(sponsoredShops);
   const sponsoredProductBatches = chunkSponsoredItems(sponsoredProducts);
-  const popularProducts = [...homeProducts]
-    .sort((a, b) => (Number(b.rating) || 0) - (Number(a.rating) || 0))
-    .slice(0, 8);
-  const allProducts = [...homeProducts].reverse();
+  const popularProducts = takeUniqueProducts(
+    [...homeProducts].sort((a, b) => (Number(b.rating) || 0) - (Number(a.rating) || 0)),
+    selectedProductIds,
+    8,
+  );
+  const selectedHomeProductCount = followedProducts.length + sponsoredProducts.length + popularProducts.length;
+  const remainingProducts = takeUniqueProducts(
+    [...homeProducts].reverse(),
+    selectedProductIds,
+    MAX_HOME_PRODUCTS - selectedHomeProductCount,
+  );
   const go = (p) => navigation.navigate('Category', p);
   const submitSearch = () => go({ q: q.trim() });
   const scrollCategories = () => {
@@ -181,8 +194,8 @@ export default function HomeScreen({ navigation }) {
         <H t="Produits populaires" onPress={() => go({})} />
         <FlatList horizontal data={popularProducts} keyExtractor={(p) => String(p.id)} showsHorizontalScrollIndicator={false}
           ItemSeparatorComponent={() => <View style={{ width: 12 }} />} renderItem={({ item }) => <PCard p={item} w={160} />} />
-        <H t="Tous les produits" onPress={() => go({})} />
-        <View style={s.grid}>{allProducts.slice(0, 4).map((p) => <PCard key={p.id} p={p} w="48%" />)}</View>
+        <H t="Autres produits" />
+        <View style={s.grid}>{remainingProducts.map((p) => <PCard key={p.id} p={p} w="48%" />)}</View>
         {sponsoredShopBatches.slice(1).map((batch, index) => (
           <SponsoredShopsSection
             key={`sponsored-shops-${index + 1}`}
@@ -193,9 +206,14 @@ export default function HomeScreen({ navigation }) {
         {sponsoredProductBatches.slice(1).map((batch, index) => (
           <SponsoredProductsSection key={`sponsored-products-${index + 1}`} products={batch} />
         ))}
-        {allProducts.length > 4 && (
-          <View style={s.grid}>{allProducts.slice(4).map((p) => <PCard key={p.id} p={p} w="48%" />)}</View>
-        )}
+        <Pressable
+          style={s.marketLink}
+          onPress={() => navigation.navigate('Market')}
+          accessibilityRole="button"
+        >
+          <Text style={s.marketLinkText}>Aller sur l’onglet Market pour voir tous les produits</Text>
+          <Ionicons name="arrow-forward" size={18} color={colors.white} />
+        </Pressable>
       </ScrollView>
     </SafeAreaView>
   );
@@ -213,6 +231,8 @@ const s = StyleSheet.create({
   categoryLabel: { maxWidth: '100%', color: colors.forest, fontSize: 10, lineHeight: 12, fontWeight: '700', marginTop: 5, textAlign: 'center' },
   bar: { width: 5, height: 21, borderRadius: 3, backgroundColor: colors.green }, more: { backgroundColor: colors.softGreen, paddingHorizontal: 12, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
+  marketLink: { minHeight: 50, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 18, paddingHorizontal: 14, borderRadius: 16, backgroundColor: colors.forest },
+  marketLinkText: { flexShrink: 1, color: colors.white, fontSize: 12, fontWeight: '800', textAlign: 'center' },
   top: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 10 },
   menuButton: { width: 40, height: 44, alignItems: 'center', justifyContent: 'center' },
   search: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.white, borderRadius: 16, paddingHorizontal: 14, height: 48, borderWidth: 1, borderColor: colors.line },

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { customerActionRequiresAuth } from '../src/customerAccess.mjs';
 
@@ -17,4 +18,20 @@ test('orders, profile, favorites, cart, and referrals require a signed-in user',
 
 test('unknown customer actions fail closed for guests', () => {
   assert.equal(customerActionRequiresAuth('unknown', false), true);
+});
+
+test('guest orders and profile tabs show an access page and can return after authentication', async () => {
+  const [app, gate, auth] = await Promise.all([
+    readFile(new URL('../App.js', import.meta.url), 'utf8'),
+    readFile(new URL('../src/screens/CustomerAuthRequiredScreen.js', import.meta.url), 'utf8'),
+    readFile(new URL('../src/screens/AuthScreens.js', import.meta.url), 'utf8'),
+  ]);
+  assert.match(app, /component=\{CustomerOrdersTab\}/);
+  assert.match(app, /component=\{CustomerAccountTab\}/);
+  assert.match(gate, /Compte requis/);
+  assert.match(gate, /Se connecter/);
+  assert.match(gate, /Créer un compte/);
+  assert.match(gate, /navigate\(screen, params\)/);
+  assert.match(auth, /route\?\.params\?\.returnTo/);
+  assert.match(auth, /route\.params = \{ screen: returnTo \}/);
 });

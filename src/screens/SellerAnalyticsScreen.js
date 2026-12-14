@@ -27,6 +27,7 @@ import { useCart } from '../cart';
 import { getShopProducts } from '../sellerShops.mjs';
 import { getSellerOrders } from './SellerFinanceScreens';
 import { getSellerAnalytics, getSellerAnalyticsRange, parseAnalyticsDate } from '../sellerAnalytics.mjs';
+import { getOrderReference } from '../orderReferences.mjs';
 import { SellerPage } from './SellerShared';
 import { EmptyStateIllustration } from '../ui';
 import { BackButton } from '../components/BackButton';
@@ -114,7 +115,7 @@ function makeOrdersCsv(orders) {
     const date = parseAnalyticsDate(order.createdAt || order.date)?.toLocaleDateString('fr-FR') || order.date || '';
     rows.push([
       date,
-      order.id,
+      getOrderReference(order),
       item.p?.name || 'Produit',
       quantity,
       price,

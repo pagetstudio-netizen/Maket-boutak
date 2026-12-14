@@ -128,7 +128,13 @@ const Wrap = ({ title, sub, children, eyebrow, subtitleStyle, contentStyle, back
   );
 };
 
-const home = (nav, role) => nav.reset({ index: 0, routes: [{ name: role }] });
+const home = (nav, role, returnTo) => {
+  const route = { name: role };
+  if (role === 'Client' && ['Commandes', 'Profil'].includes(returnTo)) {
+    route.params = { screen: returnTo };
+  }
+  nav.reset({ index: 0, routes: [route] });
+};
 
 const Divider = ({ style }) => {
   const compact = useCompactAuth();
@@ -204,25 +210,22 @@ const g = StyleSheet.create({
   cancel: { minHeight: 42, textAlign: 'center', textAlignVertical: 'center', color: colors.black, fontWeight: '700', fontSize: 12 },
 });
 
-export function LoginScreen({ navigation }) {
-  const { login } = useCart();
+export function LoginScreen({ navigation, route }) {
+  const { login, showActionFeedback } = useCart();
   const { width, height } = useWindowDimensions();
   const scale = Math.min(width / 512, height / 1024);
   const [email, setEmail] = useState('');
   const [pass, setPass] = useState('');
-  const [err, setErr] = useState('');
   const submit = async () => {
     const normalizedEmail = email.trim().toLowerCase();
     if (!isValidEmail(normalizedEmail)) {
-      setErr('Saisissez une adresse e-mail valide.');
+      showActionFeedback('Adresse e-mail invalide', 'Saisissez une adresse e-mail valide.', 'alert-circle-outline', 'warning');
       return;
     }
     try {
       const user = await login(normalizedEmail, pass);
-      if (user) home(navigation, user.role);
-    } catch {
-      setErr('Adresse e-mail ou mot de passe incorrect, ou service temporairement indisponible.');
-    }
+      if (user) home(navigation, user.role, route?.params?.returnTo);
+    } catch {}
   };
   return (
     <View style={s.loginScreen}>
@@ -279,7 +282,7 @@ export function LoginScreen({ navigation }) {
         textContentType="emailAddress"
         autoComplete="email"
         value={email}
-        onChangeText={(value) => { setEmail(value); setErr(''); }}
+        onChangeText={setEmail}
         returnKeyType="next"
         containerStyle={[
           s.loginField,
@@ -296,7 +299,7 @@ export function LoginScreen({ navigation }) {
         autoComplete="current-password"
         textContentType="password"
         value={pass}
-        onChangeText={(value) => { setPass(value); setErr(''); }}
+        onChangeText={setPass}
         returnKeyType="done"
         onSubmitEditing={submit}
         containerStyle={[
@@ -305,15 +308,6 @@ export function LoginScreen({ navigation }) {
         ]}
         inputStyle={{ height: '100%', fontSize: 22 * scale }}
       />
-
-      {!!err && (
-        <Text
-          style={[s.loginError, { top: height * 0.608, left: width * 0.047, width: width * 0.906 }]}
-          accessibilityRole="alert"
-        >
-          {err}
-        </Text>
-      )}
 
       <Pressable
         style={[
@@ -373,7 +367,7 @@ const stepT = [
 ];
 
 export function RegisterScreen({ navigation, route }) {
-  const { register, checkReferralCode } = useCart();
+  const { register, checkReferralCode, showActionFeedback } = useCart();
   const compact = useCompactAuth();
   const role = route?.params?.role === 'Vendeur' ? 'Vendeur' : 'Client';
   const [step, setStep] = useState(0);
@@ -383,17 +377,33 @@ export function RegisterScreen({ navigation, route }) {
   const [referralCode, setReferralCode] = useState('');
   const [pass, setPass] = useState('');
   const [pass2, setPass2] = useState('');
-  const [err, setErr] = useState('');
   const next = async () => {
-    setErr('');
-    if (step === 0 && (!name.trim() || !isValidEmail(email) || phone.trim().length < 8)) {
-      return setErr('Nom, adresse e-mail valide et téléphone (8 chiffres minimum) requis.');
+    if (step === 0 && !name.trim()) {
+      showActionFeedback('Nom requis', 'Saisissez votre nom complet pour continuer.', 'alert-circle-outline', 'warning');
+      return;
+    }
+    if (step === 0 && !isValidEmail(email)) {
+      showActionFeedback('Adresse e-mail invalide', 'Saisissez une adresse e-mail valide.', 'alert-circle-outline', 'warning');
+      return;
+    }
+    if (step === 0 && phone.trim().length < 8) {
+      showActionFeedback('Téléphone invalide', 'Saisissez un numéro de téléphone valide d’au moins 8 chiffres.', 'alert-circle-outline', 'warning');
+      return;
     }
     if (step === 1) {
-      if (pass.length < 8) return setErr('Mot de passe : 8 caractères minimum.');
-      if (pass !== pass2) return setErr('Les mots de passe ne correspondent pas.');
+      if (pass.length < 8) {
+        showActionFeedback('Mot de passe trop court', 'Choisissez un mot de passe d’au moins 8 caractères.', 'alert-circle-outline', 'warning');
+        return;
+      }
+      if (pass !== pass2) {
+        showActionFeedback('Mots de passe différents', 'Les deux mots de passe ne correspondent pas.', 'alert-circle-outline', 'warning');
+        return;
+      }
       const referral = checkReferralCode(referralCode);
-      if (!referral.ok) return setErr(referral.error);
+      if (!referral.ok) {
+        showActionFeedback('Code de parrainage invalide', referral.error, 'alert-circle-outline', 'warning');
+        return;
+      }
       try {
         await register({
           name: name.trim(),
@@ -403,12 +413,7 @@ export function RegisterScreen({ navigation, route }) {
           role,
           referralCode: referralCode.trim(),
         });
-      } catch (error) {
-        if (error.code === 'INVALID_REFERRAL_CODE') setErr('Ce code de parrainage est introuvable.');
-        else if (error.code === 'EMAIL_IN_USE' || error.code === 'ACCOUNT_CONFLICT') setErr('Cette adresse e-mail ou ce numéro est déjà utilisé.');
-        else setErr('Inscription impossible. Vérifiez votre connexion puis réessayez.');
-        return;
-      }
+      } catch { return; }
       if (role === 'Vendeur') {
         navigation.reset({ index: 0, routes: [{ name: 'SellerKyc', params: { entry: 'signup' } }] });
         return;
@@ -437,7 +442,7 @@ export function RegisterScreen({ navigation, route }) {
             textContentType="name"
             autoComplete="name"
             value={name}
-            onChangeText={(value) => { setName(value); setErr(''); }}
+            onChangeText={setName}
           />
           <Field
             icon="mail-outline"
@@ -446,7 +451,7 @@ export function RegisterScreen({ navigation, route }) {
             textContentType="emailAddress"
             autoComplete="email"
             value={email}
-            onChangeText={(value) => { setEmail(value); setErr(''); }}
+            onChangeText={setEmail}
           />
           <Field
             icon="call-outline"
@@ -455,7 +460,7 @@ export function RegisterScreen({ navigation, route }) {
             autoComplete="tel"
             textContentType="telephoneNumber"
             value={phone}
-            onChangeText={(value) => { setPhone(value); setErr(''); }}
+            onChangeText={setPhone}
           />
         </>
       )}
@@ -468,7 +473,7 @@ export function RegisterScreen({ navigation, route }) {
             autoComplete="new-password"
             textContentType="newPassword"
             value={pass}
-            onChangeText={(value) => { setPass(value); setErr(''); }}
+            onChangeText={setPass}
           />
           <Strength pass={pass} />
           <Field
@@ -478,7 +483,7 @@ export function RegisterScreen({ navigation, route }) {
             autoComplete="new-password"
             textContentType="newPassword"
             value={pass2}
-            onChangeText={(value) => { setPass2(value); setErr(''); }}
+            onChangeText={setPass2}
           />
           <Field
             icon="ticket-outline"
@@ -486,7 +491,7 @@ export function RegisterScreen({ navigation, route }) {
             autoCapitalize="characters"
             maxLength={12}
             value={referralCode}
-            onChangeText={(value) => { setReferralCode(value); setErr(''); }}
+            onChangeText={setReferralCode}
           />
         </>
       )}
@@ -496,17 +501,16 @@ export function RegisterScreen({ navigation, route }) {
           <Text style={s.welcomeText}>Découvrez les produits des vendeurs togolais.</Text>
         </View>
       )}
-      {!!err && <Text style={s.error} accessibilityRole="alert">{err}</Text>}
       {step < 2 ? (
         <View style={[s.buttonRow, compact && s.buttonRowCompact]}>
-          {step > 0 && <AuthButton light t="Retour" onPress={() => { setErr(''); setStep(step - 1); }} style={{ flex: 1 }} />}
+          {step > 0 && <AuthButton light t="Retour" onPress={() => setStep(step - 1)} style={{ flex: 1 }} />}
           <AuthButton t={step === 1 ? 'Créer mon compte' : 'Continuer'} onPress={next} style={{ flex: 1 }} />
         </View>
       ) : (
         <AuthButton
           t="Accéder à TEKO"
           icon="arrow-forward"
-          onPress={() => home(navigation, role)}
+          onPress={() => home(navigation, role, route?.params?.returnTo)}
         />
       )}
       {step === 0 && <><Divider /><GoogleButton navigation={navigation} role={role} /></>}
@@ -573,7 +577,6 @@ const s = StyleSheet.create({
   loginField: { position: 'absolute', minHeight: 0, borderWidth: 0, borderColor: '#F2F3F5', backgroundColor: '#F2F3F5' },
   loginForgotLink: { position: 'absolute', left: 0, right: 0, alignItems: 'center', justifyContent: 'center', minHeight: 30 },
   loginForgotText: { color: authBlack, fontWeight: '700', textAlign: 'center' },
-  loginError: { position: 'absolute', color: '#B42318', fontSize: 12, lineHeight: 16, textAlign: 'center' },
   loginSubmit: { position: 'absolute', alignItems: 'center', justifyContent: 'center', backgroundColor: authBlack },
   loginSubmitText: { color: authGreen, fontSize: 25, lineHeight: 31, fontWeight: '700' },
   loginSignup: { position: 'absolute', left: 0, width: '100%', alignItems: 'center', justifyContent: 'center', minHeight: 32 },

@@ -30,7 +30,8 @@ test('registration starts with information form and takes the selected role thro
   const informationStep = auth.match(/\{step === 0 && \(\s*<>([\s\S]*?)<\/>\s*\)\}/)?.[1] || '';
   const passwordStep = auth.match(/\{step === 1 && \(\s*<>([\s\S]*?)<\/>\s*\)\}/)?.[1] || '';
   assert.match(auth, /const role = route\?\.params\?\.role === 'Vendeur' \? 'Vendeur' : 'Client'/);
-  assert.match(auth, /if \(step === 0 && \(!name\.trim\(\) \|\| !isValidEmail\(email\)/);
+  assert.match(auth, /if \(step === 0 && !name\.trim\(\)\)/);
+  assert.match(auth, /if \(step === 0 && !isValidEmail\(email\)\)/);
   assert.doesNotMatch(auth, /Qui êtes-vous \?|const roles = \[/);
   assert.doesNotMatch(informationStep, /Code de parrainage/);
   assert.match(passwordStep, /Code de parrainage \(facultatif\)/);

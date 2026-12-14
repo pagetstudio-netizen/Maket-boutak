@@ -1,3 +1,5 @@
+import { getTransactionReference } from './orderReferences.mjs';
+
 const pendingPaymentStatuses = new Set([
   'pending',
   'processing',
@@ -11,10 +13,7 @@ const refundedPaymentStatuses = new Set(['refunded', 'reversed']);
 const paidPaymentStatuses = new Set(['paid', 'confirmed', 'succeeded', 'success', 'captured', 'completed']);
 
 export function getCustomerPaymentReference(order = {}) {
-  const reference = String(order.paymentReference || order.paymentRef || order.id || 'INCONNUE').trim();
-  return reference.toLocaleLowerCase('en').startsWith('tekomarket')
-    ? reference
-    : `TekoMarket-${reference}`;
+  return getTransactionReference(order);
 }
 
 export function getCustomerPaymentStatus(order = {}) {

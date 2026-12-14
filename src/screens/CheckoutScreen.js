@@ -7,6 +7,7 @@ import * as Location from 'expo-location';
 import { colors } from '../theme';
 import { fcfa } from '../demo';
 import { useCart } from '../cart';
+import { getOrderReference } from '../orderReferences.mjs';
 import { Btn, EmptyStateIllustration, SelectField } from '../ui';
 import { createTrackingSession } from '../trackingApi';
 import { formatReverseGeocodeAddress } from '../locationDisplay.mjs';
@@ -124,6 +125,7 @@ export default function CheckoutScreen({ navigation, route }) {
           ))}
           {(done.items || []).length > 3 && <Text style={s.successMore}>+ {(done.items || []).length - 3} autre(s) article(s)</Text>}
           <View style={s.successDivider} />
+          <View style={s.successMetaRow}><Text style={s.successMetaLabel}>Référence de commande</Text><Text style={s.successMetaValue}>{getOrderReference(done)}</Text></View>
           <View style={s.successMetaRow}><Text style={s.successMetaLabel}>Nombre d’articles</Text><Text style={s.successMetaValue}>{itemCount}</Text></View>
           <View style={s.successMetaRow}><Text style={s.successMetaLabel}>Date</Text><Text style={s.successMetaValue}>{done.date}</Text></View>
           <View style={s.successMetaRow}><Text style={s.successMetaLabel}>Moyen choisi</Text><Text style={s.successMetaValue}>{paymentName}</Text></View>

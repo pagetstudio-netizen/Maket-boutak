@@ -10,6 +10,7 @@ import { Btn, confirmAction, EmptyStateIllustration, Img, SelectField } from '..
 import { canConfirmReceipt, getBuyerIdentity } from '../productReviews.mjs';
 import { hasBuyerConfirmedReceipt, isVerifiedPayment } from '../sellerLedger.mjs';
 import { getCustomerPaymentStatus } from '../customerPaymentHistory.mjs';
+import { getOrderReference } from '../orderReferences.mjs';
 import { useClientTabScroll } from '../clientTabScroll';
 
 const filters = ['Toutes', 'En cours', 'Livrées'];
@@ -54,7 +55,7 @@ function OrderCard({ order, buyerId, onTrack, onReport, onConfirmReceipt }) {
       <View style={s.cardHeader}>
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={s.overline}>COMMANDE</Text>
-          <Text style={s.orderId}>{order.id}</Text>
+          <Text style={s.orderId}>{getOrderReference(order)}</Text>
         </View>
         <StatusBadge status={order.status} />
       </View>
@@ -125,7 +126,7 @@ function OrderCard({ order, buyerId, onTrack, onReport, onConfirmReceipt }) {
         style={s.trackButton}
         onPress={() => onTrack(order)}
         accessibilityRole="button"
-        accessibilityLabel={`Suivre la commande ${order.id}`}>
+        accessibilityLabel={`Suivre la commande ${getOrderReference(order)}`}>
         <Text style={s.trackButtonText}>Suivre la commande</Text>
         <Ionicons name="arrow-forward" size={17} color={colors.forest} />
       </Pressable>}
@@ -134,7 +135,7 @@ function OrderCard({ order, buyerId, onTrack, onReport, onConfirmReceipt }) {
           style={s.receiptButton}
           onPress={() => onConfirmReceipt(order)}
           accessibilityRole="button"
-          accessibilityLabel={`Recevoir et confirmer la commande ${order.id}`}
+          accessibilityLabel={`Recevoir et confirmer la commande ${getOrderReference(order)}`}
         >
           <Ionicons name="checkmark-circle-outline" size={17} color={colors.forest} />
           <Text style={s.receiptButtonText}>Recevoir mon colis</Text>
@@ -151,7 +152,7 @@ function OrderCard({ order, buyerId, onTrack, onReport, onConfirmReceipt }) {
         style={s.reportButton}
         onPress={() => onReport(order)}
         accessibilityRole="button"
-        accessibilityLabel={`Signaler un problème pour la commande ${order.id}`}
+        accessibilityLabel={`Signaler un problème pour la commande ${getOrderReference(order)}`}
       >
         <Ionicons name="flag-outline" size={17} color="#A13D3D" />
         <Text style={s.reportButtonText}>Signaler un problème</Text>
@@ -200,6 +201,7 @@ export function OrdersScreen({ navigation }) {
       const items = Array.isArray(order.items) ? order.items : [];
       const matchesSearch = !term || [
         order.id,
+        getOrderReference(order),
         order.status,
         order.address,
         ...items.map(({ p }) => p?.name),
@@ -311,7 +313,7 @@ export function OrdersScreen({ navigation }) {
                 onReport={openReport}
                 onConfirmReceipt={(selected) => confirmAction({
                   title: 'Confirmer la réception ?',
-                  message: `Confirmez uniquement si vous avez bien reçu et vérifié les articles de la commande ${selected.id}.`,
+                message: `Confirmez uniquement si vous avez bien reçu et vérifié les articles de la commande ${getOrderReference(selected)}.`,
                   confirmLabel: 'Oui, reçu',
                   icon: 'checkmark-circle-outline',
                   onConfirm: () => confirmReceipt(selected.id),
@@ -344,7 +346,7 @@ export function OrdersScreen({ navigation }) {
               <View style={s.reportIcon}><Ionicons name="flag-outline" size={22} color={colors.white} /></View>
               <View style={s.reportHeaderCopy}>
                 <Text style={s.reportTitle}>Signaler un problème</Text>
-                <Text style={s.reportSubtitle}>Commande {reportOrder?.id}</Text>
+                <Text style={s.reportSubtitle}>Commande {reportOrder ? getOrderReference(reportOrder) : ''}</Text>
               </View>
               <Pressable onPress={closeReport} style={s.reportClose} accessibilityRole="button" accessibilityLabel="Fermer">
                 <Ionicons name="close" size={21} color={colors.forest} />

@@ -10,6 +10,7 @@ import { getTrackingSession } from '../trackingApi';
 import { getReadableAddressLabel } from '../locationDisplay.mjs';
 import { getCustomerPaymentStatus } from '../customerPaymentHistory.mjs';
 import { getOrderStatusProgress } from '../orderLifecycle.mjs';
+import { getOrderReference } from '../orderReferences.mjs';
 
 const steps = [
   'Commande reçue',
@@ -111,7 +112,7 @@ export default function TrackingScreen({ route, navigation }) {
     const url = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
     try {
       await Linking.openURL(url);
-      showActionFeedback('Carte ouverte', `Localisation de la commande ${order.id}.`, 'map-outline');
+      showActionFeedback('Carte ouverte', `Localisation de la commande ${getOrderReference(order)}.`, 'map-outline');
     } catch {
       showActionFeedback('Carte indisponible', 'Vous pouvez rechercher cette adresse dans votre application de cartes.', 'alert-circle-outline', 'error');
     }
@@ -126,8 +127,8 @@ export default function TrackingScreen({ route, navigation }) {
     const mapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
     try {
       const label = getReadableAddressLabel(order.address) || 'Position de livraison enregistrée';
-      const result = await Share.share({ message: `Adresse de livraison de la commande ${order.id} : ${label}\n${mapUrl}` });
-      if (result.action === Share.sharedAction) showActionFeedback('Adresse partagée', `Les détails de la commande ${order.id} ont été partagés.`, 'share-social-outline');
+      const result = await Share.share({ message: `Adresse de livraison de la commande ${getOrderReference(order)} : ${label}\n${mapUrl}` });
+      if (result.action === Share.sharedAction) showActionFeedback('Adresse partagée', `Les détails de la commande ${getOrderReference(order)} ont été partagés.`, 'share-social-outline');
     } catch {
       showActionFeedback('Partage indisponible', 'Vous pouvez ouvrir l’adresse dans votre application de cartes.', 'alert-circle-outline', 'error');
     }
@@ -135,8 +136,8 @@ export default function TrackingScreen({ route, navigation }) {
   const shareCourierCode = async () => {
     if (!order?.courierToken) return;
     try {
-      const result = await Share.share({ message: `Code de partage GPS pour la commande ${order.id} : ${order.courierToken}. Dans TEKO, ouvrez l’espace livreur et saisissez ce code.` });
-      if (result.action === Share.sharedAction) showActionFeedback('Code partagé', `Le code GPS de la commande ${order.id} a été partagé.`, 'share-social-outline');
+      const result = await Share.share({ message: `Code de partage GPS pour la commande ${getOrderReference(order)} : ${order.courierToken}. Dans TEKO, ouvrez l’espace livreur et saisissez ce code.` });
+      if (result.action === Share.sharedAction) showActionFeedback('Code partagé', `Le code GPS de la commande ${getOrderReference(order)} a été partagé.`, 'share-social-outline');
     } catch {
       showActionFeedback('Partage indisponible', 'Réessayez de partager le code GPS plus tard.', 'alert-circle-outline', 'error');
     }
@@ -158,7 +159,7 @@ export default function TrackingScreen({ route, navigation }) {
               <Pressable key={item.id} style={s.selectOrderCard} onPress={() => selectOrder(item)} accessibilityRole="button">
                 <View style={s.selectOrderIcon}><Ionicons name="receipt-outline" size={21} color={colors.forest} /></View>
                 <View style={s.selectOrderCopy}>
-                  <Text style={s.selectOrderId}>Commande {item.id}</Text>
+                  <Text style={s.selectOrderId}>Commande {getOrderReference(item)}</Text>
                   <Text style={s.selectOrderMeta}>{item.date || 'Date non renseignée'} · {presentation.label}</Text>
                   <Text style={s.selectOrderAvailability}>{item.deliveryRequired ? 'Modalités de livraison indiquées' : 'Modalités de livraison non indiquées'}</Text>
                 </View>
@@ -181,7 +182,7 @@ export default function TrackingScreen({ route, navigation }) {
               <View style={s.orderIcon}><Ionicons name="receipt-outline" size={22} color={colors.green} /></View>
               <View style={s.orderHeaderCopy}>
                 <Text style={s.orderEyebrow}>SUIVI DE COMMANDE</Text>
-                <Text style={s.title}>Commande {order.id}</Text>
+                <Text style={s.title}>Commande {getOrderReference(order)}</Text>
                 <Text style={s.note}>Passée le {order.date || 'Date non renseignée'}</Text>
               </View>
               <Pressable onPress={openOrderSelector} style={s.changeOrderButton} accessibilityRole="button" accessibilityLabel="Choisir une autre commande">

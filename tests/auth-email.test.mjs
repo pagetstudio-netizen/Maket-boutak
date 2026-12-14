@@ -37,6 +37,17 @@ test('email is the credential for login, registration, and password reset', () =
   assert.match(auth, /placeholder="Adresse e-mail"/);
 });
 
+test('login and registration show errors through toast feedback, not inline text', () => {
+  const login = auth.match(/export function LoginScreen\([\s\S]*?(?=\nconst stepT)/)?.[0] || '';
+  const register = auth.match(/export function RegisterScreen\([\s\S]*?(?=\nexport function ForgotScreen)/)?.[0] || '';
+  assert.ok(login);
+  assert.ok(register);
+  assert.doesNotMatch(login, /setErr|loginError|{!!err/);
+  assert.doesNotMatch(register, /setErr|s\.error|{!!err/);
+  assert.match(login, /showActionFeedback\(/);
+  assert.match(register, /showActionFeedback\(/);
+});
+
 test('the supplied Google sign-in button crop is a usable image asset', () => {
   const header = readFileSync(googleButton).subarray(0, 8);
   assert.deepEqual([...header], [137, 80, 78, 71, 13, 10, 26, 10]);

@@ -8,23 +8,23 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons, MaterialIcons } from '@expo/vector-icons';
+import { Ionicons } from '@expo/vector-icons';
 import { Pressable } from '../TekoPressable';
 import { categories } from '../demo';
 import { useCart } from '../cart';
 import { colors } from '../theme';
-import { formatShopLocations } from '../locationDisplay.mjs';
 import {
   getMarketShops,
   filterMarketShops,
-  getMarketSponsoredSections,
   splitMarketShopsBySponsored,
 } from '../marketShops.mjs';
 import { chunkSponsoredItems } from '../sponsoredCarousel.mjs';
-import ShopBanner from '../components/ShopBanner';
 import SponsoredShopsSection from '../components/SponsoredShopsSection';
 import { getSponsoredShopCards } from '../sponsoredShops.mjs';
 import { useClientTabScroll } from '../clientTabScroll';
+import { PCard } from '../ui';
+import { getHomeProductCatalog } from '../homeProducts.mjs';
+import { filterMarketProducts } from '../marketProducts.mjs';
 
 const allCategories = ['Tout', ...categories.map((item) => item.name)];
 
@@ -35,6 +35,14 @@ export default function MarketScreen({ navigation }) {
   const [query, setQuery] = useState('');
   const [searchText, setSearchText] = useState('');
   const [activeCategory, setActiveCategory] = useState('Tout');
+  const products = useMemo(
+    () => getHomeProductCatalog(catalog.products || [], []),
+    [catalog.products],
+  );
+  const visibleProducts = useMemo(
+    () => filterMarketProducts(products, { query, category: activeCategory }),
+    [products, query, activeCategory],
+  );
   const shopList = useMemo(() => getMarketShops({
     demoSellers: [],
     demoProducts: [],
@@ -50,17 +58,13 @@ export default function MarketScreen({ navigation }) {
     demoSellers: catalog.shops || [],
     productReviews,
   }), [catalog.ads, catalog.products, catalog.shops, productReviews]);
-  const { sponsored: sponsoredShops, regular: regularShops } = useMemo(
+  const { sponsored: sponsoredShops } = useMemo(
     () => splitMarketShopsBySponsored(visibleShops, sponsoredShopCards),
     [visibleShops, sponsoredShopCards],
   );
   const sponsoredShopBatches = useMemo(
     () => chunkSponsoredItems(sponsoredShops),
     [sponsoredShops],
-  );
-  const marketSections = useMemo(
-    () => getMarketSponsoredSections(regularShops, sponsoredShopBatches.slice(1)),
-    [regularShops, sponsoredShopBatches],
   );
 
   const submitSearch = () => setQuery(searchText.trim());
@@ -72,14 +76,14 @@ export default function MarketScreen({ navigation }) {
           <TextInput
             value={searchText}
             onChangeText={setSearchText}
-            placeholder="Rechercher une boutique"
+            placeholder="Rechercher un produit"
             placeholderTextColor="#858D88"
             style={s.searchInput}
             returnKeyType="search"
             onSubmitEditing={submitSearch}
-            accessibilityLabel="Rechercher une boutique"
+            accessibilityLabel="Rechercher un produit"
           />
-          <Pressable style={s.searchAction} onPress={submitSearch} accessibilityRole="button" accessibilityLabel="Rechercher des boutiques">
+          <Pressable style={s.searchAction} onPress={submitSearch} accessibilityRole="button" accessibilityLabel="Rechercher des produits">
             <Text style={s.searchActionText}>Rechercher</Text>
           </Pressable>
         </View>
@@ -103,48 +107,6 @@ export default function MarketScreen({ navigation }) {
       </ScrollView>
     </View>
   );
-  const renderShopGrid = (shops) => (
-    <View style={s.shopGrid}>
-      {shops.map((shop) => {
-        const logo = typeof shop.logo === 'string'
-          ? shop.logo
-          : shop.logo?.uri || shop.logo?.image || shop.avatar;
-        const logoIcon = typeof shop.logo === 'object' ? shop.logo?.icon || 'storefront-outline' : 'storefront-outline';
-        const logoColor = typeof shop.logo === 'object' ? shop.logo?.color || colors.softGreen : colors.softGreen;
-        const city = shop.city || formatShopLocations(shop.locations, '');
-        return (
-          <Pressable
-            key={`${shop.source}-${shop.id}`}
-            onPress={() => navigation.navigate('SellerProfile', { id: shop.id })}
-            style={[s.shopCard, { width: (width - 44) / 2 }]}
-            accessibilityRole="button"
-            accessibilityLabel={`Ouvrir la boutique ${shop.name}${shop.cert === true ? ', boutique certifiée' : ''}`}
-          >
-            <ShopBanner
-              shop={shop}
-              logoUri={logo}
-              logoIcon={logoIcon}
-              logoColor={logoColor}
-              height={128}
-              logoSize={54}
-              style={s.shopBanner}
-            />
-            <View style={s.shopCopy}>
-              <View style={s.shopNameRow}>
-                <Text style={s.shopName} numberOfLines={1}>{shop.name}</Text>
-                {shop.cert === true && <MaterialIcons name="verified" size={16} color="#248BD2" accessibilityLabel="Boutique certifiée" />}
-              </View>
-              {!!city && <Text style={s.cityText} numberOfLines={1}>{city}</Text>}
-              {!!(shop.desc || shop.description) && (
-                <Text numberOfLines={2} style={s.shopDescription}>{(shop.desc || shop.description).trim()}</Text>
-              )}
-            </View>
-          </Pressable>
-        );
-      })}
-    </View>
-  );
-
   return (
     <SafeAreaView edges={['top']} style={s.root}>
       <ScrollView
@@ -161,22 +123,30 @@ export default function MarketScreen({ navigation }) {
             shops={sponsoredShopBatches[0] || []}
             onOpenShop={(id) => navigation.navigate('SellerProfile', { id })}
           />
-          {regularShops.length > 0 && sponsoredShops.length > 0 && (
-            <Text style={s.otherShopsTitle}>Boutiques populaires</Text>
+          <View style={s.productsHeading}>
+            <Text style={s.productsTitle}>Produits à découvrir</Text>
+            <Text style={s.productCount}>{visibleProducts.length} produit{visibleProducts.length === 1 ? '' : 's'}</Text>
+          </View>
+          {visibleProducts.length > 0 && (
+            <View style={s.productGrid}>
+              {visibleProducts.map((product) => (
+                <View key={String(product.id)} style={[s.productCell, { width: (width - 44) / 2 }]}>
+                  <PCard p={product} />
+                </View>
+              ))}
+            </View>
           )}
-          {marketSections.map((section, index) => section.type === 'sponsored' ? (
+          {sponsoredShopBatches.slice(1).map((batch, index) => (
             <SponsoredShopsSection
-              key={`sponsored-shops-${index}`}
-              shops={section.items}
+              key={`sponsored-shops-${index + 1}`}
+              shops={batch}
               onOpenShop={(id) => navigation.navigate('SellerProfile', { id })}
             />
-          ) : (
-            <View key={`regular-shops-${index}`}>{renderShopGrid(section.items)}</View>
           ))}
-          {regularShops.length === 0 && sponsoredShops.length === 0 ? (
+          {visibleProducts.length === 0 ? (
             <View style={s.empty}>
-              <View style={s.emptyMark}><Ionicons name="storefront-outline" size={28} color={colors.forest} /></View>
-              <Text style={s.emptyTitle}>Aucune boutique trouvée</Text>
+              <View style={s.emptyMark}><Ionicons name="cube-outline" size={28} color={colors.forest} /></View>
+              <Text style={s.emptyTitle}>Aucun produit trouvé</Text>
               <Text style={s.emptyCopy}>Modifiez votre recherche ou choisissez une autre catégorie.</Text>
               {(query || activeCategory !== 'Tout') && (
                 <Pressable
@@ -209,15 +179,11 @@ const s = StyleSheet.create({
   categoryText: { color: '#59625D', fontSize: 11, fontWeight: '700' },
   categoryTextActive: { color: '#35413A', fontWeight: '800' },
   results: { paddingHorizontal: 16, paddingTop: 14 },
-  otherShopsTitle: { marginTop: 19, marginBottom: 10, color: '#25332B', fontSize: 15, fontWeight: '800' },
-  shopGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-start', gap: 12 },
-  shopCard: { overflow: 'hidden', borderRadius: 13, borderWidth: 1, borderColor: '#EAEBEA', backgroundColor: '#FFFFFF' },
-  shopBanner: { borderTopLeftRadius: 12, borderTopRightRadius: 12 },
-  shopCopy: { minHeight: 82, paddingHorizontal: 9, paddingVertical: 9, gap: 3 },
-  shopNameRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  shopName: { flexShrink: 1, minWidth: 0, color: '#25332B', fontSize: 12, lineHeight: 16, fontWeight: '800' },
-  cityText: { color: '#78817B', fontSize: 10, lineHeight: 13 },
-  shopDescription: { color: '#657069', fontSize: 10, lineHeight: 14, marginTop: 2 },
+  productsHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 20, marginBottom: 12 },
+  productsTitle: { color: '#25332B', fontSize: 18, fontWeight: '800' },
+  productCount: { color: '#78817B', fontSize: 11, fontWeight: '700' },
+  productGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 14 },
+  productCell: { minWidth: 0 },
   empty: { minHeight: 250, alignItems: 'center', justifyContent: 'center', padding: 25, borderRadius: 18, borderWidth: 1, borderColor: '#E7E9E7', backgroundColor: '#FAFBFA' },
   emptyMark: { width: 54, height: 54, alignItems: 'center', justifyContent: 'center', borderRadius: 18, backgroundColor: '#EFF1EF', marginBottom: 12 },
   emptyTitle: { color: '#26342C', fontSize: 16, fontWeight: '800' },

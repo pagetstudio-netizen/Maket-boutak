@@ -8,6 +8,7 @@ import {
   splitMarketShopsBySponsored,
 } from '../src/marketShops.mjs';
 import { chunkSponsoredItems } from '../src/sponsoredCarousel.mjs';
+import { filterMarketProducts } from '../src/marketProducts.mjs';
 
 const appSource = readFileSync(new URL('../App.js', import.meta.url), 'utf8');
 const homeSource = readFileSync(new URL('../src/screens/HomeScreen.js', import.meta.url), 'utf8');
@@ -83,21 +84,14 @@ test('sponsored content is split into short carousels and continues after each t
   assert.deepEqual(sections[4].items.map((shop) => shop.id), ['shop-9']);
 });
 
-test('Market uses a white surface, clear search, pinned filters, and a responsive two-column shop grid', () => {
-  assert.match(marketScreen, /MaterialIcons name="verified"/);
-  assert.match(marketScreen, /shop\.cert === true/);
-  assert.match(marketScreen, /<ShopBanner/);
-  assert.match(marketScreen, /shopNameRow/);
-  assert.match(marketScreen, /verified/);
-  const nameRowStart = marketScreen.indexOf('<View style={s.shopNameRow}>');
-  const nameRowEnd = marketScreen.indexOf('</View>', nameRowStart);
-  const nameRow = marketScreen.slice(nameRowStart, nameRowEnd);
-  assert.ok(nameRow.indexOf('<Text') < nameRow.indexOf('MaterialIcons'));
-  const nameRowStyle = marketScreen.match(/shopNameRow: \{([^}]+)\}/)?.[1] || '';
-  const shopNameStyle = marketScreen.match(/shopName: \{([^}]+)\}/)?.[1] || '';
-  assert.doesNotMatch(nameRowStyle, /justifyContent/);
-  assert.match(shopNameStyle, /flexShrink: 1/);
-  assert.doesNotMatch(shopNameStyle, /flex: 1/);
+test('Market filters products and retains its sponsored-shop carousels', () => {
+  const products = [
+    { id: '1', name: 'Sac en cuir', cat: 'Mode' },
+    { id: '2', name: 'Café du Togo', cat: 'Alimentation' },
+  ];
+  assert.deepEqual(filterMarketProducts(products, { query: 'cuir' }).map((item) => item.id), ['1']);
+  assert.deepEqual(filterMarketProducts(products, { category: 'Alimentation' }).map((item) => item.id), ['2']);
+  assert.deepEqual(filterMarketProducts(products, { query: 'cafe' }).map((item) => item.id), ['2']);
   assert.match(marketScreen, /getMarketShops/);
   assert.match(marketScreen, /filterMarketShops/);
   assert.match(marketScreen, /getSponsoredShopCards/);
@@ -105,27 +99,27 @@ test('Market uses a white surface, clear search, pinned filters, and a responsiv
   const sponsoredSectionPositions = [...marketScreen.matchAll(/<SponsoredShopsSection/g)].map((match) => match.index);
   assert.equal(sponsoredSectionPositions.length, 2);
   assert.match(marketScreen, /chunkSponsoredItems\(sponsoredShops\)/);
-  assert.match(marketScreen, /getMarketSponsoredSections\(regularShops, sponsoredShopBatches\.slice\(1\)\)/);
   assert.match(marketScreen, /shops=\{sponsoredShopBatches\[0\] \|\| \[\]\}/);
   assert.match(marketScreen, /splitMarketShopsBySponsored/);
-  assert.match(marketScreen, /Boutiques populaires/);
+  assert.match(marketScreen, /sponsoredShopBatches\.slice\(1\)\.map/);
+  assert.match(marketScreen, /filterMarketProducts\(products, \{ query, category: activeCategory \}\)/);
+  assert.match(marketScreen, /placeholder="Rechercher un produit"/);
+  assert.match(marketScreen, /<PCard p=\{product\}/);
+  assert.match(marketScreen, /Produits à découvrir/);
   assert.match(marketScreen, /stickyHeaderIndices=\{\[0\]\}/);
   assert.match(marketScreen, /<View style=\{s\.sticky\} key="controls">[\s\S]*?Rechercher[\s\S]*?<ScrollView horizontal[\s\S]*?categoryRow/);
-  assert.match(marketScreen, /shopGrid: \{ flexDirection: 'row', flexWrap: 'wrap'/);
+  assert.match(marketScreen, /productGrid: \{ flexDirection: 'row', flexWrap: 'wrap'/);
   assert.match(marketScreen, /width: \(width - 44\) \/ 2/);
   assert.match(marketScreen, /root: \{ flex: 1, backgroundColor: '#FFFFFF' \}/);
   assert.match(marketScreen, /backgroundColor: '#F3F4F3'/);
   assert.match(marketScreen, /categoryChip:.*backgroundColor: '#F0F1F0'/);
-  assert.doesNotMatch(marketScreen, /teko-logo\.png|teko-auth-logo\.png|AccountAvatarButton/);
-  assert.match(marketScreen, /logoUri=\{logo\}/);
-  assert.match(shopBanner, /showLogo = true/);
+  assert.doesNotMatch(marketScreen, /teko-logo\.png|teko-auth-logo\.png|AccountAvatarButton|ShopBanner|MaterialIcons|Boutiques populaires|renderShopGrid/);
   assert.match(marketScreen, /searchActionText: \{ color: '#35413A'/);
   assert.doesNotMatch(marketScreen, /searchAction:.*backgroundColor/);
   assert.match(marketScreen, /categoryChipActive: \{ backgroundColor: '#D9DDDA' \}/);
   assert.match(marketScreen, /categoryTextActive: \{ color: '#35413A'/);
-  assert.match(marketScreen, /navigation\.navigate\('SellerProfile', \{ id: shop\.id \}\)/);
+  assert.match(marketScreen, /navigation\.navigate\('SellerProfile', \{ id \}\)/);
   assert.doesNotMatch(marketScreen, /ImageBackground|heroTitle|heroDescription|heroFoot|footerNote|SÉLECTION TEKO/);
-  assert.doesNotMatch(marketScreen, /PCard|ProductCard|navigation\.navigate\('Product'/);
 });
 
 test('the account avatar remains on Home, not catalog search or shop pages', () => {
@@ -139,6 +133,5 @@ test('the account avatar remains on Home, not catalog search or shop pages', () 
   assert.match(accountAvatarButton, /showEmojiAvatar\s*\?\s*<Text style=\{s\.avatarEmoji\}>🧑🏽<\/Text>/);
   assert.match(accountAvatarButton, /borderRadius: 16/);
   assert.match(accountAvatarButton, /backgroundColor: colors\.softGreen/);
-  assert.match(marketScreen, /<ShopBanner/);
   assert.match(shopBanner, /LinearGradient/);
 });
