@@ -4,7 +4,7 @@ import { Pressable } from '../TekoPressable';
 import { Ionicons, MaterialIcons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors } from '../theme';
-import { products, sellers, fcfa } from '../demo';
+import { fcfa } from '../demo';
 import { useCart } from '../cart';
 import { EmptyStateIllustration, Img, Btn, Rating, confirmAction } from '../ui';
 import { couponLabel, eligibleCouponsForProduct } from '../coupons';
@@ -12,30 +12,56 @@ import { hasProductDiscount, productDiscountLabel } from '../productPricing';
 import { getBuyerIdentity, getEligibleReviewOrder, getReceiptPendingOrder } from '../productReviews.mjs';
 import { DIGITAL_PRODUCT_FORMATS } from '../digitalProducts.mjs';
 import { formatShopLocations } from '../locationDisplay.mjs';
-import { getPublicSellerProducts, getShopProducts } from '../sellerShops.mjs';
+import { getPublicSellerProducts } from '../sellerShops.mjs';
 import { getShopRatingSummary } from '../shopRating.mjs';
 import { getShopDeliveryDisplayInfo } from '../sellerShopSetup.mjs';
+import { tekoApi } from '../tekoApi';
 
 export default function ProductScreen({ route, navigation }) {
-  const { sv, favs, toggleFav, add, user, orders, productReviews, addProductReview } = useCart();
-  const sellerShopRecords = sv.shops?.length ? sv.shops : sv.shop ? [sv.shop] : [];
+  const { sv, catalog, favs, toggleFav, add, user, orders, productReviews, addProductReview } = useCart();
+  const sellerShopRecords = [...new Map([
+    ...(catalog.shops || []),
+    ...(sv.shops?.length ? sv.shops : sv.shop ? [sv.shop] : []),
+  ].map((shop) => [String(shop.id), shop])).values()];
   const publicSellerProducts = getPublicSellerProducts(sv.products || [], sellerShopRecords, sv.shop);
-  const p = products.find((x) => x.id === route.params.id)
-    || publicSellerProducts.find((item) => item.id === route.params.id);
-  const productShop = p?.seller === 'me'
-    ? sellerShopRecords.find((item) => String(item.id) === String(p.shopId || sv.shop?.id))
-      || (sellerShopRecords.length === 1 ? sellerShopRecords[0] : null)
+  const allProducts = [...(catalog.products || []), ...publicSellerProducts];
+  const p = allProducts.find((item) => String(item.id) === String(route.params.id));
+  const [serverReviews, setServerReviews] = useState([]);
+  useEffect(() => {
+    let current = true;
+    if (!p?.id) {
+      setServerReviews([]);
+      return () => { current = false; };
+    }
+    tekoApi(`/v1/products/${encodeURIComponent(p.id)}/reviews`)
+      .then(({ reviews = [] }) => {
+        if (!current) return;
+        setServerReviews(reviews.map((review) => ({
+          ...review,
+          orderId: review.order_id || review.orderId,
+          productId: review.product_id || p.id,
+          buyerName: review.reviewer_name || 'Acheteur vérifié',
+          createdAt: review.created_at || review.createdAt,
+          verifiedPurchase: true,
+        })));
+      })
+      .catch(() => { if (current) setServerReviews([]); });
+    return () => { current = false; };
+  }, [p?.id]);
+  const productShop = p
+    ? sellerShopRecords.find((item) => String(item.id) === String(p.shopId))
+      || (p.shop ? { ...p.shop, desc: p.shop.description || p.shop.desc } : null)
     : null;
-  const sel = p?.seller === 'me' && productShop
+  const sel = productShop
     ? {
       ...productShop,
       desc: productShop.description || productShop.desc,
       city: formatShopLocations(productShop.locations, productShop.city),
     }
-    : sellers.find((x) => x.id === p?.seller);
-  const ratingProducts = p?.seller === 'me' && productShop
-    ? getShopProducts(sv.products || [], productShop.id, Math.max(sellerShopRecords.length, 1))
-    : products.filter((product) => String(product.seller) === String(sel?.id));
+    : null;
+  const ratingProducts = productShop
+    ? allProducts.filter((product) => String(product.shopId) === String(productShop.id))
+    : [];
   const shopRating = getShopRatingSummary({ products: ratingProducts, productReviews });
   const sellerLogo = typeof sel?.logo === 'string'
     ? sel.logo
@@ -69,8 +95,9 @@ export default function ProductScreen({ route, navigation }) {
     );
   }
   const buyerId = getBuyerIdentity(user);
-  const reviews = productReviews.filter((review) => String(review.productId) === String(p.id));
-  const eligibleReviewOrder = getEligibleReviewOrder({ orders, productReviews, buyerId, productId: p.id });
+  const localReviews = productReviews.filter((review) => String(review.productId) === String(p.id));
+  const reviews = [...new Map([...serverReviews, ...localReviews].map((review) => [review.id, review])).values()];
+  const eligibleReviewOrder = getEligibleReviewOrder({ orders, productReviews: reviews, buyerId, productId: p.id });
   const receiptPendingOrder = getReceiptPendingOrder({ orders, buyerId, productId: p.id });
   const hasReviewedProduct = reviews.some((review) => review.buyerId === buyerId);
   const averageRating = reviews.length
@@ -337,8 +364,8 @@ export default function ProductScreen({ route, navigation }) {
             <Btn
               t="Publier mon avis"
               icon="checkmark-circle-outline"
-              onPress={() => {
-                const added = addProductReview({
+              onPress={async () => {
+                const added = await addProductReview({
                   orderId: eligibleReviewOrder?.id,
                   productId: p.id,
                   rating: reviewRating,

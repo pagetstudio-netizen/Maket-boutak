@@ -31,7 +31,7 @@ test('success, error, warning, and info feedback use dismissible status toasts',
   assert.match(toastSource, /info: \{ label: 'Info'/);
   assert.match(toastSource, /progressBar/);
   assert.match(busSource, /ACTION_TOAST_DURATION_MS = 3600/);
-  const addBlock = cartSource.match(/const add = \(p, \{ incrementExisting = true \} = \{\}\) => \{[\s\S]*?\n  \};/);
+  const addBlock = cartSource.match(/const add = async \(p, \{ incrementExisting = true \} = \{\}\) => \{[\s\S]*?\n  \};/);
   assert.ok(addBlock, 'cart add action should remain available');
   assert.match(addBlock[0], /showActionFeedback\('Ajouté au panier', p\.name, 'cart-outline'\)/);
 });

@@ -42,7 +42,7 @@ export function SellerCodes({ navigation }) {
     setError('');
   };
 
-  const save = () => {
+  const save = async () => {
     const normalizedCode = code.trim().toUpperCase();
     const amount = Number(value);
     if (!sv.shop) return setError('Créez d’abord votre boutique.');
@@ -70,8 +70,10 @@ export function SellerCodes({ navigation }) {
       seller: 'me',
       configurationRequired: false,
     };
-    if (editingId) updateCode(editingId, coupon);
-    else addCode(coupon);
+    const saved = editingId
+      ? await updateCode(editingId, coupon)
+      : await addCode(coupon);
+    if (!saved) return;
     reset();
   };
 

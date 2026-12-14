@@ -4,6 +4,7 @@ import test from 'node:test';
 
 const ordersScreen = readFileSync(new URL('../src/screens/OrdersScreen.js', import.meta.url), 'utf8');
 const cart = readFileSync(new URL('../src/cart.js', import.meta.url), 'utf8');
+const api = readFileSync(new URL('../server/teko-api-server.js', import.meta.url), 'utf8');
 
 test('each order can open a bottom-sheet report form with a close button', () => {
   assert.match(ordersScreen, /Signaler un problème/);
@@ -23,8 +24,9 @@ test('a customer can select several report reasons and add optional details', ()
 });
 
 test('reports are associated with the order and admin delivery is not falsely claimed', () => {
-  assert.match(cart, /orderId,\s+issues: selectedIssues/);
-  assert.match(cart, /status: 'awaiting_admin_channel'/);
-  assert.match(cart, /L’envoi à l’administrateur n’est pas encore connecté/);
-  assert.match(ordersScreen, /Sa transmission à l’administrateur sera connectée ensuite/);
+  assert.match(cart, /tekoApi\('\/v1\/reports'/);
+  assert.match(api, /INSERT INTO teko_order_reports/);
+  assert.match(api, /teko_order_reports/);
+  assert.match(api, /'pending'/);
+  assert.match(ordersScreen, /enregistré sur le serveur et attend son examen par TEKO/);
 });

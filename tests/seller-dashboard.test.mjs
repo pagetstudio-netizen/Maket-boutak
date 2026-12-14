@@ -89,7 +89,8 @@ test('another store opens a fresh seven-step shop form and gets a separate ident
   assert.match(dashboard, /navigation\.push\('SellerShop', \{ createNew: true \}\)/);
   assert.match(shopForm, /route\?\.params\?\.createNew \? null : sv\.shop/);
   assert.match(shopForm, /reference: shop\?\.reference/);
-  assert.match(cart, /reference: shop\.reference \|\| id/);
+  assert.match(cart, /tekoApi\('\/v1\/shops'/);
+  assert.match(cart, /reference: saved\.reference \|\| saved\.id/);
   assert.match(cart, /shops,\s*activeShopId: draft\.id/);
   const first = createUniqueShopId([], 123456);
   const second = createUniqueShopId([{ id: first }], 123456);

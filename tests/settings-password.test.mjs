@@ -21,15 +21,16 @@ test('settings keeps real TEKO options and uses role-specific profile paths', ()
   assert.doesNotMatch(settingsSource, /Mon compte est vérifié|Premium/);
 });
 
-test('password screen validates matching six-character values and is registered', () => {
+test('password screen requires the current password and matching eight-character replacement', () => {
   assert.match(settingsSource, /Confirmer le nouveau mot de passe/);
-  assert.match(settingsSource, /password\.length < 6/);
+  assert.match(settingsSource, /currentPassword/);
+  assert.match(settingsSource, /password\.length < 8/);
   assert.match(settingsSource, /password !== confirmation/);
   assert.match(appSource, /name="ChangePassword" component={ChangePasswordScreen}/);
 });
 
-test('password change updates the signed-in user and the local account record', () => {
-  assert.match(cartSource, /const changePassword = \(pass\)/);
-  assert.match(cartSource, /account\.id === user\.id \? updated : account/);
+test('password change is submitted to the authenticated API', () => {
+  assert.match(cartSource, /const changePassword = async \(currentPassword, pass\)/);
+  assert.match(cartSource, /tekoApi\('\/v1\/auth\/password'/);
   assert.match(cartSource, /changePassword, logout/);
 });

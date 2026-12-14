@@ -3,7 +3,6 @@ import {
   KeyboardAvoidingView,
   Dimensions,
   Image,
-  Modal,
   Platform,
   ScrollView,
   StyleSheet,
@@ -21,7 +20,6 @@ import { colors } from '../theme';
 import { useCart } from '../cart';
 import { BackButton } from '../components/BackButton';
 import { goBackOrNavigate } from '../navigation.mjs';
-import { LOCAL_GOOGLE_ACCOUNTS } from '../testAccounts.mjs';
 
 const authBlack = '#000000';
 const authGreen = '#13E875';
@@ -154,69 +152,35 @@ const Strength = ({ pass }) => {
   ) : null;
 };
 
-// Connexion Google simulée localement : aucun compte Google n'est contacté.
-function GoogleButton({ navigation, imageMode = false, style, role }) {
-  const { loginGoogle } = useCart();
-  const insets = useSafeAreaInsets();
+function GoogleButton({ imageMode = false, style }) {
+  const { showActionModal } = useCart();
   const compact = useCompactAuth();
-  const [open, setOpen] = useState(false);
-  const pick = (account) => {
-    setOpen(false);
-    home(navigation, loginGoogle({ ...account, role: account.role || role }).role);
-  };
   return (
-    <>
-      <Pressable
-        style={[imageMode ? g.imageButton : g.btn, !imageMode && compact && g.btnCompact, style]}
-        onPress={() => setOpen(true)}
-        accessibilityRole="button"
-        accessibilityLabel={imageMode ? 'Se connecter avec Google' : 'Continuer avec Google, choix local'}
-      >
-        {imageMode ? (
-          <Image
-            source={require('../../assets/google-sign-in-button.png')}
-            style={g.imageButtonAsset}
-            resizeMode="stretch"
-            accessibilityLabel="Se connecter avec Google"
-          />
-        ) : (
-          <>
-            <Ionicons name="logo-google" size={19} color={colors.black} />
-            <Text style={g.btnText}>Continuer avec Google</Text>
-          </>
-        )}
-      </Pressable>
-      <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
-        <Pressable style={g.backdrop} onPress={() => setOpen(false)} feedback={false}>
-          <Pressable style={[g.sheet, { paddingBottom: Math.max(24, insets.bottom + 18) }]} onPress={(event) => event.stopPropagation()} feedback={false}>
-            <View style={g.grip} />
-            <Text style={g.kicker}>CONNEXION LOCALE</Text>
-            <Text style={g.title}>Choisir un compte</Text>
-            <Text style={g.note}>Sélectionnez un compte local pour continuer.</Text>
-            {LOCAL_GOOGLE_ACCOUNTS.map(({ name, email, role: accountRole }) => (
-              <Pressable
-                key={email}
-                style={g.account}
-                onPress={() => pick({ name, email, role: accountRole })}
-                accessibilityRole="button"
-                accessibilityLabel={accountRole === 'Vendeur' ? `Se connecter à l’espace vendeur avec ${email}` : `Continuer avec ${email}`}
-              >
-                <View style={g.avatar}><Text style={g.avatarText}>{name[0]}</Text></View>
-                <View style={{ flex: 1 }}>
-                  <Text style={g.name}>{name}</Text>
-                  <Text style={g.email}>{email}</Text>
-                  {accountRole === 'Vendeur' && <Text style={g.testRole}>Accès vendeur · compte de test</Text>}
-                </View>
-                <Ionicons name="arrow-forward" size={17} color={colors.muted} />
-              </Pressable>
-            ))}
-            <Pressable onPress={() => setOpen(false)} accessibilityRole="button">
-              <Text style={g.cancel}>Annuler</Text>
-            </Pressable>
-          </Pressable>
-        </Pressable>
-      </Modal>
-    </>
+    <Pressable
+      style={[imageMode ? g.imageButton : g.btn, !imageMode && compact && g.btnCompact, style]}
+      onPress={() => showActionModal(
+        'Connexion Google indisponible',
+        'La connexion Google ne sera activée qu’après la configuration d’un fournisseur d’identité.',
+        'logo-google',
+        'warning',
+      )}
+      accessibilityRole="button"
+      accessibilityLabel="Connexion Google indisponible"
+    >
+      {imageMode ? (
+        <Image
+          source={require('../../assets/google-sign-in-button.png')}
+          style={g.imageButtonAsset}
+          resizeMode="stretch"
+          accessibilityLabel="Se connecter avec Google"
+        />
+      ) : (
+        <>
+          <Ionicons name="logo-google" size={19} color={colors.black} />
+          <Text style={g.btnText}>Continuer avec Google</Text>
+        </>
+      )}
+    </Pressable>
   );
 }
 const g = StyleSheet.create({
@@ -247,14 +211,18 @@ export function LoginScreen({ navigation }) {
   const [email, setEmail] = useState('');
   const [pass, setPass] = useState('');
   const [err, setErr] = useState('');
-  const submit = () => {
+  const submit = async () => {
     const normalizedEmail = email.trim().toLowerCase();
     if (!isValidEmail(normalizedEmail)) {
       setErr('Saisissez une adresse e-mail valide.');
       return;
     }
-    const user = login(normalizedEmail, pass);
-    user ? home(navigation, user.role) : setErr('Adresse e-mail ou mot de passe incorrect.');
+    try {
+      const user = await login(normalizedEmail, pass);
+      if (user) home(navigation, user.role);
+    } catch {
+      setErr('Adresse e-mail ou mot de passe incorrect, ou service temporairement indisponible.');
+    }
   };
   return (
     <View style={s.loginScreen}>
@@ -416,24 +384,31 @@ export function RegisterScreen({ navigation, route }) {
   const [pass, setPass] = useState('');
   const [pass2, setPass2] = useState('');
   const [err, setErr] = useState('');
-  const next = () => {
+  const next = async () => {
     setErr('');
     if (step === 0 && (!name.trim() || !isValidEmail(email) || phone.trim().length < 8)) {
       return setErr('Nom, adresse e-mail valide et téléphone (8 chiffres minimum) requis.');
     }
     if (step === 1) {
-      if (pass.length < 6) return setErr('Mot de passe : 6 caractères minimum.');
+      if (pass.length < 8) return setErr('Mot de passe : 8 caractères minimum.');
       if (pass !== pass2) return setErr('Les mots de passe ne correspondent pas.');
       const referral = checkReferralCode(referralCode);
       if (!referral.ok) return setErr(referral.error);
-      if (!register({
-        name: name.trim(),
-        email: email.trim().toLowerCase(),
-        phone: phone.trim(),
-        pass,
-        role,
-        referralCode: referralCode.trim(),
-      })) return setErr('Cette adresse e-mail ou ce numéro est déjà utilisé.');
+      try {
+        await register({
+          name: name.trim(),
+          email: email.trim().toLowerCase(),
+          phone: phone.trim(),
+          pass,
+          role,
+          referralCode: referralCode.trim(),
+        });
+      } catch (error) {
+        if (error.code === 'INVALID_REFERRAL_CODE') setErr('Ce code de parrainage est introuvable.');
+        else if (error.code === 'EMAIL_IN_USE' || error.code === 'ACCOUNT_CONFLICT') setErr('Cette adresse e-mail ou ce numéro est déjà utilisé.');
+        else setErr('Inscription impossible. Vérifiez votre connexion puis réessayez.');
+        return;
+      }
       if (role === 'Vendeur') {
         navigation.reset({ index: 0, routes: [{ name: 'SellerKyc', params: { entry: 'signup' } }] });
         return;
@@ -540,18 +515,16 @@ export function RegisterScreen({ navigation, route }) {
 }
 
 export function ForgotScreen({ navigation }) {
-  const { resetPass } = useCart();
   const [email, setEmail] = useState('');
-  const [pass, setPass] = useState('');
   const [msg, setMsg] = useState('');
   const submit = () => {
-    if (pass.length < 6) return setMsg('Mot de passe trop court.');
-    resetPass(email.trim().toLowerCase(), pass) ? goBackOrNavigate(navigation, 'Login') : setMsg('Adresse e-mail inconnue.');
+    if (!isValidEmail(email)) return setMsg('Saisissez une adresse e-mail valide.');
+    setMsg('La récupération par e-mail n’est pas encore configurée. Aucun mot de passe n’a été modifié.');
   };
   return (
     <Wrap
       title="Mot de passe oublié"
-      sub="Saisissez votre adresse e-mail et choisissez un mot de passe d’au moins 6 caractères."
+      sub="La récupération par e-mail n’est pas encore activée pour TEKO."
       eyebrow="RÉCUPÉRATION DU COMPTE"
       backFallback="Login"
     >
@@ -564,18 +537,8 @@ export function ForgotScreen({ navigation }) {
         value={email}
         onChangeText={(value) => { setEmail(value); setMsg(''); }}
       />
-      <Field
-        icon="lock-closed-outline"
-        placeholder="Nouveau mot de passe"
-        secureTextEntry
-        autoComplete="new-password"
-        textContentType="newPassword"
-        value={pass}
-        onChangeText={(value) => { setPass(value); setMsg(''); }}
-        onSubmitEditing={submit}
-      />
       {!!msg && <Text style={s.error} accessibilityRole="alert">{msg}</Text>}
-      <AuthButton t="Réinitialiser" onPress={submit} />
+      <AuthButton t="Vérifier la disponibilité" onPress={submit} />
       <Pressable onPress={() => goBackOrNavigate(navigation, 'Login')} accessibilityRole="button">
         <Text style={s.link}>Retour à la connexion</Text>
       </Pressable>

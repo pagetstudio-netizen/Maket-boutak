@@ -447,8 +447,9 @@ export function SellerTransactions({ navigation }) {
               <Pressable
                 style={s.orderProgressAction}
                 onPress={() => {
-                  const result = transitionSellerOrder(selectedOrder.id);
-                  if (result) setSelectedOrder(null);
+                  void transitionSellerOrder(selectedOrder.id).then((result) => {
+                    if (result) setSelectedOrder(null);
+                  });
                 }}
                 accessibilityRole="button"
                 accessibilityLabel={getSellerOrderActionLabel(selectedOrder.status)}
@@ -523,11 +524,12 @@ export function SellerTransactions({ navigation }) {
                   setCancelError('Saisissez le motif avant de confirmer l’annulation.');
                   return;
                 }
-                if (cancelSellerOrder(cancelOrderId, cancelReason)) {
+                void cancelSellerOrder(cancelOrderId, cancelReason).then((saved) => {
+                  if (!saved) return;
                   setCancelOrderId(null);
                   setCancelReason('');
                   setCancelError('');
-                }
+                });
               }}
               accessibilityRole="button"
             >

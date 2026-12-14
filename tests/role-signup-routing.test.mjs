@@ -35,7 +35,8 @@ test('registration starts with information form and takes the selected role thro
   assert.doesNotMatch(informationStep, /Code de parrainage/);
   assert.match(passwordStep, /Code de parrainage \(facultatif\)/);
   assert.match(auth, /<GoogleButton navigation=\{navigation\} role=\{role\} \/>/);
-  assert.match(cart, /role: role === 'Vendeur' \? 'Vendeur' : 'Client'/);
-  assert.match(cart, /const existing = users\.find/);
-  assert.match(cart, /\{ \.\.\.existing, id: existing\.id/);
+  assert.match(cart, /role: account\.role === 'Vendeur' \? 'Vendeur' : 'Client'/);
+  assert.match(cart, /tekoApi\('\/v1\/auth\/register'/);
+  assert.match(cart, /setApiSessionToken\(response\.token\)/);
+  assert.match(auth, /Connexion Google indisponible/);
 });

@@ -10,7 +10,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons, MaterialIcons } from '@expo/vector-icons';
 import { Pressable } from '../TekoPressable';
-import { categories, products, sellers } from '../demo';
+import { categories } from '../demo';
 import { useCart } from '../cart';
 import { colors } from '../theme';
 import { formatShopLocations } from '../locationDisplay.mjs';
@@ -29,31 +29,27 @@ import { useClientTabScroll } from '../clientTabScroll';
 const allCategories = ['Tout', ...categories.map((item) => item.name)];
 
 export default function MarketScreen({ navigation }) {
-  const { sv, productReviews } = useCart();
+  const { catalog, productReviews } = useCart();
   const { width } = useWindowDimensions();
   const onScroll = useClientTabScroll();
   const [query, setQuery] = useState('');
   const [searchText, setSearchText] = useState('');
   const [activeCategory, setActiveCategory] = useState('Tout');
   const shopList = useMemo(() => getMarketShops({
-    demoSellers: sellers,
-    demoProducts: products,
-    sessionShops: sv.shops || [],
-    currentShop: sv.shop,
-  }), [sv.shops, sv.shop]);
+    demoSellers: [],
+    demoProducts: [],
+    sessionShops: catalog.shops || [],
+  }), [catalog.shops]);
   const visibleShops = useMemo(
     () => filterMarketShops(shopList, { query, category: activeCategory }),
     [shopList, query, activeCategory],
   );
   const sponsoredShopCards = useMemo(() => getSponsoredShopCards({
-    campaigns: sv.ads || [],
-    demoProducts: products,
-    demoSellers: sellers,
-    sellerShops: sv.shops || [],
-    currentShop: sv.shop,
-    sellerProducts: sv.products || [],
+    campaigns: catalog.ads || [],
+    demoProducts: catalog.products || [],
+    demoSellers: catalog.shops || [],
     productReviews,
-  }), [sv.ads, sv.products, sv.shops, sv.shop, productReviews]);
+  }), [catalog.ads, catalog.products, catalog.shops, productReviews]);
   const { sponsored: sponsoredShops, regular: regularShops } = useMemo(
     () => splitMarketShopsBySponsored(visibleShops, sponsoredShopCards),
     [visibleShops, sponsoredShopCards],

@@ -69,12 +69,15 @@ test('withdrawal fee is deducted from the gross request before calculating the p
 });
 
 test('withdrawal requests store and display the gross balance debit, fee, and net payout', async () => {
-  const [cart, modal, screens] = await Promise.all([
+  const [cart, modal, screens, api] = await Promise.all([
     readFile(new URL('../src/cart.js', import.meta.url), 'utf8'),
     readFile(new URL('../src/screens/SellerWithdrawalModal.js', import.meta.url), 'utf8'),
     readFile(new URL('../src/screens/SellerWithdrawalScreens.js', import.meta.url), 'utf8'),
+    readFile(new URL('../server/teko-api-server.js', import.meta.url), 'utf8'),
   ]);
-  assert.match(cart, /amount: validation\.amount,[\s\S]*?feeAmount: withdrawalAmounts\.feeAmount,[\s\S]*?payoutAmount: withdrawalAmounts\.payoutAmount/);
+  assert.match(cart, /body: \{ shopId: sv\.shop\.id, accountId: account\.id, amount: validation\.amount \}/);
+  assert.match(api, /const feeAmount = Math\.round\(amount \* 0\.04\)/);
+  assert.match(api, /payoutAmount = amount - feeAmount/);
   assert.doesNotMatch(modal, /Frais de retrait|Montant net à recevoir/);
   assert.match(screens, /withdrawal\.payoutAmount != null \? `Net à recevoir : \$\{fcfa\(withdrawal\.payoutAmount\)\}`/);
   assert.match(screens, /Demandé : \{fcfa\(withdrawal\.amount\)\} · Frais/);
@@ -122,7 +125,7 @@ test('withdrawal modal selects a saved account and requests only the amount', as
   assert.match(modal, /placeholder=\{String\(SELLER_WITHDRAWAL_MIN_AMOUNT\)\}/);
   assert.doesNotMatch(modal, /setAmount\(String\(SELLER_WITHDRAWAL_MIN_AMOUNT\)\)/);
   assert.match(modal, /<ActionFeedbackToast[\s\S]*?style=\{\{ top: Math\.max\(insets\.top \+ 12, 24\)/);
-  assert.match(cart, /const addWithdrawal = \(\{ amount, accountId \}, \{ suppressFeedback = false \} = \{\}\) =>/);
+  assert.match(cart, /const addWithdrawal = async \(\{ amount, accountId \}, \{ suppressFeedback = false \} = \{\}\) =>/);
   assert.match(cart, /if \(!suppressFeedback\) showActionFeedback\('Demande de retrait impossible'/);
   assert.match(modal, /Min \{SELLER_WITHDRAWAL_MIN_AMOUNT\.toLocaleString\('fr-FR'\)\} FCFA \/ Max \{SELLER_WITHDRAWAL_MAX_AMOUNT\.toLocaleString\('fr-FR'\)\} FCFA/);
   assert.doesNotMatch(modal, /Retirer des fonds|Disponible :|Vérification KYC|Frais de retrait|Montant net à recevoir|aucun transfert réel/i);

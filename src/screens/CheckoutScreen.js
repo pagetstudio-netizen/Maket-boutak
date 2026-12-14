@@ -190,30 +190,42 @@ export default function CheckoutScreen({ navigation, route }) {
     if (submitting) return;
     setConfirmVisible(false);
     setSubmitting(true);
-    const order = placeOrder({
-      address: addr.trim(),
-      deliveryCoordinates,
-      deliveryRequired: deliveryItems.length > 0,
-      pay,
-      paymentPhone: pay === 'cash' ? '' : num.trim(),
-      deliveryFee,
-      discount,
-      protectionFee,
-      promoCode: appliedCode?.code || '',
-      promoShopId: appliedCode?.shopId || '',
-    });
     try {
+      const order = await placeOrder({
+        address: addr.trim(),
+        deliveryCoordinates,
+        deliveryRequired: deliveryItems.length > 0,
+        pay,
+        paymentPhone: pay === 'cash' ? '' : num.trim(),
+        deliveryFee,
+        discount,
+        protectionFee,
+        promoCode: appliedCode?.code || '',
+        promoShopId: appliedCode?.shopId || '',
+      });
       if (order.deliveryRequired && order.address) {
-        const session = await createTrackingSession({ orderId: order.id, address: order.address, destination: deliveryCoordinates });
-        const tokens = { trackingToken: session.customerToken, courierToken: session.courierToken };
-        updateOrder(order.id, tokens);
-        setDone({ ...order, ...tokens });
+        try {
+          const session = await createTrackingSession({ orderId: order.id, address: order.address, destination: deliveryCoordinates });
+          const tokens = { trackingToken: session.customerToken, courierToken: session.courierToken };
+          updateOrder(order.id, tokens);
+          setDone({ ...order, ...tokens });
+        } catch {
+          setTrackingError('Le suivi est indisponible pour le moment. Votre commande est enregistrée.');
+          setDone(order);
+        }
       } else {
         setDone(order);
       }
-    } catch {
-      setTrackingError('Le service de suivi est indisponible pour le moment. Votre commande est bien enregistrée.');
-      setDone(order);
+    } catch (error) {
+      const messages = {
+        DELIVERY_AREA_UNAVAILABLE: 'Le vendeur ne livre pas dans cette zone ou n’a pas défini de tarif.',
+        PRODUCT_UNAVAILABLE: 'Un produit du panier n’est plus disponible.',
+        INSUFFICIENT_STOCK: 'La quantité demandée n’est plus disponible.',
+        PROMO_CODE_INVALID: 'Le code de réduction n’est plus valide.',
+        PROMO_CODE_NOT_APPLICABLE: 'Le code ne s’applique pas aux articles du panier.',
+        AUTH_REQUIRED: 'Reconnectez-vous pour enregistrer la commande.',
+      };
+      setErr(messages[error.code] || 'La commande n’a pas pu être enregistrée. Vérifiez votre connexion puis réessayez.');
     } finally {
       setSubmitting(false);
     }

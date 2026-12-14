@@ -2,19 +2,19 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
-const [cart, checkout, seller, orders, tracking, payments] = await Promise.all([
+const [cart, checkout, seller, orders, tracking, payments, api] = await Promise.all([
   readFile(new URL('../src/cart.js', import.meta.url), 'utf8'),
   readFile(new URL('../src/screens/CheckoutScreen.js', import.meta.url), 'utf8'),
   readFile(new URL('../src/screens/SellerFinanceScreens.js', import.meta.url), 'utf8'),
   readFile(new URL('../src/screens/OrdersScreen.js', import.meta.url), 'utf8'),
   readFile(new URL('../src/screens/TrackingScreen.js', import.meta.url), 'utf8'),
   readFile(new URL('../src/screens/ClientTransactionsScreen.js', import.meta.url), 'utf8'),
+  readFile(new URL('../server/teko-api-server.js', import.meta.url), 'utf8'),
 ]);
 
 test('checkout creates a received order and leaves payment pending for manual verification', () => {
-  assert.match(cart, /status: 'Commande reçue'/);
-  assert.match(cart, /paymentStatus: 'pending'/);
-  assert.match(cart, /paymentPhone: info\.pay === 'cash' \? '' : String\(info\.paymentPhone \|\| ''\)\.trim\(\)/);
+  assert.match(cart, /tekoApi\('\/v1\/orders'/);
+  assert.match(api, /'Commande reçue', 'pending'/);
   assert.match(checkout, /paymentPhone: pay === 'cash' \? '' : num\.trim\(\)/);
   assert.match(checkout, /Aucun paiement ni remboursement n’est exécuté automatiquement/);
 });

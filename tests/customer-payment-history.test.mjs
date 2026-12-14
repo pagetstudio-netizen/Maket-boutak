@@ -44,12 +44,13 @@ test('payment search matches references and amount uses the full order total', (
 });
 
 test('client account links to a registered payment history screen', async () => {
-  const [profile, screen, app, cart, helper] = await Promise.all([
+  const [profile, screen, app, cart, helper, api] = await Promise.all([
     readFile(new URL('../src/screens/InfoScreens.js', import.meta.url), 'utf8'),
     readFile(new URL('../src/screens/ClientTransactionsScreen.js', import.meta.url), 'utf8'),
     readFile(new URL('../App.js', import.meta.url), 'utf8'),
     readFile(new URL('../src/cart.js', import.meta.url), 'utf8'),
     readFile(new URL('../src/customerPaymentHistory.mjs', import.meta.url), 'utf8'),
+    readFile(new URL('../server/teko-api-server.js', import.meta.url), 'utf8'),
   ]);
   assert.match(profile, /user\?\.role === 'Client' && <Row icon="card-outline" t="Historique des transactions" onPress=\{go\('ClientTransactions'\)\}/);
   assert.match(app, /name="ClientTransactions" component=\{ClientTransactionsScreen\}/);
@@ -58,5 +59,6 @@ test('client account links to a registered payment history screen', async () => 
   assert.match(screen, /Statut du paiement/);
   assert.match(screen, /Montant total/);
   assert.match(screen, /Copier la référence/);
-  assert.match(cart, /paymentReference: `TekoMarket-\$\{id\}`/);
+  assert.match(cart, /tekoApi\('\/v1\/orders'/);
+  assert.match(api, /TekoMarket-\$\{id\}/);
 });

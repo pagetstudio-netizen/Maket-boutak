@@ -1,36 +1,24 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
-import { products, sellers } from './demo';
 import { ACTION_TOAST_DURATION_MS, isRepeatedActionResult, registerActionFeedbackHandler } from './actionFeedback';
 import ActionFeedbackModal from './ActionFeedbackModal';
 import ActionFeedbackToast from './ActionFeedbackToast';
 import { canConfirmReceipt, getBuyerIdentity, getEligibleReviewOrder } from './productReviews.mjs';
 import {
   buildSellerCancellationPatch,
-  buildSellerOrderTransitionPatch,
   getNextSellerOrderStatus,
 } from './orderLifecycle.mjs';
-import { createUniqueShopId, getShopProducts } from './sellerShops.mjs';
+import { getShopProducts } from './sellerShops.mjs';
 import { canPublishSellerProduct, canPublishSellerShop } from './sellerKyc.mjs';
 import { canPrepareShopCertification } from './sellerCertification.mjs';
 import { getSellerWalletSummary } from './sellerLedger.mjs';
 import { calculateSellerWithdrawalAmounts, prepareWithdrawalAccount, validateSellerWithdrawal } from './sellerWithdrawal.mjs';
+import { sendLocalNotification } from './localNotifications';
 import {
-  cancelLocalNotification,
-  scheduleLocalNotification,
-  sendLocalNotification,
-} from './localNotifications';
-import {
-  createAdExpiryNotification,
-  createOrderNotificationEvents,
-  createOrderStatusNotificationEvent,
-  createReceiptNotificationEvents,
   createSellerReviewNotification,
   isNotificationVisibleToUser,
 } from './notificationEvents.mjs';
-import { TEST_SELLER_ACCOUNT } from './testAccounts.mjs';
 import {
-  addReferralReward,
   generateUniqueReferralCode,
   getReferralWalletSummary,
   isValidReferralCode,
@@ -41,6 +29,12 @@ import {
 import { clearApiSessionToken, setApiSessionToken, tekoApi } from './tekoApi';
 const Ctx = createContext(null);
 export const useCart = () => useContext(Ctx);
+const toAppUser = (user) => user ? {
+  ...user,
+  ...(user.profile || {}),
+  name: user.name || user.fullName || user.full_name || '',
+  avatar: user.profile?.avatar || user.avatar || null,
+} : null;
 
 export const ORDER_REPORT_REASONS = [
   'Produit non reçu',
@@ -50,7 +44,7 @@ export const ORDER_REPORT_REASONS = [
   'Autre problème avec la commande',
 ];
 
-// Tout est local (mémoire) : démonstration uniquement.
+  // L’API Plesk est la source de vérité; ces états ne servent qu’au rendu pendant les requêtes.
 export function CartProvider({ children }) {
   const [items, setItems] = useState([]);
   const [favs, setFavs] = useState([]);
@@ -62,25 +56,13 @@ export function CartProvider({ children }) {
   const [user, setUser] = useState(null);
   const [apiStatus, setApiStatus] = useState('checking');
   const [catalog, setCatalog] = useState({ shops: [], products: [], ads: [] });
-  const [users, setUsers] = useState([
-    { id: 'local-demo-client', name: 'Client TEKO', email: 'client@demo.invalid', phone: '90000000', pass: 'demo123', role: 'Client' },
-    TEST_SELLER_ACCOUNT,
-  ]);
   const [settings, setSettings] = useState({ notifications: true, promotions: true });
-  const [, bump] = useState(0);
   const [actionDialog, setActionDialog] = useState(null);
   const [actionToast, setActionToast] = useState(null);
   const toastTimer = useRef(null);
   const toastSequence = useRef(0);
   const referralActionLock = useRef(false);
-  const adNotificationSchedules = useRef(new Map());
-  const cancelledAdNotificationSchedules = useRef(new Set());
-  const [notifs, setNotifs] = useState([
-    { id: 'n1', icon: 'pricetag-outline', t: 'Promotions de la semaine', m: "Jusqu'à -30% sur la mode et les pagnes.", category: 'promotion' },
-    { id: 'n2', icon: 'shield-checkmark-outline', t: 'Vendeurs certifiés', m: 'De nouveaux vendeurs ont rejoint TEKO.' }]);
-  // Brouillons vendeur conservés en mémoire pendant la session; aucun envoi serveur.
-  // `codes` reste réservé au code préexistant du parcours client. Les codes vendeurs
-  // ne sont pas lus par le paiement tant que leur intégration n'est pas demandée.
+  const [notifs, setNotifs] = useState([]);
   const [sv, setSv] = useState({
     shop: null,
     shops: [],
@@ -93,11 +75,22 @@ export function CartProvider({ children }) {
     withdrawals: [],
     withdrawalAccounts: [],
   });
-  // Aucun service de vérification sécurisé n'est connecté : l'état local ne peut jamais valider un KYC.
-  const hasVerifiedKyc = false;
+  // Seul le statut confirmé par l’administrateur et renvoyé par l’API peut valider le KYC.
+  const hasVerifiedKyc = sv.shop?.kycStatus === 'approved';
   const updSv = (p) => setSv((s) => ({ ...s, ...p }));
   const hydrateFromBackend = (data) => {
     const shops = Array.isArray(data.shops) ? data.shops : [];
+    const accountId = String(data.user?.id || '');
+    const orders = Array.isArray(data.orders) ? data.orders.map((order) => ({
+      ...order,
+      items: (Array.isArray(order.items) ? order.items : []).map((item) => ({
+        ...item,
+        p: {
+          ...(item.p || {}),
+          seller: String(item.p?.sellerId || '') === accountId ? 'me' : item.p?.seller,
+        },
+      })),
+    })) : [];
     const notifications = (Array.isArray(data.notifications) ? data.notifications : []).map((item) => ({
       ...item,
       t: item.title,
@@ -105,11 +98,11 @@ export function CartProvider({ children }) {
       icon: item.data?.icon || 'notifications-outline',
       read: Boolean(item.read_at),
     }));
-    setUser(data.user || null);
+    setUser(toAppUser(data.user));
     setItems(Array.isArray(data.cart) ? data.cart : []);
     setFavs(Array.isArray(data.favorites) ? data.favorites : []);
     setFollowedShops(Array.isArray(data.followedShops) ? data.followedShops : []);
-    setOrders(Array.isArray(data.orders) ? data.orders : []);
+    setOrders(orders);
     setProductReviews([]);
     setReferralTransactions(Array.isArray(data.referralTransactions) ? data.referralTransactions : []);
     setOrderReports(Array.isArray(data.orderReports) ? data.orderReports : []);
@@ -230,99 +223,117 @@ export function CartProvider({ children }) {
     if (!event) return false;
     return Boolean(enqueueNotification(event));
   };
-  const updateSettings = (patch, { silent = false } = {}) => {
+  const updateSettings = async (patch, { silent = false } = {}) => {
+    if (!user) {
+      showActionFeedback('Connexion requise', 'Connectez-vous pour enregistrer vos préférences.', 'lock-closed-outline', 'warning');
+      return false;
+    }
     const safePatch = patch.notifications === false ? { ...patch, promotions: false } : patch;
-    setSettings((current) => ({ ...current, ...safePatch }));
+    const nextSettings = { ...settings, ...safePatch };
+    try {
+      const saved = await tekoApi('/v1/me/settings', { method: 'PUT', body: nextSettings });
+      setSettings(saved.settings);
+    } catch {
+      showActionFeedback('Préférences non enregistrées', 'Le serveur n’a pas pu enregistrer vos réglages.', 'alert-circle-outline', 'error');
+      return false;
+    }
     if (safePatch.promotions === false) setNotifs((list) => list.filter((notification) => notification.category !== 'promotion'));
     if (!silent) {
       showActionFeedback('Préférences enregistrées', 'Vos réglages de notifications ont été mis à jour.', 'settings-outline');
     }
   };
-  const updateProfile = (patch) => {
+  const updateProfile = async (patch) => {
     if (!user) {
       showActionFeedback('Connexion requise', 'Connectez-vous pour modifier vos informations.', 'lock-closed-outline', 'warning');
       return false;
     }
-    const phone = patch.phone?.trim();
-    const email = patch.email?.trim().toLowerCase();
-    const duplicate = users.some((account) => account !== user
-      && ((phone && account.phone === phone)
-        || (email && account.email?.trim().toLowerCase() === email)));
-    if (duplicate) {
-      showActionFeedback('Information déjà utilisée', 'Ce numéro ou cette adresse e-mail est lié à un autre compte.', 'alert-circle-outline', 'error');
+    try {
+      const response = await tekoApi('/v1/me', {
+        method: 'PATCH',
+        body: {
+          fullName: String(patch.name || user.name).trim(),
+          email: String(patch.email || user.email).trim().toLowerCase(),
+          phone: String(patch.phone ?? user.phone ?? '').trim(),
+          profile: {
+            ...(user.profile || {}),
+            ...(patch.gender ? { gender: patch.gender } : {}),
+            ...(patch.birthDate ? { birthDate: patch.birthDate } : {}),
+            ...(patch.avatar ? { avatar: patch.avatar } : {}),
+          },
+        },
+      });
+      const updated = toAppUser(response.user);
+      setUser(updated);
+      showActionFeedback('Profil mis à jour', 'Vos informations personnelles ont été enregistrées.', 'person-circle-outline');
+      return true;
+    } catch (error) {
+      showActionFeedback(
+        'Profil non modifié',
+        error.code === 'PROFILE_CONFLICT'
+          ? 'Ce numéro ou cette adresse e-mail est déjà associé à un autre compte.'
+          : 'Le serveur n’a pas pu enregistrer vos informations.',
+        'alert-circle-outline',
+        'error',
+      );
       return false;
     }
-    const updated = { ...user, ...patch };
-    setUsers((list) => list.map((account) => (
-      account === user
-      || (user.phone && account.phone === user.phone)
-      || (user.email && account.email === user.email)
-        ? updated
-        : account
-    )));
-    setUser(updated);
-    showActionFeedback('Profil mis à jour', 'Vos informations personnelles ont été enregistrées.', 'person-circle-outline');
-    return true;
   };
   const checkReferralCode = (value) => {
     const code = normalizeReferralCode(value);
     if (!code) return { ok: true, referrer: null };
     if (!isValidReferralCode(code)) return { ok: false, error: 'Le code doit contenir de 4 à 12 lettres ou chiffres.' };
-    const referrer = users.find((account) => normalizeReferralCode(account.inviteCode) === code);
-    return referrer
-      ? { ok: true, referrer }
-      : { ok: false, error: 'Ce code de parrainage est introuvable.' };
+    return { ok: true, referrer: null };
   };
-  const ensureReferralCode = () => {
+  const ensureReferralCode = async () => {
     if (!user) return null;
     if (user.inviteCode && isValidReferralCode(user.inviteCode)) return user.inviteCode;
-    const updated = {
-      ...user,
-      inviteCode: generateUniqueReferralCode(user.name, user.phone || user.email, users),
-    };
-    setUser(updated);
-    setUsers((list) => list.map((account) => account.id === updated.id ? updated : account));
-    return updated.inviteCode;
+    const code = generateUniqueReferralCode(user.name, user.phone || user.email, []);
+    try {
+      const response = await tekoApi('/v1/referrals/code', { method: 'PATCH', body: { code } });
+      setUser((current) => current ? { ...current, inviteCode: response.inviteCode } : current);
+      return response.inviteCode;
+    } catch {
+      return null;
+    }
   };
-  const updateReferralCode = (value) => {
+  const updateReferralCode = async (value) => {
     if (!user) return { ok: false, error: 'Connectez-vous pour personnaliser votre code.' };
     const code = normalizeReferralCode(value);
     if (!isValidReferralCode(code)) return { ok: false, error: 'Choisissez 4 à 12 lettres ou chiffres.' };
-    const alreadyUsed = users.some((account) => (
-      account.id !== user.id && normalizeReferralCode(account.inviteCode) === code
-    ));
-    if (alreadyUsed) return { ok: false, error: 'Ce code existe déjà. Choisissez-en un autre.' };
-    const updated = { ...user, inviteCode: code };
-    setUser(updated);
-    setUsers((list) => list.map((account) => account.id === updated.id ? updated : account));
-    showActionFeedback('Code de parrainage enregistré', `Votre code est ${code}.`, 'ticket-outline');
-    return { ok: true, code };
+    try {
+      await tekoApi('/v1/referrals/code', { method: 'PATCH', body: { code } });
+      setUser((current) => current ? { ...current, inviteCode: code } : current);
+      showActionFeedback('Code de parrainage enregistré', `Votre code est ${code}.`, 'ticket-outline');
+      return { ok: true, code };
+    } catch (error) {
+      return { ok: false, error: error.code === 'REFERRAL_CODE_IN_USE' ? 'Ce code existe déjà. Choisissez-en un autre.' : 'Le code n’a pas pu être enregistré.' };
+    }
   };
-  const convertReferralCoins = () => {
+  const convertReferralCoins = async () => {
     if (!user || referralActionLock.current) return { ok: false, error: 'Réessayez dans un instant.' };
     const balance = getReferralWalletSummary(referralTransactions, user.id).coins;
     if (balance < REFERRAL_REDEMPTION_COINS) {
       return { ok: false, error: `Il faut ${REFERRAL_REDEMPTION_COINS} Teko coins pour convertir.` };
     }
     referralActionLock.current = true;
-    const now = new Date().toISOString();
-    const transaction = {
-      id: `referral-conversion-${Date.now()}`,
-      userId: user.id,
-      type: 'conversion',
-      coinsDelta: -REFERRAL_REDEMPTION_COINS,
-      xofDelta: REFERRAL_REDEMPTION_XOF,
-      status: 'available',
-      createdAt: now,
-    };
-    setReferralTransactions((list) => getReferralWalletSummary(list, user.id).coins >= REFERRAL_REDEMPTION_COINS
-      ? [transaction, ...list]
-      : list);
-    setTimeout(() => { referralActionLock.current = false; }, 0);
-    showActionFeedback('Conversion enregistrée', `${REFERRAL_REDEMPTION_COINS} Teko coins convertis en ${REFERRAL_REDEMPTION_XOF} FCFA.`, 'swap-horizontal-outline');
-    return { ok: true };
+    try {
+      const response = await tekoApi('/v1/referrals/convert', { method: 'POST', body: {} });
+      const transaction = {
+        ...response.transaction,
+        userId: user.id,
+        xofDelta: response.transaction.xofDelta ?? response.transaction.amountXof,
+        createdAt: response.transaction.createdAt || new Date().toISOString(),
+      };
+      setReferralTransactions((list) => [transaction, ...list]);
+      showActionFeedback('Conversion enregistrée', `${REFERRAL_REDEMPTION_COINS} Teko coins convertis en ${REFERRAL_REDEMPTION_XOF} FCFA.`, 'swap-horizontal-outline');
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, error: error.code === 'INSUFFICIENT_REFERRAL_COINS' ? `Il faut ${REFERRAL_REDEMPTION_COINS} Teko coins pour convertir.` : 'La conversion n’a pas pu être enregistrée.' };
+    } finally {
+      referralActionLock.current = false;
+    }
   };
-  const requestReferralWithdrawal = ({ amount, phone } = {}) => {
+  const requestReferralWithdrawal = async ({ amount, phone } = {}) => {
     if (!user) return { ok: false, error: 'Connectez-vous pour retirer une commission.' };
     if (referralActionLock.current) return { ok: false, error: 'Une opération est déjà en cours. Réessayez.' };
     const value = Number(amount);
@@ -332,42 +343,50 @@ export function CartProvider({ children }) {
     if (value > summary.commissionXof) return { ok: false, error: 'Le montant dépasse votre commission disponible.' };
     if (phoneValue.replace(/\D/g, '').length < 8) return { ok: false, error: 'Saisissez un numéro de retrait valide.' };
     referralActionLock.current = true;
-    const transaction = {
-      id: `referral-withdrawal-${Date.now()}`,
-      userId: user.id,
-      type: 'withdrawal',
-      coinsDelta: 0,
-      xofDelta: -value,
-      amountXof: value,
-      phone: phoneValue,
-      status: 'pending',
-      createdAt: new Date().toISOString(),
-    };
-    setReferralTransactions((list) => getReferralWalletSummary(list, user.id).commissionXof >= value
-      ? [transaction, ...list]
-      : list);
-    setTimeout(() => { referralActionLock.current = false; }, 0);
-    showActionFeedback('Demande enregistrée', 'Votre demande de retrait a été enregistrée.', 'wallet-outline');
-    return { ok: true, transaction };
+    try {
+      const response = await tekoApi('/v1/referrals/withdrawals', { method: 'POST', body: { amount: value, phone: phoneValue } });
+      const transaction = {
+        ...response,
+        userId: user.id,
+        amountXof: -value,
+        xofDelta: -value,
+        phone: phoneValue,
+        createdAt: new Date().toISOString(),
+      };
+      setReferralTransactions((list) => [transaction, ...list]);
+      showActionFeedback('Demande enregistrée', 'Votre demande de retrait est enregistrée et reste à traiter manuellement.', 'wallet-outline');
+      return { ok: true, transaction };
+    } catch {
+      return { ok: false, error: 'La demande de retrait n’a pas pu être enregistrée.' };
+    } finally {
+      referralActionLock.current = false;
+    }
   };
-  const saveShop = (shop, { silent = false } = {}) => {
-    const now = new Date().toISOString();
+  const saveShop = async (shop, { silent = false } = {}) => {
+    if (!user) {
+      showActionFeedback('Connexion requise', 'Connectez-vous avec un compte vendeur pour créer une boutique.', 'lock-closed-outline', 'warning');
+      return null;
+    }
     const existingShops = Array.isArray(sv.shops) && sv.shops.length
       ? sv.shops
       : sv.shop ? [sv.shop] : [];
-    const id = shop.id || createUniqueShopId(existingShops);
-    const existingShop = existingShops.find((item) => item.id === id);
-    const requestedStatus = shop.status || existingShop?.status || 'draft';
-    const status = requestedStatus === 'published' && !hasVerifiedKyc ? 'draft' : requestedStatus;
-    const draft = {
-      ...shop,
-      id,
-      reference: shop.reference || id,
-      status,
-      visibility: shop.visibility || existingShop?.visibility || (status === 'published' ? 'public' : 'private'),
-      createdAt: shop.createdAt || now,
-      updatedAt: now,
-    };
+    let saved;
+    try {
+      const response = shop.id
+        ? await tekoApi(`/v1/shops/${encodeURIComponent(shop.id)}`, {
+          method: 'PATCH',
+          body: { name: shop.name, city: shop.city, data: shop },
+        })
+        : await tekoApi('/v1/shops', {
+          method: 'POST',
+          body: { name: shop.name, city: shop.city, data: shop },
+        });
+      saved = response.shop;
+    } catch {
+      showActionFeedback('Boutique non enregistrée', 'Le serveur n’a pas pu enregistrer votre boutique.', 'alert-circle-outline', 'error');
+      return null;
+    }
+    const draft = { ...saved, ...shop, ...saved, reference: saved.reference || saved.id };
     setSv((current) => {
       const currentShops = Array.isArray(current.shops) && current.shops.length
         ? current.shops
@@ -390,10 +409,10 @@ export function CartProvider({ children }) {
         withdrawals: scopeLegacyRecords(current.withdrawals),
       };
     });
-    if (!silent) notify('Brouillon de boutique enregistré', shop.name, 'storefront-outline');
+    if (!silent) showActionFeedback('Boutique enregistrée', 'Les informations de votre boutique sont enregistrées sur le serveur.', 'storefront-outline');
     return draft;
   };
-  const updateShop = (patch) => {
+  const updateShop = async (patch) => {
     if (!sv.shop) return false;
     if (patch?.certificationRequest?.status === 'prepared_locally') {
       const shopProductCount = getShopProducts(
@@ -435,19 +454,26 @@ export function CartProvider({ children }) {
       );
       return false;
     }
-    setSv((current) => {
-      if (!current.shop) return current;
-      const updatedShop = { ...current.shop, ...patch, updatedAt: new Date().toISOString() };
-      const currentShops = current.shops?.length ? current.shops : [current.shop];
-      const shops = currentShops.map((item) => (
-        item.id === updatedShop.id ? updatedShop : item
-      ));
-      return { ...current, shop: updatedShop, shops };
-    });
+    let updatedShop;
+    try {
+      const response = await tekoApi(`/v1/shops/${encodeURIComponent(sv.shop.id)}`, {
+        method: 'PATCH',
+        body: { name: patch.name || sv.shop.name, city: patch.city || sv.shop.city, data: patch },
+      });
+      updatedShop = response.shop;
+      setSv((current) => {
+        const currentShops = current.shops?.length ? current.shops : current.shop ? [current.shop] : [];
+        const shops = currentShops.map((item) => item.id === updatedShop.id ? updatedShop : item);
+        return { ...current, shop: updatedShop, shops };
+      });
+    } catch {
+      showActionFeedback('Boutique non modifiée', 'Le serveur n’a pas pu enregistrer ces informations.', 'alert-circle-outline', 'error');
+      return false;
+    }
     if (patch?.certificationRequest?.status === 'prepared_locally') {
       showActionFeedback(
         'Demande préparée',
-        'Elle est enregistrée dans cette session et n’a pas été transmise à TEKO.',
+        'La demande est enregistrée, mais son approbation doit être effectuée par TEKO.',
         'document-text-outline',
         'warning',
       );
@@ -484,7 +510,7 @@ export function CartProvider({ children }) {
     showActionFeedback('Boutique publiée', 'Votre boutique TEKO est maintenant publique.', 'storefront-outline');
     return true;
   };
-  const publishProduct = (id) => {
+  const publishProduct = async (id) => {
     const product = sv.products.find((item) => item.id === id);
     if (!canPublishSellerProduct(sv.shop, product, hasVerifiedKyc)) {
       showActionFeedback(
@@ -495,29 +521,39 @@ export function CartProvider({ children }) {
       );
       return false;
     }
-    const updatedAt = new Date().toISOString();
-    setSv((current) => ({
-      ...current,
-      products: current.products.map((item) => (
-        item.id === id && item.shopId === current.shop?.id
-          ? { ...item, status: 'published', updatedAt }
-          : item
-      )),
-    }));
-    showActionFeedback('Produit publié', 'Le produit est maintenant visible dans votre boutique.', 'cube-outline');
-    return true;
+    if (user?.role !== 'admin') {
+      showActionFeedback('Publication en attente', 'Seul un administrateur TEKO peut publier ce produit.', 'shield-checkmark-outline', 'warning');
+      return false;
+    }
+    try {
+      await tekoApi(`/v1/admin/products/${encodeURIComponent(id)}/publish`, { method: 'POST', body: {} });
+      setSv((current) => ({
+        ...current,
+        products: current.products.map((item) => item.id === id ? { ...item, status: 'published' } : item),
+      }));
+      showActionFeedback('Produit publié', 'Le produit est maintenant visible dans votre boutique.', 'cube-outline');
+      return true;
+    } catch {
+      showActionFeedback('Publication impossible', 'La boutique doit être approuvée avant de publier ce produit.', 'alert-circle-outline', 'error');
+      return false;
+    }
   };
-  const unpublishProduct = (id) => {
-    setSv((current) => ({
-      ...current,
-      products: current.products.map((item) => (
-        item.id === id && item.shopId === current.shop?.id
-          ? { ...item, status: 'private', updatedAt: new Date().toISOString() }
-          : item
-      )),
-    }));
-    showActionFeedback('Produit passé en privé', 'Le produit n’est plus visible par les clients.', 'eye-off-outline');
-    return true;
+  const unpublishProduct = async (id) => {
+    try {
+      const response = await tekoApi(`/v1/products/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        body: { status: 'draft' },
+      });
+      setSv((current) => ({
+        ...current,
+        products: current.products.map((item) => item.id === id ? response.product : item),
+      }));
+      showActionFeedback('Produit passé en privé', 'Le produit n’est plus visible par les clients.', 'eye-off-outline');
+      return true;
+    } catch {
+      showActionFeedback('Produit non modifié', 'Le serveur n’a pas pu rendre ce produit privé.', 'alert-circle-outline', 'error');
+      return false;
+    }
   };
   const selectShop = (shopId) => {
     const currentShops = sv.shops?.length ? sv.shops : sv.shop ? [sv.shop] : [];
@@ -526,64 +562,90 @@ export function CartProvider({ children }) {
     setSv((current) => ({ ...current, shop: nextShop, activeShopId: nextShop.id }));
     return true;
   };
-  const addProduct = (product) => {
-    const now = new Date().toISOString();
+  const addProduct = async (product) => {
     const { digitalAsset, ...productData } = product;
-    const draft = { ...productData, id: product.id || `seller-${Date.now()}`, shopId: product.shopId || sv.shop?.id || null, seller: 'me', status: 'draft', createdAt: product.createdAt || now, updatedAt: now };
+    if (digitalAsset) {
+      showActionFeedback('Stockage sécurisé requis', 'Les fichiers numériques ne peuvent pas être publiés avant la configuration d’un stockage sécurisé.', 'lock-closed-outline', 'warning');
+      return null;
+    }
+    const shopId = product.shopId || sv.shop?.id;
+    if (!shopId || !user) {
+      showActionFeedback('Boutique requise', 'Connectez-vous et sélectionnez une boutique avant d’ajouter un produit.', 'storefront-outline', 'warning');
+      return null;
+    }
+    let draft;
+    try {
+      const response = await tekoApi('/v1/products', {
+        method: 'POST',
+        body: {
+          shopId,
+          name: productData.name,
+          category: productData.category || productData.cat,
+          price: productData.price,
+          productType: productData.productType,
+          stock: productData.stock,
+          data: productData,
+        },
+      });
+      draft = response.product;
+    } catch {
+      showActionFeedback('Produit non enregistré', 'Le serveur n’a pas pu enregistrer ce produit.', 'alert-circle-outline', 'error');
+      return null;
+    }
     setSv((current) => ({
       ...current,
       products: [draft, ...current.products],
-      digitalAssets: digitalAsset
-        ? [digitalAsset, ...(current.digitalAssets || []).filter((asset) => asset.id !== digitalAsset.id)]
-        : current.digitalAssets || [],
     }));
-    notify('Brouillon de produit enregistré', draft.name, 'cube-outline');
+    showActionFeedback('Brouillon enregistré', 'Le produit est enregistré sur le serveur et attend sa publication.', 'cube-outline');
     return draft;
   };
-  const updateProduct = (id, patch) => {
+  const updateProduct = async (id, patch) => {
     const { digitalAsset, ...productPatch } = patch;
-    setSv((current) => {
-      const existingProduct = current.products.find((product) => product.id === id);
-      const oldAssetId = existingProduct?.digitalFile?.assetId;
-      let digitalAssets = current.digitalAssets || [];
-      if (digitalAsset) {
-        digitalAssets = [digitalAsset, ...digitalAssets.filter((asset) => asset.id !== digitalAsset.id && asset.id !== oldAssetId)];
-      } else if (productPatch.digitalFile === null && oldAssetId) {
-        digitalAssets = digitalAssets.filter((asset) => asset.id !== oldAssetId);
-      }
-      return {
+    if (digitalAsset) {
+      showActionFeedback('Stockage sécurisé requis', 'Les fichiers numériques ne peuvent pas être enregistrés avant la configuration d’un stockage sécurisé.', 'lock-closed-outline', 'warning');
+      return false;
+    }
+    try {
+      const response = await tekoApi(`/v1/products/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        body: {
+          name: productPatch.name,
+          category: productPatch.category || productPatch.cat,
+          price: productPatch.price,
+          stock: productPatch.stock,
+          data: productPatch,
+        },
+      });
+      setSv((current) => ({
         ...current,
-        products: current.products.map((product) => product.id === id
-          ? { ...product, ...productPatch, status: existingProduct?.status === 'private' ? 'private' : 'draft', updatedAt: new Date().toISOString() }
-          : product),
-        digitalAssets,
-      };
-    });
-    showActionFeedback('Produit mis à jour', 'Les modifications ont été enregistrées dans vos brouillons.', 'cube-outline');
+        products: current.products.map((product) => product.id === id ? response.product : product),
+      }));
+      showActionFeedback('Produit mis à jour', 'Les modifications sont enregistrées sur le serveur.', 'cube-outline');
+      return true;
+    } catch {
+      showActionFeedback('Produit non modifié', 'Le serveur n’a pas pu enregistrer ces modifications.', 'alert-circle-outline', 'error');
+      return false;
+    }
   };
-  const deleteProduct = (id) => {
-    setSv((current) => ({
-      ...current,
-      products: current.products.filter((product) => product.id !== id),
-      digitalAssets: (current.digitalAssets || []).filter((asset) => (
-        !current.products.some((product) => product.id === id && product.digitalFile?.assetId === asset.id)
-      )),
-      sellerCodes: current.sellerCodes.map((code) => {
-        if (code.scope !== 'products' || !code.productIds?.includes(id)) return code;
-        const productIds = code.productIds.filter((productId) => productId !== id);
-        return { ...code, productIds, configurationRequired: productIds.length === 0 };
-      }),
-    }));
-    showActionFeedback('Produit supprimé', 'Le produit a été retiré de votre catalogue.', 'trash-outline', 'warning');
+  const deleteProduct = async (id) => {
+    try {
+      await tekoApi(`/v1/products/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      setSv((current) => ({
+        ...current,
+        products: current.products.map((product) => product.id === id ? { ...product, status: 'private' } : product),
+      }));
+      showActionFeedback('Produit retiré', 'Le produit a été archivé sur le serveur.', 'trash-outline', 'warning');
+      return true;
+    } catch {
+      showActionFeedback('Produit non retiré', 'Le serveur n’a pas pu archiver ce produit.', 'alert-circle-outline', 'error');
+      return false;
+    }
   };
-  const promote = (id, days, price) => {
+  const promote = async (id, days, price) => {
     const sellerProduct = sv.products.find((item) => String(item.id) === String(id));
-    const demoProduct = products.find((item) => String(item.id) === String(id));
-    const product = sellerProduct || demoProduct;
+    const product = sellerProduct;
     if (!product) return false;
-    const shopId = sellerProduct
-      ? sellerProduct.shopId || sv.shop?.id
-      : demoProduct.shopId || demoProduct.seller;
+    const shopId = sellerProduct.shopId || sv.shop?.id;
     const shop = sv.shops.find((item) => String(item.id) === String(shopId))
       || (String(sv.shop?.id) === String(shopId) ? sv.shop : null);
     if (sellerProduct && (!hasVerifiedKyc || shop?.status !== 'published' || sellerProduct.status !== 'published')) {
@@ -595,111 +657,121 @@ export function CartProvider({ children }) {
       );
       return false;
     }
-    if (demoProduct) demoProduct.sponsored = true;
-    const startedAt = new Date().toISOString();
-    const campaign = {
-      id: String(id),
-      productId: String(id),
-      shopId: String(shopId || ''),
-      name: product.name,
-      days: Number(days),
-      price: Number(price),
-      startedAt,
-      status: 'active',
-    };
-    const campaignKey = String(campaign.productId);
-    const previousSchedule = adNotificationSchedules.current.get(campaignKey);
-    if (previousSchedule) void cancelLocalNotification(previousSchedule);
-    cancelledAdNotificationSchedules.current.delete(campaignKey);
-    const expiryEvent = createAdExpiryNotification(campaign);
-    const triggerAt = new Date(Date.parse(startedAt) + Number(days) * 864e5);
-    void scheduleLocalNotification({
-      title: expiryEvent.title,
-      body: expiryEvent.body,
-      data: { type: expiryEvent.type, campaignId: expiryEvent.campaignId, shopId: expiryEvent.shopId },
-      triggerAt,
-    }).then((schedule) => {
-      if (!schedule) return;
-      if (cancelledAdNotificationSchedules.current.has(campaignKey)) {
-        void cancelLocalNotification(schedule);
-        return;
-      }
-      adNotificationSchedules.current.set(campaignKey, schedule);
-    }).catch(() => {});
-    setSv((current) => ({
-      ...current,
-      ads: [
-        ...current.ads.filter((ad) => String(ad.productId || ad.id) !== String(id)),
-        campaign,
-      ],
-    }));
-    bump((n) => n + 1);
-    notify('TEKO Ads lancée', `${product.name} pendant ${days} jours.`, 'megaphone-outline');
-    return true;
-  };
-  const stopAd = (id) => {
-    const sellerProduct = sv.products.find((item) => String(item.id) === String(id));
-    const demoProduct = products.find((item) => String(item.id) === String(id));
-    const product = sellerProduct || demoProduct;
-    if (demoProduct) demoProduct.sponsored = false;
-    const campaignKey = String(id);
-    cancelledAdNotificationSchedules.current.add(campaignKey);
-    const schedule = adNotificationSchedules.current.get(campaignKey);
-    if (schedule) {
-      adNotificationSchedules.current.delete(campaignKey);
-      void cancelLocalNotification(schedule);
+    try {
+      const response = await tekoApi('/v1/seller/ads', {
+        method: 'POST',
+        body: { productId: String(id), days: Number(days), price: Number(price) },
+      });
+      const campaign = { ...response.ad, name: product.name };
+      setSv((current) => ({ ...current, ads: [campaign, ...current.ads.filter((ad) => ad.id !== campaign.id)] }));
+      showActionFeedback('Demande publicitaire enregistrée', 'La campagne attend la vérification manuelle du paiement.', 'megaphone-outline', 'warning');
+      return true;
+    } catch {
+      showActionFeedback('Publicité non enregistrée', 'Le serveur n’a pas pu créer cette campagne.', 'alert-circle-outline', 'error');
+      return false;
     }
-    setSv((current) => ({
-      ...current,
-      ads: current.ads.filter((ad) => String(ad.productId || ad.id) !== String(id)),
-    }));
-    bump((n) => n + 1);
-    showActionFeedback('Publicité arrêtée', product?.name || 'La campagne a été retirée.', 'megaphone-outline', 'warning');
   };
-  const addCode = (code) => {
-    const now = new Date().toISOString();
-    const draft = { ...code, id: code.id || `coupon-${Date.now()}`, shopId: code.shopId || sv.shop?.id || null, status: 'draft', createdAt: code.createdAt || now, updatedAt: now };
-    setSv((current) => ({ ...current, sellerCodes: [...current.sellerCodes, draft] }));
-    showActionFeedback('Code enregistré', `${draft.code} est enregistré dans vos brouillons.`, 'pricetag-outline');
-    return draft;
+  const stopAd = async (id) => {
+    const campaign = sv.ads.find((ad) => String(ad.productId || ad.id) === String(id));
+    if (!campaign) return false;
+    try {
+      await tekoApi(`/v1/seller/ads/${encodeURIComponent(campaign.id)}/stop`, { method: 'POST', body: {} });
+      setSv((current) => ({
+        ...current,
+        ads: current.ads.map((ad) => ad.id === campaign.id ? { ...ad, status: 'stopped' } : ad),
+      }));
+      showActionFeedback('Publicité arrêtée', campaign.name || 'La campagne a été arrêtée sur le serveur.', 'megaphone-outline', 'warning');
+      return true;
+    } catch {
+      showActionFeedback('Publicité non arrêtée', 'Le serveur n’a pas pu arrêter cette campagne.', 'alert-circle-outline', 'error');
+      return false;
+    }
   };
-  const updateCode = (id, patch) => {
-    setSv((current) => ({
-      ...current,
-      sellerCodes: current.sellerCodes.map((code) => code.id === id
-        ? { ...code, ...patch, status: patch.status || 'draft', updatedAt: new Date().toISOString() }
-        : code),
-    }));
-    if (Object.prototype.hasOwnProperty.call(patch, 'status')) {
-      const active = patch.status === 'active';
-      showActionFeedback(active ? 'Code activé' : 'Code désactivé', active ? 'Le code apparaît sur les produits concernés et peut être utilisé au paiement.' : 'Le code ne s’affiche plus sur les produits.', 'pricetag-outline', active ? 'success' : 'warning');
-    } else showActionFeedback('Code mis à jour', 'Les modifications ont été enregistrées.', 'pricetag-outline');
+  const addCode = async (code) => {
+    try {
+      const response = await tekoApi('/v1/seller/codes', {
+        method: 'POST',
+        body: {
+          ...code,
+          shopId: code.shopId || sv.shop?.id,
+          status: 'draft',
+        },
+      });
+      setSv((current) => ({ ...current, sellerCodes: [response.code, ...current.sellerCodes] }));
+      showActionFeedback('Code enregistré', `${response.code.code} est enregistré sur le serveur.`, 'pricetag-outline');
+      return response.code;
+    } catch {
+      showActionFeedback('Code non enregistré', 'Le serveur n’a pas pu enregistrer ce code.', 'alert-circle-outline', 'error');
+      return null;
+    }
   };
-  const removeCode = (id) => {
-    setSv((current) => ({
-      ...current,
-      sellerCodes: current.sellerCodes.filter((code) => code.id !== id),
-    }));
-    showActionFeedback('Code supprimé', 'Le code de réduction a été retiré.', 'trash-outline', 'warning');
+  const updateCode = async (id, patch) => {
+    const requestedActivation = patch.status === 'active';
+    const apiPatch = {
+      ...patch,
+      status: requestedActivation ? 'pending_review' : patch.status || 'draft',
+    };
+    try {
+      const response = await tekoApi(`/v1/seller/codes/${encodeURIComponent(id)}`, { method: 'PATCH', body: apiPatch });
+      setSv((current) => ({
+        ...current,
+        sellerCodes: current.sellerCodes.map((code) => code.id === id ? response.code : code),
+      }));
+      if (requestedActivation) {
+        showActionFeedback('Validation requise', 'Le code est envoyé pour examen et ne s’applique pas encore au paiement.', 'pricetag-outline', 'warning');
+      } else if (Object.prototype.hasOwnProperty.call(patch, 'status')) {
+        showActionFeedback('Code désactivé', 'Le code ne s’affiche plus sur les produits.', 'pricetag-outline', 'warning');
+      } else showActionFeedback('Code mis à jour', 'Les modifications sont enregistrées sur le serveur.', 'pricetag-outline');
+      return response.code;
+    } catch {
+      showActionFeedback('Code non modifié', 'Le serveur n’a pas pu enregistrer ce code.', 'alert-circle-outline', 'error');
+      return null;
+    }
   };
-  const saveWithdrawalAccount = (input) => {
+  const removeCode = async (id) => {
+    try {
+      await tekoApi(`/v1/seller/codes/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      setSv((current) => ({ ...current, sellerCodes: current.sellerCodes.filter((code) => code.id !== id) }));
+      showActionFeedback('Code supprimé', 'Le code de réduction a été retiré du serveur.', 'trash-outline', 'warning');
+      return true;
+    } catch {
+      showActionFeedback('Code non supprimé', 'Le serveur n’a pas pu supprimer ce code.', 'alert-circle-outline', 'error');
+      return false;
+    }
+  };
+  const saveWithdrawalAccount = async (input) => {
     const result = prepareWithdrawalAccount(input, sv.withdrawalAccounts);
     if (!result.ok) {
       showActionFeedback('Compte non enregistré', result.error, 'alert-circle-outline', 'error');
       return result;
     }
-    const saved = { ...result.account, updatedAt: new Date().toISOString() };
-    setSv((current) => ({
-      ...current,
-      withdrawalAccounts: [
-        ...(current.withdrawalAccounts || []).filter((account) => account.operatorId !== saved.operatorId),
-        saved,
-      ],
-    }));
-    showActionFeedback('Compte de retrait enregistré', 'Vous pourrez modifier ce numéro à tout moment.', 'phone-portrait-outline');
-    return { ok: true, account: saved };
+    if (!sv.shop?.id) return { ok: false, error: 'Créez ou sélectionnez une boutique avant d’enregistrer un compte de retrait.' };
+    try {
+      const response = await tekoApi('/v1/seller/withdrawal-accounts', {
+        method: 'POST',
+        body: { ...result.account, shopId: sv.shop.id },
+      });
+      const account = {
+        ...response.account,
+        operatorId: response.account.operator_id || response.account.operatorId,
+        ownerName: response.account.owner_name || response.account.ownerName,
+        phone: response.account.phone,
+        shopId: response.account.shop_id || response.account.shopId,
+      };
+      setSv((current) => ({
+        ...current,
+        withdrawalAccounts: [
+          ...(current.withdrawalAccounts || []).filter((item) => item.operatorId !== account.operatorId),
+          account,
+        ],
+      }));
+      showActionFeedback('Compte de retrait enregistré', 'Le compte est enregistré sur le serveur.', 'phone-portrait-outline');
+      return { ok: true, account };
+    } catch {
+      return { ok: false, error: 'Le serveur n’a pas pu enregistrer ce compte de retrait.' };
+    }
   };
-  const addWithdrawal = ({ amount, accountId }, { suppressFeedback = false } = {}) => {
+  const addWithdrawal = async ({ amount, accountId }, { suppressFeedback = false } = {}) => {
     const accounts = sv.withdrawalAccounts || [];
     const account = accounts.find((item) => item.id === accountId);
     const shopCount = Math.max(sv.shops?.length || 0, 1);
@@ -728,273 +800,352 @@ export function CartProvider({ children }) {
       return validation;
     }
     const withdrawalAmounts = calculateSellerWithdrawalAmounts(validation.amount);
-    const withdrawal = {
-      id: `withdrawal-${Date.now()}`,
-      shopId: sv.shop?.id || null,
-      amount: validation.amount,
-      feeAmount: withdrawalAmounts.feeAmount,
-      payoutAmount: withdrawalAmounts.payoutAmount,
-      accountId: account.id,
-      operatorId: account.operatorId,
-      phone: account.phone,
-      status: 'requested',
-      createdAt: new Date().toISOString(),
-    };
-    setSv((current) => ({ ...current, withdrawals: [withdrawal, ...(current.withdrawals || [])] }));
+    let withdrawal;
+    try {
+      const response = await tekoApi('/v1/seller/withdrawals', {
+        method: 'POST',
+        body: { shopId: sv.shop.id, accountId: account.id, amount: validation.amount },
+      });
+      withdrawal = {
+        ...response.withdrawal,
+        shopId: sv.shop.id,
+        feeAmount: response.withdrawal.feeAmount ?? withdrawalAmounts.feeAmount,
+        payoutAmount: response.withdrawal.payoutAmount ?? withdrawalAmounts.payoutAmount,
+        accountId: account.id,
+        operatorId: account.operatorId,
+        phone: account.phone,
+        createdAt: new Date().toISOString(),
+      };
+      setSv((current) => ({ ...current, withdrawals: [withdrawal, ...(current.withdrawals || [])] }));
+    } catch (error) {
+      const message = error.code === 'KYC_REQUIRED'
+        ? 'Le retrait attend l’approbation KYC réelle du vendeur.'
+        : error.code === 'INSUFFICIENT_BALANCE'
+          ? 'Le montant dépasse le solde disponible sur le serveur.'
+          : 'Le serveur n’a pas pu enregistrer cette demande de retrait.';
+      if (!suppressFeedback) showActionFeedback('Demande de retrait impossible', message, 'alert-circle-outline', 'error');
+      return { ok: false, error: message };
+    }
     if (!suppressFeedback) {
-      showActionFeedback('Demande enregistrée', 'La demande de retrait est notée localement; aucun virement n’a été effectué.', 'wallet-outline', 'warning');
+      showActionFeedback('Demande enregistrée', 'La demande est enregistrée sur le serveur. Le virement reste manuel.', 'wallet-outline', 'warning');
     }
     return { ok: true, withdrawal };
   };
-  const add = (p, { incrementExisting = true } = {}) => {
-    setItems((list) => {
-      const alreadyInCart = list.some((item) => item.p.id === p.id);
-      if (!alreadyInCart) return [...list, { p, q: 1 }];
-      return incrementExisting
-        ? list.map((item) => item.p.id === p.id ? { ...item, q: item.q + 1 } : item)
-        : list;
-    });
-    showActionFeedback('Ajouté au panier', p.name, 'cart-outline');
+  const add = async (p, { incrementExisting = true } = {}) => {
+    if (!user) {
+      showActionFeedback('Connexion requise', 'Connectez-vous pour enregistrer votre panier.', 'lock-closed-outline', 'warning');
+      return false;
+    }
+    const current = items.find((item) => item.p.id === p.id);
+    const quantity = current ? current.q + (incrementExisting ? 1 : 0) : 1;
+    try {
+      await tekoApi(`/v1/cart/${encodeURIComponent(p.id)}`, { method: 'PUT', body: { quantity } });
+      setItems((list) => current
+        ? list.map((item) => item.p.id === p.id ? { ...item, p, q: quantity } : item)
+        : [...list, { p, q: quantity }]);
+      showActionFeedback('Ajouté au panier', p.name, 'cart-outline');
+      return true;
+    } catch {
+      showActionFeedback('Ajout impossible', 'Ce produit n’est plus disponible ou le service est momentanément indisponible.', 'alert-circle-outline', 'error');
+      return false;
+    }
   };
-  const setQty = (id, delta) => {
-    const current = items.find((item) => item.p.id === id);
-    if (!current) return;
-    const quantity = Math.max(1, current.q + delta);
-    setItems((list) => list.map((item) => item.p.id === id ? { ...item, q: quantity } : item));
-    showActionFeedback('Quantité mise à jour', `${current.p.name} · ${quantity} article${quantity > 1 ? 's' : ''}`, 'add-outline');
-  };
-  const remove = (id) => {
+  const setQty = async (id, delta) => {
     const item = items.find((entry) => entry.p.id === id);
-    setItems((list) => list.filter((entry) => entry.p.id !== id));
-    showActionFeedback('Article retiré', item?.p.name || 'Le panier a été mis à jour.', 'trash-outline', 'warning');
+    if (!item || !user) return;
+    const quantity = Math.max(1, item.q + delta);
+    try {
+      await tekoApi(`/v1/cart/${encodeURIComponent(id)}`, { method: 'PUT', body: { quantity } });
+      setItems((list) => list.map((entry) => entry.p.id === id ? { ...entry, q: quantity } : entry));
+      showActionFeedback('Quantité mise à jour', `${item.p.name} · ${quantity} article${quantity > 1 ? 's' : ''}`, 'add-outline');
+    } catch {
+      showActionFeedback('Quantité non modifiée', 'Le panier n’a pas pu être mis à jour sur le serveur.', 'alert-circle-outline', 'error');
+    }
   };
-  const toggleFav = (id) => {
+  const remove = async (id) => {
+    const item = items.find((entry) => entry.p.id === id);
+    if (!user) return;
+    try {
+      await tekoApi(`/v1/cart/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      setItems((list) => list.filter((entry) => entry.p.id !== id));
+      showActionFeedback('Article retiré', item?.p.name || 'Le panier a été mis à jour.', 'trash-outline', 'warning');
+    } catch {
+      showActionFeedback('Retrait impossible', 'Le panier n’a pas pu être mis à jour sur le serveur.', 'alert-circle-outline', 'error');
+    }
+  };
+  const toggleFav = async (id) => {
+    if (!user) {
+      showActionFeedback('Connexion requise', 'Connectez-vous pour enregistrer vos favoris.', 'lock-closed-outline', 'warning');
+      return;
+    }
     const adding = !favs.includes(id);
-    setFavs((list) => adding ? [id, ...list] : list.filter((itemId) => itemId !== id));
-    const product = products.find((item) => item.id === id) || sv.products.find((item) => item.id === id);
-    showActionFeedback(adding ? 'Ajouté aux favoris' : 'Retiré des favoris', product?.name || 'Vos favoris ont été mis à jour.', adding ? 'heart-outline' : 'heart-dislike-outline', adding ? 'success' : 'warning');
+    try {
+      await tekoApi(`/v1/favorites/${encodeURIComponent(id)}`, { method: adding ? 'PUT' : 'DELETE' });
+      setFavs((list) => adding ? [id, ...list] : list.filter((itemId) => itemId !== id));
+      const product = catalog.products.find((item) => item.id === id);
+      showActionFeedback(adding ? 'Ajouté aux favoris' : 'Retiré des favoris', product?.name || 'Vos favoris ont été mis à jour.', adding ? 'heart-outline' : 'heart-dislike-outline', adding ? 'success' : 'warning');
+    } catch {
+      showActionFeedback('Favoris non modifiés', 'La modification n’a pas pu être enregistrée sur le serveur.', 'alert-circle-outline', 'error');
+    }
   };
-  const toggleFollowShop = (id) => {
+  const toggleFollowShop = async (id) => {
+    if (!user) {
+      showActionFeedback('Connexion requise', 'Connectez-vous pour suivre une boutique.', 'lock-closed-outline', 'warning');
+      return;
+    }
     const isFollowing = followedShops.includes(id);
-    setFollowedShops((list) => isFollowing
-      ? list.filter((shopId) => shopId !== id)
-      : [id, ...list]);
-    const shop = sellers.find((item) => item.id === id) || (sv.shop?.id === id ? sv.shop : null);
-    showActionFeedback(isFollowing ? 'Boutique retirée du suivi' : 'Boutique suivie', shop?.name || 'Votre liste de boutiques suivies a été mise à jour.', isFollowing ? 'storefront-outline' : 'checkmark-circle-outline', isFollowing ? 'warning' : 'success');
+    try {
+      await tekoApi(`/v1/follows/${encodeURIComponent(id)}`, { method: isFollowing ? 'DELETE' : 'PUT' });
+      setFollowedShops((list) => isFollowing
+        ? list.filter((shopId) => shopId !== id)
+        : [id, ...list]);
+      const shop = catalog.shops.find((item) => item.id === id);
+      showActionFeedback(isFollowing ? 'Boutique retirée du suivi' : 'Boutique suivie', shop?.name || 'Votre liste de boutiques suivies a été mise à jour.', isFollowing ? 'storefront-outline' : 'checkmark-circle-outline', isFollowing ? 'warning' : 'success');
+    } catch {
+      showActionFeedback('Suivi non modifié', 'La modification n’a pas pu être enregistrée sur le serveur.', 'alert-circle-outline', 'error');
+    }
   };
   const total = items.reduce((s, i) => s + i.p.price * i.q, 0);
   const count = items.reduce((s, i) => s + i.q, 0);
-  const login = (email, pass) => {
+  const login = async (email, pass) => {
     const normalizedEmail = String(email || '').trim().toLowerCase();
-    const account = users.find((x) => String(x.email || '').trim().toLowerCase() === normalizedEmail && x.pass === pass);
-    if (account) {
-      setUser(account);
-      showActionFeedback('Connexion réussie', `Bienvenue ${account.name}.`, 'log-in-outline');
-    } else showActionFeedback('Connexion impossible', 'Vérifiez votre adresse e-mail et votre mot de passe.', 'alert-circle-outline', 'error');
-    return account;
+    try {
+      const response = await tekoApi('/v1/auth/login', {
+        method: 'POST',
+        body: { email: normalizedEmail, password: String(pass || '') },
+      });
+      await setApiSessionToken(response.token);
+      const bootstrap = await tekoApi('/v1/bootstrap');
+      hydrateFromBackend(bootstrap);
+      showActionFeedback('Connexion réussie', `Bienvenue ${bootstrap.user?.name || normalizedEmail}.`, 'log-in-outline');
+      return bootstrap.user;
+    } catch (error) {
+      showActionFeedback(
+        'Connexion impossible',
+        error.code === 'INVALID_CREDENTIALS'
+          ? 'Vérifiez votre adresse e-mail et votre mot de passe.'
+          : 'Le service de connexion est indisponible. Réessayez.',
+        'alert-circle-outline',
+        'error',
+      );
+      throw error;
+    }
   };
-  const register = (account) => {
+  const register = async (account) => {
     const email = String(account.email || '').trim().toLowerCase();
-    const phone = String(account.phone || '').trim();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      showActionFeedback('Adresse e-mail invalide', 'Saisissez une adresse e-mail valide pour créer votre compte.', 'alert-circle-outline', 'error');
-      return null;
+    try {
+      const response = await tekoApi('/v1/auth/register', {
+        method: 'POST',
+        body: {
+          fullName: String(account.name || '').trim(),
+          email,
+          phone: String(account.phone || '').trim(),
+          password: String(account.pass || ''),
+          role: account.role === 'Vendeur' ? 'Vendeur' : 'Client',
+          referralCode: String(account.referralCode || '').trim(),
+        },
+      });
+      await setApiSessionToken(response.token);
+      const bootstrap = await tekoApi('/v1/bootstrap');
+      hydrateFromBackend(bootstrap);
+      showActionFeedback('Compte créé', 'Votre compte TEKO est enregistré.', 'person-add-outline');
+      return bootstrap.user;
+    } catch (error) {
+      const message = error.code === 'EMAIL_IN_USE' || error.code === 'ACCOUNT_CONFLICT'
+        ? 'Cette adresse e-mail ou ce numéro est déjà utilisé.'
+        : error.code === 'INVALID_REFERRAL_CODE'
+          ? 'Ce code de parrainage est introuvable.'
+          : error.code === 'WEAK_PASSWORD'
+            ? 'Choisissez un mot de passe d’au moins 8 caractères.'
+            : 'Le service d’inscription est indisponible. Réessayez.';
+      showActionFeedback('Inscription impossible', message, 'alert-circle-outline', 'error');
+      throw error;
     }
-    if (users.some((x) => String(x.email || '').trim().toLowerCase() === email)) {
-      showActionFeedback('Adresse e-mail déjà utilisée', 'Connectez-vous ou essayez avec une autre adresse e-mail.', 'alert-circle-outline', 'error');
-      return null;
-    }
-    if (phone && users.some((x) => x.phone === phone)) {
-      showActionFeedback('Numéro déjà utilisé', 'Connectez-vous ou essayez avec un autre numéro.', 'alert-circle-outline', 'error');
-      return null;
-    }
-    const referral = checkReferralCode(account.referralCode);
-    if (!referral.ok) {
-      showActionFeedback('Code de parrainage invalide', referral.error, 'ticket-outline', 'error');
-      return null;
-    }
-    const { referralCode, ...accountDetails } = account;
-    const newAccount = {
-      ...accountDetails,
-      email,
-      phone,
-      id: account.id || `user-${Date.now()}`,
-      inviteCode: generateUniqueReferralCode(account.name, email, users),
-      referredBy: referral.referrer?.id || null,
-    };
-    setUsers((list) => [...list, newAccount]);
-    setUser(newAccount);
-    showActionFeedback('Compte créé', 'Votre compte TEKO est prêt.', 'person-add-outline');
-    return newAccount;
   };
   const resetPass = (email, pass) => {
-    const normalizedEmail = String(email || '').trim().toLowerCase();
-    if (!users.some((x) => String(x.email || '').trim().toLowerCase() === normalizedEmail)) {
-      showActionFeedback('Adresse e-mail introuvable', 'Aucun compte ne correspond à cette adresse e-mail.', 'alert-circle-outline', 'error');
-      return false;
-    }
-    setUsers((list) => list.map((x) => String(x.email || '').trim().toLowerCase() === normalizedEmail ? { ...x, pass } : x));
-    showActionFeedback('Mot de passe modifié', 'Vous pouvez maintenant vous connecter.', 'lock-closed-outline');
-    return true;
+    void email;
+    void pass;
+    showActionFeedback('Récupération indisponible', 'La récupération par e-mail n’est pas encore configurée. Aucun mot de passe n’a été modifié.', 'mail-outline', 'warning');
+    return false;
   };
-  const changePassword = (pass) => {
+  const changePassword = async (currentPassword, pass) => {
     if (!user) {
       showActionFeedback('Connexion requise', 'Connectez-vous pour modifier votre mot de passe.', 'lock-closed-outline', 'error');
       return false;
     }
-    if (String(pass || '').length < 6) {
-      showActionFeedback('Mot de passe trop court', 'Choisissez au moins 6 caractères.', 'alert-circle-outline', 'error');
+    if (String(pass || '').length < 8) {
+      showActionFeedback('Mot de passe trop court', 'Choisissez au moins 8 caractères.', 'alert-circle-outline', 'error');
       return false;
     }
-    const updated = { ...user, pass };
-    setUsers((list) => list.map((account) => account.id === user.id ? updated : account));
-    setUser(updated);
-    showActionFeedback('Mot de passe modifié', 'Votre nouveau mot de passe est actif pour cette session.', 'lock-closed-outline');
-    return true;
+    try {
+      await tekoApi('/v1/auth/password', {
+        method: 'POST',
+        body: { currentPassword: String(currentPassword || ''), newPassword: String(pass || '') },
+      });
+      showActionFeedback('Mot de passe modifié', 'Votre nouveau mot de passe est enregistré sur le serveur.', 'lock-closed-outline');
+      return true;
+    } catch (error) {
+      showActionFeedback(
+        'Mot de passe non modifié',
+        error.code === 'INVALID_CREDENTIALS'
+          ? 'Le mot de passe actuel est incorrect.'
+          : error.code === 'WEAK_PASSWORD'
+            ? 'Choisissez au moins 8 caractères.'
+            : 'Le serveur n’a pas pu modifier le mot de passe.',
+        'alert-circle-outline',
+        'error',
+      );
+      return false;
+    }
   };
-  const loginGoogle = ({ name, email, role = 'Client' }) => {
-    const normalizedEmail = String(email || '').trim().toLowerCase();
-    const existing = users.find((x) => String(x.email || '').trim().toLowerCase() === normalizedEmail);
-    const u = existing
-      ? { ...existing, id: existing.id || `user-${Date.now()}`, inviteCode: existing.inviteCode || generateUniqueReferralCode(name, normalizedEmail, users) }
-      : { id: `user-${Date.now()}`, name, email: normalizedEmail, phone: '', pass: '', role: role === 'Vendeur' ? 'Vendeur' : 'Client', provider: 'google', inviteCode: generateUniqueReferralCode(name, normalizedEmail, users), referredBy: null };
-    setUsers((list) => list.some((x) => String(x.email || '').trim().toLowerCase() === normalizedEmail)
-      ? list.map((account) => String(account.email || '').trim().toLowerCase() === normalizedEmail ? u : account)
-      : [...list, u]);
-    setUser(u);
-    showActionFeedback('Connexion réussie', `Bienvenue ${u.name}.`, 'logo-google');
-    return u;
+  const loginGoogle = () => {
+    showActionFeedback('Connexion Google indisponible', 'Aucun fournisseur Google vérifié n’est connecté à l’API.', 'logo-google', 'warning');
+    return null;
   };
-  const logout = () => { setUser(null); showActionFeedback('Déconnexion réussie', 'Vous avez quitté votre compte.', 'log-out-outline'); };
-  const placeOrder = (info = {}) => {
-    const subtotal = items.reduce((sum, item) => sum + (Number(item.p?.price) || 0) * (Number(item.q) || 1), 0);
-    const discount = Math.min(subtotal, Math.max(0, Number(info.discount) || 0));
-    const deliveryFee = Math.max(0, Number(info.deliveryFee ?? info.fee) || 0);
-    const protectionFee = Math.max(0, Number(info.protectionFee) || 0);
-    const id = `TK${1000 + orders.length + 1}`;
-    const createdAt = new Date().toISOString();
-    const o = {
-      id,
-      date: new Date().toLocaleDateString('fr-FR'),
-      createdAt,
-      ...info,
-      paymentPhone: info.pay === 'cash' ? '' : String(info.paymentPhone || '').trim(),
-      paymentReference: `TekoMarket-${id}`,
-      items,
-      subtotal,
-      deliveryFee,
-      fee: deliveryFee,
-      discount,
-      protectionFee,
-      total: Math.max(0, subtotal - discount + deliveryFee + protectionFee),
-      buyerId: getBuyerIdentity(user),
-      status: 'Commande reçue',
-      statusHistory: [{ status: 'Commande reçue', at: createdAt }],
-      paymentStatus: 'pending',
-      sellerFundsStatus: 'pending',
-    };
-    setOrders((l) => [o, ...l]);
+  const logout = async () => {
+    try {
+      await tekoApi('/v1/auth/logout', { method: 'POST' });
+    } catch {}
+    await clearApiSessionToken();
+    setUser(null);
     setItems([]);
-    createOrderNotificationEvents(o, { fallbackShopId: sv.shop?.id })
-      .forEach((event) => enqueueNotification(event, { push: true }));
-    return o;
+    setFavs([]);
+    setFollowedShops([]);
+    setOrders([]);
+    setReferralTransactions([]);
+    setOrderReports([]);
+    setSv((current) => ({
+      ...current,
+      shop: null,
+      shops: [],
+      activeShopId: null,
+      products: [],
+      ads: [],
+      sellerCodes: [],
+      withdrawals: [],
+      withdrawalAccounts: [],
+    }));
+    showActionFeedback('Déconnexion réussie', 'Vous avez quitté votre compte.', 'log-out-outline');
   };
-  const submitOrderReport = ({ orderId, issues = [], details = '' }) => {
+  const placeOrder = async (info = {}) => {
+    if (!user) throw new Error('LOGIN_REQUIRED');
+    if (!items.length) throw new Error('CART_EMPTY');
+    const response = await tekoApi('/v1/orders', {
+      method: 'POST',
+      body: {
+        items: items.map((item) => ({ productId: item.p.id, quantity: item.q })),
+        address: String(info.address || '').trim(),
+        deliveryArea: String(info.deliveryArea || info.address || '').trim(),
+        deliveryCoordinates: info.deliveryCoordinates || null,
+        pay: info.pay || 'mixx',
+        paymentPhone: info.pay === 'cash' ? '' : String(info.paymentPhone || '').trim(),
+        promoCode: String(info.promoCode || '').trim(),
+        promoShopId: String(info.promoShopId || '').trim(),
+      },
+    });
+    const order = response.order;
+    setOrders((list) => [order, ...list.filter((item) => item.id !== order.id)]);
+    setItems([]);
+    showActionFeedback('Commande enregistrée', `La commande ${order.id} est enregistrée. Le paiement reste en attente de vérification.`, 'receipt-outline');
+    return order;
+  };
+  const submitOrderReport = async ({ orderId, issues = [], details = '' }) => {
     const order = orders.find((item) => item.id === orderId);
     const selectedIssues = [...new Set(issues.filter((issue) => ORDER_REPORT_REASONS.includes(issue)))];
     if (!order || selectedIssues.length === 0) {
       showActionFeedback('Signalement incomplet', 'Choisissez au moins un problème pour cette commande.', 'alert-circle-outline', 'error');
       return null;
     }
-    const report = {
-      id: `report-${Date.now()}`,
-      orderId,
-      issues: selectedIssues,
-      details: String(details || '').trim().slice(0, 500),
-      status: 'awaiting_admin_channel',
-      createdAt: new Date().toISOString(),
-    };
-    setOrderReports((current) => [report, ...current]);
-    showActionFeedback(
-      'Signalement enregistré',
-      `Commande ${orderId} · ${selectedIssues.length} problème(s). L’envoi à l’administrateur n’est pas encore connecté.`,
-      'flag-outline',
-      'warning',
-    );
-    return report;
+    try {
+      const response = await tekoApi('/v1/reports', {
+        method: 'POST',
+        body: { orderId, issues: selectedIssues, details: String(details || '').trim().slice(0, 500) },
+      });
+      const report = response.report || {
+        id: response.id,
+        orderId,
+        issues: selectedIssues,
+        details: String(details || '').trim().slice(0, 500),
+        status: response.status || 'pending',
+        createdAt: new Date().toISOString(),
+      };
+      setOrderReports((current) => [report, ...current.filter((item) => item.id !== report.id)]);
+      showActionFeedback('Signalement enregistré', `Le problème lié à la commande ${orderId} a été enregistré.`, 'flag-outline');
+      return report;
+    } catch {
+      showActionFeedback('Signalement non envoyé', 'Le serveur n’a pas pu enregistrer ce signalement.', 'alert-circle-outline', 'error');
+      return null;
+    }
   };
   const updateOrder = (id, patch) => setOrders((l) => l.map((o) => o.id === id ? { ...o, ...patch } : o));
-  const transitionSellerOrder = (orderId) => {
+  const transitionSellerOrder = async (orderId) => {
     const order = orders.find((item) => item.id === orderId);
     const nextStatus = getNextSellerOrderStatus(order?.status);
     if (!order || !nextStatus) {
       showActionFeedback('Statut non modifié', 'Cette commande ne peut plus avancer depuis son statut actuel.', 'alert-circle-outline', 'warning');
       return false;
     }
-    const updatedAt = new Date().toISOString();
-    const patch = buildSellerOrderTransitionPatch(order, nextStatus, updatedAt);
-    if (!patch) return false;
-    setOrders((list) => list.map((item) => item.id === orderId ? { ...item, ...patch } : item));
-    enqueueNotification(createOrderStatusNotificationEvent({ ...order, ...patch }));
-    showActionFeedback('Commande mise à jour', `La commande ${orderId} passe au statut « ${nextStatus} ».`, 'checkmark-circle-outline');
-    return nextStatus;
+    try {
+      const response = await tekoApi(`/v1/orders/${encodeURIComponent(orderId)}/status`, {
+        method: 'POST',
+        body: { status: nextStatus },
+      });
+      setOrders((list) => list.map((item) => item.id === orderId ? response.order : item));
+      showActionFeedback('Commande mise à jour', `La commande ${orderId} passe au statut « ${nextStatus} ».`, 'checkmark-circle-outline');
+      return nextStatus;
+    } catch {
+      showActionFeedback('Statut non modifié', 'Le serveur n’a pas pu mettre à jour cette commande.', 'alert-circle-outline', 'error');
+      return false;
+    }
   };
-  const cancelSellerOrder = (orderId, reason) => {
+  const cancelSellerOrder = async (orderId, reason) => {
     const order = orders.find((item) => item.id === orderId);
-    const cancelledAt = new Date().toISOString();
-    const patch = buildSellerCancellationPatch(order, reason, cancelledAt);
-    if (!patch) {
+    if (!buildSellerCancellationPatch(order, reason, new Date().toISOString())) {
       showActionFeedback('Annulation impossible', 'Indiquez le motif et vérifiez que la commande n’est pas déjà livrée ou annulée.', 'alert-circle-outline', 'error');
       return false;
     }
-    setOrders((list) => list.map((item) => item.id === orderId ? { ...item, ...patch } : item));
-    enqueueNotification(createOrderStatusNotificationEvent({ ...order, ...patch }));
-    showActionFeedback(
-      'Commande annulée',
-      patch.refundStatus === 'manual_pending'
-        ? 'Le remboursement éventuel reste à traiter manuellement par TEKO.'
-        : 'Aucun remboursement n’est dû pour un paiement à la livraison non encaissé.',
-      'close-circle-outline',
-      'warning',
-    );
-    return true;
+    try {
+      const response = await tekoApi(`/v1/orders/${encodeURIComponent(orderId)}/status`, {
+        method: 'POST',
+        body: { status: 'Annulée', reason: String(reason || '').trim() },
+      });
+      setOrders((list) => list.map((item) => item.id === orderId ? response.order : item));
+      showActionFeedback(
+        'Commande annulée',
+        response.order.refundStatus === 'manual_pending'
+          ? 'Le remboursement éventuel reste à traiter manuellement par TEKO.'
+          : 'Aucun remboursement n’est dû pour un paiement à la livraison non encaissé.',
+        'close-circle-outline',
+        'warning',
+      );
+      return true;
+    } catch {
+      showActionFeedback('Annulation impossible', 'Le serveur n’a pas pu annuler cette commande.', 'alert-circle-outline', 'error');
+      return false;
+    }
   };
-  const confirmReceipt = (orderId) => {
+  const confirmReceipt = async (orderId) => {
     const order = orders.find((item) => item.id === orderId);
     if (!canConfirmReceipt(order, getBuyerIdentity(user))) {
       showActionFeedback('Réception non confirmable', 'Seul le compte de l’acheteur peut confirmer une commande payée et indiquée comme livrée.', 'alert-circle-outline', 'warning');
       return false;
     }
-    const receivedConfirmedAt = new Date().toISOString();
-    setOrders((list) => list.map((item) => item.id === orderId ? {
-      ...item,
-      receivedConfirmedAt,
-      sellerFundsStatus: 'available_for_manual_payout',
-    } : item));
-    createReceiptNotificationEvents(order, { fallbackShopId: sv.shop?.id })
-      .forEach((event) => enqueueNotification(event, { push: true }));
-    enqueueNotification({
-      type: 'receipt_confirmed',
-      category: 'order',
-      recipientRole: 'Client',
-      recipientId: order.buyerId,
-      title: 'Réception confirmée',
-      body: `La réception de la commande ${order.id} est confirmée.`,
-      icon: 'checkmark-circle-outline',
-    });
-    if (user?.referredBy) {
-      setReferralTransactions((list) => addReferralReward(list, {
-        referrerId: user.referredBy,
-        referredUserId: user.id,
-        referredUserName: user.name,
-        orderId: order.id,
-        createdAt: receivedConfirmedAt,
-      }));
+    try {
+      await tekoApi(`/v1/orders/${encodeURIComponent(orderId)}/receipt`, { method: 'POST', body: {} });
+      const receivedConfirmedAt = new Date().toISOString();
+      setOrders((list) => list.map((item) => item.id === orderId ? {
+        ...item,
+        receivedConfirmedAt,
+        sellerFundsStatus: 'available_for_manual_payout',
+      } : item));
+      showActionFeedback('Réception confirmée', 'Votre confirmation autorise le versement manuel au vendeur. Vous pouvez aussi laisser un avis vérifié.', 'checkmark-circle-outline');
+      return true;
+    } catch {
+      showActionFeedback('Réception non confirmée', 'Le serveur n’a pas pu confirmer la réception de cette commande.', 'alert-circle-outline', 'error');
+      return false;
     }
-    showActionFeedback('Réception confirmée', 'Votre confirmation autorise le versement manuel au vendeur. Vous pouvez aussi laisser un avis vérifié.', 'checkmark-circle-outline');
-    return true;
   };
-  const addProductReview = ({ orderId, productId, rating, comment = '' }) => {
+  const addProductReview = async ({ orderId, productId, rating, comment = '' }) => {
     const buyerId = getBuyerIdentity(user);
     const eligibleOrder = getEligibleReviewOrder({ orders, productReviews, buyerId, productId });
     const parsedRating = Number(rating);
@@ -1006,22 +1157,38 @@ export function CartProvider({ children }) {
       showActionFeedback('Note invalide', 'Choisissez une note de 1 à 5 étoiles.', 'star-outline', 'error');
       return false;
     }
-    const review = {
-      id: `review-${Date.now()}`,
-      orderId,
-      productId: String(productId),
-      buyerId,
-      buyerName: user?.name || 'Acheteur vérifié',
-      rating: parsedRating,
-      comment: String(comment).trim().slice(0, 500),
-      createdAt: new Date().toISOString(),
-      verifiedPurchase: true,
-    };
-    setProductReviews((list) => [review, ...list]);
-    showActionFeedback('Avis publié', 'Votre avis est associé à une commande reçue et vérifiée.', 'star');
-    return true;
+    try {
+      const response = await tekoApi(`/v1/products/${encodeURIComponent(productId)}/reviews`, {
+        method: 'POST',
+        body: { orderId, rating: parsedRating, comment: String(comment).trim().slice(0, 500) },
+      });
+      const saved = response.review;
+      const review = {
+        ...saved,
+        id: saved.id,
+        orderId: saved.order_id || saved.orderId,
+        productId: saved.product_id || productId,
+        buyerId,
+        buyerName: saved.reviewer_name || user?.name || 'Acheteur vérifié',
+        createdAt: saved.created_at || new Date().toISOString(),
+        verifiedPurchase: true,
+      };
+      setProductReviews((list) => [review, ...list.filter((item) => item.id !== review.id)]);
+      showActionFeedback('Avis publié', 'Votre avis vérifié a été ajouté au produit.', 'star');
+      return true;
+    } catch (error) {
+      showActionFeedback(
+        'Avis non publié',
+        error.code === 'REVIEW_ALREADY_EXISTS'
+          ? 'Un avis existe déjà pour cet article de cette commande.'
+          : 'Le serveur n’a pas pu enregistrer votre avis.',
+        'alert-circle-outline',
+        'error',
+      );
+      return false;
+    }
   };
-  const value = { items, favs, followedShops, orders, productReviews, referralTransactions, orderReports, submitOrderReport, confirmReceipt, addProductReview, user, add, setQty, remove, toggleFav, toggleFollowShop, total, count, login, loginGoogle, register, resetPass, changePassword, logout, updateProfile, checkReferralCode, ensureReferralCode, updateReferralCode, convertReferralCoins, requestReferralWithdrawal, settings, updateSettings, placeOrder, updateOrder, transitionSellerOrder, cancelSellerOrder, sv, hasVerifiedKyc, notifs, notify, notifySellerReview, showActionFeedback, showActionModal, saveShop, updateShop, publishShop, publishProduct, unpublishProduct, selectShop, saveWithdrawalAccount, addWithdrawal, addProduct, updateProduct, deleteProduct, promote, stopAd, addCode, updateCode, removeCode };
+  const value = { items, favs, followedShops, orders, productReviews, referralTransactions, orderReports, submitOrderReport, confirmReceipt, addProductReview, user, catalog, apiStatus, add, setQty, remove, toggleFav, toggleFollowShop, total, count, login, loginGoogle, register, resetPass, changePassword, logout, updateProfile, checkReferralCode, ensureReferralCode, updateReferralCode, convertReferralCoins, requestReferralWithdrawal, settings, updateSettings, placeOrder, updateOrder, transitionSellerOrder, cancelSellerOrder, sv, hasVerifiedKyc, notifs, notify, notifySellerReview, showActionFeedback, showActionModal, saveShop, updateShop, publishShop, publishProduct, unpublishProduct, selectShop, saveWithdrawalAccount, addWithdrawal, addProduct, updateProduct, deleteProduct, promote, stopAd, addCode, updateCode, removeCode };
   return (
     <Ctx.Provider value={value}>
       <View style={{ flex: 1 }}>

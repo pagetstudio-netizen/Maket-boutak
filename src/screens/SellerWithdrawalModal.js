@@ -58,13 +58,13 @@ export function SellerWithdrawalModal({ navigation, visible, onClose }) {
     close();
     navigation.navigate('SellerWithdrawalAccount', { isNew: accounts.length < operators.length });
   };
-  const requestWithdrawal = () => {
-    const result = addWithdrawal({ amount, accountId: selectedAccountId }, { suppressFeedback: true });
+  const requestWithdrawal = async () => {
+    const result = await addWithdrawal({ amount, accountId: selectedAccountId }, { suppressFeedback: true });
     if (result.ok) {
       setAmount('');
       close();
       setTimeout(() => {
-        showActionFeedback('Demande enregistrée', 'La demande de retrait est notée localement; aucun virement n’a été effectué.', 'wallet-outline', 'warning');
+        showActionFeedback('Demande enregistrée', 'La demande est enregistrée sur le serveur. Le virement reste manuel.', 'wallet-outline', 'warning');
       }, 250);
       return;
     }

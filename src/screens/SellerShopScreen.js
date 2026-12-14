@@ -194,14 +194,14 @@ export function SellerShop({ navigation, route }) {
     });
   };
 
-  const save = () => {
+  const save = async () => {
     if (saveInProgress.current) return;
     if (name.trim().length < 2) return setError('Saisissez le nom de votre boutique.');
     if (!selectedCategories.length) return setError('Choisissez au moins une catégorie pour votre boutique.');
     saveInProgress.current = true;
     setError('');
     const creatingShop = !shop;
-    const savedShop = saveShop({
+    const savedShop = await saveShop({
       id: shop?.id,
       reference: shop?.reference,
       name: name.trim(),

@@ -298,21 +298,24 @@ function SettingsActionRow({ icon, title, subtitle, onPress, danger = false }) {
 
 export function ChangePasswordScreen({ navigation }) {
   const { user, changePassword } = useCart();
+  const [currentPassword, setCurrentPassword] = useState('');
   const [password, setPassword] = useState('');
   const [confirmation, setConfirmation] = useState('');
+  const [showCurrentPassword, setShowCurrentPassword] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmation, setShowConfirmation] = useState(false);
   const [error, setError] = useState('');
 
-  const submit = () => {
+  const submit = async () => {
     setError('');
     if (!user) return setError('Connectez-vous avant de modifier votre mot de passe.');
-    if (password.length < 6) return setError('Le nouveau mot de passe doit contenir au moins 6 caractères.');
+    if (!currentPassword) return setError('Saisissez votre mot de passe actuel.');
+    if (password.length < 8) return setError('Le nouveau mot de passe doit contenir au moins 8 caractères.');
     if (password !== confirmation) return setError('Les deux mots de passe ne correspondent pas.');
-    if (changePassword(password)) goBackOrNavigate(navigation, 'Settings');
+    if (await changePassword(currentPassword, password)) goBackOrNavigate(navigation, 'Settings');
   };
 
-  const passwordField = (label, value, setter, shown, toggle) => (
+  const passwordField = (label, value, setter, shown, toggle, isCurrent = false) => (
     <View style={s.passwordField}>
       <Ionicons name="lock-closed-outline" size={21} color={colors.muted} />
       <TextInput
@@ -321,8 +324,8 @@ export function ChangePasswordScreen({ navigation }) {
         secureTextEntry={!shown}
         autoCapitalize="none"
         autoCorrect={false}
-        textContentType="newPassword"
-        autoComplete="new-password"
+        textContentType={isCurrent ? 'password' : 'newPassword'}
+        autoComplete={isCurrent ? 'current-password' : 'new-password'}
         placeholder={label}
         placeholderTextColor={colors.muted}
         style={s.passwordInput}
@@ -349,13 +352,14 @@ export function ChangePasswordScreen({ navigation }) {
           <Ionicons name="information-circle-outline" size={21} color={colors.forest} />
           <Text style={s.passwordInfoText}>Veuillez renseigner les informations demandées.</Text>
         </View>
+        {passwordField('Mot de passe actuel', currentPassword, setCurrentPassword, showCurrentPassword, () => setShowCurrentPassword((value) => !value), true)}
         {passwordField('Nouveau mot de passe', password, setPassword, showPassword, () => setShowPassword((value) => !value))}
         {passwordField('Confirmer le nouveau mot de passe', confirmation, setConfirmation, showConfirmation, () => setShowConfirmation((value) => !value))}
         {!!error && <Text style={s.passwordError} accessibilityRole="alert">{error}</Text>}
         <Pressable onPress={submit} style={s.passwordSubmit} accessibilityRole="button">
           <Text style={s.passwordSubmitText}>Valider</Text>
         </Pressable>
-        <Text style={s.passwordLocalNote}>Le mot de passe est modifié pour cette session.</Text>
+        <Text style={s.passwordLocalNote}>Votre nouveau mot de passe sera enregistré sur le serveur.</Text>
       </ScrollView>
     </View>
   );
@@ -413,14 +417,14 @@ export function ProfileEditScreen({ navigation }) {
   const [success, setSuccess] = useState('');
   const updateField = (setter, value) => { setter(value); setError(''); setSuccess(''); };
 
-  const save = () => {
+  const save = async () => {
     setError('');
     setSuccess('');
     if (!name.trim()) return setError('Saisissez votre nom complet.');
     if (phone.replace(/\D/g, '').length < 8) return setError('Saisissez un numéro de téléphone valide.');
     if (email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return setError('Vérifiez le format de votre adresse e-mail.');
-    if (updateProfile({ name: name.trim(), phone: phone.trim(), email: email.trim(), avatar: { icon: avatarIcon, color: avatarColor } })) {
-      setSuccess('Profil mis à jour pour cette session.');
+    if (await updateProfile({ name: name.trim(), phone: phone.trim(), email: email.trim(), avatar: { icon: avatarIcon, color: avatarColor } })) {
+      setSuccess('Profil enregistré sur votre compte.');
     } else {
       setError('Ce numéro ou cette adresse e-mail est déjà associé à un autre compte.');
     }

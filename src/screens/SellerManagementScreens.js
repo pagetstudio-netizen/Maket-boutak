@@ -116,7 +116,7 @@ export function SellerPersonalInfoScreen({ navigation }) {
     setBirthDatePickerVisible(false);
   };
 
-  const save = () => {
+  const save = async () => {
     setError('');
     if (name.trim().length < 2) return setError('Saisissez votre nom complet.');
     if (!gender) return setError('Sélectionnez votre genre.');
@@ -126,7 +126,7 @@ export function SellerPersonalInfoScreen({ navigation }) {
     if (email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
       return setError('Vérifiez le format de votre adresse e-mail.');
     }
-    const saved = updateProfile({
+    const saved = await updateProfile({
       name: name.trim(),
       gender,
       birthDate: normalizedBirthDate,

@@ -3,39 +3,38 @@ import { View, Text, TextInput, FlatList, StyleSheet } from 'react-native';
 import { Pressable } from '../TekoPressable';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme';
-import { products, sellers, categories } from '../demo';
+import { categories } from '../demo';
 import { useCart } from '../cart';
 import { EmptyStateIllustration, PCard, SelectField } from '../ui';
-import { getPublicSellerProducts, getPublicSellerShops } from '../sellerShops.mjs';
 
 const sorts = [['pop', 'Populaires'], ['asc', 'Prix croissant'], ['desc', 'Prix décroissant']];
 const prices = [['all', 'Tous les prix', 0, 1e9], ['a', 'Moins de 5 000', 0, 5000], ['b', '5 000 à 20 000', 5000, 20000], ['c', 'Plus de 20 000', 20000, 1e9]];
 export default function CategoryScreen({ route, navigation }) {
-  const { sv } = useCart();
+  const { catalog } = useCart();
   const p0 = route.params || {};
   const [q, setQ] = useState(p0.q || ''); const [cat, setCat] = useState(p0.cat || null); const [sort, setSort] = useState('pop');
   const [certOnly, setCertOnly] = useState(false); const [top, setTop] = useState(false); const [pr, setPr] = useState('all'); const [showF, setShowF] = useState(!!p0.filter);
   useLayoutEffect(() => navigation.setOptions({ title: cat || 'Tous les produits' }), [cat]);
   const [, , lo, hi] = prices.find((x) => x[0] === pr);
   const searchTerm = normalizeSearch(q);
-  const publicSellerProducts = getPublicSellerProducts(sv.products || [], sv.shops || [], sv.shop);
-  const publicSellerShops = getPublicSellerShops(sv.shops || [], sv.shop);
+  const publicSellerProducts = Array.isArray(catalog.products) ? catalog.products : [];
+  const publicSellerShops = Array.isArray(catalog.shops) ? catalog.shops : [];
   const shopResults = searchTerm
-    ? [...sellers, ...publicSellerShops].filter((shop) => normalizeSearch([
+    ? publicSellerShops.filter((shop) => normalizeSearch([
       shop.name,
       shop.city,
       shop.description,
       shop.desc,
     ].filter(Boolean).join(' ')).includes(searchTerm))
     : [];
-  let list = [...products, ...publicSellerProducts].filter((p) => (
+  let list = publicSellerProducts.filter((p) => (
     (!cat || p.cat === cat || p.category === cat)
     && (!searchTerm || normalizeSearch(p.name).includes(searchTerm))
     && p.price >= lo
     && p.price < hi
     && (!top || p.rating >= 4.6)
   ));
-  if (certOnly) list = list.filter((p) => sellers.find((x) => x.id === p.seller)?.cert);
+  if (certOnly) list = list.filter((p) => publicSellerShops.find((shop) => String(shop.id) === String(p.shopId))?.cert);
   list = [...list].sort((a, b) => sort === 'asc' ? a.price - b.price : sort === 'desc' ? b.price - a.price : b.rating - a.rating);
   const nF = (cat ? 1 : 0) + (certOnly ? 1 : 0) + (top ? 1 : 0) + (pr !== 'all' ? 1 : 0);
   const reset = () => { setCat(null); setCertOnly(false); setTop(false); setPr('all'); };

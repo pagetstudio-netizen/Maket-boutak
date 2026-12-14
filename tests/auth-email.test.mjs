@@ -27,9 +27,11 @@ test('login restores the black-and-white screen and top return button', () => {
 });
 
 test('email is the credential for login, registration, and password reset', () => {
-  assert.match(cart, /const login = \(email, pass\)/);
-  assert.match(cart, /x\.email \|\| ''\)\.trim\(\)\.toLowerCase\(\) === normalizedEmail/);
+  assert.match(cart, /const login = async \(email, pass\)/);
+  assert.match(cart, /tekoApi\('\/v1\/auth\/login'/);
+  assert.match(cart, /setApiSessionToken\(response\.token\)/);
   assert.match(cart, /const email = String\(account\.email \|\| ''\)\.trim\(\)\.toLowerCase\(\)/);
+  assert.match(cart, /tekoApi\('\/v1\/auth\/register'/);
   assert.match(cart, /const resetPass = \(email, pass\)/);
   assert.match(auth, /keyboardType="email-address"/);
   assert.match(auth, /placeholder="Adresse e-mail"/);

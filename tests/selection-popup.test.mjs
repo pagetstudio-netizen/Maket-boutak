@@ -43,5 +43,5 @@ test('catalog filters use selection popups while help topics remain horizontally
   assert.doesNotMatch(support, /<SelectField/);
   assert.match(orders, /label="Filtrer les commandes"/);
   assert.match(shopProfile, /label="Catégorie"/);
-  assert.match(transactions, /label="Filtrer les commandes"/);
+  assert.match(transactions, /État de la commande/);
 });

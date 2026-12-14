@@ -41,8 +41,8 @@ export default function ReferralWalletScreen({ navigation }) {
     setConvertVisible(true);
   };
 
-  const confirmConversion = () => {
-    const result = convertReferralCoins();
+  const confirmConversion = async () => {
+    const result = await convertReferralCoins();
     if (!result.ok) {
       setError(result.error || 'La conversion n’a pas pu être effectuée.');
       return;
@@ -58,8 +58,8 @@ export default function ReferralWalletScreen({ navigation }) {
     setWithdrawVisible(true);
   };
 
-  const submitWithdrawal = () => {
-    const result = requestReferralWithdrawal({ amount: summary.commissionXof, phone });
+  const submitWithdrawal = async () => {
+    const result = await requestReferralWithdrawal({ amount: summary.commissionXof, phone });
     if (!result.ok) {
       setError(result.error);
       return;
@@ -71,7 +71,7 @@ export default function ReferralWalletScreen({ navigation }) {
 
   const shareInvitation = async () => {
     if (sharing) return;
-    const code = user?.inviteCode || ensureReferralCode();
+    const code = user?.inviteCode || await ensureReferralCode();
     if (!code) {
       showActionFeedback(
         'Code indisponible',

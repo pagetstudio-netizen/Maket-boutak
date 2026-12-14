@@ -80,10 +80,11 @@ test('a delivered paid order without receipt confirmation is sent to the order c
 });
 
 test('product detail and order screens show only verified-purchase review paths', async () => {
-  const [productScreen, ordersScreen, cart] = await Promise.all([
+  const [productScreen, ordersScreen, cart, api] = await Promise.all([
     readFile(new URL('../src/screens/ProductScreen.js', import.meta.url), 'utf8'),
     readFile(new URL('../src/screens/OrdersScreen.js', import.meta.url), 'utf8'),
     readFile(new URL('../src/cart.js', import.meta.url), 'utf8'),
+    readFile(new URL('../server/teko-api-server.js', import.meta.url), 'utf8'),
   ]);
   assert.match(productScreen, /getEligibleReviewOrder/);
   assert.match(productScreen, /Aucun avis pour le moment/);
@@ -94,6 +95,6 @@ test('product detail and order screens show only verified-purchase review paths'
   assert.match(cart, /addProductReview/);
   assert.match(cart, /canConfirmReceipt/);
   const createOrderBlock = cart.slice(cart.indexOf('const placeOrder'), cart.indexOf('const submitOrderReport'));
-  assert.ok(createOrderBlock.indexOf('...info') < createOrderBlock.indexOf('buyerId: getBuyerIdentity(user)'));
-  assert.match(createOrderBlock, /paymentStatus: 'pending'/);
+  assert.match(createOrderBlock, /tekoApi\('\/v1\/orders'/);
+  assert.match(api, /'Commande reçue', 'pending'/);
 });

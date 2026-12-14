@@ -22,8 +22,8 @@ test('Home catalog includes every demo and public seller product once by ID', ()
 test('Home displays the complete public catalog in its two-column product section', () => {
   const home = readFileSync(new URL('../src/screens/HomeScreen.js', import.meta.url), 'utf8');
 
-  assert.match(home, /getPublicSellerProducts\(sv\.products \|\| \[\], sv\.shops \|\| \[\], sv\.shop\)/);
-  assert.match(home, /getHomeProductCatalog\(products, publicSellerProducts\)/);
+  assert.match(home, /getHomeProductCatalog\(catalog\.products \|\| \[\], \[\]\)/);
+  assert.match(home, /catalog\.ads \|\| \[\]/);
   assert.match(home, /<H t="Tous les produits"/);
   assert.match(home, /allProducts\.slice\(0, 4\)\.map/);
   assert.match(home, /allProducts\.slice\(4\)\.map/);

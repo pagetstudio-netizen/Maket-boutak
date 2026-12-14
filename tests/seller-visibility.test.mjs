@@ -15,6 +15,7 @@ const profileScreen = readFileSync(new URL('../src/screens/SellerProfileScreen.j
 const sellerScreen = readFileSync(new URL('../src/screens/SellerScreen.js', import.meta.url), 'utf8');
 const sellerProductsScreen = readFileSync(new URL('../src/screens/SellerProductScreens.js', import.meta.url), 'utf8');
 const cartSource = readFileSync(new URL('../src/cart.js', import.meta.url), 'utf8');
+const apiSource = readFileSync(new URL('../server/teko-api-server.js', import.meta.url), 'utf8');
 
 const publicShop = { id: 'shop-1', name: 'Boutique publique', status: 'published' };
 const privateShop = { id: 'shop-2', name: 'Boutique privée', status: 'published', visibility: 'private' };
@@ -53,9 +54,10 @@ test('private shops and their products are excluded from sponsored cards', () =>
 });
 
 test('public search and direct product and shop routes apply visibility checks', () => {
-  assert.match(categoryScreen, /getPublicSellerProducts/);
-  assert.match(categoryScreen, /getPublicSellerShops/);
+  assert.match(categoryScreen, /catalog\.products/);
+  assert.match(categoryScreen, /catalog\.shops/);
   assert.match(categoryScreen, /navigation\.navigate\('SellerProfile', \{ id: shop\.id \}\)/);
+  assert.match(productScreen, /catalog\.products/);
   assert.match(productScreen, /getPublicSellerProducts/);
   assert.match(profileScreen, /isPrivateShop/);
 });
@@ -66,6 +68,7 @@ test('seller dashboard hides shop-status cards and KYC still gates publishing', 
   assert.match(sellerScreen, /navigation\.navigate\('SellerKyc'\)/);
   assert.match(sellerScreen, /!shop && !hasVerifiedKyc/);
   assert.match(sellerProductsScreen, /shopIsPublic && product\.status === 'published' \? 'Public' : 'Privé'/);
-  assert.match(cartSource, /status: 'private', updatedAt: new Date\(\)\.toISOString\(\)/);
+  assert.match(cartSource, /tekoApi\(`\/v1\/products\/\$\{encodeURIComponent\(id\)\}`/);
+  assert.match(apiSource, /p\.status = 'published' AND s\.status = 'published'/);
   assert.match(cartSource, /Votre boutique et ses produits ne sont plus visibles publiquement/);
 });

@@ -323,7 +323,7 @@ export function SellerProductForm({ navigation, route }) {
     && images.length > 0
     && (productType !== 'digital' || Boolean(digitalFile));
 
-  const save = () => {
+  const save = async () => {
     if (!sv.shop) {
       setError('Enregistrez d’abord votre boutique.');
       return;
@@ -337,6 +337,7 @@ export function SellerProductForm({ navigation, route }) {
     if (productType === 'digital' && !shopAllowsDigital) return setError('Ajoutez « Produits digitaux » aux catégories de votre boutique avant de créer ce produit.');
     if (productType === 'physical' && productCategoryOptions.length === 0) return setError('Ajoutez une catégorie de produits physiques aux catégories de votre boutique.');
     if (productType === 'digital' && !digitalFile) return setError('Importez le fichier numérique à remettre après validation du paiement.');
+    if (productType === 'digital') return setError('Le stockage sécurisé des fichiers numériques n’est pas encore connecté. Aucun fichier ne sera enregistré.');
     if (productType === 'physical' && deliveryTime === 'Personnalisé' && !customDeliveryTime.trim()) return setError('Indiquez le délai personnalisé ou retirez cette sélection.');
     setError('');
 
@@ -393,8 +394,10 @@ export function SellerProductForm({ navigation, route }) {
       discountAmount: discountEnabled ? discountAmount : 0,
       oldPrice: discountEnabled ? parsedPrice : 0,
     };
-    if (existing) updateProduct(existing.id, next);
-    else addProduct(next);
+    const saved = existing
+      ? await updateProduct(existing.id, next)
+      : await addProduct(next);
+    if (!saved) return;
     goBackOrNavigate(navigation, 'SellerProducts');
   };
 

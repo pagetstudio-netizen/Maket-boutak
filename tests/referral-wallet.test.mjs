@@ -22,6 +22,7 @@ const homeSource = readFileSync(new URL('../src/screens/HomeScreen.js', import.m
 const sellerMenuSource = readFileSync(new URL('../src/screens/SellerShared.js', import.meta.url), 'utf8');
 const sellerToolsSource = readFileSync(new URL('../src/screens/SellerFinanceScreens.js', import.meta.url), 'utf8');
 const profileSource = readFileSync(new URL('../src/screens/InfoScreens.js', import.meta.url), 'utf8');
+const apiSource = readFileSync(new URL('../server/teko-api-server.js', import.meta.url), 'utf8');
 
 test('personal referral codes normalize, validate and stay unique', () => {
   assert.equal(normalizeReferralCode('  amina 2026 '), 'AMINA2026');
@@ -70,11 +71,10 @@ test('an invited account earns one reward only after the caller supplies a confi
 test('referral attribution is accepted at signup and reward waits for receipt confirmation', () => {
   assert.match(authSource, /Code de parrainage \(facultatif\)/);
   assert.match(authSource, /checkReferralCode\(referralCode\)/);
-  assert.match(cartSource, /const referral = checkReferralCode\(account\.referralCode\)/);
-  assert.match(cartSource, /referredBy: referral\.referrer\?\.id \|\| null/);
-  assert.match(cartSource, /if \(!canConfirmReceipt\(order, getBuyerIdentity\(user\)\)\)/);
-  assert.match(cartSource, /addReferralReward\(list/);
-  assert.match(cartSource, /receivedConfirmedAt/);
+  assert.match(cartSource, /referralCode: String\(account\.referralCode \|\| ''\)\.trim\(\)/);
+  assert.match(cartSource, /\/v1\/orders\/\$\{encodeURIComponent\(orderId\)\}\/receipt/);
+  assert.match(apiSource, /referral-reward-\$\{user\.id\}/);
+  assert.match(apiSource, /received_confirmed_at IS NOT NULL/);
   assert.match(referralModuleSource, /REFERRAL_REWARD_COINS = 75/);
 });
 
@@ -93,12 +93,12 @@ test('invite shortcuts open the wallet directly without an intermediate invite p
   assert.match(walletSource, /Partager mon code de parrainage/);
   assert.match(walletSource, /image_1796990289884\.png/);
   assert.match(walletSource, /buildReferralShareMessage\(code\)/);
-  assert.match(walletSource, /const result = convertReferralCoins\(\)/);
+  assert.match(walletSource, /const result = await convertReferralCoins\(\)/);
   assert.match(walletSource, /disabled=\{!canConvert\}/);
   assert.match(walletSource, /Convertir maintenant/);
   assert.match(walletSource, /Retrait maintenant/);
   assert.match(walletSource, /Comment ça marche \?/);
-  assert.match(walletSource, /requestReferralWithdrawal\(\{ amount: summary\.commissionXof, phone \}\)/);
+  assert.match(walletSource, /await requestReferralWithdrawal\(\{ amount: summary\.commissionXof, phone \}\)/);
   assert.doesNotMatch(walletSource, /Historique|transactionInfo|infoCard|withdrawNote/);
 });
 

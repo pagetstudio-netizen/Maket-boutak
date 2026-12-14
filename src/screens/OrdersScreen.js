@@ -231,14 +231,15 @@ export function OrdersScreen({ navigation }) {
       : [...current, issue]);
     setReportError('');
   };
-  const sendReport = () => {
+  const sendReport = async () => {
     if (!reportOrder || !reportIssues.length) {
       setReportError('Sélectionnez au moins un problème.');
       return;
     }
     const payload = { orderId: reportOrder.id, issues: reportIssues, details: reportDetails };
-    closeReport();
-    submitOrderReport(payload);
+    const saved = await submitOrderReport(payload);
+    if (saved) closeReport();
+    else setReportError('Le signalement n’a pas été enregistré. Réessayez.');
   };
 
   return (
@@ -380,7 +381,7 @@ export function OrdersScreen({ navigation }) {
               textAlignVertical="top"
               accessibilityLabel="Précisions sur le problème"
             />
-            <Text style={s.reportPrivacyNote}>Le signalement est conservé dans cette session. Sa transmission à l’administrateur sera connectée ensuite.</Text>
+            <Text style={s.reportPrivacyNote}>Le signalement est enregistré sur le serveur et attend son examen par TEKO.</Text>
             {!!reportError && <Text style={s.reportError}>{reportError}</Text>}
             <Pressable
               style={[s.sendReportButton, !reportIssues.length && s.sendReportDisabled]}

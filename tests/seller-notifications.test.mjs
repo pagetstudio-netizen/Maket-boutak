@@ -61,16 +61,17 @@ test('ad expiry notifications include the campaign target', () => {
 });
 
 test('local event wiring is present without claiming remote delivery', async () => {
-  const [cart, notificationsScreen, settings, localService, app] = await Promise.all([
+  const [cart, notificationsScreen, settings, localService, app, api] = await Promise.all([
     readFile(new URL('../src/cart.js', import.meta.url), 'utf8'),
     readFile(new URL('../src/screens/InfoScreens.js', import.meta.url), 'utf8'),
     readFile(new URL('../src/screens/InfoScreens.js', import.meta.url), 'utf8'),
     readFile(new URL('../src/localNotifications.js', import.meta.url), 'utf8'),
     readFile(new URL('../App.js', import.meta.url), 'utf8'),
+    readFile(new URL('../server/teko-api-server.js', import.meta.url), 'utf8'),
   ]);
-  assert.match(cart, /createOrderNotificationEvents\(o,\s*\{ fallbackShopId: sv\.shop\?\.id \}\)/);
-  assert.match(cart, /createReceiptNotificationEvents\(order,\s*\{ fallbackShopId: sv\.shop\?\.id \}\)/);
-  assert.match(cart, /scheduleLocalNotification\(\{/);
+  assert.match(cart, /tekoApi\('\/v1\/orders'/);
+  assert.match(api, /INSERT INTO teko_notifications/);
+  assert.match(api, /route === '\/v1\/notifications'/);
   assert.match(cart, /notifySellerReview/);
   assert.match(notificationsScreen, /isNotificationVisibleToUser/);
   assert.match(notificationsScreen, /style=\{s\.notificationCard\}/);

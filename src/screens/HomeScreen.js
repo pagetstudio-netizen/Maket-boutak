@@ -4,12 +4,11 @@ import { Pressable } from '../TekoPressable';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, catTint } from '../theme';
-import { categories, products, ads, sellers } from '../demo';
+import { categories, ads } from '../demo';
 import { useCart } from '../cart';
 import { icons } from '../icons';
 import { PCard } from '../ui';
 import { getNextCategoryScrollOffset, isCategoryScrollAtEnd } from '../categoryScroll.mjs';
-import { getPublicSellerProducts } from '../sellerShops.mjs';
 import { getHomeProductCatalog } from '../homeProducts.mjs';
 import { getSponsoredShopCards } from '../sponsoredShops.mjs';
 import { getSponsoredProducts } from '../sponsoredProducts.mjs';
@@ -20,7 +19,7 @@ import AccountAvatarButton from '../components/AccountAvatarButton';
 import { useClientTabScroll } from '../clientTabScroll';
 
 export default function HomeScreen({ navigation }) {
-  const { user, followedShops, sv, productReviews } = useCart();
+  const { user, followedShops, productReviews, catalog } = useCart();
   const onScroll = useClientTabScroll();
   const { width } = useWindowDimensions();
   const [q, setQ] = useState('');
@@ -32,28 +31,20 @@ export default function HomeScreen({ navigation }) {
   const categoryItemWidth = (width - 32) / 5;
   const categoryMaxScroll = Math.max(0, categories.length * categoryItemWidth - (width - 32));
   const categoriesAtEnd = isCategoryScrollAtEnd(categoryScrollX, categoryMaxScroll, categoryItemWidth);
-  const followedIds = sv.shop && followedShops.includes(sv.shop.id)
-    ? [...followedShops, 'me']
-    : followedShops;
-  const publicSellerProducts = getPublicSellerProducts(sv.products || [], sv.shops || [], sv.shop);
-  const homeProducts = getHomeProductCatalog(products, publicSellerProducts);
+  const followedIds = followedShops;
+  const homeProducts = getHomeProductCatalog(catalog.products || [], []);
   const followedProducts = homeProducts
-    .filter((product) => followedIds.includes(product.seller));
+    .filter((product) => followedIds.includes(product.seller) || followedIds.includes(product.shopId));
   const sponsoredShops = getSponsoredShopCards({
-    campaigns: sv.ads || [],
-    demoProducts: products,
-    demoSellers: sellers,
-    sellerShops: sv.shops || [],
-    currentShop: sv.shop,
-    sellerProducts: sv.products || [],
+    campaigns: catalog.ads || [],
+    demoProducts: catalog.products || [],
+    demoSellers: catalog.shops || [],
     productReviews,
   });
   const sponsoredProducts = getSponsoredProducts({
-    campaigns: sv.ads || [],
-    demoProducts: products,
-    sellerShops: sv.shops || [],
-    currentShop: sv.shop,
-    sellerProducts: sv.products || [],
+    campaigns: catalog.ads || [],
+    demoProducts: catalog.products || [],
+    sellerShops: catalog.shops || [],
   });
   const sponsoredShopBatches = chunkSponsoredItems(sponsoredShops);
   const sponsoredProductBatches = chunkSponsoredItems(sponsoredProducts);

@@ -76,8 +76,8 @@ export function SellerWithdrawal({ navigation, route }) {
   }, [accounts.length, navigation, route?.params?.promptMissingAccount]);
   const selectedAccount = accounts.find((account) => account.id === selectedAccountId);
   const withdrawalAmounts = calculateSellerWithdrawalAmounts(Number(amount));
-  const requestWithdrawal = () => {
-    const result = addWithdrawal({ amount, accountId: selectedAccountId });
+  const requestWithdrawal = async () => {
+    const result = await addWithdrawal({ amount, accountId: selectedAccountId });
     if (result.ok) {
       setAmount('');
       setError('');
@@ -308,8 +308,8 @@ export function SellerWithdrawalAccount({ navigation, route }) {
     setEditing(true);
     setError('');
   };
-  const submitAccount = () => {
-    const result = saveWithdrawalAccount({ operatorId, ownerName, phone });
+  const submitAccount = async () => {
+    const result = await saveWithdrawalAccount({ operatorId, ownerName, phone });
     if (!result.ok) {
       setError(result.error);
       return;
