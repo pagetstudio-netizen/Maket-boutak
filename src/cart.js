@@ -38,6 +38,7 @@ import {
   REFERRAL_REDEMPTION_COINS,
   REFERRAL_REDEMPTION_XOF,
 } from './referrals.mjs';
+import { clearApiSessionToken, setApiSessionToken, tekoApi } from './tekoApi';
 const Ctx = createContext(null);
 export const useCart = () => useContext(Ctx);
 
@@ -59,6 +60,8 @@ export function CartProvider({ children }) {
   const [referralTransactions, setReferralTransactions] = useState([]);
   const [orderReports, setOrderReports] = useState([]);
   const [user, setUser] = useState(null);
+  const [apiStatus, setApiStatus] = useState('checking');
+  const [catalog, setCatalog] = useState({ shops: [], products: [], ads: [] });
   const [users, setUsers] = useState([
     { id: 'local-demo-client', name: 'Client TEKO', email: 'client@demo.invalid', phone: '90000000', pass: 'demo123', role: 'Client' },
     TEST_SELLER_ACCOUNT,
@@ -93,6 +96,37 @@ export function CartProvider({ children }) {
   // Aucun service de vérification sécurisé n'est connecté : l'état local ne peut jamais valider un KYC.
   const hasVerifiedKyc = false;
   const updSv = (p) => setSv((s) => ({ ...s, ...p }));
+  const hydrateFromBackend = (data) => {
+    const shops = Array.isArray(data.shops) ? data.shops : [];
+    const notifications = (Array.isArray(data.notifications) ? data.notifications : []).map((item) => ({
+      ...item,
+      t: item.title,
+      m: item.body,
+      icon: item.data?.icon || 'notifications-outline',
+      read: Boolean(item.read_at),
+    }));
+    setUser(data.user || null);
+    setItems(Array.isArray(data.cart) ? data.cart : []);
+    setFavs(Array.isArray(data.favorites) ? data.favorites : []);
+    setFollowedShops(Array.isArray(data.followedShops) ? data.followedShops : []);
+    setOrders(Array.isArray(data.orders) ? data.orders : []);
+    setProductReviews([]);
+    setReferralTransactions(Array.isArray(data.referralTransactions) ? data.referralTransactions : []);
+    setOrderReports(Array.isArray(data.orderReports) ? data.orderReports : []);
+    setSettings(data.settings || { notifications: true, promotions: true });
+    setNotifs(notifications);
+    setSv((current) => ({
+      ...current,
+      shop: shops[0] || null,
+      shops,
+      activeShopId: shops[0]?.id || null,
+      products: Array.isArray(data.products) ? data.products : [],
+      ads: Array.isArray(data.ads) ? data.ads : [],
+      sellerCodes: Array.isArray(data.sellerCodes) ? data.sellerCodes : [],
+      withdrawals: Array.isArray(data.withdrawals) ? data.withdrawals : [],
+      withdrawalAccounts: Array.isArray(data.withdrawalAccounts) ? data.withdrawalAccounts : [],
+    }));
+  };
   const showActionToast = (toast) => {
     const dialog = { kind: 'result', ...toast };
     if (isRepeatedActionResult(dialog)) return;
@@ -127,6 +161,37 @@ export function CartProvider({ children }) {
       unregister();
       if (toastTimer.current) clearTimeout(toastTimer.current);
     };
+  }, []);
+  useEffect(() => {
+    let active = true;
+    const initializeBackend = async () => {
+      try {
+        const [health, publicCatalog] = await Promise.all([
+          tekoApi('/health', { auth: false }),
+          tekoApi('/v1/catalog', { auth: false }),
+        ]);
+        if (!health.ok || health.database !== 'connected') throw new Error('API_DATABASE_UNAVAILABLE');
+        if (!active) return;
+        setCatalog({
+          shops: Array.isArray(publicCatalog.shops) ? publicCatalog.shops : [],
+          products: Array.isArray(publicCatalog.products) ? publicCatalog.products : [],
+          ads: Array.isArray(publicCatalog.ads) ? publicCatalog.ads : [],
+        });
+        setApiStatus('connected');
+      } catch {
+        if (active) setApiStatus('unavailable');
+      }
+
+      try {
+        await tekoApi('/v1/auth/me');
+        const bootstrap = await tekoApi('/v1/bootstrap');
+        if (active) hydrateFromBackend(bootstrap);
+      } catch (error) {
+        if (error.status === 401) await clearApiSessionToken().catch(() => {});
+      }
+    };
+    void initializeBackend();
+    return () => { active = false; };
   }, []);
   // Les réglages masquent les notifications du centre, pas le retour nécessaire à une action.
   const notify = (t, m, icon = 'notifications-outline', category = 'general', tone = 'success') => {

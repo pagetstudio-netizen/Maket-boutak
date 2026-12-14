@@ -9,10 +9,10 @@ export const modules: ModuleMap = {
   "./components/mockups/seller-dashboard-cleanup/SellerDashboardClean.tsx": () => import("../components/mockups/seller-dashboard-cleanup/SellerDashboardClean.tsx"),
   "./components/mockups/seller-shop-wizard/Current.tsx": () => import("../components/mockups/seller-shop-wizard/Current.tsx"),
   "./components/mockups/seller-shop-wizard/ShopCreationWizard.tsx": () => import("../components/mockups/seller-shop-wizard/ShopCreationWizard.tsx"),
-  "./components/mockups/shop-profile/Current.tsx": () => import("../components/mockups/shop-profile/Current.tsx"),
-  "./components/mockups/shop-profile/SellerProfileImproved.tsx": () => import("../components/mockups/shop-profile/SellerProfileImproved.tsx"),
   "./components/mockups/seller-space-aesthetic/Current.tsx": () => import("../components/mockups/seller-space-aesthetic/Current.tsx"),
   "./components/mockups/seller-space-aesthetic/SellerSpacePolished.tsx": () => import("../components/mockups/seller-space-aesthetic/SellerSpacePolished.tsx"),
+  "./components/mockups/shop-profile/Current.tsx": () => import("../components/mockups/shop-profile/Current.tsx"),
+  "./components/mockups/shop-profile/SellerProfileImproved.tsx": () => import("../components/mockups/shop-profile/SellerProfileImproved.tsx"),
   "./components/mockups/teko-settings/Current.tsx": () => import("../components/mockups/teko-settings/Current.tsx"),
   "./components/mockups/teko-settings/SettingsFlow.tsx": () => import("../components/mockups/teko-settings/SettingsFlow.tsx")
 };
