@@ -27,3 +27,4 @@
 - [Notifications before backend](notifications-before-backend.md) — keep local alerts honest; remote delivery and review decisions require backend events.
 - [Startup splash loading](startup-splash-loading.md) — progress should reflect image preloading and finish before the app opens, not run as a timer-only animation.
 - [Customer payment history](customer-payment-history.md) — show only the signed-in customer’s order payments, with TekoMarket-prefixed references and shareable transaction details.
+- [Supabase direct PostgreSQL backend](supabase-direct-postgres.md) — use a Plesk Node API and server-only database URL; do not use Supabase Auth or local-only persistence.
