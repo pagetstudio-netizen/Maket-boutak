@@ -272,10 +272,6 @@ export function SettingsScreen({ navigation }) {
             onPress={signOut}
           />}
         </View>
-        <View style={s.localNotice}>
-          <Ionicons name="information-circle-outline" size={18} color={colors.forest} />
-          <Text style={s.localNoticeText}>Les préférences et modifications de compte sont conservées dans l’application pendant cette session.</Text>
-        </View>
       </ScrollView>
     </View>
   );
@@ -463,7 +459,6 @@ export function ProfileEditScreen({ navigation }) {
       <TextInput style={s.formInput} value={email} onChangeText={(value) => updateField(setEmail, value)} placeholder="nom@exemple.com" placeholderTextColor={colors.muted} keyboardType="email-address" autoCapitalize="none" />
     </View>
     {!!error && <Text style={s.formError} accessibilityRole="alert">{error}</Text>}
-    <View style={s.localNotice}><Ionicons name="information-circle-outline" size={19} color={colors.forest} /><Text style={s.localNoticeText}>Ces changements sont disponibles dans cette session et ne sont pas encore synchronisés en ligne.</Text></View>
     {success ? <Btn light t="Terminer" icon="chevron-back" onPress={() => goBackOrNavigate(navigation, 'Client')} /> : <Btn t="Enregistrer les modifications" icon="checkmark" onPress={save} />}
   </ScrollView>;
 }
@@ -475,7 +470,7 @@ const termsSections = [
   { title: '4. Commandes et livraison', body: 'Les étapes et les délais de livraison doivent être indiqués avant la commande et peuvent varier selon la zone. Suivez les mises à jour de la commande et contactez l’assistance en cas de retard, de produit manquant ou de désaccord avec la boutique.' },
   { title: '5. Paiement et versement vendeur', body: 'Le fonctionnement prévu par TEKO est que le montant payé reste en attente sur le solde virtuel de la plateforme jusqu’à la confirmation de réception par le client. Après confirmation, le montant devient disponible au vendeur selon les règles de retrait qui seront publiées. TEKO pourra envoyer des rappels si le client oublie de confirmer; aucun versement automatique ne doit remplacer cette confirmation. Le traitement réel des paiements, des remboursements et des retraits n’est pas encore activé dans cette version.' },
   { title: '6. Colis non reçu, retour ou réclamation', body: 'Ne confirmez pas la réception si vous n’avez pas reçu votre colis. Contactez l’assistance avec votre numéro de commande pour demander un examen de la situation. Les délais, motifs et modalités définitifs de retour et de remboursement doivent être précisés avant l’activation des paiements réels.' },
-  { title: '7. Compte, données et sécurité', body: 'Utilisez des informations exactes et protégez l’accès à votre compte. La synchronisation sécurisée des comptes et le contrôle réel des pièces d’identité ne sont pas encore activés. N’envoyez pas de document d’identité tant que la procédure sécurisée de vérification n’est pas disponible.' },
+  { title: '7. Compte, données et sécurité', body: 'Utilisez des informations exactes et protégez l’accès à votre compte. Transmettez vos justificatifs uniquement depuis le formulaire officiel de vérification de l’espace vendeur. En cas de problème avec ce formulaire, contactez l’assistance TEKO.' },
   { title: '8. Éditeur et réclamations', body: 'L’identité juridique de l’éditeur, son adresse, ses coordonnées officielles et les modalités de réclamation doivent être ajoutées et validées avant la mise en service publique de ces conditions.' },
 ];
 const aboutSections = [

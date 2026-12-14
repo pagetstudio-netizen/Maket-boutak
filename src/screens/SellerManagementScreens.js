@@ -223,9 +223,6 @@ export function SellerPersonalInfoScreen({ navigation }) {
           <SellerField label="Numéro de téléphone *" placeholder="+228…" value={phone} onChangeText={(value) => setField(setPhone, value)} keyboardType="phone-pad" />
           <SellerField label="Adresse e-mail (facultative)" placeholder="nom@exemple.tg" value={email} onChangeText={(value) => setField(setEmail, value)} keyboardType="email-address" autoCapitalize="none" />
           {!!error && <Text style={s.error} accessibilityRole="alert">{error}</Text>}
-          <SellerNotice title="Enregistrement local">
-            Les modifications sont conservées dans l’application pendant cette session; elles ne sont pas encore synchronisées avec un serveur.
-          </SellerNotice>
           <Btn t="Enregistrer les informations" icon="checkmark" tone="blue" onPress={save} />
         </>
       )}
@@ -243,10 +240,15 @@ export function SellerShopDetailsScreen({ navigation }) {
   const lastShareStartedAt = useRef(0);
   const [sharing, setSharing] = useState(false);
 
-  const saveSocial = () => {
+  const saveSocial = async () => {
     if (!shop) return;
-    updateShop({ social: Object.fromEntries(Object.entries(social).map(([key, value]) => [key, value.trim()])) });
-    setMessage('Liens enregistrés dans cette session.');
+    const saved = await updateShop({ social: Object.fromEntries(Object.entries(social).map(([key, value]) => [key, value.trim()])) });
+    if (!saved) {
+      setError('Le serveur n’a pas pu enregistrer les liens.');
+      setMessage('');
+      return;
+    }
+    setMessage('Liens enregistrés sur le serveur.');
     setError('');
   };
 
@@ -337,7 +339,7 @@ export function SellerShopDetailsScreen({ navigation }) {
             </Pressable>
           </View>
           <SellerNotice title="Lien provisoire">
-            Le lien utilise l’adresse actuelle de l’application. Le domaine public sera défini plus tard; les données de boutique restent locales à cette session.
+            Le lien utilise l’adresse actuelle de l’application. Le domaine public sera défini plus tard.
           </SellerNotice>
           <Btn t={sharing ? 'Préparation en cours…' : 'Copier ou partager le lien'} icon="share-outline" tone="orange" onPress={shareLink} />
         </>

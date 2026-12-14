@@ -194,7 +194,7 @@ export function SellerWithdrawal({ navigation, route }) {
         <Text style={s.submitButtonText}>Demander le retrait</Text>
         <Ionicons name="arrow-forward" size={18} color={colors.white} />
       </Pressable>
-      <Text style={s.localNote}>La demande est enregistrée dans cette session. Aucun transfert réel n’est encore connecté.</Text>
+      <Text style={s.manualNote}>Les demandes sont enregistrées sur le serveur et traitées manuellement. Aucun transfert automatique n’est connecté.</Text>
 
       <SellerSectionTitle>Demandes récentes</SellerSectionTitle>
       {withdrawals.slice(0, 4).map((withdrawal) => {
@@ -495,7 +495,7 @@ const s = StyleSheet.create({
   submitButton: { minHeight: 51, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 16, backgroundColor: colors.forest },
   submitButtonDisabled: { opacity: 0.48 },
   submitButtonText: { color: colors.white, fontSize: 13, fontWeight: '900' },
-  localNote: { color: colors.muted, fontSize: 10, lineHeight: 15, textAlign: 'center', paddingHorizontal: 8 },
+  manualNote: { color: colors.muted, fontSize: 10, lineHeight: 15, textAlign: 'center', paddingHorizontal: 8 },
   historyRow: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 14, backgroundColor: colors.white, borderWidth: 1, borderColor: '#E9ECEA' },
   historyCopy: { flex: 1, gap: 3 },
   historyAmount: { color: colors.forest, fontSize: 12, fontWeight: '900' },

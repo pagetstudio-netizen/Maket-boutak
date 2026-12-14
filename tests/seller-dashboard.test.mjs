@@ -8,6 +8,7 @@ const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 const dashboard = read('../src/screens/SellerScreen.js');
 const shared = read('../src/screens/SellerShared.js');
 const shopForm = read('../src/screens/SellerShopScreen.js');
+const sellerManagement = read('../src/screens/SellerManagementScreens.js');
 const cart = read('../src/cart.js');
 const coupons = read('../src/coupons.js');
 const finance = read('../src/screens/SellerFinanceScreens.js');
@@ -58,14 +59,26 @@ test('seller dashboard follows reference card layout with French labels and bran
 
 test('onboarding starts with identity verification, shop creation, and the first product', () => {
   const onboarding = dashboard.match(/const onboardingSteps = \[([\s\S]*?)\n  \];/)?.[1] || '';
-  assert.match(onboarding, /label: 'Vérifier votre identité'.*route: 'SellerKyc'/);
-  assert.match(onboarding, /label: 'Créer votre boutique'.*route: 'SellerShop'/);
-  assert.match(onboarding, /label: 'Ajouter un premier produit'.*route: 'SellerProducts'/);
+  assert.deepEqual(
+    [...onboarding.matchAll(/label: '([^']+)'/g)].map((match) => match[1]),
+    ['Vérifier votre identité', 'Créer votre boutique', 'Ajouter un premier produit'],
+  );
+  assert.match(onboarding, /route: 'SellerKyc'/);
+  assert.match(onboarding, /route: 'SellerShop'/);
+  assert.match(onboarding, /route: 'SellerProducts'/);
   assert.doesNotMatch(onboarding, /localisation|code de réduction/i);
   assert.equal((onboarding.match(/\{ label:/g) || []).length, 3);
-  assert.match(dashboard, /Ajouter une localisation/);
+  assert.doesNotMatch(dashboard, /Ajouter une localisation|Créer un code de réduction/);
+  assert.match(sellerManagement, /Gérer les lieux de la boutique/);
   assert.match(read('../src/screens/SellerCodesScreen.js'), /code de réduction/);
   assert.match(dashboard, /completedSteps < onboardingSteps\.length/);
+});
+
+test('server-backed seller and profile screens no longer claim data is only local', () => {
+  const profile = read('../src/screens/InfoScreens.js');
+  assert.doesNotMatch(sellerManagement, /Enregistrement local|conservées dans l’application pendant cette session|données de boutique restent locales/);
+  assert.doesNotMatch(profile, /disponibles dans cette session et ne sont pas encore synchronisés/);
+  assert.match(sellerManagement, /Liens enregistrés sur le serveur/);
 });
 
 test('seller dashboard omits the two shop-status cards', () => {

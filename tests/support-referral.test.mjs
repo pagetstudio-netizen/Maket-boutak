@@ -11,7 +11,7 @@ test('help center shows referral rules, code setup, wallet conversion, and withd
   assert.match(support, /code de parrainage est ajouté automatiquement/);
   assert.match(support, /Ouvrez directement le Wallet TEKO/);
   assert.match(support, /75 Teko coins en 105 FCFA/);
-  assert.match(support, /aucun transfert réel d’argent n’est encore connecté/);
+  assert.match(support, /aucun transfert automatique d’argent n’est connecté/);
   assert.match(support, /Où consulter mes gains et mes invitations/);
 });
 

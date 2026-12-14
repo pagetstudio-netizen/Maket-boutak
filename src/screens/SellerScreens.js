@@ -34,7 +34,7 @@ export function SellerKyc({ navigation, route }) {
   const { hasVerifiedKyc, user, getSellerKyc, submitSellerKyc } = useCart();
   const fromRegistration = route?.params?.entry === 'signup';
   const [submission, setSubmission] = useState(null);
-  const [statusLoading, setStatusLoading] = useState(true);
+  const [statusLoading, setStatusLoading] = useState(false);
   const [statusError, setStatusError] = useState('');
   const [documentType, setDocumentType] = useState('national_id');
   const [fullName, setFullName] = useState(user?.name || user?.fullName || '');
@@ -68,9 +68,6 @@ export function SellerKyc({ navigation, route }) {
       setStatusLoading(false);
     }
   };
-  useEffect(() => {
-    refreshSubmission();
-  }, []);
   useEffect(() => {
     if (user?.name) setFullName((current) => current || user.name);
     if (user?.phone) setPhone((current) => current || user.phone);
@@ -192,15 +189,6 @@ export function SellerKyc({ navigation, route }) {
                 ? 'Consultez le retour de l’équipe TEKO puis envoyez un dossier corrigé.'
                 : 'Pour protéger les vendeurs et les acheteurs, TEKO vérifie l’identité du vendeur avant toute publication.'}
         </Text>
-        {!verified && !pending && (
-          <View style={k.notice}>
-            <View style={k.noticeIcon}><Ionicons name="lock-closed-outline" size={20} color={colors.forest} /></View>
-            <View style={k.noticeCopy}>
-              <Text style={k.noticeTitle}>Vos justificatifs restent privés</Text>
-              <Text style={k.noticeText}>Ils sont transmis à l’API et conservés hors du dossier public. Le numéro de pièce n’est pas conservé en clair; seule une empreinte protégée sert à repérer les doublons.</Text>
-            </View>
-          </View>
-        )}
         {statusLoading && (
           <View style={k.loadingCard}><ActivityIndicator color={colors.forest} /><Text style={k.statusText}>Vérification du statut…</Text></View>
         )}
@@ -231,6 +219,11 @@ export function SellerKyc({ navigation, route }) {
         )}
         {!verified && !pending && !statusLoading && !statusError && (
           <View style={k.form}>
+            {(user?.kycStatus === 'pending' || user?.kycStatus === 'rejected') && (
+              <Pressable onPress={refreshSubmission} style={k.statusRefreshButton} accessibilityRole="button">
+                <Text style={k.statusRefreshText}>Actualiser le statut de mon dossier</Text>
+              </Pressable>
+            )}
             <Text style={k.sectionTitle}>Vos informations</Text>
             <In label="Nom complet *" placeholder="Comme indiqué sur la pièce" value={fullName} onChangeText={setFullName} autoCapitalize="words" maxLength={120} />
             <View style={k.field}>
@@ -405,9 +398,9 @@ export function SellerCert({ navigation }) {
           <View style={[s.card, { backgroundColor: colors.softGreen, borderColor: '#D5E8C8' }]}>
             <Ionicons name="document-text-outline" size={25} color={colors.forest} />
             <View style={{ flex: 1, gap: 4 }}>
-              <Text style={{ fontWeight: '800', color: colors.forest }}>Demande préparée dans cette session</Text>
+              <Text style={{ fontWeight: '800', color: colors.forest }}>Demande préparée</Text>
               <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 17 }}>
-                Elle n’a pas été transmise à TEKO. Aucun service de dépôt ou d’examen administrateur n’est connecté.
+                Elle est enregistrée sur votre boutique, mais n’a pas été transmise à TEKO pour examen.
               </Text>
             </View>
           </View>
@@ -438,8 +431,8 @@ export function SellerCert({ navigation }) {
               </View>
             </View>
           ))}
-          <SellerNotice title="Une préparation locale uniquement" tone="warning">
-            Même lorsque les conditions sont remplies, la demande sera enregistrée uniquement dans cette session. Elle ne sera pas envoyée à TEKO et ne déclenchera aucun examen. Aucun document d’identité ne vous sera demandé ici.
+          <SellerNotice title="Préparation de la demande" tone="warning">
+            La préparation sera enregistrée sur votre boutique, mais ne sera pas transmise à TEKO pour examen.
           </SellerNotice>
           <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 18 }}>
             Le tarif et les modalités de paiement seront définis ultérieurement.
@@ -490,12 +483,10 @@ const k = StyleSheet.create({
   illustration: { width: '100%', height: 165, maxWidth: 240, marginTop: 3 },
   title: { color: colors.black, fontSize: 25, lineHeight: 31, fontWeight: '900', textAlign: 'center', marginTop: 3 },
   subtitle: { color: '#62696A', fontSize: 15, lineHeight: 23, fontWeight: '600', textAlign: 'center', marginTop: 13 },
-  notice: { width: '100%', flexDirection: 'row', alignItems: 'flex-start', gap: 11, padding: 14, marginTop: 20, borderRadius: 18, borderWidth: 1, borderColor: '#E4DED5', backgroundColor: 'rgba(255,255,255,0.72)' },
-  noticeIcon: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 13, backgroundColor: '#E8F1E9' },
-  noticeCopy: { flex: 1, gap: 4 },
-  noticeTitle: { color: colors.forest, fontSize: 13, fontWeight: '900' },
   noticeText: { color: '#62696A', fontSize: 11, lineHeight: 17 },
   form: { width: '100%', gap: 13, marginTop: 20 },
+  statusRefreshButton: { alignSelf: 'flex-start', paddingVertical: 5 },
+  statusRefreshText: { color: colors.forest, fontSize: 12, fontWeight: '800' },
   sectionTitle: { color: colors.forest, fontSize: 16, fontWeight: '900', marginTop: 3 },
   field: { gap: 7 },
   choiceRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },

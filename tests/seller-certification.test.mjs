@@ -17,7 +17,7 @@ test('certification request requires a shop, three products, and approved KYC', 
   }), false);
 });
 
-test('certification screen prepares a local request without payment or false approval', async () => {
+test('certification screen stores a preparation without payment or false approval', async () => {
   const [screens, shopScreen, shopDetails, cart] = await Promise.all([
     readFile(new URL('../src/screens/SellerScreens.js', import.meta.url), 'utf8'),
     readFile(new URL('../src/screens/SellerShopScreen.js', import.meta.url), 'utf8'),
@@ -28,8 +28,8 @@ test('certification screen prepares a local request without payment or false app
   assert.match(shopScreen, /t="Demander la certification".*navigation\.navigate\('Certification'\)/);
   assert.match(screens, /status: 'prepared_locally'/);
   assert.match(screens, /disabled={!canPrepare}/);
-  assert.match(screens, /Elle n’a pas été transmise à TEKO/);
-  assert.match(screens, /Aucun document d’identité ne vous sera demandé ici/);
+  assert.match(screens, /Elle est enregistrée sur votre boutique, mais n’a pas été transmise à TEKO pour examen/);
+  assert.match(screens, /La préparation sera enregistrée sur votre boutique, mais ne sera pas transmise à TEKO pour examen/);
   assert.match(screens, /Le tarif et les modalités de paiement seront définis ultérieurement/);
   assert.match(screens, /Le tarif et les modalités de paiement seront définis ultérieurement/);
   assert.doesNotMatch(screens, /Payer 5 000 FCFA|5 000 FCFA \/ mois|subscribeCert|cancelCert/);

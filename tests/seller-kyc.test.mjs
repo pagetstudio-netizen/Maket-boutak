@@ -3,6 +3,13 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { canPublishSellerProduct, canPublishSellerShop } from '../src/sellerKyc.mjs';
 
+test('opening KYC does not contact the status endpoint before a user action', async () => {
+  const screens = await readFile(new URL('../src/screens/SellerScreens.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(screens, /useEffect\(\(\) => \{\s*refreshSubmission\(\)/);
+  assert.match(screens, /Actualiser le statut de mon dossier/);
+  assert.match(screens, /Impossible de vérifier votre dossier auprès du serveur/);
+});
+
 test('a seller shop stays private until the account has an actual KYC approval', () => {
   const shop = { id: 'shop-1', status: 'draft' };
   assert.equal(canPublishSellerShop(shop, false), false);
@@ -34,6 +41,7 @@ test('new seller registration opens the KYC submission page with a draft escape 
   assert.match(screens, /Numéro de téléphone/);
   assert.match(screens, /Adresse complète/);
   assert.match(screens, /selfieWithDocument/);
+  assert.doesNotMatch(screens, /Vos justificatifs restent privés|Ils sont transmis à l’API/);
   assert.match(screens, /Seul un administrateur TEKO peut approuver le dossier/);
 });
 

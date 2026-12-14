@@ -91,7 +91,7 @@ export function SellerCodes({ navigation }) {
   return (
     <SellerPage navigation={navigation} active="more">
       <SellerNotice title="Codes de réduction">
-        Activez un code pour l’afficher uniquement sur les produits concernés et le proposer au paiement. Les réglages restent locaux à cette session.
+        Les codes sont enregistrés sur le serveur. Leur activation nécessite la validation de l’équipe TEKO.
       </SellerNotice>
 
       <SellerSectionTitle>{editingId ? 'Modifier le code' : 'Créer un code'}</SellerSectionTitle>
