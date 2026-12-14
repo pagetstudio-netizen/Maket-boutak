@@ -76,7 +76,7 @@ export function CartProvider({ children }) {
     withdrawalAccounts: [],
   });
   // Seul le statut confirmé par l’administrateur et renvoyé par l’API peut valider le KYC.
-  const hasVerifiedKyc = sv.shop?.kycStatus === 'approved';
+  const hasVerifiedKyc = user?.kycStatus === 'approved' || sv.shop?.kycStatus === 'approved';
   const updSv = (p) => setSv((s) => ({ ...s, ...p }));
   const hydrateFromBackend = (data) => {
     const shops = Array.isArray(data.shops) ? data.shops : [];
@@ -276,6 +276,27 @@ export function CartProvider({ children }) {
         'error',
       );
       return false;
+    }
+  };
+  const getSellerKyc = async () => {
+    const response = await tekoApi('/v1/seller/kyc');
+    const submission = response.submission || null;
+    if (submission?.status === 'approved') {
+      setUser((current) => current ? { ...current, kycStatus: 'approved' } : current);
+    }
+    return submission;
+  };
+  const submitSellerKyc = async (submission) => {
+    try {
+      const response = await tekoApi('/v1/seller/kyc', {
+        method: 'POST',
+        body: submission,
+        timeoutMs: 60_000,
+      });
+      setUser((current) => current ? { ...current, kycStatus: response.submission?.status || 'pending' } : current);
+      return { ok: true, submission: response.submission };
+    } catch (error) {
+      return { ok: false, code: error.code || 'API_ERROR' };
     }
   };
   const checkReferralCode = (value) => {
@@ -1188,7 +1209,7 @@ export function CartProvider({ children }) {
       return false;
     }
   };
-  const value = { items, favs, followedShops, orders, productReviews, referralTransactions, orderReports, submitOrderReport, confirmReceipt, addProductReview, user, catalog, apiStatus, add, setQty, remove, toggleFav, toggleFollowShop, total, count, login, loginGoogle, register, resetPass, changePassword, logout, updateProfile, checkReferralCode, ensureReferralCode, updateReferralCode, convertReferralCoins, requestReferralWithdrawal, settings, updateSettings, placeOrder, updateOrder, transitionSellerOrder, cancelSellerOrder, sv, hasVerifiedKyc, notifs, notify, notifySellerReview, showActionFeedback, showActionModal, saveShop, updateShop, publishShop, publishProduct, unpublishProduct, selectShop, saveWithdrawalAccount, addWithdrawal, addProduct, updateProduct, deleteProduct, promote, stopAd, addCode, updateCode, removeCode };
+  const value = { items, favs, followedShops, orders, productReviews, referralTransactions, orderReports, submitOrderReport, confirmReceipt, addProductReview, user, catalog, apiStatus, add, setQty, remove, toggleFav, toggleFollowShop, total, count, login, loginGoogle, register, resetPass, changePassword, logout, updateProfile, getSellerKyc, submitSellerKyc, checkReferralCode, ensureReferralCode, updateReferralCode, convertReferralCoins, requestReferralWithdrawal, settings, updateSettings, placeOrder, updateOrder, transitionSellerOrder, cancelSellerOrder, sv, hasVerifiedKyc, notifs, notify, notifySellerReview, showActionFeedback, showActionModal, saveShop, updateShop, publishShop, publishProduct, unpublishProduct, selectShop, saveWithdrawalAccount, addWithdrawal, addProduct, updateProduct, deleteProduct, promote, stopAd, addCode, updateCode, removeCode };
   return (
     <Ctx.Provider value={value}>
       <View style={{ flex: 1 }}>

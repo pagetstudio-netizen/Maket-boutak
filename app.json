@@ -28,7 +28,7 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "TEKO utilise vos photos pour ajouter des images à vos produits.",
+          "photosPermission": "TEKO utilise vos photos pour ajouter des images à vos produits et soumettre les justificatifs de vérification du compte vendeur.",
           "cameraPermission": false,
           "microphonePermission": false
         }

@@ -17,6 +17,7 @@ import SponsoredShopsSection from '../components/SponsoredShopsSection';
 import SponsoredProductsSection from '../components/SponsoredProductsSection';
 import AccountAvatarButton from '../components/AccountAvatarButton';
 import { useClientTabScroll } from '../clientTabScroll';
+import { customerActionRequiresAuth } from '../customerAccess.mjs';
 
 export default function HomeScreen({ navigation }) {
   const { user, followedShops, productReviews, catalog } = useCart();
@@ -64,14 +65,22 @@ export default function HomeScreen({ navigation }) {
     setMenuOpen(false);
     navigation.getParent()?.navigate(screen, params);
   };
+  const runAuthenticatedMenuAction = (action, callback) => {
+    setMenuOpen(false);
+    if (customerActionRequiresAuth(action, Boolean(user?.id))) {
+      navigation.getParent()?.navigate('Login');
+      return;
+    }
+    callback();
+  };
   const goToAccount = () => user ? navigation.navigate('Profil') : goRoot('Login');
   const menuItems = [
     ['grid-outline', 'Explorer les catégories', () => { setMenuOpen(false); go({}); }],
     ['options-outline', 'Filtres de produits', () => { setMenuOpen(false); go({ q, filter: true }); }],
-    ['heart-outline', 'Mes favoris', () => goRoot('Favoris')],
-    ['receipt-outline', 'Mes commandes', () => { setMenuOpen(false); navigation.navigate('Commandes'); }],
-    ['cart-outline', 'Mon panier', () => { setMenuOpen(false); navigation.getParent()?.navigate('Cart'); }],
-    ['share-social-outline', 'Inviter des amis', () => goRoot('ReferralWallet')],
+    ['heart-outline', 'Mes favoris', () => runAuthenticatedMenuAction('favorites', () => navigation.getParent()?.navigate('Favoris'))],
+    ['receipt-outline', 'Mes commandes', () => runAuthenticatedMenuAction('orders', () => navigation.navigate('Commandes'))],
+    ['cart-outline', 'Mon panier', () => runAuthenticatedMenuAction('cart', () => navigation.getParent()?.navigate('Cart'))],
+    ['share-social-outline', 'Inviter des amis', () => runAuthenticatedMenuAction('referrals', () => navigation.getParent()?.navigate('ReferralWallet'))],
     ['help-circle-outline', 'Assistance', () => goRoot('Support')],
   ];
   const H = ({ t, onPress }) => (

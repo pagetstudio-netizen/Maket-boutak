@@ -12,6 +12,7 @@ import { colors } from './src/theme';
 import { BackButton } from './src/components/BackButton';
 import NetworkBoundary from './src/components/NetworkBoundary';
 import { getAuthStartRoute } from './src/authStartRoute.mjs';
+import { customerActionRequiresAuth } from './src/customerAccess.mjs';
 import { ClientTabScrollProvider } from './src/clientTabScroll';
 import ClientTabBar from './src/ClientTabBar';
 import { startupImageSources } from './src/startupImages';
@@ -44,6 +45,7 @@ const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
 
 function ClientTabs() {
+  const { user } = useCart();
   const insets = useSafeAreaInsets();
   const [scrolling, setScrolling] = useState(false);
   const scrollEndTimer = useRef(null);
@@ -54,6 +56,13 @@ function ClientTabs() {
   }, []);
   useEffect(() => () => clearTimeout(scrollEndTimer.current), []);
   const contentUnderSystemBar = { sceneStyle: { paddingBottom: 0 } };
+  const requireAuthentication = (action) => ({ navigation }) => ({
+    tabPress: (event) => {
+      if (!customerActionRequiresAuth(action, Boolean(user?.id))) return;
+      event.preventDefault();
+      navigation.getParent()?.navigate('Login');
+    },
+  });
   return (
     <ClientTabScrollProvider value={reportScroll}>
       <Tab.Navigator
@@ -72,8 +81,8 @@ function ClientTabs() {
       >
       <Tab.Screen name="Accueil" component={HomeScreen} options={contentUnderSystemBar} />
       <Tab.Screen name="Market" component={MarketScreen} options={contentUnderSystemBar} />
-      <Tab.Screen name="Commandes" component={OrdersScreen} />
-      <Tab.Screen name="Profil" component={ProfileScreen} options={contentUnderSystemBar} />
+      <Tab.Screen name="Commandes" component={OrdersScreen} listeners={requireAuthentication('orders')} />
+      <Tab.Screen name="Profil" component={ProfileScreen} options={contentUnderSystemBar} listeners={requireAuthentication('profile')} />
       </Tab.Navigator>
     </ClientTabScrollProvider>
   );

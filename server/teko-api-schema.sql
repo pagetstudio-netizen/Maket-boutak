@@ -1,4 +1,4 @@
--- TEKO API schema v1. Additive only; no existing data is dropped or rewritten.
+-- TEKO API schema v3. Additive only; no existing data is dropped or rewritten.
 
 CREATE TABLE IF NOT EXISTS teko_schema_migrations (
   version integer PRIMARY KEY,
@@ -274,6 +274,58 @@ CREATE TABLE IF NOT EXISTS teko_media_assets (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
+CREATE TABLE IF NOT EXISTS teko_seller_kyc_submissions (
+  id text PRIMARY KEY,
+  owner_id text NOT NULL REFERENCES teko_users(id) ON DELETE CASCADE,
+  document_type text NOT NULL CHECK (document_type IN ('national_id', 'passport', 'voter_card')),
+  document_number_hmac text NOT NULL,
+  full_name text NOT NULL,
+  phone text NOT NULL,
+  address text NOT NULL,
+  status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
+  consent_at timestamptz NOT NULL,
+  consent_version text NOT NULL,
+  review_note text,
+  reviewed_by text REFERENCES teko_users(id) ON DELETE SET NULL,
+  reviewed_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS teko_seller_kyc_active_document_uq
+  ON teko_seller_kyc_submissions (document_number_hmac)
+  WHERE status IN ('pending', 'approved');
+CREATE UNIQUE INDEX IF NOT EXISTS teko_seller_kyc_active_owner_uq
+  ON teko_seller_kyc_submissions (owner_id)
+  WHERE status IN ('pending', 'approved');
+CREATE INDEX IF NOT EXISTS teko_seller_kyc_review_queue_idx
+  ON teko_seller_kyc_submissions (status, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS teko_seller_kyc_fingerprints (
+  document_number_hmac text PRIMARY KEY,
+  owner_id text REFERENCES teko_users(id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS teko_seller_kyc_fingerprints_owner_idx
+  ON teko_seller_kyc_fingerprints (owner_id);
+
+CREATE TABLE IF NOT EXISTS teko_seller_kyc_files (
+  id text PRIMARY KEY,
+  submission_id text NOT NULL REFERENCES teko_seller_kyc_submissions(id) ON DELETE CASCADE,
+  owner_id text NOT NULL REFERENCES teko_users(id) ON DELETE CASCADE,
+  file_kind text NOT NULL CHECK (file_kind IN ('documentFront', 'documentBack', 'selfieWithDocument')),
+  storage_key text NOT NULL UNIQUE,
+  mime_type text NOT NULL CHECK (mime_type IN ('image/jpeg', 'image/png', 'image/webp')),
+  byte_size bigint NOT NULL CHECK (byte_size > 0),
+  deleted_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (submission_id, file_kind)
+);
+CREATE INDEX IF NOT EXISTS teko_seller_kyc_files_submission_idx
+  ON teko_seller_kyc_files (submission_id, file_kind);
+ALTER TABLE teko_seller_kyc_files ADD COLUMN IF NOT EXISTS deleted_at timestamptz;
+CREATE INDEX IF NOT EXISTS teko_seller_kyc_files_retention_idx
+  ON teko_seller_kyc_files (deleted_at, submission_id);
+
 CREATE TABLE IF NOT EXISTS teko_tracking_sessions (
   id text PRIMARY KEY,
   order_id text NOT NULL REFERENCES teko_orders(id) ON DELETE CASCADE,
@@ -320,5 +372,8 @@ ALTER TABLE teko_referral_transactions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE teko_seller_codes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE teko_ads ENABLE ROW LEVEL SECURITY;
 ALTER TABLE teko_media_assets ENABLE ROW LEVEL SECURITY;
+ALTER TABLE teko_seller_kyc_submissions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE teko_seller_kyc_fingerprints ENABLE ROW LEVEL SECURITY;
+ALTER TABLE teko_seller_kyc_files ENABLE ROW LEVEL SECURITY;
 ALTER TABLE teko_tracking_sessions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE teko_audit_events ENABLE ROW LEVEL SECURITY;

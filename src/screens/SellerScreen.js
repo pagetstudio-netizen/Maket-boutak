@@ -24,20 +24,17 @@ export default function SellerScreen({ navigation }) {
   const mine = getShopProducts(sv.products, shop?.id, shopCount);
   const productIds = new Set(mine.map((product) => String(product.id)));
   const sellerOrders = getSellerOrders(orders, productIds);
-  const sellerCodes = getShopRecords(sv.sellerCodes, shop?.id, shopCount);
   const withdrawals = getShopRecords(sv.withdrawals, shop?.id, shopCount);
   const wallet = useMemo(
     () => getSellerWalletSummary(sellerOrders, withdrawals),
     [sellerOrders, withdrawals, balanceRefresh],
   );
   const todaySales = getSellerDailySales(sellerOrders);
-  const locations = Array.isArray(shop?.locations) ? shop.locations : [];
   const shopReference = String(shop?.reference || shop?.id || '');
   const onboardingSteps = [
+    { label: 'Vérifier votre identité', done: hasVerifiedKyc, route: 'SellerKyc', icon: 'shield-checkmark-outline' },
     { label: 'Créer votre boutique', done: Boolean(shop), route: 'SellerShop', icon: 'storefront-outline' },
-    { label: 'Ajouter une localisation', done: locations.length > 0, route: 'SellerLocations', icon: 'location-outline' },
     { label: 'Ajouter un premier produit', done: mine.length > 0, route: 'SellerProducts', icon: 'cube-outline' },
-    { label: 'Créer un code de réduction', done: sellerCodes.length > 0, route: 'SellerCodes', icon: 'pricetag-outline' },
   ];
   const completedSteps = onboardingSteps.filter((step) => step.done).length;
   const showOnboarding = completedSteps < onboardingSteps.length;
@@ -178,7 +175,7 @@ export default function SellerScreen({ navigation }) {
                 key={step.label}
                 style={s.onboardingRow}
                 onPress={() => {
-                  if (!shop && step.route !== 'SellerShop') navigation.navigate('SellerShop');
+                  if (step.route === 'SellerProducts' && !shop) navigation.navigate('SellerShop');
                   else navigation.navigate(step.route);
                 }}
                 accessibilityRole="button"

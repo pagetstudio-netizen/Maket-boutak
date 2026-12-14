@@ -56,10 +56,15 @@ test('seller dashboard follows reference card layout with French labels and bran
   assert.match(shared, /style=\{\{ flex: 1, backgroundColor: pageBackground \}\}/);
 });
 
-test('onboarding contains four attainable shop tasks and hides when all are complete', () => {
+test('onboarding starts with identity verification, shop creation, and the first product', () => {
+  const onboarding = dashboard.match(/const onboardingSteps = \[([\s\S]*?)\n  \];/)?.[1] || '';
+  assert.match(onboarding, /label: 'Vérifier votre identité'.*route: 'SellerKyc'/);
+  assert.match(onboarding, /label: 'Créer votre boutique'.*route: 'SellerShop'/);
+  assert.match(onboarding, /label: 'Ajouter un premier produit'.*route: 'SellerProducts'/);
+  assert.doesNotMatch(onboarding, /localisation|code de réduction/i);
+  assert.equal((onboarding.match(/\{ label:/g) || []).length, 3);
   assert.match(dashboard, /Ajouter une localisation/);
-  assert.match(dashboard, /Ajouter un premier produit/);
-  assert.match(dashboard, /Créer un code de réduction/);
+  assert.match(read('../src/screens/SellerCodesScreen.js'), /code de réduction/);
   assert.match(dashboard, /completedSteps < onboardingSteps\.length/);
 });
 

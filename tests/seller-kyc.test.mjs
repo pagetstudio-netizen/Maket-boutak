@@ -20,7 +20,7 @@ test('a product can be public only inside an approved and public shop', () => {
   assert.equal(canPublishSellerProduct(shop, product, true), true);
 });
 
-test('new seller registration opens the KYC introduction with a draft escape route', async () => {
+test('new seller registration opens the KYC submission page with a draft escape route', async () => {
   const [auth, screens] = await Promise.all([
     readFile(new URL('../src/screens/AuthScreens.js', import.meta.url), 'utf8'),
     readFile(new URL('../src/screens/SellerScreens.js', import.meta.url), 'utf8'),
@@ -29,9 +29,12 @@ test('new seller registration opens the KYC introduction with a draft escape rou
   assert.match(auth, /routes: \[\{ name: 'SellerKyc', params: \{ entry: 'signup' \} \}\]/);
   assert.match(app, /name="SellerKyc" component=\{SellerKyc\} options=\{NH\}/);
   assert.match(screens, /kyc-verification-mascot-transparent\.png/);
-  assert.match(screens, /Ignorer pour préparer mes brouillons/);
-  assert.match(screens, /Aucun document ne sera demandé ni conservé sur cet appareil/);
-  assert.match(screens, /La vérification manuelle par l’équipe TEKO/);
+  assert.match(screens, /Préparer mes brouillons/);
+  assert.match(screens, /Numéro de la pièce/);
+  assert.match(screens, /Numéro de téléphone/);
+  assert.match(screens, /Adresse complète/);
+  assert.match(screens, /selfieWithDocument/);
+  assert.match(screens, /Seul un administrateur TEKO peut approuver le dossier/);
 });
 
 test('shop and product publishing both enforce the KYC gate', async () => {

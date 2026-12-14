@@ -81,7 +81,7 @@ test('referral attribution is accepted at signup and reward waits for receipt co
 test('invite shortcuts open the wallet directly without an intermediate invite page', () => {
   assert.match(appSource, /name="ReferralWallet" component=\{ReferralWalletScreen\}/);
   assert.doesNotMatch(appSource, /name="Invite"/);
-  assert.match(homeSource, /'Inviter des amis', \(\) => goRoot\('ReferralWallet'\)/);
+  assert.match(homeSource, /'Inviter des amis',\s*\(\) => runAuthenticatedMenuAction\('referrals',\s*\(\) => navigation\.getParent\(\)\?\.navigate\('ReferralWallet'\)\)/);
   assert.match(sellerMenuSource, /Inviter des amis', 'ReferralWallet'/);
   assert.match(sellerMenuSource, /navigation\?\.navigate\('ReferralWallet'\)/);
   assert.match(sellerToolsSource, /\['Inviter des amis', 'person-add-outline', 'ReferralWallet'\]/);

@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
-import { Image, ScrollView, View, Text, TextInput, StyleSheet } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { ActivityIndicator, Image, ScrollView, View, Text, TextInput, StyleSheet } from 'react-native';
 import { Pressable } from '../TekoPressable';
 import { Ionicons, MaterialIcons } from '@expo/vector-icons';
+import * as ImagePicker from 'expo-image-picker';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors } from '../theme';
 import { fcfa } from '../demo';
@@ -30,10 +31,23 @@ const Pay = ({ m, setM, n, setN }) => (
 );
 
 export function SellerKyc({ navigation, route }) {
-  const { hasVerifiedKyc } = useCart();
-  const verified = hasVerifiedKyc;
-  const [showPreparation, setShowPreparation] = useState(false);
+  const { hasVerifiedKyc, user, getSellerKyc, submitSellerKyc } = useCart();
   const fromRegistration = route?.params?.entry === 'signup';
+  const [submission, setSubmission] = useState(null);
+  const [statusLoading, setStatusLoading] = useState(true);
+  const [statusError, setStatusError] = useState('');
+  const [documentType, setDocumentType] = useState('national_id');
+  const [fullName, setFullName] = useState(user?.name || user?.fullName || '');
+  const [documentNumber, setDocumentNumber] = useState('');
+  const [phone, setPhone] = useState(user?.phone || '');
+  const [address, setAddress] = useState('');
+  const [photos, setPhotos] = useState({});
+  const [consent, setConsent] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+  const verified = hasVerifiedKyc || submission?.status === 'approved';
+  const pending = submission?.status === 'pending';
+  const rejected = submission?.status === 'rejected';
   const exit = () => {
     if (fromRegistration) {
       navigation.reset({ index: 0, routes: [{ name: 'Vendeur' }] });
@@ -42,6 +56,114 @@ export function SellerKyc({ navigation, route }) {
     } else {
       navigation.navigate('Vendeur');
     }
+  };
+  const refreshSubmission = async () => {
+    setStatusLoading(true);
+    setStatusError('');
+    try {
+      setSubmission(await getSellerKyc());
+    } catch {
+      setStatusError('Impossible de vérifier votre dossier auprès du serveur. Vérifiez votre connexion puis réessayez.');
+    } finally {
+      setStatusLoading(false);
+    }
+  };
+  useEffect(() => {
+    refreshSubmission();
+  }, []);
+  useEffect(() => {
+    if (user?.name) setFullName((current) => current || user.name);
+    if (user?.phone) setPhone((current) => current || user.phone);
+  }, [user?.id]);
+
+  const choosePhoto = async (key) => {
+    setError('');
+    try {
+      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permission.granted) {
+        setError('Autorisez l’accès aux photos pour joindre vos justificatifs.');
+        return;
+      }
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: false,
+        quality: 0.78,
+        base64: true,
+        exif: false,
+      });
+      if (result.canceled) return;
+      const asset = result.assets?.[0];
+      const base64 = String(asset?.base64 || '');
+      const extension = String(asset?.fileName || asset?.uri || '').toLowerCase();
+      const mimeType = String(asset?.mimeType || (
+        extension.endsWith('.png') ? 'image/png'
+          : extension.endsWith('.webp') ? 'image/webp'
+            : 'image/jpeg'
+      )).toLowerCase();
+      if (!asset?.uri || !base64 || !['image/jpeg', 'image/png', 'image/webp'].includes(mimeType)) {
+        setError('Choisissez une photo JPEG, PNG ou WebP lisible.');
+        return;
+      }
+      if (Math.ceil(base64.length * 0.75) > 3 * 1024 * 1024) {
+        setError('Chaque photo doit faire 3 Mo maximum. Choisissez une image plus légère.');
+        return;
+      }
+      setPhotos((current) => ({ ...current, [key]: { uri: asset.uri, base64, mimeType } }));
+    } catch {
+      setError('La photo n’a pas pu être sélectionnée. Réessayez.');
+    }
+  };
+
+  const submit = async () => {
+    setError('');
+    const requiredPhotos = documentType === 'passport'
+      ? ['documentFront', 'selfieWithDocument']
+      : ['documentFront', 'documentBack', 'selfieWithDocument'];
+    if (fullName.trim().length < 3) return setError('Saisissez le nom complet indiqué sur votre pièce.');
+    if (documentNumber.trim().length < 4) return setError('Saisissez le numéro de votre pièce.');
+    if (phone.replace(/\D/g, '').length < 8) return setError('Saisissez un numéro de téléphone valide.');
+    if (address.trim().length < 5) return setError('Saisissez votre adresse complète.');
+    if (requiredPhotos.some((key) => !photos[key])) return setError('Ajoutez toutes les photos demandées.');
+    if (!consent) return setError('Confirmez l’utilisation de ces informations pour la vérification.');
+    setSubmitting(true);
+    const result = await submitSellerKyc({
+      documentType,
+      documentNumber: documentNumber.trim(),
+      fullName: fullName.trim(),
+      phone: phone.trim(),
+      address: address.trim(),
+      consent,
+      files: Object.fromEntries(requiredPhotos.map((key) => [key, {
+        base64: photos[key].base64,
+        mimeType: photos[key].mimeType,
+      }])),
+    });
+    setSubmitting(false);
+    if (!result.ok) {
+      const messages = {
+        DUPLICATE_KYC_DOCUMENT: 'Ce numéro de pièce est déjà lié à une vérification active. Contactez TEKO si vous pensez qu’il s’agit d’une erreur.',
+        KYC_ALREADY_SUBMITTED: 'Une vérification est déjà en attente ou approuvée pour votre compte.',
+        KYC_FILE_TOO_LARGE: 'Chaque photo doit faire 3 Mo maximum.',
+        KYC_FILE_REQUIRED: 'Ajoutez toutes les photos demandées.',
+        INVALID_KYC_FILE: 'Une photo n’est pas lisible ou son format n’est pas pris en charge.',
+        INVALID_DOCUMENT_NUMBER: 'Vérifiez le numéro inscrit sur votre pièce.',
+        INVALID_KYC_NAME: 'Saisissez le nom complet indiqué sur votre pièce.',
+        INVALID_KYC_PHONE: 'Vérifiez le numéro de téléphone saisi.',
+        INVALID_KYC_ADDRESS: 'Saisissez une adresse complète.',
+        KYC_CONSENT_REQUIRED: 'Confirmez l’utilisation de ces informations pour la vérification.',
+        KYC_STORAGE_NOT_CONFIGURED: 'Le stockage privé des justificatifs n’est pas encore configuré sur le serveur.',
+        KYC_STORAGE_NOT_PRIVATE: 'Le stockage des justificatifs doit être placé hors du dossier public du site.',
+        KYC_SECURITY_NOT_CONFIGURED: 'La protection du numéro de pièce n’est pas encore configurée sur le serveur.',
+      };
+      setError(messages[result.code] || 'Le dossier n’a pas pu être envoyé. Vérifiez votre connexion puis réessayez.');
+      if (result.code === 'KYC_ALREADY_SUBMITTED') await refreshSubmission();
+      return;
+    }
+    setSubmission(result.submission);
+    setDocumentNumber('');
+    setAddress('');
+    setPhotos({});
+    setConsent(false);
   };
 
   return (
@@ -57,29 +179,35 @@ export function SellerKyc({ navigation, route }) {
         contentContainerStyle={k.content}
         showsVerticalScrollIndicator={false}
       >
-        <Image
-          source={require('../../assets/kyc-verification-mascot-transparent.png')}
-          style={k.illustration}
-          resizeMode="contain"
-          accessibilityLabel="Mascotte TEKO qui accueille le vendeur pour la vérification d’identité"
-        />
-        <Text style={k.title}>{verified ? 'Identité vérifiée' : showPreparation ? 'Vérification sécurisée en préparation' : 'Vérification d’identité'}</Text>
+        <Image source={require('../../assets/kyc-verification-mascot-transparent.png')} style={k.illustration} resizeMode="contain" accessibilityLabel="Mascotte TEKO pour la vérification d’identité" />
+        <Text style={k.title}>
+          {verified ? 'Identité vérifiée' : pending ? 'Dossier en cours d’examen' : rejected ? 'Dossier à corriger' : 'Vérification d’identité'}
+        </Text>
         <Text style={k.subtitle}>
           {verified
-            ? 'Votre identité a été approuvée. Vous pouvez publier votre boutique sur TEKO.'
-            : 'Avant de publier votre boutique, TEKO doit vérifier votre identité. Cette vérification protège les vendeurs et les acheteurs.'}
+            ? 'Votre identité a été approuvée par l’équipe TEKO.'
+            : pending
+              ? 'Votre dossier a été transmis. Vous recevrez une notification après son examen par TEKO.'
+              : rejected
+                ? 'Consultez le retour de l’équipe TEKO puis envoyez un dossier corrigé.'
+                : 'Pour protéger les vendeurs et les acheteurs, TEKO vérifie l’identité du vendeur avant toute publication.'}
         </Text>
-        {!verified && (
+        {!verified && !pending && (
           <View style={k.notice}>
-            <View style={k.noticeIcon}><Ionicons name={showPreparation ? 'time-outline' : 'shield-checkmark-outline'} size={20} color={colors.forest} /></View>
+            <View style={k.noticeIcon}><Ionicons name="lock-closed-outline" size={20} color={colors.forest} /></View>
             <View style={k.noticeCopy}>
-              <Text style={k.noticeTitle}>{showPreparation ? 'Les dépôts sécurisés arrivent bientôt' : 'Vos documents resteront privés'}</Text>
-              <Text style={k.noticeText}>
-                {showPreparation
-                  ? 'L’équipe TEKO prévoit une vérification par un administrateur. Aucun document ne peut être déposé dans cette version, car le panneau sécurisé n’est pas encore disponible.'
-                  : 'La vérification manuelle par l’équipe TEKO sera disponible avec son panneau sécurisé. Aucun document ne sera demandé ni conservé sur cet appareil.'}
-              </Text>
+              <Text style={k.noticeTitle}>Vos justificatifs restent privés</Text>
+              <Text style={k.noticeText}>Ils sont transmis à l’API et conservés hors du dossier public. Le numéro de pièce n’est pas conservé en clair; seule une empreinte protégée sert à repérer les doublons.</Text>
             </View>
+          </View>
+        )}
+        {statusLoading && (
+          <View style={k.loadingCard}><ActivityIndicator color={colors.forest} /><Text style={k.statusText}>Vérification du statut…</Text></View>
+        )}
+        {!!statusError && !statusLoading && (
+          <View style={k.errorCard}>
+            <Text style={k.errorText}>{statusError}</Text>
+            <Pressable onPress={refreshSubmission} style={k.retryButton}><Text style={k.retryText}>Réessayer</Text></Pressable>
           </View>
         )}
         {verified && (
@@ -88,23 +216,96 @@ export function SellerKyc({ navigation, route }) {
             <Text style={k.approvedText}>Vérification approuvée par l’équipe TEKO</Text>
           </View>
         )}
-      </ScrollView>
-      <View style={k.footer}>
-        <Pressable
-          style={k.primaryButton}
-          onPress={verified || showPreparation ? exit : () => setShowPreparation(true)}
-          accessibilityRole="button"
-        >
-          <Text style={k.primaryButtonText}>{verified ? 'Accéder à mon espace vendeur' : showPreparation ? 'Compris' : 'Continuer'}</Text>
-          {!verified && !showPreparation && <Ionicons name="arrow-forward" size={19} color={colors.white} />}
-        </Pressable>
-        {!verified && (
-          <Pressable onPress={exit} style={k.skipButton} accessibilityRole="button">
-            <Text style={k.skipText}>Ignorer pour préparer mes brouillons</Text>
-          </Pressable>
+        {pending && (
+          <View style={k.statusCard}>
+            <View style={k.statusHeading}><Ionicons name="time-outline" size={20} color="#87620F" /><Text style={k.statusTitle}>En attente d’examen</Text></View>
+            <Text style={k.statusText}>Type de pièce : {documentTypeLabel(submission.document_type || submission.documentType)}</Text>
+            <Text style={k.statusText}>Envoyé le {formatKycDate(submission.created_at || submission.createdAt)}</Text>
+            <Text style={k.noticeText}>La boutique ne sera pas publiée automatiquement. Seul un administrateur TEKO peut approuver le dossier.</Text>
+          </View>
         )}
-      </View>
+        {rejected && !statusLoading && !statusError && (
+          <View style={k.errorCard}>
+            <Text style={k.errorText}>{submission.review_note || 'L’équipe TEKO demande une correction de votre dossier.'}</Text>
+          </View>
+        )}
+        {!verified && !pending && !statusLoading && !statusError && (
+          <View style={k.form}>
+            <Text style={k.sectionTitle}>Vos informations</Text>
+            <In label="Nom complet *" placeholder="Comme indiqué sur la pièce" value={fullName} onChangeText={setFullName} autoCapitalize="words" maxLength={120} />
+            <View style={k.field}>
+              <Text style={s.lab}>Type de pièce *</Text>
+              <View style={k.choiceRow}>
+                {[
+                  ['national_id', 'Carte d’identité'],
+                  ['passport', 'Passeport'],
+                  ['voter_card', 'Carte d’électeur'],
+                ].map(([value, label]) => (
+                  <Pressable key={value} onPress={() => { setDocumentType(value); setPhotos({}); }} style={[k.choice, documentType === value && k.choiceActive]} accessibilityRole="button" accessibilityState={{ selected: documentType === value }}>
+                    <Text style={[k.choiceText, documentType === value && k.choiceTextActive]}>{label}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+            <In label="Numéro de la pièce *" placeholder="Numéro inscrit sur le document" value={documentNumber} onChangeText={setDocumentNumber} autoCapitalize="characters" maxLength={64} />
+            <In label="Numéro de téléphone *" placeholder="+228…" value={phone} onChangeText={setPhone} keyboardType="phone-pad" maxLength={24} />
+            <In label="Adresse complète *" placeholder="Ville, quartier, rue ou repère" value={address} onChangeText={setAddress} multiline maxLength={250} />
+
+            <Text style={k.sectionTitle}>Photos des justificatifs</Text>
+            <KycPhoto label={documentType === 'passport' ? 'Page d’identité du passeport *' : 'Recto de la pièce *'} image={photos.documentFront} onPress={() => choosePhoto('documentFront')} />
+            {documentType !== 'passport' && <KycPhoto label="Verso de la pièce *" image={photos.documentBack} onPress={() => choosePhoto('documentBack')} />}
+            <KycPhoto label="Photo avec la pièce en main *" image={photos.selfieWithDocument} onPress={() => choosePhoto('selfieWithDocument')} />
+
+            <Pressable
+              onPress={() => setConsent((current) => !current)}
+              style={k.consentRow}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: consent }}
+            >
+              <View style={[k.checkbox, consent && k.checkboxChecked]}>{consent && <Ionicons name="checkmark" size={16} color={colors.white} />}</View>
+              <Text style={k.consentText}>J’autorise TEKO à utiliser ces informations et justificatifs pour vérifier mon identité et détecter les doublons.</Text>
+            </Pressable>
+            {!!error && <Text style={k.formError}>{error}</Text>}
+            <Pressable onPress={submit} disabled={submitting} style={[k.primaryButton, submitting && k.buttonDisabled]} accessibilityRole="button">
+              {submitting ? <ActivityIndicator color={colors.white} /> : <><Ionicons name="shield-checkmark-outline" size={19} color={colors.white} /><Text style={k.primaryButtonText}>Envoyer mon dossier</Text></>}
+            </Pressable>
+          </View>
+        )}
+      </ScrollView>
+      {verified || pending || statusLoading || statusError ? (
+        <View style={k.footer}>
+          <Pressable style={k.primaryButton} onPress={exit} accessibilityRole="button">
+            <Text style={k.primaryButtonText}>{verified ? 'Accéder à mon espace vendeur' : 'Retour à mon espace vendeur'}</Text>
+          </Pressable>
+          {!verified && !pending && <Pressable onPress={exit} style={k.skipButton} accessibilityRole="button"><Text style={k.skipText}>Préparer mes brouillons</Text></Pressable>}
+        </View>
+      ) : null}
     </SafeAreaView>
+  );
+}
+
+function documentTypeLabel(value) {
+  return ({ national_id: 'Carte d’identité', passport: 'Passeport', voter_card: 'Carte d’électeur' })[value] || 'Pièce d’identité';
+}
+
+function formatKycDate(value) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? 'date non disponible' : date.toLocaleDateString('fr-FR');
+}
+
+function KycPhoto({ label, image, onPress }) {
+  return (
+    <View style={k.photoCard}>
+      <View style={k.photoCopy}>
+        <Text style={k.photoLabel}>{label}</Text>
+        <Text style={k.photoHint}>JPEG, PNG ou WebP · 3 Mo maximum</Text>
+      </View>
+      {image?.uri ? <Image source={{ uri: image.uri }} style={k.photoPreview} resizeMode="cover" /> : null}
+      <Pressable onPress={onPress} style={k.photoButton} accessibilityRole="button">
+        <Ionicons name={image?.uri ? 'checkmark-circle-outline' : 'cloud-upload-outline'} size={19} color={colors.forest} />
+        <Text style={k.photoButtonText}>{image?.uri ? 'Changer la photo' : 'Choisir une photo'}</Text>
+      </Pressable>
+    </View>
   );
 }
 
@@ -286,7 +487,7 @@ const k = StyleSheet.create({
   closeButton: { position: 'absolute', right: 17, top: 7, width: 42, height: 42, alignItems: 'center', justifyContent: 'center', borderRadius: 21 },
   scroll: { flex: 1 },
   content: { alignItems: 'center', paddingHorizontal: 23, paddingTop: 7, paddingBottom: 18 },
-  illustration: { width: '100%', height: 300, maxWidth: 360, marginTop: 3 },
+  illustration: { width: '100%', height: 165, maxWidth: 240, marginTop: 3 },
   title: { color: colors.black, fontSize: 25, lineHeight: 31, fontWeight: '900', textAlign: 'center', marginTop: 3 },
   subtitle: { color: '#62696A', fontSize: 15, lineHeight: 23, fontWeight: '600', textAlign: 'center', marginTop: 13 },
   notice: { width: '100%', flexDirection: 'row', alignItems: 'flex-start', gap: 11, padding: 14, marginTop: 20, borderRadius: 18, borderWidth: 1, borderColor: '#E4DED5', backgroundColor: 'rgba(255,255,255,0.72)' },
@@ -294,6 +495,36 @@ const k = StyleSheet.create({
   noticeCopy: { flex: 1, gap: 4 },
   noticeTitle: { color: colors.forest, fontSize: 13, fontWeight: '900' },
   noticeText: { color: '#62696A', fontSize: 11, lineHeight: 17 },
+  form: { width: '100%', gap: 13, marginTop: 20 },
+  sectionTitle: { color: colors.forest, fontSize: 16, fontWeight: '900', marginTop: 3 },
+  field: { gap: 7 },
+  choiceRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
+  choice: { minHeight: 42, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 11, borderWidth: 1, borderColor: '#DDD7CD', borderRadius: 14, backgroundColor: colors.white },
+  choiceActive: { borderColor: colors.forest, backgroundColor: '#E8F1E9' },
+  choiceText: { color: '#56615B', fontSize: 11, fontWeight: '700' },
+  choiceTextActive: { color: colors.forest, fontWeight: '900' },
+  photoCard: { width: '100%', flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderWidth: 1, borderColor: '#E4DED5', borderRadius: 16, backgroundColor: colors.white },
+  photoCopy: { flex: 1, gap: 4 },
+  photoLabel: { color: colors.forest, fontSize: 12, fontWeight: '800' },
+  photoHint: { color: colors.muted, fontSize: 10 },
+  photoPreview: { width: 48, height: 48, borderRadius: 10, backgroundColor: '#E8F1E9' },
+  photoButton: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 40, paddingHorizontal: 9, borderRadius: 12, backgroundColor: '#E8F1E9' },
+  photoButtonText: { color: colors.forest, fontSize: 10, fontWeight: '800' },
+  consentRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, padding: 12, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.78)' },
+  checkbox: { width: 22, height: 22, alignItems: 'center', justifyContent: 'center', borderRadius: 6, borderWidth: 1.5, borderColor: '#9AA69E', backgroundColor: colors.white },
+  checkboxChecked: { borderColor: colors.forest, backgroundColor: colors.forest },
+  consentText: { flex: 1, color: '#4F5C56', fontSize: 11, lineHeight: 17, fontWeight: '600' },
+  formError: { color: '#A82D35', fontSize: 12, lineHeight: 18, fontWeight: '700' },
+  errorCard: { width: '100%', gap: 9, padding: 13, marginTop: 16, borderRadius: 16, backgroundColor: '#FCEBEC' },
+  errorText: { color: '#8C2930', fontSize: 12, lineHeight: 18, fontWeight: '700' },
+  retryButton: { alignSelf: 'flex-start', paddingVertical: 6 },
+  retryText: { color: colors.forest, fontSize: 12, fontWeight: '900' },
+  loadingCard: { width: '100%', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9, padding: 15, marginTop: 18, borderRadius: 16, backgroundColor: colors.white },
+  statusCard: { width: '100%', gap: 9, padding: 14, marginTop: 18, borderWidth: 1, borderColor: '#E6D5A8', borderRadius: 16, backgroundColor: '#FFF8E5' },
+  statusHeading: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  statusTitle: { color: '#725613', fontSize: 13, fontWeight: '900' },
+  statusText: { color: '#62696A', fontSize: 11, lineHeight: 17 },
+  buttonDisabled: { opacity: 0.7 },
   approvedCard: { width: '100%', flexDirection: 'row', alignItems: 'center', gap: 9, padding: 13, marginTop: 18, borderRadius: 16, backgroundColor: '#EAF4D9' },
   approvedText: { flex: 1, color: colors.forest, fontSize: 12, fontWeight: '800' },
   footer: { gap: 8, paddingHorizontal: 18, paddingTop: 10, paddingBottom: 10, borderTopWidth: 1, borderTopColor: '#E9E1D7', backgroundColor: '#F7F0E8' },

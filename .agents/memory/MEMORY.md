@@ -14,12 +14,13 @@
 - [App action feedback](app-action-feedback.md) — use a branded modal with an action icon and button for user-facing results and confirmations.
 - [EAS package lock portability](eas-package-lock-portability.md) — check Expo package tarball URLs after Replit installs; EAS needs public registry URLs, not workspace-internal hosts.
 - [Seller analytics truthfulness](seller-analytics-truthfulness.md) — never invent seller visits, profit, countries, or income; show unavailable data until real records support it.
-- [Seller KYC approval](seller-kyc-workflow.md) — TEKO admin approval is planned; never collect identity documents locally or mark a seller verified without real approval.
+- [Seller KYC submission and approval](seller-kyc-workflow.md) — collect approved identity documents through the API, store them privately, and require a real admin decision.
 - [Consistent back navigation](back-navigation-control.md) — use the shared inset chevron on return controls, while leaving the seller statistics button position unchanged.
 - [Seller account shortcut](seller-account-shortcut.md) — place the plain user icon beside each seller-page title except Dashboard and Statistics.
 - [Shop and product visibility](shop-product-visibility.md) — private shops disappear from public discovery and hide their products; each product keeps its own visibility setting.
 - [Offline connectivity screen](offline-connectivity-screen.md) — show an offline page without unmounting navigation, then restore the same screen automatically when connectivity returns.
 - [Email-based account access](email-based-account-access.md) — use email for signup and sign-in; keep phone as a separate contact field.
+- [Customer authentication gates](customer-auth-gating.md) — keep category exploration, product filters, and assistance public; gate customer account and personal shortcuts.
 - [Login screen corner radius](login-screen-layout.md) — keep a clearly rounded transition from the dark header to the white login form.
 - [Home sponsored products](home-sponsored-products.md) — show seller-sponsored product cards horizontally in the middle of Home, separate from sponsored shops.
 - [Seller transaction history](seller-transaction-history.md) — match the seller orders screen’s layout without changing that screen; filter using real payment states.

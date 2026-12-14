@@ -1,4 +1,5 @@
 const http = require('node:http');
+const fs = require('node:fs');
 const {
   createHash,
   randomBytes,
@@ -8,10 +9,19 @@ const {
 } = require('node:crypto');
 const { promisify } = require('node:util');
 const { createDatabasePool } = require('./teko-api-db');
+const {
+  documentNumberFingerprint,
+  parseKycFiles,
+  removeKycFiles,
+  resolveKycFilePath,
+  storeKycFiles,
+} = require('./teko-kyc');
+const { purgeRejectedKycPhotos } = require('./teko-kyc-retention');
 
 const PORT = Number(process.env.PORT || process.env.TEKO_API_PORT || process.env.TRACKING_API_PORT || 3000);
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const MAX_BODY_BYTES = 1_000_000;
+const MAX_KYC_BODY_BYTES = 14 * 1024 * 1024;
 const ORDER_STATUSES = ['Commande reçue', 'En préparation', 'En livraison', 'Livrée'];
 const scryptAsync = promisify(scrypt);
 const authAttempts = new Map();
@@ -54,12 +64,12 @@ function applyCors(req, res) {
   return true;
 }
 
-async function readJson(req) {
+async function readJson(req, maxBytes = MAX_BODY_BYTES) {
   const chunks = [];
   let size = 0;
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > MAX_BODY_BYTES) throw fail(413, 'BODY_TOO_LARGE', 'Request body is too large.');
+    if (size > maxBytes) throw fail(413, 'BODY_TOO_LARGE', 'Request body is too large.');
     chunks.push(chunk);
   }
   if (!size) return {};
@@ -91,6 +101,7 @@ function publicUser(row) {
     inviteCode: row.invite_code,
     referredBy: row.referred_by,
     profile: row.profile || {},
+    kycStatus: row.profile?.kycStatus || 'unverified',
     createdAt: row.created_at,
   };
 }
@@ -468,7 +479,11 @@ async function handleRequest(req, res) {
     if (fullName.length < 2 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       throw fail(400, 'INVALID_PROFILE', 'A valid name and email address are required.');
     }
-    const profilePatch = body.profile && typeof body.profile === 'object' ? body.profile : {};
+    const suppliedProfile = body.profile && typeof body.profile === 'object' ? body.profile : {};
+    const profilePatch = { ...suppliedProfile };
+    delete profilePatch.kycStatus;
+    delete profilePatch.kycApprovedAt;
+    delete profilePatch.kycApprovedBy;
     try {
       const result = await pool.query(
         `UPDATE teko_users SET full_name = $2, email = $3, phone = $4,
@@ -540,6 +555,122 @@ async function handleRequest(req, res) {
     });
   }
 
+  if (route === '/v1/seller/kyc' && req.method === 'GET') {
+    ensureSeller(user);
+    const result = await pool.query(
+      `SELECT id, document_type, status, review_note, consent_at, created_at, updated_at
+         FROM teko_seller_kyc_submissions
+        WHERE owner_id = $1
+        ORDER BY created_at DESC
+        LIMIT 1`,
+      [user.id],
+    );
+    return sendJson(res, 200, { submission: result.rows[0] || null });
+  }
+
+  if (route === '/v1/seller/kyc' && req.method === 'POST') {
+    ensureSeller(user);
+    const body = await readJson(req, MAX_KYC_BODY_BYTES);
+    const documentType = String(body.documentType || '');
+    const fullName = String(body.fullName || '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
+    const phone = String(body.phone || '').trim().replace(/[^\d+]/g, '');
+    const address = String(body.address || '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (fullName.length < 3 || fullName.length > 120) throw fail(400, 'INVALID_KYC_NAME', 'Enter the full name shown on your identity document.');
+    if (!/^\+?\d{8,15}$/.test(phone)) throw fail(400, 'INVALID_KYC_PHONE', 'Enter a valid phone number.');
+    if (address.length < 5 || address.length > 250) throw fail(400, 'INVALID_KYC_ADDRESS', 'Enter a complete address of up to 250 characters.');
+    if (body.consent !== true) throw fail(400, 'KYC_CONSENT_REQUIRED', 'Confirm how TEKO will use your verification information.');
+    const documentNumberHash = documentNumberFingerprint(body.documentNumber);
+    const files = parseKycFiles(documentType, body.files);
+    const activeForOwner = await pool.query(
+      `SELECT id, status FROM teko_seller_kyc_submissions
+        WHERE owner_id = $1 AND status IN ('pending', 'approved')
+        ORDER BY created_at DESC LIMIT 1`,
+      [user.id],
+    );
+    if (activeForOwner.rowCount) {
+      return sendJson(res, 409, {
+        error: 'KYC_ALREADY_SUBMITTED',
+        message: activeForOwner.rows[0].status === 'approved'
+          ? 'Your identity is already verified.'
+          : 'Your verification is already awaiting review.',
+        status: activeForOwner.rows[0].status,
+      });
+    }
+    const duplicateDocument = await pool.query(
+      `SELECT owner_id FROM teko_seller_kyc_fingerprints
+        WHERE document_number_hmac = $1
+        LIMIT 1`,
+      [documentNumberHash],
+    );
+    if (duplicateDocument.rowCount && duplicateDocument.rows[0].owner_id !== user.id) {
+      return sendJson(res, 409, {
+        error: 'DUPLICATE_KYC_DOCUMENT',
+        message: 'This identity document has already been used for verification. Contact TEKO support if you believe this is an error.',
+      });
+    }
+
+    const id = `kyc-${randomUUID()}`;
+    const storedFiles = await storeKycFiles(id, files);
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const activeCheck = await client.query(
+        `SELECT id, status FROM teko_seller_kyc_submissions
+          WHERE owner_id = $1 AND status IN ('pending', 'approved')
+          FOR UPDATE`,
+        [user.id],
+      );
+      if (activeCheck.rowCount) throw fail(409, 'KYC_ALREADY_SUBMITTED', 'A verification is already active for this seller.');
+      await client.query(
+        `INSERT INTO teko_seller_kyc_fingerprints (document_number_hmac, owner_id)
+         VALUES ($1, $2)
+         ON CONFLICT (document_number_hmac) DO NOTHING`,
+        [documentNumberHash, user.id],
+      );
+      const fingerprint = await client.query(
+        'SELECT owner_id FROM teko_seller_kyc_fingerprints WHERE document_number_hmac = $1 FOR UPDATE',
+        [documentNumberHash],
+      );
+      if (!fingerprint.rowCount || fingerprint.rows[0].owner_id !== user.id) {
+        throw fail(409, 'DUPLICATE_KYC_DOCUMENT', 'This identity document has already been used for verification.');
+      }
+      await client.query(
+        `INSERT INTO teko_seller_kyc_submissions
+          (id, owner_id, document_type, document_number_hmac, full_name, phone, address, status, consent_at, consent_version)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, 'pending', now(), 'seller-kyc-v1')`,
+        [id, user.id, documentType, documentNumberHash, fullName, phone, address],
+      );
+      for (const file of storedFiles) {
+        await client.query(
+          `INSERT INTO teko_seller_kyc_files (id, submission_id, owner_id, file_kind, storage_key, mime_type, byte_size)
+           VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+          [`kyc-file-${randomUUID()}`, id, user.id, file.kind, file.storageKey, file.mimeType, file.byteSize],
+        );
+      }
+      await client.query(
+        `INSERT INTO teko_audit_events (id, actor_user_id, event_type, entity_type, entity_id, data)
+         VALUES ($1, $2, 'seller_kyc_submitted', 'seller_kyc', $3, $4::jsonb)`,
+        [`audit-${randomUUID()}`, user.id, id, JSON.stringify({ documentType, fileCount: storedFiles.length })],
+      );
+      await client.query('COMMIT');
+      return sendJson(res, 201, {
+        submission: { id, documentType, status: 'pending', createdAt: new Date().toISOString() },
+      });
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
+      await removeKycFiles(storedFiles).catch(() => {});
+      if (error.code === '23505') {
+        if (error.constraint === 'teko_seller_kyc_active_document_uq') {
+          throw fail(409, 'DUPLICATE_KYC_DOCUMENT', 'This identity document is already associated with an active verification.');
+        }
+        throw fail(409, 'KYC_ALREADY_SUBMITTED', 'A verification is already active for this seller.');
+      }
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
   const shopCollection = route === '/v1/shops';
   const shopMatch = route.match(/^\/v1\/shops\/([A-Za-z0-9_-]{1,100})$/);
   if (shopCollection && req.method === 'GET') {
@@ -553,7 +684,11 @@ async function handleRequest(req, res) {
     const name = String(body.name || '').trim().slice(0, 120);
     if (name.length < 2) throw fail(400, 'INVALID_SHOP_NAME', 'Enter a shop name.');
     const id = `shop-${randomUUID()}`;
-    const data = body.data && typeof body.data === 'object' ? body.data : body;
+    const sourceData = body.data && typeof body.data === 'object' ? body.data : body;
+    const data = {
+      ...sourceData,
+      kycStatus: user.profile?.kycStatus === 'approved' ? 'approved' : 'pending',
+    };
     const result = await pool.query(
       `INSERT INTO teko_shops (id, owner_id, name, status, visibility, city, data)
        VALUES ($1, $2, $3, 'draft', 'private', $4, $5::jsonb)
@@ -570,7 +705,13 @@ async function handleRequest(req, res) {
     const row = existing.rows[0];
     const currentData = row.data || {};
     const patch = body.data && typeof body.data === 'object' ? body.data : body;
-    const data = { ...currentData, ...patch };
+    const data = {
+      ...currentData,
+      ...patch,
+      kycStatus: user.profile?.kycStatus === 'approved' || currentData.kycStatus === 'approved'
+        ? 'approved'
+        : 'pending',
+    };
     const name = String(body.name || data.name || row.name).trim().slice(0, 120);
     const status = row.status === 'published' ? 'published' : 'draft';
     const visibility = row.visibility === 'public' ? 'public' : 'private';
@@ -1134,6 +1275,129 @@ async function handleRequest(req, res) {
     }
   }
 
+  if (route === '/v1/admin/seller-kyc' && req.method === 'GET') {
+    ensureAdmin(user);
+    const requestedStatus = String(url.searchParams.get('status') || 'pending');
+    if (!['pending', 'approved', 'rejected', 'all'].includes(requestedStatus)) {
+      throw fail(400, 'INVALID_KYC_STATUS', 'Choose a valid verification status.');
+    }
+    const result = await pool.query(
+      `SELECT k.id, k.owner_id, u.full_name AS account_name, u.email,
+              k.document_type, k.full_name, k.phone, k.address, k.status,
+              k.review_note, k.consent_at, k.created_at, k.updated_at,
+              COALESCE(array_agg(f.file_kind ORDER BY f.file_kind) FILTER (WHERE f.id IS NOT NULL AND f.deleted_at IS NULL), '{}') AS file_kinds
+         FROM teko_seller_kyc_submissions k
+         JOIN teko_users u ON u.id = k.owner_id
+         LEFT JOIN teko_seller_kyc_files f ON f.submission_id = k.id
+        WHERE $1 = 'all' OR k.status = $1
+        GROUP BY k.id, u.full_name, u.email
+        ORDER BY k.created_at DESC
+        LIMIT 300`,
+      [requestedStatus],
+    );
+    return sendJson(res, 200, { submissions: result.rows });
+  }
+
+  const adminKycFileMatch = route.match(/^\/v1\/admin\/seller-kyc\/([A-Za-z0-9_-]{1,100})\/files\/(documentFront|documentBack|selfieWithDocument)$/);
+  if (adminKycFileMatch && req.method === 'GET') {
+    ensureAdmin(user);
+    const result = await pool.query(
+      `SELECT id, storage_key, mime_type
+         FROM teko_seller_kyc_files
+        WHERE submission_id = $1 AND file_kind = $2 AND deleted_at IS NULL
+        LIMIT 1`,
+      [adminKycFileMatch[1], adminKycFileMatch[2]],
+    );
+    if (!result.rowCount) throw fail(404, 'KYC_FILE_NOT_FOUND', 'Verification file not found.');
+    await pool.query(
+      `INSERT INTO teko_audit_events (id, actor_user_id, event_type, entity_type, entity_id, data)
+       VALUES ($1, $2, 'seller_kyc_file_accessed', 'seller_kyc', $3, $4::jsonb)`,
+      [`audit-${randomUUID()}`, user.id, adminKycFileMatch[1], JSON.stringify({ fileKind: adminKycFileMatch[2] })],
+    );
+    const filePath = resolveKycFilePath(result.rows[0].storage_key);
+    const extension = result.rows[0].mime_type === 'image/png' ? 'png' : result.rows[0].mime_type === 'image/webp' ? 'webp' : 'jpg';
+    res.writeHead(200, {
+      'Content-Type': result.rows[0].mime_type,
+      'Content-Disposition': `inline; filename="identity-document.${extension}"`,
+      'Cache-Control': 'no-store, private',
+      'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'no-referrer',
+      'Content-Security-Policy': "default-src 'none'; sandbox",
+    });
+    const stream = fs.createReadStream(filePath);
+    stream.on('error', (error) => {
+      if (!res.headersSent) sendJson(res, error.code === 'ENOENT' ? 404 : 500, { error: 'KYC_FILE_NOT_FOUND' });
+      else res.destroy();
+    });
+    return stream.pipe(res);
+  }
+
+  const adminKycReviewMatch = route.match(/^\/v1\/admin\/seller-kyc\/([A-Za-z0-9_-]{1,100})\/review$/);
+  if (adminKycReviewMatch && req.method === 'POST') {
+    ensureAdmin(user);
+    const body = await readJson(req);
+    const nextStatus = String(body.status || '');
+    if (!['approved', 'rejected'].includes(nextStatus)) throw fail(400, 'INVALID_KYC_REVIEW', 'Choose approved or rejected.');
+    const reviewNote = String(body.reviewNote || '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 500);
+    if (reviewNote.length < 5) throw fail(400, 'KYC_REVIEW_NOTE_REQUIRED', 'Add a review note of at least five characters.');
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const current = await client.query(
+        'SELECT id, owner_id, status FROM teko_seller_kyc_submissions WHERE id = $1 FOR UPDATE',
+        [adminKycReviewMatch[1]],
+      );
+      if (!current.rowCount) throw fail(404, 'KYC_SUBMISSION_NOT_FOUND', 'Verification submission not found.');
+      if (current.rows[0].status !== 'pending') throw fail(409, 'KYC_ALREADY_REVIEWED', 'This verification has already been reviewed.');
+      await client.query(
+        `UPDATE teko_seller_kyc_submissions
+            SET status = $2, review_note = $3, reviewed_by = $4, reviewed_at = now(), updated_at = now()
+          WHERE id = $1`,
+        [adminKycReviewMatch[1], nextStatus, reviewNote, user.id],
+      );
+      await client.query(
+        `UPDATE teko_users
+            SET profile = jsonb_set(COALESCE(profile, '{}'::jsonb), '{kycStatus}', to_jsonb($2::text), true),
+                updated_at = now()
+          WHERE id = $1`,
+        [current.rows[0].owner_id, nextStatus],
+      );
+      await client.query(
+        `UPDATE teko_shops
+            SET data = jsonb_set(COALESCE(data, '{}'::jsonb), '{kycStatus}', to_jsonb($2::text), true),
+                updated_at = now()
+          WHERE owner_id = $1`,
+        [current.rows[0].owner_id, nextStatus],
+      );
+      await client.query(
+        `INSERT INTO teko_audit_events (id, actor_user_id, event_type, entity_type, entity_id, data)
+         VALUES ($1, $2, 'seller_kyc_reviewed', 'seller_kyc', $3, $4::jsonb)`,
+        [`audit-${randomUUID()}`, user.id, adminKycReviewMatch[1], JSON.stringify({ status: nextStatus, reviewNote })],
+      );
+      await client.query(
+        `INSERT INTO teko_notifications (id, user_id, category, title, body, data)
+         VALUES ($1, $2, 'seller_kyc', $3, $4, $5::jsonb)`,
+        [
+          `notification-${randomUUID()}`,
+          current.rows[0].owner_id,
+          nextStatus === 'approved' ? 'Vérification d’identité approuvée' : 'Vérification d’identité à corriger',
+          reviewNote,
+          JSON.stringify({ submissionId: adminKycReviewMatch[1], status: nextStatus }),
+        ],
+      );
+      await client.query('COMMIT');
+      return sendJson(res, 200, { ok: true, submissionId: adminKycReviewMatch[1], status: nextStatus });
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
+      if (error.code === '23505' && error.constraint === 'teko_seller_kyc_active_document_uq') {
+        throw fail(409, 'DUPLICATE_KYC_DOCUMENT', 'This identity document is already associated with another approved verification.');
+      }
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
   const adminShopPublish = route.match(/^\/v1\/admin\/shops\/([A-Za-z0-9_-]{1,100})\/publish$/);
   if (adminShopPublish && req.method === 'POST') {
     ensureAdmin(user);
@@ -1143,15 +1407,27 @@ async function handleRequest(req, res) {
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
+      const shop = await client.query(
+        `SELECT s.id, s.owner_id, s.data, u.profile
+           FROM teko_shops s JOIN teko_users u ON u.id = s.owner_id
+          WHERE s.id = $1 FOR UPDATE OF s`,
+        [adminShopPublish[1]],
+      );
+      if (!shop.rowCount) throw fail(404, 'SHOP_NOT_FOUND', 'Shop not found.');
+      const approvedKyc = shop.rows[0].data?.kycStatus === 'approved'
+        || shop.rows[0].profile?.kycStatus === 'approved'
+        || (await client.query(
+          `SELECT 1 FROM teko_seller_kyc_submissions
+            WHERE owner_id = $1 AND status = 'approved' LIMIT 1`,
+          [shop.rows[0].owner_id],
+        )).rowCount > 0;
+      if (!approvedKyc) throw fail(403, 'KYC_REQUIRED', 'An approved seller identity verification is required before publishing.');
       const result = await client.query(
         `UPDATE teko_shops
-            SET status = 'published', visibility = 'public',
-                data = data || jsonb_build_object('kycStatus', 'approved', 'kycApprovedAt', now(), 'kycApprovedBy', $2),
-                updated_at = now()
+            SET status = 'published', visibility = 'public', updated_at = now()
           WHERE id = $1 RETURNING id, owner_id`,
-        [adminShopPublish[1], user.id],
+        [adminShopPublish[1]],
       );
-      if (!result.rowCount) throw fail(404, 'SHOP_NOT_FOUND', 'Shop not found.');
       await client.query(
         `INSERT INTO teko_audit_events (id, actor_user_id, event_type, entity_type, entity_id, data)
          VALUES ($1, $2, 'shop_approved', 'shop', $3, $4::jsonb)`,
@@ -1779,11 +2055,26 @@ server.headersTimeout = 15_000;
 server.requestTimeout = 30_000;
 server.keepAliveTimeout = 5_000;
 
+let kycCleanupRunning = false;
+const kycCleanupInterval = setInterval(async () => {
+  if (!process.env.KYC_STORAGE_DIR || kycCleanupRunning) return;
+  kycCleanupRunning = true;
+  try {
+    await purgeRejectedKycPhotos(pool);
+  } catch (error) {
+    console.error(JSON.stringify({ code: error.code || 'KYC_CLEANUP_FAILED', message: 'Scheduled KYC photo cleanup failed.' }));
+  } finally {
+    kycCleanupRunning = false;
+  }
+}, 15 * 60_000);
+kycCleanupInterval.unref();
+
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`TEKO API listening on port ${PORT}`);
 });
 
 async function shutdown() {
+  clearInterval(kycCleanupInterval);
   server.close(() => {});
   await pool.end().catch(() => {});
 }
