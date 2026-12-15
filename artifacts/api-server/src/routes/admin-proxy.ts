@@ -4,6 +4,7 @@ import {
   AdminLoginResponse,
   AdminLogoutResponse,
   GetAdminSessionResponse,
+  GetAdminApiHealthResponse,
   GetAdminDashboardResponse,
   ListAdminUsersResponse,
   ListAdminShopsResponse,
@@ -26,6 +27,24 @@ import {
   UpdateAdminAccountRoleResponse,
   ListAdminRefundsQueryParams,
   ListAdminRefundsResponse,
+  ListAdminFinanceTransactionsQueryParams,
+  ListAdminFinanceTransactionsResponse,
+  ListAdminWithdrawalAccountsQueryParams,
+  ListAdminWithdrawalAccountsResponse,
+  SaveAdminWithdrawalAccountBody,
+  SaveAdminWithdrawalAccountResponse,
+  AdjustAdminSellerBalanceParams,
+  AdjustAdminSellerBalanceBody,
+  AdjustAdminSellerBalanceResponse,
+  ListAdminSecurityEventsQueryParams,
+  ListAdminSecurityEventsResponse,
+  ListAdminIpBlocksQueryParams,
+  ListAdminIpBlocksResponse,
+  CreateAdminIpBlockBody,
+  CreateAdminIpBlockResponse,
+  UnblockAdminIpParams,
+  UnblockAdminIpBody,
+  UnblockAdminIpResponse,
   MarkAdminNotificationReadParams,
   MarkAdminNotificationReadResponse,
   SetAdminUserStatusBody,
@@ -63,6 +82,7 @@ type Schema<T> = { parse: (value: unknown) => T };
 
 const router: IRouter = Router();
 const upstreamTimeoutMs = 20_000;
+let cachedPleskHealth: { expiresAt: number; status: "ok" | "unavailable"; error?: string } | undefined;
 const queryAllowlist = new Set([
   "period",
   "search",
@@ -70,6 +90,9 @@ const queryAllowlist = new Set([
   "status",
   "paymentStatus",
   "readStatus",
+  "type",
+  "severity",
+  "state",
   "page",
   "pageSize",
 ]);
@@ -132,6 +155,43 @@ function queryString(value: unknown, schema: Schema<Record<string, unknown>>): s
   const serialized = params.toString();
   return serialized ? `?${serialized}` : "";
 }
+
+router.get("/admin-proxy/health", async (req, res) => {
+  if (cachedPleskHealth && cachedPleskHealth.expiresAt > Date.now()) {
+    res.status(cachedPleskHealth.status === "ok" ? 200 : 503)
+      .setHeader("Cache-Control", "no-store, private")
+      .json(GetAdminApiHealthResponse.parse(cachedPleskHealth));
+    return;
+  }
+  try {
+    const baseUrl = getPleskBaseUrl();
+    const upstream = await fetch(new URL("/health", baseUrl), {
+      headers: { accept: "application/json" },
+      redirect: "manual",
+      signal: AbortSignal.timeout(5_000),
+    });
+    const body = await upstream.json().catch(() => null) as { ok?: unknown } | null;
+    const status = upstream.ok && body?.ok === true ? "ok" : "unavailable";
+    cachedPleskHealth = {
+      expiresAt: Date.now() + 5_000,
+      status,
+      ...(status === "unavailable" ? { error: "PLESK_API_UNAVAILABLE" } : {}),
+    };
+    res.status(status === "ok" ? 200 : 503)
+      .setHeader("Cache-Control", "no-store, private")
+      .json(GetAdminApiHealthResponse.parse(cachedPleskHealth));
+  } catch (error) {
+    const code = typeof (error as { code?: unknown })?.code === "string"
+      ? String((error as { code: string }).code)
+      : "PLESK_API_UNAVAILABLE";
+    const result = { expiresAt: Date.now() + 5_000, status: "unavailable" as const, error: code };
+    cachedPleskHealth = result;
+    req.log.warn({ code }, "Plesk API health check unavailable");
+    res.status(503)
+      .setHeader("Cache-Control", "no-store, private")
+      .json(GetAdminApiHealthResponse.parse(result));
+  }
+});
 
 async function proxyRequest(
   req: Request,
@@ -224,9 +284,14 @@ function handle(
       if (status >= 500) {
         req.log.error({ err: error, code }, "Administrator proxy request failed");
       }
+      const configurationMessage = code === "PLESK_API_NOT_CONFIGURED"
+        ? "Ajoutez le secret TEKO_PLESK_API_BASE_URL au service API Replit pour relier la connexion administrateur à l’API Plesk."
+        : code === "PLESK_API_CONFIGURATION_INVALID"
+          ? "TEKO_PLESK_API_BASE_URL doit contenir uniquement l’origine HTTPS de l’API Plesk, sans chemin."
+          : undefined;
       res.status(status).json({
         error: code,
-        message: status >= 500 ? "The request could not be completed." : (error as Error).message,
+        message: configurationMessage ?? (status >= 500 ? "The request could not be completed." : (error as Error).message),
       });
     }
   };
@@ -458,6 +523,121 @@ router.get(
     try {
       const query = queryString(req.query, GetAdminFinanceQueryParams);
       void proxyRequest(req, res, { method: "GET", upstreamPath: "/v1/admin/finance", query, responseSchema: GetAdminFinanceResponse }).catch(next);
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+router.get(
+  "/admin-proxy/finance/transactions",
+  (req, res, next) => {
+    try {
+      const query = queryString(req.query, ListAdminFinanceTransactionsQueryParams);
+      void proxyRequest(req, res, {
+        method: "GET",
+        upstreamPath: "/v1/admin/finance/transactions",
+        query,
+        responseSchema: ListAdminFinanceTransactionsResponse,
+      }).catch(next);
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+router.get(
+  "/admin-proxy/finance/withdrawal-accounts",
+  (req, res, next) => {
+    try {
+      const query = queryString(req.query, ListAdminWithdrawalAccountsQueryParams);
+      void proxyRequest(req, res, {
+        method: "GET",
+        upstreamPath: "/v1/admin/finance/withdrawal-accounts",
+        query,
+        responseSchema: ListAdminWithdrawalAccountsResponse,
+      }).catch(next);
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+router.post(
+  "/admin-proxy/finance/withdrawal-accounts",
+  handle({
+    method: "POST",
+    upstreamPath: "/v1/admin/finance/withdrawal-accounts",
+    bodySchema: SaveAdminWithdrawalAccountBody,
+    responseSchema: SaveAdminWithdrawalAccountResponse,
+  }),
+);
+router.post(
+  "/admin-proxy/finance/sellers/:sellerId/adjustments",
+  (req, res, next) => {
+    try {
+      const sellerId = validatedId(req.params.sellerId);
+      const params = AdjustAdminSellerBalanceParams.parse({ sellerId });
+      void proxyRequest(req, res, {
+        method: "POST",
+        upstreamPath: `/v1/admin/finance/sellers/${validatedId(params.sellerId)}/adjustments`,
+        bodySchema: AdjustAdminSellerBalanceBody,
+        responseSchema: AdjustAdminSellerBalanceResponse,
+      }).catch(next);
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+router.get(
+  "/admin-proxy/security/events",
+  (req, res, next) => {
+    try {
+      const query = queryString(req.query, ListAdminSecurityEventsQueryParams);
+      void proxyRequest(req, res, {
+        method: "GET",
+        upstreamPath: "/v1/admin/security/events",
+        query,
+        responseSchema: ListAdminSecurityEventsResponse,
+      }).catch(next);
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+router.get(
+  "/admin-proxy/security/ip-blocks",
+  (req, res, next) => {
+    try {
+      const query = queryString(req.query, ListAdminIpBlocksQueryParams);
+      void proxyRequest(req, res, {
+        method: "GET",
+        upstreamPath: "/v1/admin/security/ip-blocks",
+        query,
+        responseSchema: ListAdminIpBlocksResponse,
+      }).catch(next);
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+router.post(
+  "/admin-proxy/security/ip-blocks",
+  handle({
+    method: "POST",
+    upstreamPath: "/v1/admin/security/ip-blocks",
+    bodySchema: CreateAdminIpBlockBody,
+    responseSchema: CreateAdminIpBlockResponse,
+  }),
+);
+router.post(
+  "/admin-proxy/security/ip-blocks/:id/unblock",
+  (req, res, next) => {
+    try {
+      const { id } = UnblockAdminIpParams.parse(req.params);
+      void proxyRequest(req, res, {
+        method: "POST",
+        upstreamPath: `/v1/admin/security/ip-blocks/${validatedId(id)}/unblock`,
+        bodySchema: UnblockAdminIpBody,
+        responseSchema: UnblockAdminIpResponse,
+      }).catch(next);
     } catch (error) {
       next(error);
     }

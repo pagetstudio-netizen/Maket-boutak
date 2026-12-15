@@ -1,0 +1,154 @@
+'use strict';
+
+const net = require('node:net');
+const { randomUUID } = require('node:crypto');
+const { enqueueTelegramMessage, formatSecurityAlert } = require('./teko-telegram');
+
+function normalizeIp(value) {
+  let address = String(value || '').trim();
+  if (address.startsWith('[') && address.endsWith(']')) address = address.slice(1, -1);
+  if (address.toLowerCase().startsWith('::ffff:')) {
+    const mappedIpv4 = address.slice(7);
+    if (net.isIPv4(mappedIpv4)) return mappedIpv4;
+  }
+  const version = net.isIP(address);
+  if (!version) return null;
+  if (version === 4) return address;
+  try {
+    return new URL(`http://[${address}]/`).hostname.slice(1, -1);
+  } catch {
+    return null;
+  }
+}
+
+function trustedProxyAddresses() {
+  const configured = String(process.env.TRUSTED_PROXY_IPS || '127.0.0.1,::1,::ffff:127.0.0.1')
+    .split(',')
+    .map(normalizeIp)
+    .filter(Boolean);
+  return new Set(configured);
+}
+
+function getClientContext(req) {
+  const trusted = trustedProxyAddresses();
+  const peerIp = normalizeIp(req.socket?.remoteAddress);
+  let ipAddress = peerIp;
+  const peerIsTrusted = Boolean(peerIp && trusted.has(peerIp));
+  if (peerIsTrusted) {
+    const forwarded = String(req.headers['x-forwarded-for'] || '')
+      .split(',')
+      .map(normalizeIp)
+      .filter(Boolean);
+    let currentHop = peerIp;
+    for (let index = forwarded.length - 1; index >= 0; index -= 1) {
+      if (!trusted.has(currentHop)) break;
+      currentHop = forwarded[index];
+      ipAddress = currentHop;
+    }
+  }
+
+  const trustedHeader = (name, maxLength = 100) => {
+    if (!peerIsTrusted) return null;
+    const value = String(req.headers[name] || '').trim().replace(/[\u0000-\u001f\u007f]/g, '');
+    return value ? value.slice(0, maxLength) : null;
+  };
+  let path = '/';
+  try {
+    path = new URL(req.url || '/', 'http://localhost').pathname.slice(0, 200);
+  } catch {
+    // Keep a safe, query-free path when the request URL is malformed.
+  }
+  return {
+    ipAddress,
+    city: trustedHeader('x-geo-city') || trustedHeader('cf-ipcity'),
+    country: trustedHeader('x-geo-country') || trustedHeader('cf-ipcountry', 8),
+    method: String(req.method || 'UNKNOWN').slice(0, 12),
+    path,
+    userAgent: String(req.headers['user-agent'] || '').replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 500) || null,
+  };
+}
+
+async function recordSecurityEvent(pool, req, {
+  eventType,
+  severity = 'info',
+  actorUserId = null,
+  actorName = null,
+  targetUserId = null,
+  data = {},
+} = {}) {
+  const context = getClientContext(req);
+  const normalizedSeverity = ['info', 'low', 'medium', 'high', 'critical'].includes(severity) ? severity : 'info';
+  const normalizedEventType = String(eventType || 'unknown').slice(0, 100);
+  const deduplicateWindow = ['auth.rate_limited', 'ip.blocked_request', 'request.origin_denied'].includes(normalizedEventType)
+    ? '5 minutes'
+    : null;
+  const eventId = `security-${randomUUID()}`;
+  const inserted = await pool.query(
+    `INSERT INTO teko_security_events
+       (id, event_type, severity, actor_user_id, actor_name, target_user_id,
+        ip_address, city, country, method, path, user_agent, data)
+     SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::jsonb
+         WHERE $14::interval IS NULL
+         OR NOT EXISTS (
+           SELECT 1 FROM teko_security_events recent
+            WHERE recent.event_type = $2 AND recent.ip_address IS NOT DISTINCT FROM $7
+               AND recent.occurred_at > now() - $14::interval
+          )
+     RETURNING id`,
+    [
+      eventId,
+      normalizedEventType,
+      normalizedSeverity,
+      actorUserId,
+      actorName ? String(actorName).slice(0, 160) : null,
+      targetUserId,
+      context.ipAddress,
+      context.city,
+      context.country,
+      context.method,
+      context.path,
+      context.userAgent,
+      JSON.stringify(data && typeof data === 'object' ? data : {}),
+      deduplicateWindow,
+    ],
+  );
+  const duplicateAuditEvents = new Set([
+    'admin.login.success',
+    'admin.ip_blocked',
+    'admin.ip_unblocked',
+    'admin.seller_balance_adjusted',
+    'admin.withdrawal_account_added',
+    'admin.withdrawal_account_updated',
+  ]);
+  if (
+    inserted.rowCount
+    && (normalizedSeverity !== 'low' || normalizedEventType === 'admin.action.failed')
+    && !duplicateAuditEvents.has(normalizedEventType)
+  ) {
+    await enqueueTelegramMessage(
+      pool,
+      'security.alert',
+      formatSecurityAlert({ eventType: normalizedEventType, severity: normalizedSeverity, actorName, data, context }),
+      `security-event:${eventId}`,
+    );
+  }
+}
+
+async function findActiveIpBlock(pool, ipAddress) {
+  if (!ipAddress) return null;
+  const result = await pool.query(
+    `SELECT id, ip_address, reason, created_at
+       FROM teko_admin_ip_blocks
+      WHERE ip_address = $1 AND unblocked_at IS NULL
+      LIMIT 1`,
+    [ipAddress],
+  );
+  return result.rows[0] || null;
+}
+
+module.exports = {
+  findActiveIpBlock,
+  getClientContext,
+  normalizeIp,
+  recordSecurityEvent,
+};

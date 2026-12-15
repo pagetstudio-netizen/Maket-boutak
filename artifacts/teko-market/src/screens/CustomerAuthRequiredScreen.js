@@ -8,7 +8,7 @@ import { colors } from '../theme';
 export default function CustomerAuthRequiredScreen({ navigation, target }) {
   const openAuth = (screen) => {
     const stackNavigation = navigation.getParent?.() || navigation;
-    const params = screen === 'Register' ? { role: 'Client', returnTo: target } : { returnTo: target };
+    const params = { returnTo: target };
     stackNavigation.navigate(screen, params);
   };
 
@@ -34,8 +34,9 @@ export default function CustomerAuthRequiredScreen({ navigation, target }) {
           </Pressable>
           <Pressable
             style={styles.secondaryButton}
-            onPress={() => openAuth('Register')}
+            onPress={() => openAuth('Role')}
             accessibilityRole="button"
+            testID="guest-sign-up"
           >
             <Ionicons name="person-add-outline" size={19} color={colors.forest} />
             <Text style={styles.secondaryButtonText}>Créer un compte</Text>

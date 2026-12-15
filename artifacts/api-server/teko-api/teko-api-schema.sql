@@ -1,4 +1,4 @@
--- TEKO API schema v6. Additive only; existing records and internal IDs are preserved.
+-- TEKO API schema v8. Additive only; existing records and internal IDs are preserved.
 
 CREATE TABLE IF NOT EXISTS teko_schema_migrations (
   version integer PRIMARY KEY,
@@ -286,6 +286,16 @@ CREATE TABLE IF NOT EXISTS teko_withdrawals (
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
+ALTER TABLE teko_withdrawals ADD COLUMN IF NOT EXISTS operator_id_snapshot text;
+ALTER TABLE teko_withdrawals ADD COLUMN IF NOT EXISTS owner_name_snapshot text;
+ALTER TABLE teko_withdrawals ADD COLUMN IF NOT EXISTS phone_snapshot text;
+UPDATE teko_withdrawals w
+   SET operator_id_snapshot = COALESCE(w.operator_id_snapshot, a.operator_id),
+       owner_name_snapshot = COALESCE(w.owner_name_snapshot, a.owner_name),
+       phone_snapshot = COALESCE(w.phone_snapshot, a.phone)
+  FROM teko_withdrawal_accounts a
+ WHERE a.id = w.account_id
+   AND (w.operator_id_snapshot IS NULL OR w.owner_name_snapshot IS NULL OR w.phone_snapshot IS NULL);
 
 CREATE TABLE IF NOT EXISTS teko_referral_transactions (
   id text PRIMARY KEY,
@@ -408,13 +418,142 @@ CREATE TABLE IF NOT EXISTS teko_tracking_sessions (
 CREATE TABLE IF NOT EXISTS teko_audit_events (
   id text PRIMARY KEY,
   actor_user_id text REFERENCES teko_users(id) ON DELETE SET NULL,
+  actor_name_snapshot text,
+  ip_address text,
+  city text,
+  country text,
+  user_agent text,
   event_type text NOT NULL,
   entity_type text NOT NULL,
   entity_id text NOT NULL,
   data jsonb NOT NULL DEFAULT '{}'::jsonb,
   created_at timestamptz NOT NULL DEFAULT now()
 );
+ALTER TABLE teko_audit_events ADD COLUMN IF NOT EXISTS actor_name_snapshot text;
+ALTER TABLE teko_audit_events ADD COLUMN IF NOT EXISTS ip_address text;
+ALTER TABLE teko_audit_events ADD COLUMN IF NOT EXISTS city text;
+ALTER TABLE teko_audit_events ADD COLUMN IF NOT EXISTS country text;
+ALTER TABLE teko_audit_events ADD COLUMN IF NOT EXISTS user_agent text;
 CREATE INDEX IF NOT EXISTS teko_audit_entity_idx ON teko_audit_events (entity_type, entity_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS teko_audit_ip_created_idx ON teko_audit_events (ip_address, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS teko_seller_balance_ledger (
+  id text PRIMARY KEY,
+  seller_id text NOT NULL REFERENCES teko_users(id) ON DELETE RESTRICT,
+  shop_id text NOT NULL REFERENCES teko_shops(id) ON DELETE RESTRICT,
+  source_type text NOT NULL CHECK (source_type IN ('order_credit', 'order_refund', 'withdrawal_reserve', 'withdrawal_release', 'admin_adjustment')),
+  source_id text NOT NULL,
+  amount_xof numeric(14,2) NOT NULL,
+  balance_before_xof numeric(14,2) NOT NULL,
+  balance_after_xof numeric(14,2) NOT NULL,
+  reason text NOT NULL DEFAULT '',
+  actor_user_id text REFERENCES teko_users(id) ON DELETE SET NULL,
+  actor_name text,
+  ip_address text,
+  city text,
+  country text,
+  user_agent text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE teko_seller_balance_ledger
+  DROP CONSTRAINT IF EXISTS teko_seller_balance_ledger_balance_after_xof_check;
+ALTER TABLE teko_seller_balance_ledger
+  DROP CONSTRAINT IF EXISTS teko_seller_balance_ledger_source_type_check;
+ALTER TABLE teko_seller_balance_ledger
+  ADD CONSTRAINT teko_seller_balance_ledger_source_type_check
+  CHECK (source_type IN ('order_credit', 'order_refund', 'withdrawal_reserve', 'withdrawal_release', 'admin_adjustment'));
+CREATE UNIQUE INDEX IF NOT EXISTS teko_seller_balance_source_uq
+  ON teko_seller_balance_ledger (source_type, source_id, seller_id, shop_id);
+CREATE INDEX IF NOT EXISTS teko_seller_balance_history_idx
+  ON teko_seller_balance_ledger (seller_id, shop_id, created_at DESC);
+
+WITH raw_events AS (
+  SELECT 'order_credit'::text AS source_type, i.seller_id, i.shop_id, o.id AS source_id,
+         sum(i.unit_price * i.quantity)::numeric(14,2) AS amount_xof,
+         o.received_confirmed_at AS occurred_at, 0 AS sort_order,
+         'Solde disponible après confirmation de réception'::text AS reason
+    FROM teko_order_items i
+    JOIN teko_orders o ON o.id = i.order_id
+   WHERE o.status = 'Livrée' AND o.payment_status = 'paid' AND o.received_confirmed_at IS NOT NULL
+   GROUP BY i.seller_id, i.shop_id, o.id, o.received_confirmed_at
+  UNION ALL
+  SELECT 'withdrawal_reserve', w.owner_id, w.shop_id, w.id, -w.amount,
+         w.created_at, 1, 'Réservation du solde pour une demande de retrait'
+    FROM teko_withdrawals w
+  UNION ALL
+  SELECT 'withdrawal_release', w.owner_id, w.shop_id, w.id, w.amount,
+         w.updated_at, 2, 'Libération du solde après rejet ou annulation du retrait'
+    FROM teko_withdrawals w
+   WHERE w.status IN ('rejected', 'cancelled')
+), pending_events AS (
+  SELECT raw.*
+    FROM raw_events raw
+   WHERE NOT EXISTS (
+     SELECT 1 FROM teko_seller_balance_ledger saved
+      WHERE saved.source_type = raw.source_type
+        AND saved.source_id = raw.source_id
+        AND saved.seller_id = raw.seller_id
+        AND saved.shop_id = raw.shop_id
+   )
+), snapshots AS (
+  SELECT pending.*,
+         COALESCE(sum(amount_xof) OVER (
+           PARTITION BY seller_id, shop_id
+           ORDER BY occurred_at, sort_order, source_type, source_id
+           ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING
+         ), 0)::numeric(14,2) AS balance_before,
+         sum(amount_xof) OVER (
+           PARTITION BY seller_id, shop_id
+           ORDER BY occurred_at, sort_order, source_type, source_id
+           ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+         )::numeric(14,2) AS balance_after
+    FROM pending_events pending
+)
+INSERT INTO teko_seller_balance_ledger
+  (id, seller_id, shop_id, source_type, source_id, amount_xof,
+   balance_before_xof, balance_after_xof, reason, created_at)
+SELECT 'ledger-' || md5(source_type || ':' || source_id || ':' || seller_id || ':' || shop_id),
+       seller_id, shop_id, source_type, source_id, amount_xof,
+       balance_before, balance_after, reason, occurred_at
+  FROM snapshots
+ON CONFLICT (source_type, source_id, seller_id, shop_id) DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS teko_security_events (
+  id text PRIMARY KEY,
+  event_type text NOT NULL,
+  severity text NOT NULL CHECK (severity IN ('info', 'low', 'medium', 'high', 'critical')),
+  actor_user_id text REFERENCES teko_users(id) ON DELETE SET NULL,
+  actor_name text,
+  target_user_id text REFERENCES teko_users(id) ON DELETE SET NULL,
+  ip_address text,
+  city text,
+  country text,
+  method text,
+  path text,
+  user_agent text,
+  data jsonb NOT NULL DEFAULT '{}'::jsonb,
+  occurred_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS teko_security_events_time_idx ON teko_security_events (occurred_at DESC);
+CREATE INDEX IF NOT EXISTS teko_security_events_ip_idx ON teko_security_events (ip_address, occurred_at DESC);
+CREATE INDEX IF NOT EXISTS teko_security_events_type_idx ON teko_security_events (event_type, occurred_at DESC);
+
+CREATE TABLE IF NOT EXISTS teko_admin_ip_blocks (
+  id text PRIMARY KEY,
+  ip_address text NOT NULL,
+  reason text NOT NULL,
+  blocked_by text REFERENCES teko_users(id) ON DELETE SET NULL,
+  blocked_by_name text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  unblocked_by text REFERENCES teko_users(id) ON DELETE SET NULL,
+  unblocked_by_name text,
+  unblocked_at timestamptz,
+  unblock_reason text
+);
+CREATE UNIQUE INDEX IF NOT EXISTS teko_admin_ip_blocks_active_ip_uq
+  ON teko_admin_ip_blocks (ip_address) WHERE unblocked_at IS NULL;
+CREATE INDEX IF NOT EXISTS teko_admin_ip_blocks_created_idx
+  ON teko_admin_ip_blocks (created_at DESC);
 
 CREATE TABLE IF NOT EXISTS teko_admin_accounts (
   user_id text PRIMARY KEY REFERENCES teko_users(id) ON DELETE CASCADE,
@@ -449,6 +588,58 @@ CREATE TABLE IF NOT EXISTS teko_admin_notifications (
 );
 CREATE INDEX IF NOT EXISTS teko_admin_notifications_created_idx
   ON teko_admin_notifications (created_at DESC);
+
+CREATE TABLE IF NOT EXISTS teko_runtime_settings (
+  setting_key text PRIMARY KEY,
+  setting_value jsonb NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  updated_by_user_id text REFERENCES teko_users(id) ON DELETE SET NULL,
+  updated_by_name text,
+  updated_by_telegram_user_id text,
+  updated_by_telegram_chat_id text
+);
+
+INSERT INTO teko_runtime_settings (setting_key, setting_value)
+VALUES ('withdrawals_enabled', 'true'::jsonb)
+ON CONFLICT (setting_key) DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS teko_telegram_outbox (
+  id text PRIMARY KEY,
+  dedupe_key text UNIQUE,
+  event_type text NOT NULL,
+  message text NOT NULL,
+  attempts integer NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+  next_attempt_at timestamptz NOT NULL DEFAULT now(),
+  last_attempt_at timestamptz,
+  locked_until timestamptz,
+  last_error text,
+  telegram_message_id text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  sent_at timestamptz
+);
+CREATE INDEX IF NOT EXISTS teko_telegram_outbox_pending_idx
+  ON teko_telegram_outbox (next_attempt_at, created_at)
+  WHERE sent_at IS NULL;
+
+CREATE TABLE IF NOT EXISTS teko_telegram_pending_actions (
+  token text PRIMARY KEY,
+  chat_id text NOT NULL,
+  telegram_user_id text NOT NULL,
+  actor_name text NOT NULL,
+  action text NOT NULL CHECK (action IN ('withdrawals_toggle', 'ip_block', 'ip_unblock')),
+  payload jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  expires_at timestamptz NOT NULL,
+  consumed_at timestamptz
+);
+CREATE INDEX IF NOT EXISTS teko_telegram_pending_actions_expiry_idx
+  ON teko_telegram_pending_actions (expires_at)
+  WHERE consumed_at IS NULL;
+
+CREATE TABLE IF NOT EXISTS teko_telegram_updates (
+  update_id bigint PRIMARY KEY,
+  processed_at timestamptz NOT NULL DEFAULT now()
+);
 
 ALTER TABLE teko_orders ADD COLUMN IF NOT EXISTS order_reference text;
 ALTER TABLE teko_orders ADD COLUMN IF NOT EXISTS transaction_reference text;
@@ -611,7 +802,14 @@ ALTER TABLE teko_seller_kyc_fingerprints ENABLE ROW LEVEL SECURITY;
 ALTER TABLE teko_seller_kyc_files ENABLE ROW LEVEL SECURITY;
 ALTER TABLE teko_tracking_sessions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE teko_audit_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE teko_seller_balance_ledger ENABLE ROW LEVEL SECURITY;
+ALTER TABLE teko_security_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE teko_admin_ip_blocks ENABLE ROW LEVEL SECURITY;
 ALTER TABLE teko_admin_accounts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE teko_admin_sessions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE teko_admin_notifications ENABLE ROW LEVEL SECURITY;
+ALTER TABLE teko_runtime_settings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE teko_telegram_outbox ENABLE ROW LEVEL SECURITY;
+ALTER TABLE teko_telegram_pending_actions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE teko_telegram_updates ENABLE ROW LEVEL SECURITY;
 ALTER TABLE teko_reference_counters ENABLE ROW LEVEL SECURITY;

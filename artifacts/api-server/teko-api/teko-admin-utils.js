@@ -1,4 +1,30 @@
 const { randomUUID } = require('node:crypto');
+const { AsyncLocalStorage } = require('node:async_hooks');
+const { getClientContext } = require('./teko-security');
+const { enqueueTelegramMessage, formatAdminAuditMessage, formatAdminNotification } = require('./teko-telegram');
+const auditContextStorage = new AsyncLocalStorage();
+
+function runWithAdminAuditContext(req, callback) {
+  return auditContextStorage.run({
+    request: getClientContext(req),
+    actor: null,
+    recorded: false,
+  }, callback);
+}
+
+function setAdminAuditActor(user) {
+  const context = auditContextStorage.getStore();
+  if (!context || !user || user.session_scope !== 'admin') return;
+  context.actor = {
+    id: user.id,
+    name: String(user.full_name || user.name || '').slice(0, 160),
+    role: String(user.admin_role || '').slice(0, 40),
+  };
+}
+
+function hasAdminAuditRecord() {
+  return auditContextStorage.getStore()?.recorded === true;
+}
 
 function adminListOptions(url) {
   const requestedPage = Number.parseInt(url.searchParams.get('page') || '1', 10);
@@ -25,20 +51,67 @@ function pagedResponse(rows, total, { page, pageSize }) {
 }
 
 async function writeAdminAudit(client, actorUserId, eventType, entityType, entityId, data = {}) {
+  const context = auditContextStorage.getStore();
+  const request = context?.request || {};
+  const actor = context?.actor || {};
+  const auditId = randomUUID();
   await client.query(
-    `INSERT INTO teko_audit_events (id, actor_user_id, event_type, entity_type, entity_id, data)
-     VALUES ($1, $2, $3, $4, $5, $6::jsonb)`,
-    [randomUUID(), actorUserId, eventType, entityType, String(entityId || ''), JSON.stringify(data)],
+    `INSERT INTO teko_audit_events
+       (id, actor_user_id, actor_name_snapshot, ip_address, city, country, user_agent,
+        event_type, entity_type, entity_id, data)
+     VALUES ($1, $2, COALESCE($3, (SELECT full_name FROM teko_users WHERE id = $2)),
+             $4, $5, $6, $7, $8, $9, $10, $11::jsonb)`,
+    [
+       auditId,
+      actorUserId,
+      actor.name || null,
+      request.ipAddress || null,
+      request.city || null,
+      request.country || null,
+      request.userAgent || null,
+      eventType,
+      entityType,
+      String(entityId || ''),
+      JSON.stringify(data),
+    ],
   );
+  await enqueueTelegramMessage(
+    client,
+    'admin.action',
+    formatAdminAuditMessage({
+      eventType, entityType, entityId, data,
+      actorName: actor.name || 'Administration',
+      request,
+    }),
+    `admin-audit:${auditId}`,
+  );
+  if (context) context.recorded = true;
 }
 
-async function createAdminNotification(client, { category, title, body, entityType, entityId, data = {} }) {
+async function createAdminNotification(client, { category, title, body, entityType, entityId, data = {}, telegram = true }) {
+  const notificationId = randomUUID();
   await client.query(
     `INSERT INTO teko_admin_notifications
        (id, category, title, body, entity_type, entity_id, data)
      VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb)`,
-    [randomUUID(), String(category), String(title), String(body || ''), entityType || null, entityId || null, JSON.stringify(data)],
+    [notificationId, String(category), String(title), String(body || ''), entityType || null, entityId || null, JSON.stringify(data)],
   );
+  if (telegram) {
+    await enqueueTelegramMessage(
+      client,
+      `admin_notification.${category}`,
+      formatAdminNotification({ category, title, entityType, entityId, data }),
+      `admin-notification:${notificationId}`,
+    );
+  }
 }
 
-module.exports = { adminListOptions, createAdminNotification, pagedResponse, writeAdminAudit };
+module.exports = {
+  adminListOptions,
+  createAdminNotification,
+  hasAdminAuditRecord,
+  pagedResponse,
+  runWithAdminAuditContext,
+  setAdminAuditActor,
+  writeAdminAudit,
+};

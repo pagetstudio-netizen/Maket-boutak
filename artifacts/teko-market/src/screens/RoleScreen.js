@@ -12,6 +12,7 @@ function RoleAction({ label, role, onPress, scale }) {
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
+      testID={`signup-role-${role.toLowerCase()}`}
       onPress={() => onPress(role)}
       style={[styles.action, { height: 107 * scale, borderRadius: 22 * scale }]}
     >
@@ -25,13 +26,17 @@ function RoleAction({ label, role, onPress, scale }) {
   );
 }
 
-export default function RoleScreen({ navigation }) {
+export default function RoleScreen({ navigation, route }) {
   const { height, width } = useWindowDimensions();
   const scale = Math.min(width / 700, height / 1400);
   const panelTop = height * 0.43;
   const artworkWidth = width * 0.72;
   const artworkHeight = artworkWidth * 788 / 1400;
-  const onChooseRole = (role) => navigation.navigate('Register', { role });
+  const onChooseRole = (role) => navigation.navigate('Register', {
+    role,
+    roleSelected: true,
+    returnTo: route?.params?.returnTo,
+  });
 
   return (
     <View style={styles.screen}>

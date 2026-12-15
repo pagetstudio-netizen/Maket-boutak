@@ -13,6 +13,14 @@ export interface AdminAuditEvent {
   actorName?: string | null;
   /** @nullable */
   actorEmail?: string | null;
+  /** @nullable */
+  ipAddress?: string | null;
+  /** @nullable */
+  city?: string | null;
+  /** @nullable */
+  country?: string | null;
+  /** @nullable */
+  userAgent?: string | null;
   eventType: string;
   entityType: string;
   entityId: string;

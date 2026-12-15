@@ -11,6 +11,10 @@ Set these values in the Plesk Node.js application environment:
 - `PORT`: provided by Plesk, if applicable.
 - `SUPABASE_DB_CA_CERT`: optional PEM contents. If unset, the API uses `certs/supabase-root-ca-2021.crt`.
 - `EXPO_ACCESS_TOKEN`: optional Expo Push service access token for server-side reminder delivery.
+- `TELEGRAM_BOT_TOKEN`: Telegram bot token; secret, kept only in Plesk.
+- `TELEGRAM_ADMIN_CHAT_ID`: the configured administrator group's chat ID.
+- `TELEGRAM_WEBHOOK_SECRET`: random webhook secret; secret, kept only in Plesk.
+- `TELEGRAM_WEBHOOK_URL`: HTTPS API origin, such as `https://api.sendavapay.com`.
 
 Do not set Replit's reserved `DATABASE_URL`; TEKO uses the distinct `SUPABASE_DATABASE_URL` name.
 The API requires Node.js 22.13 or newer and HTTPS at the Plesk reverse proxy.
@@ -26,9 +30,19 @@ npm run migrate
 npm start
 ```
 
-For Plesk, set the Node.js application root to this `server` directory, the document root to its `public` subdirectory, and the startup file to `teko-api-server.js`. If deploying the full repository, the application root is `<repository>/server`; do not use the Expo repository root. Plesk supplies the listening `PORT`. The schema migration is additive and can be re-run; it does not drop application data.
+For Plesk, set the Node.js application root to the `artifacts/api-server/teko-api` directory inside the checked-out repository. Set the document root to that directory's `public` subdirectory and the startup file to `teko-api-server.js` (relative to the application root). Do not point the application root at a nonexistent top-level `server` directory: this repository keeps the Plesk API under `artifacts/api-server/teko-api`. Run `npm install`, `npm run migrate`, and `npm start` from that application root. Plesk supplies the listening `PORT`. The schema migration is additive and can be re-run; it does not drop existing data.
 
-The current additive migration is version 6. It adds certification subscription history, push-token storage and reminder records, separate administrator sessions and roles, the administrator notification inbox, and persistent TEKO reference counters with backfilled references. Run `npm run migrate` before starting the updated API code. It does not drop application data.
+The current additive migration is version 8. It adds certification subscriptions, push reminders, administrator sessions and roles, persistent references, security and IP-block records, audit context, seller balance history, and Telegram outbox, command-confirmation, and runtime-setting tables. It also seeds withdrawals as enabled to preserve existing behavior. The seller ledger backfills credits and withdrawal reservations; confirmed refunds reverse seller credits, and any remaining debt blocks future withdrawals. Run `npm run migrate` from the Plesk API application root before starting the updated API code. The migration is additive; it does not drop application data. Do not deploy the API routes before the migration has completed successfully.
+
+## Telegram administrator bot
+
+After the v8 migration and API deployment, create a bot with BotFather, add it to the administrator group as a group administrator, and set the four Telegram environment values above in Plesk. Use a random `TELEGRAM_WEBHOOK_SECRET` of at least 32 characters, using letters, numbers, `_` or `-`. The bot verifies the configured group ID and checks that each command sender is a group creator or administrator. Never store the token or webhook secret in source control or send them in chat.
+
+From the Plesk API application root, run `npm run telegram:setup` once after setting the environment values. This registers the HTTPS webhook and the bot's French command menu. TEKO queues notifications in PostgreSQL and sends them from the API process with retries. `npm run telegram:dispatch` can be run manually or as a recovery task. Notifications are not sent until the bot token and group ID exist; earlier events remain in the TEKO audit/security history, not in a Telegram replay queue.
+
+Available group commands are `/help`, `/stats`, `/withdrawals`, `/withdrawals on <motif>`, `/withdrawals off <motif>`, `/ip_block <adresse> <motif>`, `/ip_unblock <adresse> <motif>`, `/confirm <code>` and `/cancel`. A state change first creates a five-minute confirmation code and must be confirmed by the same Telegram administrator in the same group. Each executed change is recorded in the administrator audit and security log. Telegram command audits identify the Telegram account and group; Telegram does not provide the administrator's real client IP or city, so those fields are not fabricated.
+
+Security IP resolution ignores `X-Forwarded-For` unless the direct peer is listed in `TRUSTED_PROXY_IPS`. The default trusts loopback only. Configure the exact Plesk/reverse-proxy addresses in that setting before relying on IP blocks behind a proxy. City and country are recorded only from trusted proxy headers (`x-geo-city` / `x-geo-country` or Cloudflare's `cf-ipcity` / `cf-ipcountry`); the API does not request GPS or perform external geolocation. Application logs cover API-observed authentication, access-denied, rate-limit, IP-block and system events; they do not replace a Plesk/WAF or network-level DDoS/security log.
 
 Add a Plesk scheduled task that runs this command once per day from the API application root:
 
@@ -42,7 +56,7 @@ The task sends persisted in-app notifications and Expo push reminders five and t
 
 The React console is served by the separate Replit artifact at `/admin/`. Its browser calls the Replit API proxy; the proxy calls this Plesk API over HTTPS. Set `TEKO_PLESK_API_BASE_URL` on the Replit API service to the HTTPS origin only, for example `https://api.example.com` (no path, credentials, query, or fragment). The browser never receives the database URL or connects directly to PostgreSQL.
 
-To create the first administrator, first register a separate TEKO account for the administrator. After deploying the v6 API and applying its migration, run this one-time command from the Plesk API application root:
+To create the first administrator, first register a separate TEKO account for the administrator. After deploying the v8 API and applying its migration, run this one-time command from the Plesk API application root:
 
 ```sh
 npm run set-admin -- registered-email@example.com --confirm
@@ -81,6 +95,11 @@ Payment and withdrawal review remain manual. Confirm an external payment or tran
 - `GET /v1/admin/products`; `POST /v1/admin/products/:id/status`
 - `GET /v1/admin/orders`
 - `GET /v1/admin/finance`
+- `GET /v1/admin/finance/transactions`
+- `GET|POST /v1/admin/finance/withdrawal-accounts`
+- `POST /v1/admin/finance/sellers/:sellerId/adjustments`
+- `GET /v1/admin/security/events`
+- `GET|POST /v1/admin/security/ip-blocks`; `POST /v1/admin/security/ip-blocks/:id/unblock`
 - `GET /v1/admin/withdrawals`; `POST /v1/admin/withdrawals/:id/status`
 - `GET /v1/admin/reports`; `POST /v1/admin/reports/:id/status`
 - `GET /v1/admin/seller-kyc`; `POST /v1/admin/seller-kyc/:id/review`; `GET /v1/admin/seller-kyc/:id/files/:kind`

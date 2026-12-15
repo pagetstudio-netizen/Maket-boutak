@@ -9,6 +9,19 @@ export interface HealthStatus {
   status: string;
 }
 
+export type AdminApiHealthStatus = typeof AdminApiHealthStatus[keyof typeof AdminApiHealthStatus];
+
+
+export const AdminApiHealthStatus = {
+  ok: 'ok',
+  unavailable: 'unavailable',
+} as const;
+
+export interface AdminApiHealth {
+  status: AdminApiHealthStatus;
+  error?: string;
+}
+
 export interface ApiError {
   error: string;
   message?: string;
@@ -277,11 +290,137 @@ export interface AdminAuditEvent {
   actorName?: string | null;
   /** @nullable */
   actorEmail?: string | null;
+  /** @nullable */
+  ipAddress?: string | null;
+  /** @nullable */
+  city?: string | null;
+  /** @nullable */
+  country?: string | null;
+  /** @nullable */
+  userAgent?: string | null;
   eventType: string;
   entityType: string;
   entityId: string;
   data: AdminAuditEventData;
   createdAt: string;
+}
+
+export type AdminSecurityEventSeverity = typeof AdminSecurityEventSeverity[keyof typeof AdminSecurityEventSeverity];
+
+
+export const AdminSecurityEventSeverity = {
+  info: 'info',
+  low: 'low',
+  medium: 'medium',
+  high: 'high',
+  critical: 'critical',
+} as const;
+
+export type AdminSecurityEventData = { [key: string]: unknown };
+
+export interface AdminSecurityEvent {
+  id: string;
+  eventType: string;
+  severity: AdminSecurityEventSeverity;
+  /** @nullable */
+  actorUserId?: string | null;
+  /** @nullable */
+  actorName?: string | null;
+  /** @nullable */
+  targetUserId?: string | null;
+  /** @nullable */
+  targetName?: string | null;
+  /** @nullable */
+  ipAddress?: string | null;
+  /** @nullable */
+  city?: string | null;
+  /** @nullable */
+  country?: string | null;
+  /** @nullable */
+  method?: string | null;
+  /** @nullable */
+  path?: string | null;
+  /** @nullable */
+  userAgent?: string | null;
+  data: AdminSecurityEventData;
+  occurredAt: string;
+}
+
+export interface AdminIpBlock {
+  id: string;
+  ipAddress: string;
+  reason: string;
+  blockedByName: string;
+  createdAt: string;
+  /** @nullable */
+  unblockedByName?: string | null;
+  /** @nullable */
+  unblockedAt?: string | null;
+  /** @nullable */
+  unblockReason?: string | null;
+  active: boolean;
+}
+
+export interface AdminFinanceTransaction {
+  id: string;
+  type: string;
+  /** @nullable */
+  reference?: string | null;
+  /** @nullable */
+  userId?: string | null;
+  /** @nullable */
+  userName?: string | null;
+  /** @nullable */
+  userEmail?: string | null;
+  /** @nullable */
+  shopId?: string | null;
+  /** @nullable */
+  counterpartyName?: string | null;
+  /** @nullable */
+  shopName?: string | null;
+  /** @nullable */
+  amountXof?: number | null;
+  /** @nullable */
+  status?: string | null;
+  /** @nullable */
+  balanceScope?: string | null;
+  /** @nullable */
+  balanceBeforeXof?: number | null;
+  /** @nullable */
+  balanceAfterXof?: number | null;
+  /** @nullable */
+  actorName?: string | null;
+  /** @nullable */
+  ipAddress?: string | null;
+  /** @nullable */
+  city?: string | null;
+  /** @nullable */
+  country?: string | null;
+  occurredAt: string;
+  /** @nullable */
+  note?: string | null;
+}
+
+export type AdminWithdrawalAccountOperator = typeof AdminWithdrawalAccountOperator[keyof typeof AdminWithdrawalAccountOperator];
+
+
+export const AdminWithdrawalAccountOperator = {
+  mixx: 'mixx',
+  moov: 'moov',
+} as const;
+
+export interface AdminWithdrawalAccount {
+  id: string;
+  ownerId: string;
+  ownerName: string;
+  ownerEmail: string;
+  shopId: string;
+  shopName: string;
+  accountOwnerName: string;
+  operator: AdminWithdrawalAccountOperator;
+  maskedPhone: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export type AdminNotificationData = { [key: string]: unknown };
@@ -418,6 +557,22 @@ export type AdminAuditPage = AdminPageInfo & {
   items: AdminAuditEvent[];
 };
 
+export type AdminSecurityEventPage = AdminPageInfo & {
+  items: AdminSecurityEvent[];
+};
+
+export type AdminIpBlockPage = AdminPageInfo & {
+  items: AdminIpBlock[];
+};
+
+export type AdminFinanceTransactionPage = AdminPageInfo & {
+  items: AdminFinanceTransaction[];
+};
+
+export type AdminWithdrawalAccountPage = AdminPageInfo & {
+  items: AdminWithdrawalAccount[];
+};
+
 export type AdminNotificationPage = AdminPageInfo & {
   items: AdminNotification[];
 };
@@ -480,6 +635,104 @@ export interface AdminWithdrawalReviewInput {
   transferConfirmed?: boolean;
   /** @maxLength 160 */
   transferReference?: string;
+}
+
+export interface AdminIpBlockInput {
+  /**
+     * @minLength 3
+     * @maxLength 45
+     */
+  ipAddress: string;
+  /**
+     * @minLength 5
+     * @maxLength 500
+     */
+  reason: string;
+}
+
+export interface AdminIpUnblockInput {
+  /**
+     * @minLength 3
+     * @maxLength 500
+     */
+  reason: string;
+}
+
+export interface AdminIpBlockMutationResponse {
+  id: string;
+  ipAddress: string;
+  reason?: string;
+  active: boolean;
+}
+
+export type AdminWithdrawalAccountInputOperatorId = typeof AdminWithdrawalAccountInputOperatorId[keyof typeof AdminWithdrawalAccountInputOperatorId];
+
+
+export const AdminWithdrawalAccountInputOperatorId = {
+  mixx: 'mixx',
+  moov: 'moov',
+} as const;
+
+export interface AdminWithdrawalAccountInput {
+  /** @maxLength 120 */
+  accountId?: string;
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  ownerId: string;
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  shopId: string;
+  operatorId: AdminWithdrawalAccountInputOperatorId;
+  /**
+     * @minLength 2
+     * @maxLength 120
+     */
+  ownerName: string;
+  /**
+     * @minLength 8
+     * @maxLength 40
+     */
+  phone: string;
+  /**
+     * @minLength 5
+     * @maxLength 500
+     */
+  reason: string;
+}
+
+export interface AdminWithdrawalAccountMutationResponse {
+  account: AdminWithdrawalAccount;
+}
+
+export interface AdminSellerBalanceAdjustmentInput {
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  shopId: string;
+  /**
+     * @minimum -1000000000
+     * @maximum 1000000000
+     */
+  amountXof: number;
+  /**
+     * @minLength 5
+     * @maxLength 500
+     */
+  reason: string;
+}
+
+export interface AdminSellerBalanceAdjustmentResponse {
+  id: string;
+  sellerId: string;
+  shopId: string;
+  amountXof: number;
+  balanceBeforeXof: number;
+  balanceAfterXof: number;
 }
 
 export type AdminReportReviewInputStatus = typeof AdminReportReviewInputStatus[keyof typeof AdminReportReviewInputStatus];
@@ -690,6 +943,44 @@ export const PeriodParameter = {
   '90d': '90d',
 } as const;
 
+export type SecuritySeverityParameter = typeof SecuritySeverityParameter[keyof typeof SecuritySeverityParameter];
+
+
+export const SecuritySeverityParameter = {
+  all: 'all',
+  info: 'info',
+  low: 'low',
+  medium: 'medium',
+  high: 'high',
+  critical: 'critical',
+} as const;
+
+export type SecurityEventTypeParameter = string;
+
+export type IpBlockStateParameter = typeof IpBlockStateParameter[keyof typeof IpBlockStateParameter];
+
+
+export const IpBlockStateParameter = {
+  active: 'active',
+  all: 'all',
+  unblocked: 'unblocked',
+} as const;
+
+export type FinanceTransactionTypeParameter = typeof FinanceTransactionTypeParameter[keyof typeof FinanceTransactionTypeParameter];
+
+
+export const FinanceTransactionTypeParameter = {
+  all: 'all',
+  orders: 'orders',
+  payments: 'payments',
+  refunds: 'refunds',
+  seller_balance: 'seller_balance',
+  withdrawals: 'withdrawals',
+  referrals: 'referrals',
+  certifications: 'certifications',
+  withdrawal_accounts: 'withdrawal_accounts',
+} as const;
+
 export type ListAdminNotificationsParams = {
   readStatus?: NotificationReadStatusParameter;
   /** @maxLength 120 */
@@ -791,6 +1082,59 @@ export type GetAdminFinanceParams = {
   period?: PeriodParameter;
   /** @maxLength 120 */
   search?: SearchParameter;
+  /** @minimum 1 */
+  page?: PageParameter;
+  /**
+   * @minimum 10
+   * @maximum 100
+   */
+  pageSize?: PageSizeParameter;
+};
+
+export type ListAdminFinanceTransactionsParams = {
+  /** @maxLength 120 */
+  search?: SearchParameter;
+  type?: FinanceTransactionTypeParameter;
+  /** @minimum 1 */
+  page?: PageParameter;
+  /**
+   * @minimum 10
+   * @maximum 100
+   */
+  pageSize?: PageSizeParameter;
+};
+
+export type ListAdminWithdrawalAccountsParams = {
+  /** @maxLength 120 */
+  search?: SearchParameter;
+  /** @minimum 1 */
+  page?: PageParameter;
+  /**
+   * @minimum 10
+   * @maximum 100
+   */
+  pageSize?: PageSizeParameter;
+};
+
+export type ListAdminSecurityEventsParams = {
+  /** @maxLength 120 */
+  search?: SearchParameter;
+  severity?: SecuritySeverityParameter;
+  /** @maxLength 100 */
+  type?: SecurityEventTypeParameter;
+  /** @minimum 1 */
+  page?: PageParameter;
+  /**
+   * @minimum 10
+   * @maximum 100
+   */
+  pageSize?: PageSizeParameter;
+};
+
+export type ListAdminIpBlocksParams = {
+  /** @maxLength 120 */
+  search?: SearchParameter;
+  state?: IpBlockStateParameter;
   /** @minimum 1 */
   page?: PageParameter;
   /**

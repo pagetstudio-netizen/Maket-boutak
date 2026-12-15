@@ -9,7 +9,15 @@ const {
 } = require('node:crypto');
 const { promisify } = require('node:util');
 const { createDatabasePool } = require('./teko-api-db');
-const { adminListOptions, createAdminNotification, pagedResponse, writeAdminAudit } = require('./teko-admin-utils');
+const {
+  adminListOptions,
+  createAdminNotification,
+  hasAdminAuditRecord,
+  pagedResponse,
+  runWithAdminAuditContext,
+  setAdminAuditActor,
+  writeAdminAudit,
+} = require('./teko-admin-utils');
 const { createAdminRouteHandler } = require('./teko-admin-routes');
 const { nextTekoReference } = require('./teko-reference-codes');
 const { activateCertificationSubscription } = require('./teko-certification-subscriptions');
@@ -22,6 +30,15 @@ const {
 } = require('./teko-kyc');
 const { purgeRejectedKycPhotos } = require('./teko-kyc-retention');
 const { sendPushToUser } = require('./teko-api-push');
+const { findActiveIpBlock, getClientContext, recordSecurityEvent } = require('./teko-security');
+const {
+  dispatchTelegramOutbox,
+  getWithdrawalsEnabled,
+  handleTelegramWebhook,
+  hasTelegramDeliveryConfig,
+  enqueueTelegramMessage,
+  TELEGRAM_WEBHOOK_PATH,
+} = require('./teko-telegram');
 
 const PORT = Number(process.env.PORT || process.env.TEKO_API_PORT || process.env.TRACKING_API_PORT || 3000);
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -34,10 +51,10 @@ const authAttempts = new Map();
 const pool = createDatabasePool();
 const ADMIN_ROLE_PERMISSIONS = {
   super_admin: ['*'],
-  operations: ['admin.read', 'dashboard.read', 'users.read', 'shops.read', 'shops.manage', 'products.read', 'products.manage', 'orders.read', 'reports.read', 'reports.manage', 'audit.read'],
+  operations: ['admin.read', 'dashboard.read', 'users.read', 'shops.read', 'shops.manage', 'products.read', 'products.manage', 'orders.read', 'reports.read', 'reports.manage', 'audit.read', 'security.read'],
   finance: ['admin.read', 'dashboard.read', 'orders.read', 'finance.read', 'finance.manage', 'withdrawals.read', 'withdrawals.manage', 'certifications.read', 'certifications.manage', 'audit.read'],
   kyc_reviewer: ['admin.read', 'dashboard.read', 'kyc.read', 'kyc.manage', 'audit.read'],
-  auditor: ['admin.read', 'dashboard.read', 'users.read', 'shops.read', 'products.read', 'orders.read', 'finance.read', 'withdrawals.read', 'reports.read', 'kyc.read', 'certifications.read', 'audit.read'],
+  auditor: ['admin.read', 'dashboard.read', 'users.read', 'shops.read', 'products.read', 'orders.read', 'finance.read', 'withdrawals.read', 'reports.read', 'kyc.read', 'certifications.read', 'audit.read', 'security.read'],
 };
 
 function dispatchPushNotification(userId, { title, body, data = {}, channelId = 'teko-notifications' } = {}) {
@@ -161,15 +178,20 @@ async function verifyPassword(password, stored) {
   return actual.length === expected.length && timingSafeEqual(actual, expected);
 }
 
-function rateLimitAuth(req) {
+async function rateLimitAuth(req) {
   const now = Date.now();
-  const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'unknown')
-    .split(',')[0]
-    .trim();
+  const ip = getClientContext(req).ipAddress || 'unknown';
   const attempts = (authAttempts.get(ip) || []).filter((timestamp) => now - timestamp < 15 * 60_000);
   attempts.push(now);
   authAttempts.set(ip, attempts);
-  if (attempts.length > 20) throw fail(429, 'TOO_MANY_ATTEMPTS', 'Too many authentication attempts. Try again later.');
+  if (attempts.length > 20) {
+    await recordSecurityEvent(pool, req, {
+      eventType: 'auth.rate_limited',
+      severity: 'high',
+      data: { attemptWindowMinutes: 15, threshold: 20 },
+    });
+    throw fail(429, 'TOO_MANY_ATTEMPTS', 'Too many authentication attempts. Try again later.');
+  }
 }
 
 function createSessionToken() {
@@ -411,7 +433,10 @@ function statusIndex(status) {
 }
 
 async function handleRequest(req, res) {
-  if (!applyCors(req, res)) return sendJson(res, 403, { error: 'ORIGIN_NOT_ALLOWED' });
+  if (!applyCors(req, res)) {
+    await recordSecurityEvent(pool, req, { eventType: 'request.origin_denied', severity: 'medium' }).catch(() => {});
+    return sendJson(res, 403, { error: 'ORIGIN_NOT_ALLOWED' });
+  }
   if (req.method === 'OPTIONS') {
     res.writeHead(204, { 'Content-Length': '0' });
     return res.end();
@@ -420,13 +445,43 @@ async function handleRequest(req, res) {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   const route = url.pathname.replace(/\/+$/, '') || '/';
 
+  if (route !== '/health' && route !== TELEGRAM_WEBHOOK_PATH) {
+    const requestContext = getClientContext(req);
+    const activeBlock = await findActiveIpBlock(pool, requestContext.ipAddress);
+    if (activeBlock) {
+      await recordSecurityEvent(pool, req, {
+        eventType: 'ip.blocked_request',
+        severity: 'high',
+        data: { blockId: activeBlock.id },
+      });
+      return sendJson(res, 403, {
+        error: 'IP_BLOCKED',
+        message: 'Vous ne pouvez pas vous connecter pour le moment. Pour toute question, contactez le support.',
+      });
+    }
+  }
+
   if (req.method === 'GET' && route === '/health') {
     try {
       await pool.query('SELECT 1');
+      const schemaVersion = await pool.query('SELECT COALESCE(MAX(version), 0)::int AS version FROM teko_schema_migrations');
+      if (Number(schemaVersion.rows[0]?.version) < 8) {
+        return sendJson(res, 503, { ok: false, error: 'SCHEMA_MIGRATION_REQUIRED', requiredVersion: 8 });
+      }
       return sendJson(res, 200, { ok: true, database: 'connected', apiVersion: 1 });
-    } catch {
-      return sendJson(res, 503, { ok: false, error: 'DATABASE_UNAVAILABLE' });
+    } catch (error) {
+      return sendJson(res, 503, {
+        ok: false,
+        error: error.code === '42P01' ? 'SCHEMA_MIGRATION_REQUIRED' : 'DATABASE_UNAVAILABLE',
+        requiredVersion: error.code === '42P01' ? 8 : undefined,
+      });
     }
+  }
+
+  if (req.method === 'POST' && route === TELEGRAM_WEBHOOK_PATH) {
+    const result = await handleTelegramWebhook(pool, req, readJson);
+    sendJson(res, 200, result);
+    return;
   }
 
   if (req.method === 'GET' && route === '/v1/catalog') {
@@ -472,7 +527,7 @@ async function handleRequest(req, res) {
   }
 
   if (req.method === 'POST' && route === '/v1/auth/register') {
-    rateLimitAuth(req);
+    await rateLimitAuth(req);
     const body = await readJson(req);
     const email = normalizedEmail(body.email);
     const fullName = String(body.fullName || body.name || '').trim().slice(0, 120);
@@ -510,7 +565,7 @@ async function handleRequest(req, res) {
         body: `Un nouveau compte ${role.toLocaleLowerCase('fr')} a été créé.`,
         entityType: 'user',
         entityId: id,
-        data: { userId: id, role },
+        data: { userId: id, userName: fullName, role },
       });
       const session = await persistSession(client, id);
       await client.query('COMMIT');
@@ -525,15 +580,27 @@ async function handleRequest(req, res) {
   }
 
   if (req.method === 'POST' && route === '/v1/auth/login') {
-    rateLimitAuth(req);
+    await rateLimitAuth(req);
     const body = await readJson(req);
     const email = normalizedEmail(body.email);
     const password = String(body.password || '');
     const result = await pool.query('SELECT * FROM teko_users WHERE lower(email) = $1 LIMIT 1', [email]);
     const account = result.rows[0];
     if (!account || account.disabled_at || !(await verifyPassword(password, account.password_hash))) {
+      await recordSecurityEvent(pool, req, {
+        eventType: 'user.login.failed',
+        severity: 'medium',
+        data: { attemptedEmail: email },
+      });
       throw fail(401, 'INVALID_CREDENTIALS', 'Email or password is incorrect.');
     }
+    await recordSecurityEvent(pool, req, {
+      eventType: 'user.login.success',
+      severity: 'info',
+      actorUserId: account.id,
+      actorName: account.full_name,
+      data: { role: account.role },
+    });
     const client = await pool.connect();
     try {
       const session = await persistSession(client, account.id);
@@ -544,7 +611,7 @@ async function handleRequest(req, res) {
   }
 
   if (req.method === 'POST' && route === '/v1/admin/auth/login') {
-    rateLimitAuth(req);
+    await rateLimitAuth(req);
     const body = await readJson(req);
     const email = normalizedEmail(body.email);
     const password = String(body.password || '');
@@ -564,18 +631,27 @@ async function handleRequest(req, res) {
     );
     const account = result.rows[0];
     if (!account || !(await verifyPassword(password, account.password_hash))) {
+      await recordSecurityEvent(pool, req, {
+        eventType: 'admin.login.failed',
+        severity: 'high',
+        data: { attemptedEmail: email },
+      });
       throw fail(401, 'INVALID_CREDENTIALS', 'Email or password is incorrect.');
     }
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
       const session = await persistAdminSession(client, account.id);
-      await client.query(
-        `INSERT INTO teko_audit_events (id, actor_user_id, event_type, entity_type, entity_id, data)
-         VALUES ($1, $2, 'admin_session_created', 'admin_account', $2, $3::jsonb)`,
-        [randomUUID(), account.id, JSON.stringify({ adminRole: account.admin_role })],
-      );
+      setAdminAuditActor({ ...account, session_scope: 'admin' });
+      await writeAdminAudit(client, account.id, 'admin_session_created', 'admin_account', account.id, { adminRole: account.admin_role });
       await client.query('COMMIT');
+      await recordSecurityEvent(pool, req, {
+        eventType: 'admin.login.success',
+        severity: 'info',
+        actorUserId: account.id,
+        actorName: account.full_name,
+        data: { adminRole: account.admin_role },
+      });
       return sendJson(res, 200, { user: publicAdminUser(account), ...session });
     } catch (error) {
       await client.query('ROLLBACK').catch(() => {});
@@ -590,6 +666,10 @@ async function handleRequest(req, res) {
   }
 
   const user = await authenticatedUser(req);
+  if (user?.session_scope === 'admin') {
+    req.adminActor = user;
+    setAdminAuditActor(user);
+  }
 
   if (req.method === 'GET' && route === '/v1/admin/auth/me') {
     ensureAdmin(user);
@@ -606,11 +686,7 @@ async function handleRequest(req, res) {
     try {
       await client.query('BEGIN');
       await client.query('DELETE FROM teko_admin_sessions WHERE token_hash = $1', [hashToken(token)]);
-      await client.query(
-        `INSERT INTO teko_audit_events (id, actor_user_id, event_type, entity_type, entity_id, data)
-         VALUES ($1, $2, 'admin_session_revoked', 'admin_account', $2, $3::jsonb)`,
-        [randomUUID(), user.id, JSON.stringify({ adminRole: user.admin_role })],
-      );
+      await writeAdminAudit(client, user.id, 'admin_session_revoked', 'admin_account', user.id, { adminRole: user.admin_role });
       await client.query('COMMIT');
       return sendJson(res, 200, { ok: true });
     } catch (error) {
@@ -1353,7 +1429,10 @@ async function handleRequest(req, res) {
         body: `${orderReference} · paiement en attente`,
         entityType: 'order',
         entityId: id,
-        data: { orderReference, transactionReference, paymentReference, buyerId: user.id },
+        data: {
+          orderReference, transactionReference, paymentReference,
+          buyerId: user.id, userName: user.full_name, amountXof: total, paymentMethod,
+        },
       });
       await client.query('DELETE FROM teko_cart_items WHERE user_id = $1', [user.id]);
       await client.query('COMMIT');
@@ -1537,10 +1616,57 @@ async function handleRequest(req, res) {
       const sellers = await client.query(
         `SELECT DISTINCT seller_id, shop_id
            FROM teko_order_items
-          WHERE order_id = $1`,
+          WHERE order_id = $1
+          ORDER BY shop_id, seller_id`,
         [result.rows[0].id],
       );
+      const requestContext = getClientContext(req);
       for (const seller of sellers.rows) {
+        await client.query('SELECT id FROM teko_shops WHERE id = $1 FOR UPDATE', [seller.shop_id]);
+        const [amount, balance] = await Promise.all([
+          client.query(
+            `SELECT COALESCE(sum(unit_price * quantity), 0)::numeric AS amount
+               FROM teko_order_items WHERE order_id = $1 AND seller_id = $2 AND shop_id = $3`,
+            [result.rows[0].id, seller.seller_id, seller.shop_id],
+          ),
+          client.query(
+            `SELECT COALESCE(sum(amount_xof), 0)::numeric AS balance
+               FROM teko_seller_balance_ledger WHERE seller_id = $1 AND shop_id = $2`,
+            [seller.seller_id, seller.shop_id],
+          ),
+        ]);
+        const balanceBefore = Number(balance.rows[0].balance);
+        const credit = Number(amount.rows[0].amount);
+        const ledgerCredit = await client.query(
+          `INSERT INTO teko_seller_balance_ledger
+             (id, seller_id, shop_id, source_type, source_id, amount_xof,
+              balance_before_xof, balance_after_xof, reason, actor_user_id,
+              actor_name, ip_address, city, country, user_agent, created_at)
+           VALUES ($1, $2, $3, 'order_credit', $4, $5, $6, $7,
+                   'Réception de commande confirmée par le client', $8, $9, $10, $11, $12, $13, $14)
+           ON CONFLICT (source_type, source_id, seller_id, shop_id) DO NOTHING`,
+          [
+            `ledger-${randomUUID()}`, seller.seller_id, seller.shop_id, result.rows[0].id,
+            credit, balanceBefore, balanceBefore + credit, user.id, user.full_name,
+            requestContext.ipAddress, requestContext.city, requestContext.country,
+            requestContext.userAgent, result.rows[0].received_confirmed_at,
+          ],
+        );
+        if (ledgerCredit.rowCount) {
+          await enqueueTelegramMessage(
+            client,
+            'seller.balance.credit',
+            [
+              '[TEKO] Solde vendeur crédité après réception confirmée',
+              `Vendeur : ${seller.seller_id}`,
+              `Commande : ${result.rows[0].order_reference || result.rows[0].id}`,
+              `Montant : ${credit.toLocaleString('fr-FR')} F CFA`,
+              `Solde : ${balanceBefore.toLocaleString('fr-FR')} → ${(balanceBefore + credit).toLocaleString('fr-FR')} F CFA`,
+              `IP client : ${requestContext.ipAddress || 'indisponible'}${requestContext.city ? ` · ${requestContext.city}` : ''}`,
+            ].join('\n'),
+            `seller-balance-credit:${seller.seller_id}:${seller.shop_id}:${result.rows[0].id}`,
+          );
+        }
         const title = 'Réception confirmée';
         const message = `Le client a confirmé la réception de la commande ${result.rows[0].id}.`;
         const data = {
@@ -1571,6 +1697,17 @@ async function handleRequest(req, res) {
           [`referral-reward-${user.id}`, referrerId, JSON.stringify({ referredUserId: user.id, referredUserName: referral.rows[0].full_name, orderId: result.rows[0].id })],
         );
         if (reward.rowCount) {
+          await enqueueTelegramMessage(
+            client,
+            'referral.reward',
+            [
+              '[TEKO] Récompense de parrainage ajoutée',
+              `Compte bénéficiaire : ${referrerId}`,
+              `Récompense : 75 coins TEKO`,
+              `Commande : ${result.rows[0].order_reference || result.rows[0].id}`,
+            ].join('\n'),
+            `referral-reward:${reward.rows[0].id}`,
+          );
           const title = 'Récompense de parrainage';
           const message = 'Votre ami a confirmé la réception de sa première commande.';
           const data = { type: 'referral_reward', route: 'Notifications', orderId: result.rows[0].id, coins: 75 };
@@ -1735,7 +1872,7 @@ async function handleRequest(req, res) {
             refund_reference = $5,
             updated_at = now()
           WHERE id = $1 RETURNING id, payment_status, buyer_id, order_reference,
-            transaction_reference, payment_reference, refund_reference`,
+            transaction_reference, payment_reference, refund_reference, total`,
         [paymentAdminMatch[1], nextStatus, paymentReference, providerReference, refundReference],
       );
       await client.query(
@@ -1748,6 +1885,63 @@ async function handleRequest(req, res) {
           current.rows[0].payment_status, nextStatus, note, providerReference,
         ],
       );
+      if (nextStatus === 'refunded') {
+        const credits = await client.query(
+          `SELECT seller_id, shop_id, amount_xof
+             FROM teko_seller_balance_ledger
+            WHERE source_type = 'order_credit' AND source_id = $1
+            ORDER BY shop_id, seller_id
+            FOR UPDATE`,
+          [paymentAdminMatch[1]],
+        );
+        for (const credit of credits.rows) {
+          const creditedAmount = Number(credit.amount_xof);
+          if (!Number.isFinite(creditedAmount) || creditedAmount <= 0) continue;
+          await client.query('SELECT id FROM teko_shops WHERE id = $1 FOR UPDATE', [credit.shop_id]);
+          const balance = await client.query(
+            `SELECT COALESCE(sum(amount_xof), 0)::numeric AS amount
+               FROM teko_seller_balance_ledger
+              WHERE seller_id = $1 AND shop_id = $2`,
+            [credit.seller_id, credit.shop_id],
+          );
+          const balanceBefore = Number(balance.rows[0]?.amount) || 0;
+          const balanceAfter = balanceBefore - creditedAmount;
+          const refundLedger = await client.query(
+            `INSERT INTO teko_seller_balance_ledger
+              (id, seller_id, shop_id, source_type, source_id, amount_xof,
+               balance_before_xof, balance_after_xof, reason, actor_user_id,
+               actor_name, ip_address, city, country, user_agent, created_at)
+             VALUES ($1, $2, $3, 'order_refund', $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, now())
+             RETURNING id`,
+            [
+              `balance-${randomUUID()}`, credit.seller_id, credit.shop_id, paymentAdminMatch[1],
+              -creditedAmount, balanceBefore, balanceAfter,
+              `Remboursement confirmé (${refundReference}) : ${note}`,
+              user.id, user.full_name || 'Administration',
+              req.requestContext?.ipAddress || null, req.requestContext?.city || null,
+              req.requestContext?.country || null, req.requestContext?.userAgent || null,
+            ],
+          );
+          if (refundLedger.rowCount) {
+            const requestContext = getClientContext(req);
+            await enqueueTelegramMessage(
+              client,
+              'seller.balance.refund',
+              [
+                '[TEKO] Crédit vendeur annulé après remboursement confirmé',
+                `Administrateur : ${user.full_name || 'Administration'}`,
+                `Vendeur : ${credit.seller_id}`,
+                `Commande : ${result.rows[0].order_reference}`,
+                `Remboursement : ${refundReference}`,
+                `Montant : -${creditedAmount.toLocaleString('fr-FR')} F CFA`,
+                `Solde : ${balanceBefore.toLocaleString('fr-FR')} → ${balanceAfter.toLocaleString('fr-FR')} F CFA`,
+                `IP administrateur : ${requestContext.ipAddress || 'indisponible'}${requestContext.city ? ` · ${requestContext.city}` : ''}`,
+              ].join('\n'),
+              `seller-balance-refund:${credit.seller_id}:${credit.shop_id}:${paymentAdminMatch[1]}`,
+            );
+          }
+        }
+      }
       await writeAdminAudit(
         client, user.id, nextStatus === 'refunded' ? 'order_refund_confirmed' : 'order_payment_reviewed',
         'order', result.rows[0].id,
@@ -1759,6 +1953,7 @@ async function handleRequest(req, res) {
           transactionReference: result.rows[0].transaction_reference,
           paymentReference: result.rows[0].payment_reference,
           refundReference: result.rows[0].refund_reference,
+          amountXof: Number(result.rows[0].total),
         },
       );
       const paymentTitle = 'État du paiement mis à jour';
@@ -1790,7 +1985,13 @@ async function handleRequest(req, res) {
         body: `${result.rows[0].order_reference} · ${nextStatus} · ${note}`,
         entityType: 'order',
         entityId: result.rows[0].id,
-        data: { paymentReference: result.rows[0].payment_reference, refundReference: result.rows[0].refund_reference },
+        data: {
+          paymentReference: result.rows[0].payment_reference,
+          refundReference: result.rows[0].refund_reference,
+          providerReference,
+          amountXof: Number(result.rows[0].total),
+          status: nextStatus,
+        },
       });
       await client.query('COMMIT');
       if (paymentPush) dispatchPushNotification(paymentPush.userId, paymentPush);
@@ -1847,7 +2048,12 @@ async function handleRequest(req, res) {
           body: `${subscription.payment_reference} · paiement confirmé`,
           entityType: 'certification_subscription',
           entityId: subscription.id,
-          data: { shopId: subscription.shop_id, providerReference },
+          data: {
+            shopId: subscription.shop_id,
+            providerReference,
+            amountXof: Number(body.amountXof),
+            paymentReference: subscription.payment_reference,
+          },
         });
       }
       await client.query('COMMIT');
@@ -2181,6 +2387,12 @@ async function handleRequest(req, res) {
          VALUES ($1, $2, 'conversion', -75, 105, 'available', $3::jsonb)`,
         [transaction.id, user.id, JSON.stringify({})],
       );
+      await enqueueTelegramMessage(
+        client,
+        'referral.conversion',
+        `[TEKO] Conversion de parrainage\nCompte : ${user.id}\nMontant : 105 F CFA\nCoins utilisés : 75\nRéférence : ${transaction.id}`,
+        `referral-transaction:${transaction.id}`,
+      );
       await client.query('COMMIT');
       return sendJson(res, 201, { transaction });
     } catch (error) {
@@ -2211,6 +2423,12 @@ async function handleRequest(req, res) {
         `INSERT INTO teko_referral_transactions (id, user_id, type, coins_delta, amount_xof, status, data)
          VALUES ($1, $2, 'withdrawal', 0, $3, 'pending', $4::jsonb)`,
         [id, user.id, -amount, JSON.stringify({ phone, amountXof: amount })],
+      );
+      await enqueueTelegramMessage(
+        client,
+        'referral.withdrawal',
+        `[TEKO] Demande de retrait de parrainage\nCompte : ${user.id}\nMontant : ${amount.toLocaleString('fr-FR')} F CFA\nRéférence : ${id}\nÉtat : en attente`,
+        `referral-transaction:${id}`,
       );
       await client.query('COMMIT');
       return sendJson(res, 201, { id, type: 'withdrawal', amountXof: amount, status: 'pending' });
@@ -2496,6 +2714,7 @@ async function handleRequest(req, res) {
   if (route === '/v1/seller/withdrawals' && req.method === 'GET') {
     ensureSeller(user);
     const shopId = String(url.searchParams.get('shopId') || '');
+    const withdrawalsEnabled = await getWithdrawalsEnabled(pool);
     const [shopResult, withdrawals] = await Promise.all([
       pool.query(
         `SELECT id, data FROM teko_shops WHERE owner_id = $1 AND ($2 = '' OR id = $2)
@@ -2517,6 +2736,12 @@ async function handleRequest(req, res) {
           AND ($2 = '' OR oi.shop_id = $2)`,
       [user.id, shopId],
     );
+    const ledgerBalance = await pool.query(
+      `SELECT COALESCE(sum(amount_xof), 0)::numeric AS balance
+         FROM teko_seller_balance_ledger
+        WHERE seller_id = $1 AND ($2 = '' OR shop_id = $2)`,
+      [user.id, shopId],
+    );
     const reserved = withdrawals.rows
       .filter((row) => !['rejected', 'cancelled'].includes(row.status))
       .reduce((sum, row) => sum + Number(row.amount), 0);
@@ -2524,12 +2749,16 @@ async function handleRequest(req, res) {
       kycApproved: shopResult.rows[0]?.data?.kycStatus === 'approved',
       earned: Number(earnings.rows[0].gross),
       reserved,
-      available: Math.max(0, Number(earnings.rows[0].gross) - reserved),
+      available: Math.max(0, Number(ledgerBalance.rows[0].balance) || 0),
+      withdrawalsEnabled,
       withdrawals: withdrawals.rows,
     });
   }
   if (route === '/v1/seller/withdrawals' && req.method === 'POST') {
     ensureSeller(user);
+    if (!(await getWithdrawalsEnabled(pool))) {
+      throw fail(503, 'WITHDRAWALS_DISABLED', 'Les retraits sont temporairement suspendus. Pour toute question, contactez le support.');
+    }
     const body = await readJson(req);
     const shopId = String(body.shopId || '').trim();
     const accountId = String(body.accountId || '').trim();
@@ -2546,32 +2775,53 @@ async function handleRequest(req, res) {
       );
       if (!shop.rowCount) throw fail(404, 'SHOP_NOT_FOUND', 'Shop not found.');
       if (shop.rows[0].data?.kycStatus !== 'approved') throw fail(403, 'KYC_REQUIRED', 'Approved seller verification is required before withdrawals.');
+      const withdrawalSetting = await client.query(
+        `SELECT setting_value FROM teko_runtime_settings
+          WHERE setting_key = 'withdrawals_enabled' FOR SHARE`,
+      );
+      if (withdrawalSetting.rowCount && withdrawalSetting.rows[0].setting_value === false) {
+        throw fail(503, 'WITHDRAWALS_DISABLED', 'Les retraits sont temporairement suspendus. Pour toute question, contactez le support.');
+      }
       const account = await client.query(
-        'SELECT id, operator_id FROM teko_withdrawal_accounts WHERE id = $1 AND owner_id = $2 AND shop_id = $3',
+        'SELECT id, operator_id, owner_name, phone FROM teko_withdrawal_accounts WHERE id = $1 AND owner_id = $2 AND shop_id = $3',
         [accountId, user.id, shopId],
       );
       if (!account.rowCount) throw fail(400, 'WITHDRAWAL_ACCOUNT_REQUIRED', 'Choose a saved withdrawal account for this shop.');
-      const earned = await client.query(
-        `SELECT COALESCE(SUM(oi.unit_price * oi.quantity), 0)::numeric AS gross
-           FROM teko_order_items oi JOIN teko_orders o ON o.id = oi.order_id
-          WHERE oi.seller_id = $1 AND oi.shop_id = $2 AND o.status = 'Livrée'
-            AND o.payment_status = 'paid' AND o.received_confirmed_at IS NOT NULL`,
+      const currentBalance = await client.query(
+        `SELECT COALESCE(sum(amount_xof), 0)::numeric AS balance
+           FROM teko_seller_balance_ledger WHERE seller_id = $1 AND shop_id = $2`,
         [user.id, shopId],
       );
-      const reserved = await client.query(
-        `SELECT COALESCE(SUM(amount), 0)::numeric AS amount FROM teko_withdrawals
-          WHERE owner_id = $1 AND shop_id = $2 AND status NOT IN ('rejected', 'cancelled')`,
-        [user.id, shopId],
-      );
-      const available = Number(earned.rows[0].gross) - Number(reserved.rows[0].amount);
+      const available = Number(currentBalance.rows[0].balance);
       if (amount > available) throw fail(409, 'INSUFFICIENT_BALANCE', 'Withdrawal amount exceeds the available balance.');
       const feeAmount = Math.round(amount * 0.04);
       const payoutAmount = amount - feeAmount;
       const id = `withdrawal-${randomUUID()}`;
       await client.query(
-        `INSERT INTO teko_withdrawals (id, owner_id, shop_id, account_id, amount, fee_amount, payout_amount, status, data)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, 'requested', $8::jsonb)`,
-        [id, user.id, shopId, accountId, amount, feeAmount, payoutAmount, JSON.stringify({ operatorId: account.rows[0].operator_id })],
+        `INSERT INTO teko_withdrawals
+           (id, owner_id, shop_id, account_id, amount, fee_amount, payout_amount, status, data,
+            operator_id_snapshot, owner_name_snapshot, phone_snapshot)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, 'requested', $8::jsonb, $9, $10, $11)`,
+        [
+          id, user.id, shopId, accountId, amount, feeAmount, payoutAmount,
+          JSON.stringify({ operatorId: account.rows[0].operator_id }),
+          account.rows[0].operator_id, account.rows[0].owner_name, account.rows[0].phone,
+        ],
+      );
+      const requestContext = getClientContext(req);
+      await client.query(
+        `INSERT INTO teko_seller_balance_ledger
+           (id, seller_id, shop_id, source_type, source_id, amount_xof,
+            balance_before_xof, balance_after_xof, reason, actor_user_id,
+            actor_name, ip_address, city, country, user_agent)
+         VALUES ($1, $2, $3, 'withdrawal_reserve', $4, $5, $6, $7,
+                 'Réservation du solde pour une demande de retrait', $8, $9, $10, $11, $12, $13)`,
+        [
+          `ledger-${randomUUID()}`, user.id, shopId, id, -amount,
+          available, available - amount, user.id, user.full_name,
+          requestContext.ipAddress, requestContext.city, requestContext.country,
+          requestContext.userAgent,
+        ],
       );
       await createAdminNotification(client, {
         category: 'withdrawal',
@@ -2579,7 +2829,10 @@ async function handleRequest(req, res) {
         body: `Demande de ${amount.toLocaleString('fr-FR')} F CFA en attente de traitement.`,
         entityType: 'withdrawal',
         entityId: id,
-        data: { ownerId: user.id, shopId, amountXof: amount, payoutXof: payoutAmount },
+        data: {
+          ownerId: user.id, ownerName: user.full_name, shopId,
+          amountXof: amount, payoutXof: payoutAmount,
+        },
       });
       await client.query('COMMIT');
       return sendJson(res, 201, { withdrawal: { id, amount, feeAmount, payoutAmount, status: 'requested', payoutMethod: 'manual' } });
@@ -2608,13 +2861,14 @@ async function handleRequest(req, res) {
     try {
       await client.query('BEGIN');
       const current = await client.query(
-        `SELECT id, owner_id, status FROM teko_withdrawals WHERE id = $1 FOR UPDATE`,
+        `SELECT id, owner_id, shop_id, amount, status FROM teko_withdrawals WHERE id = $1 FOR UPDATE`,
         [adminWithdrawalMatch[1]],
       );
       if (!current.rowCount) throw fail(404, 'WITHDRAWAL_NOT_FOUND', 'Withdrawal not found.');
       if (!['requested', 'processing'].includes(current.rows[0].status)) {
         throw fail(409, 'WITHDRAWAL_ALREADY_PROCESSED', 'This payout request has already been completed or rejected.');
       }
+      await client.query('SELECT id FROM teko_shops WHERE id = $1 FOR UPDATE', [current.rows[0].shop_id]);
       const result = await client.query(
         `UPDATE teko_withdrawals SET status = $2,
            data = COALESCE(data, '{}'::jsonb) || $3::jsonb,
@@ -2631,6 +2885,32 @@ async function handleRequest(req, res) {
           }),
         ],
       );
+      if (status === 'rejected') {
+        const balance = await client.query(
+          `SELECT COALESCE(sum(amount_xof), 0)::numeric AS balance
+             FROM teko_seller_balance_ledger
+            WHERE seller_id = $1 AND shop_id = $2`,
+          [result.rows[0].owner_id, current.rows[0].shop_id],
+        );
+        const balanceBefore = Number(balance.rows[0].balance);
+        const releaseAmount = Number(current.rows[0].amount);
+        const requestContext = getClientContext(req);
+        await client.query(
+          `INSERT INTO teko_seller_balance_ledger
+             (id, seller_id, shop_id, source_type, source_id, amount_xof,
+              balance_before_xof, balance_after_xof, reason, actor_user_id,
+              actor_name, ip_address, city, country, user_agent)
+           VALUES ($1, $2, $3, 'withdrawal_release', $4, $5, $6, $7, $8,
+                   $9, $10, $11, $12, $13, $14)
+           ON CONFLICT (source_type, source_id, seller_id, shop_id) DO NOTHING`,
+          [
+            `ledger-${randomUUID()}`, result.rows[0].owner_id, current.rows[0].shop_id,
+            result.rows[0].id, releaseAmount, balanceBefore, balanceBefore + releaseAmount,
+            note, user.id, user.full_name, requestContext.ipAddress, requestContext.city,
+            requestContext.country, requestContext.userAgent,
+          ],
+        );
+      }
       await writeAdminAudit(
         client, user.id, 'withdrawal_status_updated', 'withdrawal', result.rows[0].id,
         { status, note, transferReference: status === 'completed' ? transferReference : null },
@@ -2916,20 +3196,75 @@ async function handleRequest(req, res) {
     return sendJson(res, 201, { id, status: 'pending' });
   }
 
+  if (route.startsWith('/v1/')) {
+    await recordSecurityEvent(pool, req, { eventType: 'request.not_found', severity: 'low' }).catch(() => {});
+  }
   return sendJson(res, 404, { error: 'NOT_FOUND' });
 }
 
 const server = http.createServer(async (req, res) => {
-  try {
-    await handleRequest(req, res);
-  } catch (error) {
-    const status = Number.isInteger(error.status) ? error.status : 500;
-    if (status >= 500) console.error(JSON.stringify({ code: error.code || 'API_ERROR', message: 'Request failed.' }));
-    sendJson(res, status, {
-      error: error.code || 'API_ERROR',
-      message: status >= 500 ? 'The request could not be completed.' : error.message,
-    });
-  }
+  await runWithAdminAuditContext(req, async () => {
+    try {
+      await handleRequest(req, res);
+      if (
+        req.adminActor
+        && !['GET', 'HEAD', 'OPTIONS'].includes(String(req.method || '').toUpperCase())
+        && res.statusCode >= 200
+        && res.statusCode < 400
+        && !hasAdminAuditRecord()
+      ) {
+        const path = getClientContext(req).path;
+        await writeAdminAudit(
+          pool,
+          req.adminActor.id,
+          'admin_action',
+          'admin_route',
+          `${req.method} ${path}`,
+          { method: req.method, path },
+        );
+      }
+    } catch (error) {
+      const status = Number.isInteger(error.status) ? error.status : 500;
+      const requestContext = getClientContext(req);
+      if (req.adminActor) {
+        await recordSecurityEvent(pool, req, {
+          eventType: 'admin.action.failed',
+          severity: status >= 500 ? 'high' : status === 403 || status === 401 ? 'medium' : 'low',
+          actorUserId: req.adminActor.id,
+          actorName: req.adminActor.full_name,
+          data: { status, errorCode: String(error.code || 'API_ERROR').slice(0, 100) },
+        }).catch(() => {});
+      }
+      if (status >= 500) {
+        await recordSecurityEvent(pool, req, {
+          eventType: 'system.api_error',
+          severity: 'high',
+          actorUserId: req.adminActor?.id || null,
+          actorName: req.adminActor?.full_name || null,
+          data: { errorCode: String(error.code || 'API_ERROR').slice(0, 100) },
+        }).catch(() => {});
+      } else if ([401, 403].includes(status) && requestContext.path.startsWith('/v1/') && !requestContext.path.endsWith('/auth/login')) {
+        await recordSecurityEvent(pool, req, {
+          eventType: 'request.access_denied',
+          severity: 'medium',
+          actorUserId: req.adminActor?.id || null,
+          actorName: req.adminActor?.full_name || null,
+          data: { status, errorCode: String(error.code || 'ACCESS_DENIED').slice(0, 100) },
+        }).catch(() => {});
+      } else if (status === 404 && requestContext.path.startsWith('/v1/')) {
+        await recordSecurityEvent(pool, req, {
+          eventType: 'request.not_found',
+          severity: 'low',
+          data: { status },
+        }).catch(() => {});
+      }
+      if (status >= 500) console.error(JSON.stringify({ code: error.code || 'API_ERROR', message: 'Request failed.' }));
+      sendJson(res, status, {
+        error: error.code || 'API_ERROR',
+        message: status >= 500 ? 'The request could not be completed.' : error.message,
+      });
+    }
+  });
 });
 
 server.headersTimeout = 15_000;
@@ -2950,12 +3285,27 @@ const kycCleanupInterval = setInterval(async () => {
 }, 15 * 60_000);
 kycCleanupInterval.unref();
 
+let telegramDispatchRunning = false;
+const telegramDispatchInterval = setInterval(async () => {
+  if (!hasTelegramDeliveryConfig() || telegramDispatchRunning) return;
+  telegramDispatchRunning = true;
+  try {
+    await dispatchTelegramOutbox(pool);
+  } catch (error) {
+    console.warn(JSON.stringify({ code: error.code || 'TELEGRAM_DISPATCH_FAILED', message: 'Telegram outbox dispatch failed.' }));
+  } finally {
+    telegramDispatchRunning = false;
+  }
+}, 5_000);
+telegramDispatchInterval.unref();
+
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`TEKO API listening on port ${PORT}`);
 });
 
 async function shutdown() {
   clearInterval(kycCleanupInterval);
+  clearInterval(telegramDispatchInterval);
   server.close(() => {});
   await pool.end().catch(() => {});
 }

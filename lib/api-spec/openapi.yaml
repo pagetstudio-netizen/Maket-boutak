@@ -12,7 +12,28 @@ tags:
     description: Health operations
   - name: admin
     description: Server-authorized administrator operations proxied to the existing Plesk API
+  - name: security
+    description: Audited security monitoring and exact-address blocking
 paths:
+  /admin-proxy/health:
+    get:
+      operationId: getAdminApiHealth
+      tags: [admin]
+      summary: Check whether the Plesk API is reachable
+      responses:
+        "200":
+          description: Plesk API is available
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminApiHealth"
+        "503":
+          description: Plesk API is unavailable or not configured
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminApiHealth"
+
   /healthz:
     get:
       operationId: healthCheck
@@ -395,6 +416,160 @@ paths:
               schema:
                 $ref: "#/components/schemas/AdminFinance"
 
+  /admin-proxy/finance/transactions:
+    get:
+      operationId: listAdminFinanceTransactions
+      tags: [admin]
+      summary: Search financial records and balance history
+      parameters:
+        - $ref: "#/components/parameters/Search"
+        - $ref: "#/components/parameters/FinanceTransactionType"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: Orders, payments, withdrawals, balances, and payout-account audit history
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminFinanceTransactionPage"
+
+  /admin-proxy/finance/withdrawal-accounts:
+    get:
+      operationId: listAdminWithdrawalAccounts
+      tags: [admin]
+      summary: Search payout accounts with masked phone numbers
+      parameters:
+        - $ref: "#/components/parameters/Search"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: Seller payout accounts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminWithdrawalAccountPage"
+    post:
+      operationId: saveAdminWithdrawalAccount
+      tags: [admin]
+      summary: Add or update a seller payout account with an audit reason
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminWithdrawalAccountInput"
+      responses:
+        "200":
+          description: Existing payout account updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminWithdrawalAccountMutationResponse"
+        "201":
+          description: Payout account added
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminWithdrawalAccountMutationResponse"
+
+  /admin-proxy/finance/sellers/{sellerId}/adjustments:
+    post:
+      operationId: adjustAdminSellerBalance
+      tags: [admin]
+      summary: Record a seller balance adjustment with before and after values
+      parameters:
+        - $ref: "#/components/parameters/SellerId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminSellerBalanceAdjustmentInput"
+      responses:
+        "200":
+          description: Balance adjustment recorded in the immutable ledger
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminSellerBalanceAdjustmentResponse"
+
+  /admin-proxy/security/events:
+    get:
+      operationId: listAdminSecurityEvents
+      tags: [security]
+      summary: Inspect authentication, application security, and administrative events
+      parameters:
+        - $ref: "#/components/parameters/Search"
+        - $ref: "#/components/parameters/SecuritySeverity"
+        - $ref: "#/components/parameters/SecurityEventType"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: Security events with request IP and trusted approximate location
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminSecurityEventPage"
+
+  /admin-proxy/security/ip-blocks:
+    get:
+      operationId: listAdminIpBlocks
+      tags: [security]
+      summary: Review active and historical exact IP blocks
+      parameters:
+        - $ref: "#/components/parameters/Search"
+        - $ref: "#/components/parameters/IpBlockState"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: Exact IPv4 and IPv6 block history
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminIpBlockPage"
+    post:
+      operationId: createAdminIpBlock
+      tags: [security]
+      summary: Block one exact IP address
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminIpBlockInput"
+      responses:
+        "201":
+          description: Address blocked
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminIpBlockMutationResponse"
+
+  /admin-proxy/security/ip-blocks/{id}/unblock:
+    post:
+      operationId: unblockAdminIp
+      tags: [security]
+      summary: Unblock an IP address with a reason
+      parameters:
+        - $ref: "#/components/parameters/EntityId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminIpUnblockInput"
+      responses:
+        "200":
+          description: Address unblocked
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminIpBlockMutationResponse"
+
   /admin-proxy/withdrawals:
     get:
       operationId: listAdminWithdrawals
@@ -628,6 +803,14 @@ components:
         type: string
         minLength: 1
         maxLength: 100
+    SellerId:
+      name: sellerId
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 100
     Search:
       name: search
       in: query
@@ -722,6 +905,30 @@ components:
         type: string
         enum: [7d, 30d, 90d]
         default: 30d
+    SecuritySeverity:
+      name: severity
+      in: query
+      schema:
+        type: string
+        enum: [all, info, low, medium, high, critical]
+    SecurityEventType:
+      name: type
+      in: query
+      schema:
+        type: string
+        maxLength: 100
+    IpBlockState:
+      name: state
+      in: query
+      schema:
+        type: string
+        enum: [active, all, unblocked]
+    FinanceTransactionType:
+      name: type
+      in: query
+      schema:
+        type: string
+        enum: [all, orders, payments, refunds, seller_balance, withdrawals, referrals, certifications, withdrawal_accounts]
   responses:
     ApiError:
       description: Request rejected by the Plesk API or proxy
@@ -735,6 +942,12 @@ components:
       properties:
         status:
           type: string
+      required: [status]
+    AdminApiHealth:
+      type: object
+      properties:
+        status: { type: string, enum: [ok, unavailable] }
+        error: { type: string }
       required: [status]
     ApiError:
       type: object
@@ -985,12 +1198,87 @@ components:
         id: { type: string }
         actorName: { type: ["string", "null"] }
         actorEmail: { type: ["string", "null"] }
+        ipAddress: { type: ["string", "null"] }
+        city: { type: ["string", "null"] }
+        country: { type: ["string", "null"] }
+        userAgent: { type: ["string", "null"] }
         eventType: { type: string }
         entityType: { type: string }
         entityId: { type: string }
         data: { type: object, additionalProperties: true }
         createdAt: { type: string, format: date-time }
       required: [id, eventType, entityType, entityId, data, createdAt]
+    AdminSecurityEvent:
+      type: object
+      properties:
+        id: { type: string }
+        eventType: { type: string }
+        severity: { type: string, enum: [info, low, medium, high, critical] }
+        actorUserId: { type: ["string", "null"] }
+        actorName: { type: ["string", "null"] }
+        targetUserId: { type: ["string", "null"] }
+        targetName: { type: ["string", "null"] }
+        ipAddress: { type: ["string", "null"] }
+        city: { type: ["string", "null"] }
+        country: { type: ["string", "null"] }
+        method: { type: ["string", "null"] }
+        path: { type: ["string", "null"] }
+        userAgent: { type: ["string", "null"] }
+        data: { type: object, additionalProperties: true }
+        occurredAt: { type: string, format: date-time }
+      required: [id, eventType, severity, data, occurredAt]
+    AdminIpBlock:
+      type: object
+      properties:
+        id: { type: string }
+        ipAddress: { type: string }
+        reason: { type: string }
+        blockedByName: { type: string }
+        createdAt: { type: string, format: date-time }
+        unblockedByName: { type: ["string", "null"] }
+        unblockedAt: { type: ["string", "null"], format: date-time }
+        unblockReason: { type: ["string", "null"] }
+        active: { type: boolean }
+      required: [id, ipAddress, reason, blockedByName, createdAt, active]
+    AdminFinanceTransaction:
+      type: object
+      properties:
+        id: { type: string }
+        type: { type: string }
+        reference: { type: ["string", "null"] }
+        userId: { type: ["string", "null"] }
+        userName: { type: ["string", "null"] }
+        userEmail: { type: ["string", "null"] }
+        shopId: { type: ["string", "null"] }
+        counterpartyName: { type: ["string", "null"] }
+        shopName: { type: ["string", "null"] }
+        amountXof: { type: ["number", "null"] }
+        status: { type: ["string", "null"] }
+        balanceScope: { type: ["string", "null"] }
+        balanceBeforeXof: { type: ["number", "null"] }
+        balanceAfterXof: { type: ["number", "null"] }
+        actorName: { type: ["string", "null"] }
+        ipAddress: { type: ["string", "null"] }
+        city: { type: ["string", "null"] }
+        country: { type: ["string", "null"] }
+        occurredAt: { type: string, format: date-time }
+        note: { type: ["string", "null"] }
+      required: [id, type, occurredAt]
+    AdminWithdrawalAccount:
+      type: object
+      properties:
+        id: { type: string }
+        ownerId: { type: string }
+        ownerName: { type: string }
+        ownerEmail: { type: string }
+        shopId: { type: string }
+        shopName: { type: string }
+        accountOwnerName: { type: string }
+        operator: { type: string, enum: [mixx, moov] }
+        maskedPhone: { type: string }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+      required: [id, ownerId, ownerName, ownerEmail, shopId, shopName, accountOwnerName, operator, maskedPhone, createdAt, updatedAt]
     AdminNotification:
       type: object
       properties:
@@ -1165,6 +1453,42 @@ components:
               type: array
               items: { $ref: "#/components/schemas/AdminAuditEvent" }
           required: [items]
+    AdminSecurityEventPage:
+      allOf:
+        - $ref: "#/components/schemas/AdminPageInfo"
+        - type: object
+          properties:
+            items:
+              type: array
+              items: { $ref: "#/components/schemas/AdminSecurityEvent" }
+          required: [items]
+    AdminIpBlockPage:
+      allOf:
+        - $ref: "#/components/schemas/AdminPageInfo"
+        - type: object
+          properties:
+            items:
+              type: array
+              items: { $ref: "#/components/schemas/AdminIpBlock" }
+          required: [items]
+    AdminFinanceTransactionPage:
+      allOf:
+        - $ref: "#/components/schemas/AdminPageInfo"
+        - type: object
+          properties:
+            items:
+              type: array
+              items: { $ref: "#/components/schemas/AdminFinanceTransaction" }
+          required: [items]
+    AdminWithdrawalAccountPage:
+      allOf:
+        - $ref: "#/components/schemas/AdminPageInfo"
+        - type: object
+          properties:
+            items:
+              type: array
+              items: { $ref: "#/components/schemas/AdminWithdrawalAccount" }
+          required: [items]
     AdminNotificationPage:
       allOf:
         - $ref: "#/components/schemas/AdminPageInfo"
@@ -1206,6 +1530,62 @@ components:
         transferConfirmed: { type: boolean }
         transferReference: { type: string, maxLength: 160 }
       required: [status, note]
+    AdminIpBlockInput:
+      type: object
+      additionalProperties: false
+      properties:
+        ipAddress: { type: string, minLength: 3, maxLength: 45 }
+        reason: { type: string, minLength: 5, maxLength: 500 }
+      required: [ipAddress, reason]
+    AdminIpUnblockInput:
+      type: object
+      additionalProperties: false
+      properties:
+        reason: { type: string, minLength: 3, maxLength: 500 }
+      required: [reason]
+    AdminIpBlockMutationResponse:
+      type: object
+      properties:
+        id: { type: string }
+        ipAddress: { type: string }
+        reason: { type: string }
+        active: { type: boolean }
+      required: [id, ipAddress, active]
+    AdminWithdrawalAccountInput:
+      type: object
+      additionalProperties: false
+      properties:
+        accountId: { type: string, maxLength: 120 }
+        ownerId: { type: string, minLength: 1, maxLength: 100 }
+        shopId: { type: string, minLength: 1, maxLength: 100 }
+        operatorId: { type: string, enum: [mixx, moov] }
+        ownerName: { type: string, minLength: 2, maxLength: 120 }
+        phone: { type: string, minLength: 8, maxLength: 40 }
+        reason: { type: string, minLength: 5, maxLength: 500 }
+      required: [ownerId, shopId, operatorId, ownerName, phone, reason]
+    AdminWithdrawalAccountMutationResponse:
+      type: object
+      properties:
+        account: { $ref: "#/components/schemas/AdminWithdrawalAccount" }
+      required: [account]
+    AdminSellerBalanceAdjustmentInput:
+      type: object
+      additionalProperties: false
+      properties:
+        shopId: { type: string, minLength: 1, maxLength: 100 }
+        amountXof: { type: integer, minimum: -1000000000, maximum: 1000000000, not: { const: 0 } }
+        reason: { type: string, minLength: 5, maxLength: 500 }
+      required: [shopId, amountXof, reason]
+    AdminSellerBalanceAdjustmentResponse:
+      type: object
+      properties:
+        id: { type: string }
+        sellerId: { type: string }
+        shopId: { type: string }
+        amountXof: { type: number }
+        balanceBeforeXof: { type: number }
+        balanceAfterXof: { type: number }
+      required: [id, sellerId, shopId, amountXof, balanceBeforeXof, balanceAfterXof]
     AdminReportReviewInput:
       type: object
       additionalProperties: false

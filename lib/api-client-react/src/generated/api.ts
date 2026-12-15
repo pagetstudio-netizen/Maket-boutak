@@ -26,13 +26,19 @@ import type {
 
 import type {
   AdminAccountPage,
+  AdminApiHealth,
   AdminAuditPage,
   AdminCertificationPage,
   AdminCertificationPaymentInput,
   AdminContentStatusInput,
   AdminDashboard,
   AdminFinance,
+  AdminFinanceTransactionPage,
   AdminIdentityResponse,
+  AdminIpBlockInput,
+  AdminIpBlockMutationResponse,
+  AdminIpBlockPage,
+  AdminIpUnblockInput,
   AdminKycPage,
   AdminKycReviewInput,
   AdminLoginInput,
@@ -42,10 +48,16 @@ import type {
   AdminProductPage,
   AdminReportPage,
   AdminReportReviewInput,
+  AdminSecurityEventPage,
+  AdminSellerBalanceAdjustmentInput,
+  AdminSellerBalanceAdjustmentResponse,
   AdminSession,
   AdminShopPage,
   AdminUserPage,
   AdminUserStatusInput,
+  AdminWithdrawalAccountInput,
+  AdminWithdrawalAccountMutationResponse,
+  AdminWithdrawalAccountPage,
   AdminWithdrawalPage,
   AdminWithdrawalReviewInput,
   ApiErrorResponse,
@@ -56,14 +68,18 @@ import type {
   ListAdminAccountsParams,
   ListAdminAuditEventsParams,
   ListAdminCertificationsParams,
+  ListAdminFinanceTransactionsParams,
+  ListAdminIpBlocksParams,
   ListAdminKycParams,
   ListAdminNotificationsParams,
   ListAdminOrdersParams,
   ListAdminProductsParams,
   ListAdminRefundsParams,
   ListAdminReportsParams,
+  ListAdminSecurityEventsParams,
   ListAdminShopsParams,
   ListAdminUsersParams,
+  ListAdminWithdrawalAccountsParams,
   ListAdminWithdrawalsParams,
   OkResponse,
   UpdateAdminAccountRoleInput
@@ -115,6 +131,107 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   }
   return result;
 };
+
+export const getGetAdminApiHealthUrl = () => {
+
+
+
+
+  return `/api/admin-proxy/health`
+}
+
+/**
+ * @summary Check whether the Plesk API is reachable
+ */
+export const getAdminApiHealth = async ( options?: Parameters<typeof customFetch>[1]): Promise<AdminApiHealth> => {
+
+  return customFetch<AdminApiHealth>(getGetAdminApiHealthUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminApiHealthQueryKey = () => {
+    return [
+    `/api/admin-proxy/health`
+    ] as const;
+    }
+
+
+export const getGetAdminApiHealthQueryOptions = <TData = Awaited<ReturnType<typeof getAdminApiHealth>>, TError = ErrorType<AdminApiHealth>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminApiHealth>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminApiHealthQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminApiHealth>>> = ({ signal }) => getAdminApiHealth({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminApiHealth>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAdminApiHealthQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminApiHealth>>>
+export type GetAdminApiHealthQueryError = ErrorType<AdminApiHealth>
+
+
+/** @summary Check whether the Plesk API is reachable */
+export function useGetAdminApiHealth<TData = Awaited<ReturnType<typeof getAdminApiHealth>>, TError = ErrorType<AdminApiHealth>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminApiHealth>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminApiHealth>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminApiHealth>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Check whether the Plesk API is reachable */
+export function useGetAdminApiHealth<TData = Awaited<ReturnType<typeof getAdminApiHealth>>, TError = ErrorType<AdminApiHealth>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminApiHealth>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminApiHealth>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminApiHealth>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Check whether the Plesk API is reachable */
+export function useGetAdminApiHealth<TData = Awaited<ReturnType<typeof getAdminApiHealth>>, TError = ErrorType<AdminApiHealth>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminApiHealth>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Check whether the Plesk API is reachable */
+export function useGetAdminApiHealth<TData = Awaited<ReturnType<typeof getAdminApiHealth>>, TError = ErrorType<AdminApiHealth>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminApiHealth>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetAdminApiHealthQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getHealthCheckUrl = () => {
 
@@ -1955,6 +2072,728 @@ export function useGetAdminFinance<TData = Awaited<ReturnType<typeof getAdminFin
 
 
 
+
+export const getListAdminFinanceTransactionsUrl = (params?: ListAdminFinanceTransactionsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin-proxy/finance/transactions?${stringifiedParams}` : `/api/admin-proxy/finance/transactions`
+}
+
+/**
+ * @summary Search financial records and balance history
+ */
+export const listAdminFinanceTransactions = async (params?: ListAdminFinanceTransactionsParams, options?: Parameters<typeof customFetch>[1]): Promise<AdminFinanceTransactionPage> => {
+
+  return customFetch<AdminFinanceTransactionPage>(getListAdminFinanceTransactionsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListAdminFinanceTransactionsQueryKey = (params?: ListAdminFinanceTransactionsParams,) => {
+    return [
+    `/api/admin-proxy/finance/transactions`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListAdminFinanceTransactionsQueryOptions = <TData = Awaited<ReturnType<typeof listAdminFinanceTransactions>>, TError = ErrorType<unknown>>(params?: ListAdminFinanceTransactionsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminFinanceTransactions>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListAdminFinanceTransactionsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listAdminFinanceTransactions>>> = ({ signal }) => listAdminFinanceTransactions(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listAdminFinanceTransactions>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListAdminFinanceTransactionsQueryResult = NonNullable<Awaited<ReturnType<typeof listAdminFinanceTransactions>>>
+export type ListAdminFinanceTransactionsQueryError = ErrorType<unknown>
+
+
+/** @summary Search financial records and balance history */
+export function useListAdminFinanceTransactions<TData = Awaited<ReturnType<typeof listAdminFinanceTransactions>>, TError = ErrorType<unknown>>(
+ params: undefined |  ListAdminFinanceTransactionsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminFinanceTransactions>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAdminFinanceTransactions>>,
+          TError,
+          Awaited<ReturnType<typeof listAdminFinanceTransactions>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Search financial records and balance history */
+export function useListAdminFinanceTransactions<TData = Awaited<ReturnType<typeof listAdminFinanceTransactions>>, TError = ErrorType<unknown>>(
+ params?: ListAdminFinanceTransactionsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminFinanceTransactions>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAdminFinanceTransactions>>,
+          TError,
+          Awaited<ReturnType<typeof listAdminFinanceTransactions>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Search financial records and balance history */
+export function useListAdminFinanceTransactions<TData = Awaited<ReturnType<typeof listAdminFinanceTransactions>>, TError = ErrorType<unknown>>(
+ params?: ListAdminFinanceTransactionsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminFinanceTransactions>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Search financial records and balance history */
+export function useListAdminFinanceTransactions<TData = Awaited<ReturnType<typeof listAdminFinanceTransactions>>, TError = ErrorType<unknown>>(
+ params?: ListAdminFinanceTransactionsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminFinanceTransactions>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListAdminFinanceTransactionsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getListAdminWithdrawalAccountsUrl = (params?: ListAdminWithdrawalAccountsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin-proxy/finance/withdrawal-accounts?${stringifiedParams}` : `/api/admin-proxy/finance/withdrawal-accounts`
+}
+
+/**
+ * @summary Search payout accounts with masked phone numbers
+ */
+export const listAdminWithdrawalAccounts = async (params?: ListAdminWithdrawalAccountsParams, options?: Parameters<typeof customFetch>[1]): Promise<AdminWithdrawalAccountPage> => {
+
+  return customFetch<AdminWithdrawalAccountPage>(getListAdminWithdrawalAccountsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListAdminWithdrawalAccountsQueryKey = (params?: ListAdminWithdrawalAccountsParams,) => {
+    return [
+    `/api/admin-proxy/finance/withdrawal-accounts`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListAdminWithdrawalAccountsQueryOptions = <TData = Awaited<ReturnType<typeof listAdminWithdrawalAccounts>>, TError = ErrorType<unknown>>(params?: ListAdminWithdrawalAccountsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminWithdrawalAccounts>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListAdminWithdrawalAccountsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listAdminWithdrawalAccounts>>> = ({ signal }) => listAdminWithdrawalAccounts(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listAdminWithdrawalAccounts>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListAdminWithdrawalAccountsQueryResult = NonNullable<Awaited<ReturnType<typeof listAdminWithdrawalAccounts>>>
+export type ListAdminWithdrawalAccountsQueryError = ErrorType<unknown>
+
+
+/** @summary Search payout accounts with masked phone numbers */
+export function useListAdminWithdrawalAccounts<TData = Awaited<ReturnType<typeof listAdminWithdrawalAccounts>>, TError = ErrorType<unknown>>(
+ params: undefined |  ListAdminWithdrawalAccountsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminWithdrawalAccounts>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAdminWithdrawalAccounts>>,
+          TError,
+          Awaited<ReturnType<typeof listAdminWithdrawalAccounts>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Search payout accounts with masked phone numbers */
+export function useListAdminWithdrawalAccounts<TData = Awaited<ReturnType<typeof listAdminWithdrawalAccounts>>, TError = ErrorType<unknown>>(
+ params?: ListAdminWithdrawalAccountsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminWithdrawalAccounts>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAdminWithdrawalAccounts>>,
+          TError,
+          Awaited<ReturnType<typeof listAdminWithdrawalAccounts>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Search payout accounts with masked phone numbers */
+export function useListAdminWithdrawalAccounts<TData = Awaited<ReturnType<typeof listAdminWithdrawalAccounts>>, TError = ErrorType<unknown>>(
+ params?: ListAdminWithdrawalAccountsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminWithdrawalAccounts>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Search payout accounts with masked phone numbers */
+export function useListAdminWithdrawalAccounts<TData = Awaited<ReturnType<typeof listAdminWithdrawalAccounts>>, TError = ErrorType<unknown>>(
+ params?: ListAdminWithdrawalAccountsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminWithdrawalAccounts>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListAdminWithdrawalAccountsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getSaveAdminWithdrawalAccountUrl = () => {
+
+
+
+
+  return `/api/admin-proxy/finance/withdrawal-accounts`
+}
+
+/**
+ * @summary Add or update a seller payout account with an audit reason
+ */
+export const saveAdminWithdrawalAccount = async (adminWithdrawalAccountInput: AdminWithdrawalAccountInput, options?: Parameters<typeof customFetch>[1]): Promise<AdminWithdrawalAccountMutationResponse> => {
+
+  return customFetch<AdminWithdrawalAccountMutationResponse>(getSaveAdminWithdrawalAccountUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(adminWithdrawalAccountInput)
+  }
+);}
+
+
+
+
+
+export const getSaveAdminWithdrawalAccountMutationKey = () => ['saveAdminWithdrawalAccount'] as const;
+
+export const getSaveAdminWithdrawalAccountMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveAdminWithdrawalAccount>>, TError,SaveAdminWithdrawalAccountMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof saveAdminWithdrawalAccount>>, TError,SaveAdminWithdrawalAccountMutationVariables, TContext> => {
+
+const mutationKey = getSaveAdminWithdrawalAccountMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof saveAdminWithdrawalAccount>>, SaveAdminWithdrawalAccountMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  saveAdminWithdrawalAccount(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SaveAdminWithdrawalAccountMutationResult = NonNullable<Awaited<ReturnType<typeof saveAdminWithdrawalAccount>>>
+    export type SaveAdminWithdrawalAccountMutationBody = BodyType<AdminWithdrawalAccountInput>
+    export type SaveAdminWithdrawalAccountMutationError = ErrorType<unknown>
+    export type SaveAdminWithdrawalAccountMutationVariables = {data: BodyType<AdminWithdrawalAccountInput>}
+
+    /** @summary Add or update a seller payout account with an audit reason */
+export const useSaveAdminWithdrawalAccount = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveAdminWithdrawalAccount>>, TError,SaveAdminWithdrawalAccountMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof saveAdminWithdrawalAccount>>,
+        TError,
+        SaveAdminWithdrawalAccountMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSaveAdminWithdrawalAccountMutationOptions(options), queryClient);
+    }
+
+export const getAdjustAdminSellerBalanceUrl = (sellerId: string,) => {
+
+
+
+
+  return `/api/admin-proxy/finance/sellers/${sellerId}/adjustments`
+}
+
+/**
+ * @summary Record a seller balance adjustment with before and after values
+ */
+export const adjustAdminSellerBalance = async (sellerId: string,
+    adminSellerBalanceAdjustmentInput: AdminSellerBalanceAdjustmentInput, options?: Parameters<typeof customFetch>[1]): Promise<AdminSellerBalanceAdjustmentResponse> => {
+
+  return customFetch<AdminSellerBalanceAdjustmentResponse>(getAdjustAdminSellerBalanceUrl(sellerId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(adminSellerBalanceAdjustmentInput)
+  }
+);}
+
+
+
+
+
+export const getAdjustAdminSellerBalanceMutationKey = () => ['adjustAdminSellerBalance'] as const;
+
+export const getAdjustAdminSellerBalanceMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adjustAdminSellerBalance>>, TError,AdjustAdminSellerBalanceMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof adjustAdminSellerBalance>>, TError,AdjustAdminSellerBalanceMutationVariables, TContext> => {
+
+const mutationKey = getAdjustAdminSellerBalanceMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof adjustAdminSellerBalance>>, AdjustAdminSellerBalanceMutationVariables> = (props) => {
+          const {sellerId,data} = props ?? {};
+
+          return  adjustAdminSellerBalance(sellerId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AdjustAdminSellerBalanceMutationResult = NonNullable<Awaited<ReturnType<typeof adjustAdminSellerBalance>>>
+    export type AdjustAdminSellerBalanceMutationBody = BodyType<AdminSellerBalanceAdjustmentInput>
+    export type AdjustAdminSellerBalanceMutationError = ErrorType<unknown>
+    export type AdjustAdminSellerBalanceMutationVariables = {sellerId: string;data: BodyType<AdminSellerBalanceAdjustmentInput>}
+
+    /** @summary Record a seller balance adjustment with before and after values */
+export const useAdjustAdminSellerBalance = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adjustAdminSellerBalance>>, TError,AdjustAdminSellerBalanceMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof adjustAdminSellerBalance>>,
+        TError,
+        AdjustAdminSellerBalanceMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAdjustAdminSellerBalanceMutationOptions(options), queryClient);
+    }
+
+export const getListAdminSecurityEventsUrl = (params?: ListAdminSecurityEventsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin-proxy/security/events?${stringifiedParams}` : `/api/admin-proxy/security/events`
+}
+
+/**
+ * @summary Inspect authentication, application security, and administrative events
+ */
+export const listAdminSecurityEvents = async (params?: ListAdminSecurityEventsParams, options?: Parameters<typeof customFetch>[1]): Promise<AdminSecurityEventPage> => {
+
+  return customFetch<AdminSecurityEventPage>(getListAdminSecurityEventsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListAdminSecurityEventsQueryKey = (params?: ListAdminSecurityEventsParams,) => {
+    return [
+    `/api/admin-proxy/security/events`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListAdminSecurityEventsQueryOptions = <TData = Awaited<ReturnType<typeof listAdminSecurityEvents>>, TError = ErrorType<unknown>>(params?: ListAdminSecurityEventsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminSecurityEvents>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListAdminSecurityEventsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listAdminSecurityEvents>>> = ({ signal }) => listAdminSecurityEvents(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listAdminSecurityEvents>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListAdminSecurityEventsQueryResult = NonNullable<Awaited<ReturnType<typeof listAdminSecurityEvents>>>
+export type ListAdminSecurityEventsQueryError = ErrorType<unknown>
+
+
+/** @summary Inspect authentication, application security, and administrative events */
+export function useListAdminSecurityEvents<TData = Awaited<ReturnType<typeof listAdminSecurityEvents>>, TError = ErrorType<unknown>>(
+ params: undefined |  ListAdminSecurityEventsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminSecurityEvents>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAdminSecurityEvents>>,
+          TError,
+          Awaited<ReturnType<typeof listAdminSecurityEvents>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Inspect authentication, application security, and administrative events */
+export function useListAdminSecurityEvents<TData = Awaited<ReturnType<typeof listAdminSecurityEvents>>, TError = ErrorType<unknown>>(
+ params?: ListAdminSecurityEventsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminSecurityEvents>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAdminSecurityEvents>>,
+          TError,
+          Awaited<ReturnType<typeof listAdminSecurityEvents>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Inspect authentication, application security, and administrative events */
+export function useListAdminSecurityEvents<TData = Awaited<ReturnType<typeof listAdminSecurityEvents>>, TError = ErrorType<unknown>>(
+ params?: ListAdminSecurityEventsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminSecurityEvents>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Inspect authentication, application security, and administrative events */
+export function useListAdminSecurityEvents<TData = Awaited<ReturnType<typeof listAdminSecurityEvents>>, TError = ErrorType<unknown>>(
+ params?: ListAdminSecurityEventsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminSecurityEvents>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListAdminSecurityEventsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getListAdminIpBlocksUrl = (params?: ListAdminIpBlocksParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin-proxy/security/ip-blocks?${stringifiedParams}` : `/api/admin-proxy/security/ip-blocks`
+}
+
+/**
+ * @summary Review active and historical exact IP blocks
+ */
+export const listAdminIpBlocks = async (params?: ListAdminIpBlocksParams, options?: Parameters<typeof customFetch>[1]): Promise<AdminIpBlockPage> => {
+
+  return customFetch<AdminIpBlockPage>(getListAdminIpBlocksUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListAdminIpBlocksQueryKey = (params?: ListAdminIpBlocksParams,) => {
+    return [
+    `/api/admin-proxy/security/ip-blocks`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListAdminIpBlocksQueryOptions = <TData = Awaited<ReturnType<typeof listAdminIpBlocks>>, TError = ErrorType<unknown>>(params?: ListAdminIpBlocksParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminIpBlocks>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListAdminIpBlocksQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listAdminIpBlocks>>> = ({ signal }) => listAdminIpBlocks(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listAdminIpBlocks>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListAdminIpBlocksQueryResult = NonNullable<Awaited<ReturnType<typeof listAdminIpBlocks>>>
+export type ListAdminIpBlocksQueryError = ErrorType<unknown>
+
+
+/** @summary Review active and historical exact IP blocks */
+export function useListAdminIpBlocks<TData = Awaited<ReturnType<typeof listAdminIpBlocks>>, TError = ErrorType<unknown>>(
+ params: undefined |  ListAdminIpBlocksParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminIpBlocks>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAdminIpBlocks>>,
+          TError,
+          Awaited<ReturnType<typeof listAdminIpBlocks>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Review active and historical exact IP blocks */
+export function useListAdminIpBlocks<TData = Awaited<ReturnType<typeof listAdminIpBlocks>>, TError = ErrorType<unknown>>(
+ params?: ListAdminIpBlocksParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminIpBlocks>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAdminIpBlocks>>,
+          TError,
+          Awaited<ReturnType<typeof listAdminIpBlocks>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Review active and historical exact IP blocks */
+export function useListAdminIpBlocks<TData = Awaited<ReturnType<typeof listAdminIpBlocks>>, TError = ErrorType<unknown>>(
+ params?: ListAdminIpBlocksParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminIpBlocks>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Review active and historical exact IP blocks */
+export function useListAdminIpBlocks<TData = Awaited<ReturnType<typeof listAdminIpBlocks>>, TError = ErrorType<unknown>>(
+ params?: ListAdminIpBlocksParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminIpBlocks>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListAdminIpBlocksQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateAdminIpBlockUrl = () => {
+
+
+
+
+  return `/api/admin-proxy/security/ip-blocks`
+}
+
+/**
+ * @summary Block one exact IP address
+ */
+export const createAdminIpBlock = async (adminIpBlockInput: AdminIpBlockInput, options?: Parameters<typeof customFetch>[1]): Promise<AdminIpBlockMutationResponse> => {
+
+  return customFetch<AdminIpBlockMutationResponse>(getCreateAdminIpBlockUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(adminIpBlockInput)
+  }
+);}
+
+
+
+
+
+export const getCreateAdminIpBlockMutationKey = () => ['createAdminIpBlock'] as const;
+
+export const getCreateAdminIpBlockMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAdminIpBlock>>, TError,CreateAdminIpBlockMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createAdminIpBlock>>, TError,CreateAdminIpBlockMutationVariables, TContext> => {
+
+const mutationKey = getCreateAdminIpBlockMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createAdminIpBlock>>, CreateAdminIpBlockMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createAdminIpBlock(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateAdminIpBlockMutationResult = NonNullable<Awaited<ReturnType<typeof createAdminIpBlock>>>
+    export type CreateAdminIpBlockMutationBody = BodyType<AdminIpBlockInput>
+    export type CreateAdminIpBlockMutationError = ErrorType<unknown>
+    export type CreateAdminIpBlockMutationVariables = {data: BodyType<AdminIpBlockInput>}
+
+    /** @summary Block one exact IP address */
+export const useCreateAdminIpBlock = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAdminIpBlock>>, TError,CreateAdminIpBlockMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createAdminIpBlock>>,
+        TError,
+        CreateAdminIpBlockMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateAdminIpBlockMutationOptions(options), queryClient);
+    }
+
+export const getUnblockAdminIpUrl = (id: string,) => {
+
+
+
+
+  return `/api/admin-proxy/security/ip-blocks/${id}/unblock`
+}
+
+/**
+ * @summary Unblock an IP address with a reason
+ */
+export const unblockAdminIp = async (id: string,
+    adminIpUnblockInput: AdminIpUnblockInput, options?: Parameters<typeof customFetch>[1]): Promise<AdminIpBlockMutationResponse> => {
+
+  return customFetch<AdminIpBlockMutationResponse>(getUnblockAdminIpUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(adminIpUnblockInput)
+  }
+);}
+
+
+
+
+
+export const getUnblockAdminIpMutationKey = () => ['unblockAdminIp'] as const;
+
+export const getUnblockAdminIpMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof unblockAdminIp>>, TError,UnblockAdminIpMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof unblockAdminIp>>, TError,UnblockAdminIpMutationVariables, TContext> => {
+
+const mutationKey = getUnblockAdminIpMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof unblockAdminIp>>, UnblockAdminIpMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  unblockAdminIp(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UnblockAdminIpMutationResult = NonNullable<Awaited<ReturnType<typeof unblockAdminIp>>>
+    export type UnblockAdminIpMutationBody = BodyType<AdminIpUnblockInput>
+    export type UnblockAdminIpMutationError = ErrorType<unknown>
+    export type UnblockAdminIpMutationVariables = {id: string;data: BodyType<AdminIpUnblockInput>}
+
+    /** @summary Unblock an IP address with a reason */
+export const useUnblockAdminIp = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof unblockAdminIp>>, TError,UnblockAdminIpMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof unblockAdminIp>>,
+        TError,
+        UnblockAdminIpMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUnblockAdminIpMutationOptions(options), queryClient);
+    }
 
 export const getListAdminWithdrawalsUrl = (params?: ListAdminWithdrawalsParams,) => {
   const normalizedParams = new URLSearchParams();

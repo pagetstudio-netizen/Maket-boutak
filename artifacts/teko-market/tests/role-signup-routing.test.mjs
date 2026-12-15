@@ -11,7 +11,8 @@ test('role screen uses supplied artwork and sends buyer and seller selections to
   assert.match(screen, /Je souhaite acheter/);
   assert.match(screen, /Je suis un vendeur/);
   assert.match(screen, /En continuant, vous acceptez nos conditions d’utilisation et notre politique de confidentialité\./);
-  assert.match(screen, /navigation\.navigate\('Register', \{ role \}\)/);
+  assert.match(screen, /navigation\.navigate\('Register', \{[\s\S]*role,[\s\S]*roleSelected: true,[\s\S]*returnTo: route\?\.params\?\.returnTo/);
+  assert.match(screen, /testID=\{`signup-role-\$\{role\.toLowerCase\(\)\}`\}/);
   assert.match(screen, /accessibilityRole="button"/);
 });
 
@@ -29,7 +30,10 @@ test('registration starts with information form and takes the selected role thro
   const cart = await source('../src/cart.js');
   const informationStep = auth.match(/\{step === 0 && \(\s*<>([\s\S]*?)<\/>\s*\)\}/)?.[1] || '';
   const passwordStep = auth.match(/\{step === 1 && \(\s*<>([\s\S]*?)<\/>\s*\)\}/)?.[1] || '';
-  assert.match(auth, /const role = route\?\.params\?\.role === 'Vendeur' \? 'Vendeur' : 'Client'/);
+  assert.match(auth, /const selectedRole = route\?\.params\?\.role/);
+  assert.match(auth, /route\?\.params\?\.roleSelected === true/);
+  assert.match(auth, /navigation\.replace\('Role', params\)/);
+  assert.match(auth, /if \(!hasChosenRole\) return null/);
   assert.match(auth, /if \(step === 0 && !name\.trim\(\)\)/);
   assert.match(auth, /if \(step === 0 && !isValidEmail\(email\)\)/);
   assert.doesNotMatch(auth, /Qui êtes-vous \?|const roles = \[/);

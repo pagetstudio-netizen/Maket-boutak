@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import { Link, Route, Switch, useLocation, Router as WouterRouter } from 'wouter';
 import {
   Activity, AlertCircle, ArrowRight, BadgeCheck, BarChart3, Bell, Check,
   CreditCard, Download, FileSearch, Fingerprint, LayoutDashboard, LockKeyhole, LogOut,
-  Menu, PanelTop, RefreshCw, Search, Shield, ShieldAlert, ShieldCheck,
+  Menu, PanelTop, RefreshCw, Search, Shield, ShieldAlert, ShieldCheck, Ban,
   Store, ShoppingBag, Users, Wallet, X,
 } from 'lucide-react';
 import {
@@ -16,6 +16,9 @@ import {
   useGetAdminKycFile, useListAdminCertifications, useConfirmAdminCertificationPayment,
   useListAdminAuditEvents, useListAdminNotifications, useMarkAdminNotificationRead,
   useListAdminAccounts, useCreateAdminAccount, useUpdateAdminAccountRole, useListAdminRefunds,
+  useListAdminSecurityEvents, useListAdminIpBlocks, useCreateAdminIpBlock, useUnblockAdminIp,
+  useListAdminFinanceTransactions, useListAdminWithdrawalAccounts, useSaveAdminWithdrawalAccount,
+  useAdjustAdminSellerBalance,
   getGetAdminSessionQueryKey, getGetAdminDashboardQueryKey,
   getListAdminUsersQueryKey, getListAdminShopsQueryKey, getListAdminProductsQueryKey,
   getListAdminOrdersQueryKey, getGetAdminFinanceQueryKey, getListAdminWithdrawalsQueryKey,
@@ -23,9 +26,15 @@ import {
   getListAdminAuditEventsQueryKey, getGetAdminKycFileQueryKey,
   getListAdminNotificationsQueryKey,
   getListAdminAccountsQueryKey, getListAdminRefundsQueryKey,
+  getListAdminSecurityEventsQueryKey, getListAdminIpBlocksQueryKey,
+  getListAdminFinanceTransactionsQueryKey, getListAdminWithdrawalAccountsQueryKey,
   setAuthTokenGetter,
 } from '@workspace/api-client-react';
-import type { AdminAccount, AdminAuditEvent, AdminCertification, AdminKycSubmission, AdminNotification, AdminReport, AdminWithdrawal } from '@workspace/api-client-react';
+import type {
+  AdminAccount, AdminAuditEvent, AdminCertification, AdminFinanceTransaction, AdminIpBlock,
+  AdminKycSubmission, AdminNotification, AdminReport, AdminSecurityEvent, AdminWithdrawal,
+  AdminWithdrawalAccount,
+} from '@workspace/api-client-react';
 import logo from '@/assets/teko-logo.png';
 
 const ADMIN_TOKEN_KEY = 'teko-admin-session-token';
@@ -47,6 +56,7 @@ const navItems: NavItem[] = [
   { title: 'Finance', href: '/finance', icon: BarChart3, group: 'Trésorerie' },
   { title: 'Remboursements', href: '/refunds', icon: CreditCard, group: 'Trésorerie' },
   { title: 'Retraits', href: '/withdrawals', icon: Wallet, group: 'Trésorerie' },
+  { title: 'Sécurité', href: '/security', icon: ShieldAlert, group: 'Sécurité' },
   { title: 'Signalements', href: '/reports', icon: AlertCircle, group: 'Confiance & conformité' },
   { title: 'Vérifications KYC', href: '/kyc', icon: Fingerprint, group: 'Confiance & conformité' },
   { title: 'Certifications', href: '/certifications', icon: BadgeCheck, group: 'Confiance & conformité' },
@@ -55,21 +65,23 @@ const navItems: NavItem[] = [
 ];
 const rolePermissions: Record<string, string[]> = {
   super_admin: ['*'],
-  operations: ['dashboard.read', 'shops.read', 'shops.manage', 'products.read', 'products.manage', 'orders.read', 'reports.read', 'reports.manage', 'audit.read'],
+  operations: ['dashboard.read', 'shops.read', 'shops.manage', 'products.read', 'products.manage', 'orders.read', 'reports.read', 'reports.manage', 'audit.read', 'security.read'],
   finance: ['dashboard.read', 'orders.read', 'finance.read', 'finance.manage', 'withdrawals.read', 'withdrawals.manage', 'certifications.read', 'certifications.manage', 'audit.read'],
   kyc_reviewer: ['dashboard.read', 'kyc.read', 'kyc.manage', 'audit.read'],
-  auditor: ['dashboard.read', 'users.read', 'shops.read', 'products.read', 'orders.read', 'finance.read', 'withdrawals.read', 'reports.read', 'kyc.read', 'certifications.read', 'audit.read'],
+  auditor: ['dashboard.read', 'users.read', 'shops.read', 'products.read', 'orders.read', 'finance.read', 'withdrawals.read', 'reports.read', 'kyc.read', 'certifications.read', 'audit.read', 'security.read'],
 };
 const pageReadPermission: Record<string, string> = {
   '/notifications': 'dashboard.read', '/users': 'users.read', '/shops': 'shops.read',
   '/products': 'products.read', '/orders': 'orders.read', '/finance': 'finance.read',
   '/refunds': 'finance.read', '/withdrawals': 'withdrawals.read', '/reports': 'reports.read', '/kyc': 'kyc.read',
   '/certifications': 'certifications.read', '/activity': 'audit.read', '/admins': 'admins.manage',
+  '/security': 'security.read',
 };
 const pageManagePermission: Record<string, string> = {
   '/users': 'users.manage', '/shops': 'shops.manage', '/products': 'products.manage',
   '/orders': 'finance.manage', '/finance': 'finance.manage', '/withdrawals': 'withdrawals.manage',
   '/refunds': 'finance.manage', '/reports': 'reports.manage', '/kyc': 'kyc.manage', '/certifications': 'certifications.manage', '/admins': 'admins.manage',
+  '/security': 'security.manage',
 };
 const hasPermission = (role: string, permission: string) => rolePermissions[role]?.includes('*') || rolePermissions[role]?.includes(permission) || false;
 const canReadPage = (role: string, href: string) => href === '/' || hasPermission(role, pageReadPermission[href] || 'dashboard.read');
@@ -82,6 +94,7 @@ const pageMeta: Record<string, { title: string; subtitle: string; kicker: string
   '/products': { title: 'Produits', subtitle: 'Examiner les fiches publiées et les mises en attente.', kicker: 'Catalogue' },
   '/orders': { title: 'Commandes', subtitle: 'Inspecter les commandes et leurs références de paiement.', kicker: 'Opérations de commande' },
   '/finance': { title: 'Finance', subtitle: 'Lire les flux de paiement, commissions, remboursements et soldes.', kicker: 'Contrôle financier' },
+  '/security': { title: 'Sécurité', subtitle: 'Suivre les événements de sécurité et gérer les blocages exacts d’adresses IP.', kicker: 'Surveillance & accès' },
   '/refunds': { title: 'Remboursements', subtitle: 'Traiter les demandes après vérification effective de l’opération.', kicker: 'Revue financière manuelle' },
   '/withdrawals': { title: 'Retraits', subtitle: 'Traiter les demandes de versement avec confirmation opérateur.', kicker: 'File de paiement manuelle' },
   '/reports': { title: 'Signalements', subtitle: 'Qualifier les problèmes remontés par les clients.', kicker: 'Assistance & litiges' },
@@ -99,6 +112,9 @@ const labelMap: Record<string, string> = {
   rejected: 'Refusé', active: 'Actif', disabled: 'Désactivé', paid: 'Payé', failed: 'Échec',
   refunded: 'Remboursé', requested: 'Demandé', processing: 'En traitement', completed: 'Terminé',
   manual_pending: 'À rembourser',
+  order_credit: 'Crédit commande', order_refund: 'Débit remboursement',
+  withdrawal_reserve: 'Retrait réservé', withdrawal_release: 'Retrait libéré',
+  admin_adjustment: 'Ajustement administrateur',
   investigating: 'En examen', resolved: 'Résolu', dismissed: 'Classé', approved: 'Validé',
   expired: 'Expiré', cancelled: 'Annulé', draft: 'Brouillon',
 };
@@ -111,10 +127,12 @@ const statusClass = (status: unknown) => {
   return 'status-neutral';
 };
 const friendlyError = (error: unknown) => {
-  const value = error as { message?: string; status?: number; response?: { status?: number; data?: { message?: string; error?: string } } };
+  const value = error as { message?: string; status?: number; data?: { message?: string; error?: string }; response?: { status?: number; data?: { message?: string; error?: string } } };
   const status = value?.status ?? value?.response?.status;
+  const payload = value.data ?? value.response?.data;
+  if (payload?.error === 'IP_BLOCKED' && payload.message) return payload.message;
   if (status === 401 || status === 403) return 'Accès refusé. Vérifiez votre session et vos habilitations.';
-  return value?.response?.data?.message ?? value?.response?.data?.error ?? value?.message ?? 'Le service est momentanément indisponible.';
+  return payload?.message ?? payload?.error ?? value?.message ?? 'Le service est momentanément indisponible.';
 };
 
 function StatePanel({ mode, onRetry }: { mode: 'loading' | 'error' | 'empty'; onRetry?: () => void }) {
@@ -212,7 +230,9 @@ function Dashboard({ onNavigate }: { onNavigate: (href: string) => void }) {
 }
 
 function AuditRow({ event }: { event: AdminAuditEvent }) {
-  return <div className="event-row"><span className="event-dot" /><div className="event-copy"><strong>{titleCase(event.eventType)} · {titleCase(event.entityType)}</strong><span>{event.actorName ?? event.actorEmail ?? 'Opérateur'} · référence {event.entityId}</span></div><time className="event-date">{date(event.createdAt)}</time></div>;
+  const location = [event.city, event.country].filter(Boolean).join(', ');
+  const trace = [event.ipAddress, location].filter(Boolean).join(' · ');
+  return <div className="event-row"><span className="event-dot" /><div className="event-copy"><strong>{titleCase(event.eventType)} · {titleCase(event.entityType)}</strong><span>{event.actorName ?? event.actorEmail ?? 'Opérateur'} · référence {event.entityId}{trace ? ` · ${trace}` : ''}</span></div><time className="event-date">{date(event.createdAt)}</time></div>;
 }
 
 function Console() {
@@ -373,6 +393,7 @@ function Console() {
           {pageError && <div className="page-error" role="alert">{pageError}{dataError && <button className="btn btn-small" style={{ marginLeft: 9 }} onClick={onRetry}>Réessayer</button>}</div>}
           {location === '/finance' && finance.data && <FinanceTotals totals={finance.data.totals} />}
            {location === '/admins' && <CreateAdminAccountForm />}
+          {location === '/security' ? <SecurityCenter search={pageSearch} page={page} setPage={setPage} canManage={canManagePage(adminRole, '/security')} /> : <>
            <div className="toolbar">
              <div className="search-field"><Search size={14} /><input className="field" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={location === '/kyc' ? 'Nom, e-mail ou téléphone' : 'Rechercher dans les résultats…'} aria-label="Rechercher" data-testid={`input-search-${location.slice(1)}`} /></div>
              {statusFilters[location] && <select className="select" aria-label="Filtrer par statut" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option value="all">Tous les statuts</option>{statusFilters[location].map((option) => <option value={option.value} key={option.value}>{option.label}</option>)}</select>}
@@ -387,6 +408,8 @@ function Console() {
            {currentQuery?.isLoading ? <StatePanel mode="loading" /> : currentQuery?.isError ? <StatePanel mode="error" onRetry={onRetry} /> : currentItems.length === 0 ? <StatePanel mode="empty" /> : location === '/activity' ? <AuditList events={audit.data?.items ?? []} /> : location === '/notifications' ? <AdminNotificationsList items={notifications.data?.items ?? []} busy={markNotificationRead.isPending} onMarkRead={(id) => markNotificationRead.mutate({ id }, { onSuccess: () => { invalidateFor('notifications'); setNotice('Notification marquée comme lue.'); }, onError: (error) => setNotice(friendlyError(error)) })} /> : <RecordsTable route={location} items={currentItems} adminRole={adminRole} onAction={openReview} onViewFile={setPrivateFile} />}
            {!currentQuery?.isLoading && currentItems.length > 0 && <div className="pagination"><span>{currentItems.length} élément{currentItems.length > 1 ? 's' : ''} affiché{currentItems.length > 1 ? 's' : ''} · total API {pageTotal(location, { users, shops, products, orders, refunds, withdrawals, reports, kyc, certifications, audit, finance, notifications, admins })}</span><span>Page {page} / {Math.max(1, Math.ceil(Number(pageTotal(location, { users, shops, products, orders, refunds, withdrawals, reports, kyc, certifications, audit, finance, notifications, admins }) || 0) / 25))}</span><div className="action-row"><button className="btn btn-small" onClick={() => setPage(Math.max(1, page - 1))} disabled={page <= 1}>Précédent</button><button className="btn btn-small" onClick={() => setPage(page + 1)} disabled={page >= Math.max(1, Math.ceil(Number(pageTotal(location, { users, shops, products, orders, refunds, withdrawals, reports, kyc, certifications, audit, finance, notifications, admins }) || 0) / 25))}>Suivant</button></div></div>}
           {location === '/finance' && finance.data?.events?.length ? <section className="surface section-card" style={{ marginTop: 16 }}><div className="section-title"><div><h2>Événements financiers</h2><p>Historique renvoyé par le service financier.</p></div></div><AuditList events={finance.data.events.map((item) => ({ id: item.id, actorName: item.actorName, actorEmail: undefined, eventType: item.type, entityType: 'paiement', entityId: item.orderReference, data: { note: item.note, previousStatus: item.previousStatus, nextStatus: item.nextStatus }, createdAt: item.createdAt }))} /></section> : null}
+          {location === '/finance' && <FinanceInvestigation search={pageSearch} page={page} setPage={setPage} canManage={canManagePage(adminRole, '/finance')} />}
+          </>}
         </>}
       </main>
     </div>
@@ -406,7 +429,7 @@ function pageTotal(location: string, pages: Record<string, any>) {
   return page?.data?.total ?? '—';
 }
 
-function downloadFinanceCsv(payments: Array<Record<string, unknown>>) {
+function downloadFinanceCsv(payments: unknown[]) {
   const columns: Array<[string, string]> = [
     ['Référence commande', 'orderReference'],
     ['Référence transaction', 'transactionReference'],
@@ -421,7 +444,10 @@ function downloadFinanceCsv(payments: Array<Record<string, unknown>>) {
     ['Date', 'createdAt'],
   ];
   const escape = (value: unknown) => `"${String(value ?? '').replaceAll('"', '""')}"`;
-  const csv = `\uFEFF${columns.map(([label]) => escape(label)).join(',')}\r\n${payments.map((payment) => columns.map(([, key]) => escape(payment[key])).join(',')).join('\r\n')}`;
+  const csv = `\uFEFF${columns.map(([label]) => escape(label)).join(',')}\r\n${payments.map((payment) => {
+    const record = payment as Record<string, unknown>;
+    return columns.map(([, key]) => escape(record[key])).join(',');
+  }).join('\r\n')}`;
   const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
   const link = document.createElement('a');
   link.href = url;
@@ -547,6 +573,196 @@ function KycFileButtons({ submission, onView }: { submission: AdminKycSubmission
 
 function AuditList({ events }: { events: AdminAuditEvent[] }) {
   return <div className="surface section-card">{events.map((event) => <AuditRow event={event} key={event.id} />)}</div>;
+}
+
+function SecurityCenter({ search, page, setPage, canManage }: { search?: string; page: number; setPage: (page: number) => void; canManage: boolean }) {
+  const queryClient = useQueryClient();
+  const [ipAddress, setIpAddress] = useState('');
+  const [blockReason, setBlockReason] = useState('');
+  const [unblockReason, setUnblockReason] = useState('');
+  const [severity, setSeverity] = useState<'all' | 'info' | 'low' | 'medium' | 'high' | 'critical'>('all');
+  const [blockState, setBlockState] = useState<'active' | 'all' | 'unblocked'>('active');
+  const eventsParams = { search, severity, type: 'all', page, pageSize: 25 };
+  const blocksParams = { search, state: blockState, page: 1, pageSize: 100 };
+  const events = useListAdminSecurityEvents(eventsParams, {
+    query: { queryKey: getListAdminSecurityEventsQueryKey(eventsParams) },
+  });
+  const blocks = useListAdminIpBlocks(blocksParams, {
+    query: { queryKey: getListAdminIpBlocksQueryKey(blocksParams) },
+  });
+  const createBlock = useCreateAdminIpBlock();
+  const unblock = useUnblockAdminIp();
+  const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: getListAdminSecurityEventsQueryKey() });
+    void queryClient.invalidateQueries({ queryKey: getListAdminIpBlocksQueryKey() });
+  };
+  const submitBlock = (event: FormEvent) => {
+    event.preventDefault();
+    createBlock.mutate({ data: { ipAddress: ipAddress.trim(), reason: blockReason.trim() } }, {
+      onSuccess: () => {
+        setIpAddress('');
+        setBlockReason('');
+        refresh();
+      },
+    });
+  };
+  const submitUnblock = (id: string) => {
+    if (unblockReason.trim().length < 3) return;
+    unblock.mutate({ id, data: { reason: unblockReason.trim() } }, {
+      onSuccess: () => {
+        setUnblockReason('');
+        refresh();
+      },
+    });
+  };
+  const eventItems = events.data?.items ?? [];
+  const blockItems = blocks.data?.items ?? [];
+  return <div className="security-center">
+    <div className="notice-card"><ShieldAlert size={17} /><div><strong>Événements visibles depuis l’API TEKO</strong><span>La ville et le pays ne s’affichent que si le proxy de confiance les fournit. L’adresse IP exacte est bloquée; aucune localisation GPS n’est collectée.</span></div></div>
+    <section className="surface section-card">
+      <div className="section-title"><div><h2>Adresses IP bloquées</h2><p>Bloquez une adresse IPv4 ou IPv6 exacte, puis débloquez-la avec un motif.</p></div><div className="action-row"><select className="select" aria-label="Historique des blocages IP" value={blockState} onChange={(event) => setBlockState(event.target.value as typeof blockState)}><option value="active">Actives</option><option value="all">Tout l’historique</option><option value="unblocked">Débloquées</option></select><span className="status-pill status-warn"><Ban size={10} /> {blocks.data?.total ?? blockItems.length}</span></div></div>
+      {canManage && <form className="block-ip-form" onSubmit={submitBlock}>
+        <div><label className="form-label" htmlFor="security-ip">Adresse IP</label><input id="security-ip" className="field" value={ipAddress} onChange={(event) => setIpAddress(event.target.value)} placeholder="Ex. 203.0.113.8 ou 2001:db8::1" maxLength={45} /></div>
+        <div><label className="form-label" htmlFor="security-block-reason">Motif obligatoire</label><input id="security-block-reason" className="field" value={blockReason} onChange={(event) => setBlockReason(event.target.value)} placeholder="Motif du blocage" maxLength={500} /></div>
+        <button className="btn btn-danger" type="submit" disabled={createBlock.isPending || ipAddress.trim().length < 3 || blockReason.trim().length < 5}>{createBlock.isPending ? 'Blocage…' : 'Bloquer l’adresse'}</button>
+      </form>}
+      {createBlock.isError && <p className="form-error">{friendlyError(createBlock.error)}</p>}
+      {unblock.isError && <p className="form-error">{friendlyError(unblock.error)}</p>}
+      <div className="toolbar"><div className="search-field"><Search size={14} /><input className="field" value={unblockReason} onChange={(event) => setUnblockReason(event.target.value)} placeholder="Motif du déblocage" aria-label="Motif du déblocage" maxLength={500} /></div></div>
+      {blocks.isLoading ? <StatePanel mode="loading" /> : blocks.isError ? <StatePanel mode="error" onRetry={() => void blocks.refetch()} /> : blockItems.length === 0 ? <StatePanel mode="empty" /> : <div className="table-wrap"><table><thead><tr><th>Adresse</th><th>Motif</th><th>Bloquée par</th><th>Date</th><th>État / déblocage</th>{canManage && <th>Action</th>}</tr></thead><tbody>{blockItems.map((item: AdminIpBlock) => <tr key={item.id}><td className="mono">{item.ipAddress}</td><td>{item.reason}</td><td>{item.blockedByName}</td><td>{date(item.createdAt)}</td><td>{item.active ? <span className="status-pill status-bad">Bloquée</span> : <><span className="status-pill status-neutral">Débloquée</span><div className="cell-sub">{item.unblockedByName} · {date(item.unblockedAt)}</div><div className="cell-sub">{item.unblockReason}</div></>}</td>{canManage && <td>{item.active && <button className="btn btn-small" onClick={() => submitUnblock(item.id)} disabled={unblock.isPending || unblockReason.trim().length < 3}>Débloquer</button>}</td>}</tr>)}</tbody></table></div>}
+    </section>
+    <section className="surface section-card">
+      <div className="section-title"><div><h2>Journal de sécurité</h2><p>Connexions, tentatives refusées, limitation de débit, blocages et actions sensibles.</p></div><select className="select" aria-label="Filtrer par gravité" value={severity} onChange={(event) => setSeverity(event.target.value as typeof severity)}><option value="all">Toutes les gravités</option><option value="critical">Critique</option><option value="high">Élevée</option><option value="medium">Moyenne</option><option value="low">Faible</option><option value="info">Information</option></select></div>
+      {events.isLoading ? <StatePanel mode="loading" /> : events.isError ? <StatePanel mode="error" onRetry={() => void events.refetch()} /> : eventItems.length === 0 ? <StatePanel mode="empty" /> : <div className="table-wrap"><table><thead><tr><th>Événement</th><th>Gravité</th><th>Compte</th><th>Adresse / lieu</th><th>Route</th><th>Date</th></tr></thead><tbody>{eventItems.map((item: AdminSecurityEvent) => <tr key={item.id}><td><strong>{securityEventLabel(item.eventType)}</strong><div className="cell-sub">{String(item.data?.reason ?? item.data?.errorCode ?? '')}</div></td><td><span className={`status-pill ${item.severity === 'critical' || item.severity === 'high' ? 'status-bad' : item.severity === 'medium' ? 'status-warn' : 'status-neutral'}`}>{titleCase(item.severity)}</span></td><td>{item.actorName ?? item.targetName ?? '—'}</td><td className="mono">{[item.ipAddress, item.city, item.country].filter(Boolean).join(' · ') || '—'}</td><td className="mono">{item.method} {item.path}</td><td>{date(item.occurredAt)}</td></tr>)}</tbody></table></div>}
+      <div className="pagination"><span>{events.data?.total ?? 0} événement(s) trouvés</span><div className="action-row"><button className="btn btn-small" onClick={() => setPage(Math.max(1, page - 1))} disabled={page <= 1}>Précédent</button><button className="btn btn-small" onClick={() => setPage(page + 1)} disabled={eventItems.length < 25}>Suivant</button></div></div>
+      <p className="cell-sub">Les journaux ne contiennent pas les mots de passe, jetons de session ou corps des requêtes.</p>
+    </section>
+  </div>;
+}
+
+function securityEventLabel(value: string) {
+  const names: Record<string, string> = {
+    'user.login.success': 'Connexion utilisateur réussie',
+    'user.login.failed': 'Échec de connexion utilisateur',
+    'admin.login.success': 'Connexion administrateur réussie',
+    'admin.login.failed': 'Échec de connexion administrateur',
+    'auth.rate_limited': 'Trop de tentatives de connexion',
+    'ip.blocked_request': 'Requête depuis une adresse bloquée',
+    'admin.ip_blocked': 'Adresse IP bloquée par un administrateur',
+    'admin.ip_unblocked': 'Adresse IP débloquée par un administrateur',
+    'admin.action.failed': 'Action administrateur refusée',
+    'request.access_denied': 'Accès à une route refusé',
+    'request.origin_denied': 'Origine web refusée',
+    'request.not_found': 'Route API inconnue sollicitée',
+    'system.api_error': 'Erreur importante de l’API',
+    'admin.seller_balance_adjusted': 'Solde vendeur ajusté',
+    'admin.withdrawal_account_added': 'Compte de retrait ajouté',
+    'admin.withdrawal_account_updated': 'Compte de retrait modifié',
+  };
+  return names[value] ?? titleCase(value);
+}
+
+function FinanceInvestigation({ search, page, setPage, canManage }: { search?: string; page: number; setPage: (page: number) => void; canManage: boolean }) {
+  const queryClient = useQueryClient();
+  const [type, setType] = useState<'all' | 'orders' | 'payments' | 'refunds' | 'seller_balance' | 'withdrawals' | 'referrals' | 'certifications' | 'withdrawal_accounts'>('all');
+  const [accountDraft, setAccountDraft] = useState<{
+    accountId?: string; ownerId: string; shopId: string; operatorId: 'mixx' | 'moov'; ownerName: string; phone: string; reason: string;
+  } | null>(null);
+  const [adjustmentTarget, setAdjustmentTarget] = useState<{ sellerId: string; shopId: string; sellerName: string } | null>(null);
+  const [adjustmentAmount, setAdjustmentAmount] = useState('');
+  const [adjustmentReason, setAdjustmentReason] = useState('');
+  const [resultMessage, setResultMessage] = useState('');
+  const transactionParams = { search, type, page, pageSize: 25 };
+  const accountParams = { search, page: 1, pageSize: 100 };
+  const transactions = useListAdminFinanceTransactions(transactionParams, {
+    query: { queryKey: getListAdminFinanceTransactionsQueryKey(transactionParams) },
+  });
+  const accounts = useListAdminWithdrawalAccounts(accountParams, {
+    query: { queryKey: getListAdminWithdrawalAccountsQueryKey(accountParams) },
+  });
+  const saveAccount = useSaveAdminWithdrawalAccount();
+  const adjustBalance = useAdjustAdminSellerBalance();
+  const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: getListAdminFinanceTransactionsQueryKey() });
+    void queryClient.invalidateQueries({ queryKey: getListAdminWithdrawalAccountsQueryKey() });
+    void queryClient.invalidateQueries({ queryKey: getGetAdminFinanceQueryKey() });
+    void queryClient.invalidateQueries({ queryKey: getListAdminWithdrawalsQueryKey() });
+  };
+  const startAccountEdit = (account: AdminWithdrawalAccount) => {
+    setAccountDraft({
+      accountId: account.id, ownerId: account.ownerId, shopId: account.shopId,
+      operatorId: account.operator, ownerName: account.accountOwnerName, phone: '',
+      reason: '',
+    });
+    setResultMessage('');
+  };
+  const startAccountCreate = (item?: AdminFinanceTransaction) => {
+    setAccountDraft({
+      ownerId: item?.userId ?? '', shopId: item?.shopId ?? '',
+      operatorId: 'mixx', ownerName: item?.userName ?? '', phone: '', reason: '',
+    });
+    setResultMessage('');
+  };
+  const submitAccount = (event: FormEvent) => {
+    event.preventDefault();
+    if (!accountDraft) return;
+    saveAccount.mutate({ data: accountDraft }, {
+      onSuccess: (result) => {
+        setAccountDraft(null);
+        setResultMessage(`Compte enregistré · ${result.account.maskedPhone}`);
+        refresh();
+      },
+    });
+  };
+  const submitAdjustment = (event: FormEvent) => {
+    event.preventDefault();
+    if (!adjustmentTarget) return;
+    adjustBalance.mutate({
+      sellerId: adjustmentTarget.sellerId,
+      data: { shopId: adjustmentTarget.shopId, amountXof: Number(adjustmentAmount), reason: adjustmentReason.trim() },
+    }, {
+      onSuccess: (result) => {
+        setResultMessage(`Solde mis à jour : ${money(result.balanceBeforeXof)} → ${money(result.balanceAfterXof)}.`);
+        setAdjustmentTarget(null);
+        setAdjustmentAmount('');
+        setAdjustmentReason('');
+        refresh();
+      },
+    });
+  };
+  const rows = transactions.data?.items ?? [];
+  const accountRows = accounts.data?.items ?? [];
+  return <section className="finance-investigation surface section-card">
+    <div className="section-title"><div><h2>Recherche et historique financier</h2><p>Recherchez par acheteur, vendeur, e-mail, boutique ou référence de transaction.</p></div><select className="select" aria-label="Type de mouvement" value={type} onChange={(event) => setType(event.target.value as typeof type)}><option value="all">Tous les mouvements</option><option value="orders">Commandes</option><option value="payments">Paiements</option><option value="refunds">Remboursements</option><option value="withdrawals">Retraits</option><option value="seller_balance">Soldes vendeurs</option><option value="referrals">Commissions de parrainage</option><option value="certifications">Certifications</option><option value="withdrawal_accounts">Comptes de retrait</option></select></div>
+    <div className="notice-card"><Wallet size={16} /><div><strong>Traçabilité des soldes</strong><span>Les soldes vendeur avant/après proviennent du registre des commandes confirmées, retraits et ajustements. Les paiements externes acheteur n’utilisent pas de portefeuille TEKO; leur solde est donc non applicable.</span></div></div>
+    {resultMessage && <div className="status-message" role="status">{resultMessage}</div>}
+    {(transactions.isLoading || accounts.isLoading) ? <StatePanel mode="loading" /> : transactions.isError || accounts.isError ? <StatePanel mode="error" onRetry={() => { void transactions.refetch(); void accounts.refetch(); }} /> : rows.length === 0 ? <StatePanel mode="empty" /> : <div className="table-wrap"><table><thead><tr><th>Date / référence</th><th>Client / vendeur</th><th>Type</th><th>Montant</th><th>Solde avant → après</th><th>Statut</th><th>Action / trace</th></tr></thead><tbody>{rows.map((item: AdminFinanceTransaction) => <tr key={`${item.type}-${item.id}`}><td><strong>{date(item.occurredAt)}</strong><div className="cell-sub mono">{item.reference ?? item.id}</div></td><td><strong>{item.userName ?? '—'}</strong><div className="cell-sub">{item.userEmail ?? item.shopName ?? ''}</div>{item.counterpartyName && <div className="cell-sub">Interlocuteur : {item.counterpartyName}</div>}</td><td>{financeTypeLabel(item.type)}<div className="cell-sub">{item.note ?? ''}</div></td><td className="mono">{item.amountXof === null ? '—' : money(item.amountXof)}</td><td>{item.balanceScope ? <span className="mono">{money(item.balanceBeforeXof)} → {money(item.balanceAfterXof)}</span> : <span className="cell-sub">Non applicable</span>}</td><td><span className={`status-pill ${statusClass(item.status)}`}>{statusLabel(item.status)}</span></td><td><div className="cell-sub">{[item.actorName, item.ipAddress, item.city, item.country].filter(Boolean).join(' · ') || '—'}</div><div className="action-row">{canManage && item.userId && item.shopId && <button className="btn btn-small" onClick={() => startAccountCreate(item)}>Compte de retrait</button>}{canManage && item.balanceScope === 'seller_wallet' && item.userId && item.shopId && <button className="btn btn-small" onClick={() => { setAdjustmentTarget({ sellerId: item.userId!, shopId: item.shopId!, sellerName: item.userName ?? '' }); setResultMessage(''); }}>Ajuster solde</button>}</div></td></tr>)}</tbody></table></div>}
+    <div className="pagination"><span>{transactions.data?.total ?? 0} mouvement(s) trouvés</span><div className="action-row"><button className="btn btn-small" onClick={() => setPage(Math.max(1, page - 1))} disabled={page <= 1}>Précédent</button><button className="btn btn-small" onClick={() => setPage(page + 1)} disabled={rows.length < 25}>Suivant</button></div></div>
+    <section className="finance-accounts">
+      <div className="section-title"><div><h3>Comptes de retrait</h3><p>Numéros masqués dans la liste; chaque ajout ou modification exige un motif et est journalisé.</p></div>{canManage && <button className="btn btn-primary" onClick={() => startAccountCreate()}>Ajouter un compte</button>}</div>
+      {accountRows.length === 0 ? <p className="cell-sub">Aucun compte ne correspond à cette recherche.</p> : <div className="table-wrap"><table><thead><tr><th>Vendeur / boutique</th><th>Titulaire</th><th>Opérateur</th><th>Numéro masqué</th><th>Mis à jour</th><th></th></tr></thead><tbody>{accountRows.map((account: AdminWithdrawalAccount) => <tr key={account.id}><td>{account.ownerName}<div className="cell-sub">{account.ownerEmail} · {account.shopName}</div></td><td>{account.accountOwnerName}</td><td>{account.operator === 'mixx' ? 'Mixx' : 'Moov'}</td><td className="mono">{account.maskedPhone}</td><td>{date(account.updatedAt)}</td><td>{canManage && <button className="btn btn-small" onClick={() => startAccountEdit(account)}>Modifier</button>}</td></tr>)}</tbody></table></div>}
+    </section>
+    {accountDraft && <form className="finance-action-form" onSubmit={submitAccount}>
+      <div className="section-title"><div><h3>{accountDraft.accountId ? 'Remplacer le compte de retrait' : 'Ajouter un compte de retrait'}</h3><p>Le numéro complet n’est pas affiché dans l’historique.</p></div><button type="button" className="btn btn-small" onClick={() => setAccountDraft(null)}>Fermer</button></div>
+      <div className="form-grid"><label className="form-label">ID vendeur<input className="field" value={accountDraft.ownerId} onChange={(event) => setAccountDraft({ ...accountDraft, ownerId: event.target.value })} required maxLength={100} /></label><label className="form-label">ID boutique<input className="field" value={accountDraft.shopId} onChange={(event) => setAccountDraft({ ...accountDraft, shopId: event.target.value })} required maxLength={100} /></label><label className="form-label">Titulaire<input className="field" value={accountDraft.ownerName} onChange={(event) => setAccountDraft({ ...accountDraft, ownerName: event.target.value })} required minLength={2} maxLength={120} /></label><label className="form-label">Opérateur<select className="select" value={accountDraft.operatorId} onChange={(event) => setAccountDraft({ ...accountDraft, operatorId: event.target.value as 'mixx' | 'moov' })}><option value="mixx">Mixx</option><option value="moov">Moov</option></select></label><label className="form-label">Numéro mobile money<input className="field" value={accountDraft.phone} onChange={(event) => setAccountDraft({ ...accountDraft, phone: event.target.value })} required minLength={8} maxLength={40} placeholder="Numéro complet" /></label><label className="form-label">Motif<input className="field" value={accountDraft.reason} onChange={(event) => setAccountDraft({ ...accountDraft, reason: event.target.value })} required minLength={5} maxLength={500} placeholder="Justification de l’ajout ou du changement" /></label></div>
+      <button className="btn btn-primary" type="submit" disabled={saveAccount.isPending}>{saveAccount.isPending ? 'Enregistrement…' : 'Enregistrer et journaliser'}</button>{saveAccount.isError && <p className="form-error">{friendlyError(saveAccount.error)}</p>}
+    </form>}
+    {adjustmentTarget && <form className="finance-action-form" onSubmit={submitAdjustment}>
+      <div className="section-title"><div><h3>Ajuster le solde de {adjustmentTarget.sellerName || 'ce vendeur'}</h3><p>Montant positif pour créditer, négatif pour débiter. Le solde ne peut pas devenir négatif.</p></div><button type="button" className="btn btn-small" onClick={() => setAdjustmentTarget(null)}>Fermer</button></div>
+      <div className="form-grid"><label className="form-label">Montant signé (F CFA)<input className="field" type="number" step="1" value={adjustmentAmount} onChange={(event) => setAdjustmentAmount(event.target.value)} required /></label><label className="form-label">Motif obligatoire<input className="field" value={adjustmentReason} onChange={(event) => setAdjustmentReason(event.target.value)} required minLength={5} maxLength={500} /></label></div>
+      <div className="confidential-note"><ShieldCheck size={15} /><span>Cette action est immédiate. Le montant, le solde avant/après, votre identité, l’adresse IP et le motif seront inscrits au registre.</span></div>
+      <button className="btn btn-danger" type="submit" disabled={adjustBalance.isPending || !Number.isSafeInteger(Number(adjustmentAmount)) || Number(adjustmentAmount) === 0 || adjustmentReason.trim().length < 5}>{adjustBalance.isPending ? 'Application…' : 'Confirmer l’ajustement'}</button>{adjustBalance.isError && <p className="form-error">{friendlyError(adjustBalance.error)}</p>}
+    </form>}
+  </section>;
+}
+
+function financeTypeLabel(value: string) {
+  const names: Record<string, string> = {
+    orders: 'Commande / paiement', payments: 'Vérification paiement', refunds: 'Remboursement',
+    withdrawals: 'Retrait', seller_balance: 'Mouvement solde vendeur', referrals: 'Parrainage',
+    certifications: 'Certification', withdrawal_accounts: 'Compte de retrait',
+  };
+  return names[value] ?? titleCase(value);
 }
 
 function ActionDialog({ draft, reason, setReason, reference, setReference, paymentMethod, setPaymentMethod, amount, setAmount, busy, error, onClose, onConfirm }: { draft: ActionDraft; reason: string; setReason: (value: string) => void; reference: string; setReference: (value: string) => void; paymentMethod: 'mixx' | 'moov' | 'wallet'; setPaymentMethod: (value: 'mixx' | 'moov' | 'wallet') => void; amount: string; setAmount: (value: string) => void; busy: boolean; error: string; onClose: () => void; onConfirm: (status: string, active?: boolean) => void }) {

@@ -31,6 +31,9 @@ test('guest orders and profile tabs show an access page and can return after aut
   assert.match(gate, /Compte requis/);
   assert.match(gate, /Se connecter/);
   assert.match(gate, /Créer un compte/);
+  assert.match(gate, /onPress=\{\(\) => openAuth\('Role'\)\}/);
+  assert.doesNotMatch(gate, /role:\s*'Client'/);
+  assert.match(gate, /testID="guest-sign-up"/);
   assert.match(gate, /navigate\(screen, params\)/);
   assert.match(auth, /route\?\.params\?\.returnTo/);
   assert.match(auth, /route\.params = \{ screen: returnTo \}/);

@@ -1,10 +1,18 @@
 const { randomUUID } = require('node:crypto');
 const { adminListOptions, pagedResponse, writeAdminAudit } = require('./teko-admin-utils');
+const { getClientContext, normalizeIp, recordSecurityEvent } = require('./teko-security');
 
 function createAdminRouteHandler({ pool, ensureAdmin, readJson, fail, sendJson, dispatchPushNotification }) {
+  const maskPhone = (value) => {
+    const phone = String(value || '');
+    if (phone.length < 4) return '****';
+    return `${phone.slice(0, 2)}${'*'.repeat(Math.max(1, phone.length - 4))}${phone.slice(-2)}`;
+  };
+
   async function auditRows(limit, offset = 0) {
     const result = await pool.query(
-      `SELECT a.id, u.full_name AS actor_name, u.email AS actor_email,
+      `SELECT a.id, COALESCE(a.actor_name_snapshot, u.full_name) AS actor_name, u.email AS actor_email,
+              a.ip_address, a.city, a.country, a.user_agent,
               a.event_type, a.entity_type, a.entity_id, a.data, a.created_at
          FROM teko_audit_events a LEFT JOIN teko_users u ON u.id = a.actor_user_id
         ORDER BY a.created_at DESC LIMIT $1 OFFSET $2`,
@@ -65,6 +73,170 @@ function createAdminRouteHandler({ pool, ensureAdmin, readJson, fail, sendJson, 
   }
 
   return async function handleAdminRoute(req, res, url, route, user) {
+    if (req.method === 'GET' && route === '/v1/admin/security/events') {
+      ensureAdmin(user, 'security.read');
+      const options = adminListOptions(url);
+      const severity = String(url.searchParams.get('severity') || '').trim();
+      const eventType = String(url.searchParams.get('type') || '').trim().slice(0, 100);
+      if (severity && !['all', 'info', 'low', 'medium', 'high', 'critical'].includes(severity)) {
+        throw fail(400, 'INVALID_SECURITY_SEVERITY', 'Choose a supported event severity.');
+      }
+      const params = [];
+      let where = 'WHERE true';
+      if (severity && severity !== 'all') {
+        params.push(severity);
+        where += ` AND e.severity = $${params.length}`;
+      }
+      if (eventType && eventType !== 'all') {
+        params.push(eventType);
+        where += ` AND e.event_type = $${params.length}`;
+      }
+      if (options.search) {
+        params.push(`%${options.search}%`);
+        where += ` AND (e.event_type ILIKE $${params.length} OR e.ip_address ILIKE $${params.length}
+          OR e.city ILIKE $${params.length} OR e.country ILIKE $${params.length}
+          OR e.path ILIKE $${params.length} OR COALESCE(e.actor_name, actor.full_name, '') ILIKE $${params.length}
+          OR COALESCE(target.full_name, '') ILIKE $${params.length})`;
+      }
+      const count = await pool.query(
+        `SELECT count(*)::int AS total FROM teko_security_events e
+           LEFT JOIN teko_users actor ON actor.id = e.actor_user_id
+           LEFT JOIN teko_users target ON target.id = e.target_user_id ${where}`,
+        params,
+      );
+      const rows = await pool.query(
+        `SELECT e.id, e.event_type, e.severity, e.actor_user_id,
+                COALESCE(e.actor_name, actor.full_name) AS actor_name,
+                e.target_user_id, target.full_name AS target_name,
+                e.ip_address, e.city, e.country, e.method, e.path,
+                e.user_agent, e.data, e.occurred_at
+           FROM teko_security_events e
+           LEFT JOIN teko_users actor ON actor.id = e.actor_user_id
+           LEFT JOIN teko_users target ON target.id = e.target_user_id ${where}
+          ORDER BY e.occurred_at DESC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+        [...params, options.pageSize, (options.page - 1) * options.pageSize],
+      );
+      return sendJson(res, 200, pagedResponse(rows.rows.map((row) => ({
+        id: row.id, eventType: row.event_type, severity: row.severity,
+        actorUserId: row.actor_user_id, actorName: row.actor_name,
+        targetUserId: row.target_user_id, targetName: row.target_name,
+        ipAddress: row.ip_address, city: row.city, country: row.country,
+        method: row.method, path: row.path, userAgent: row.user_agent,
+        data: row.data || {}, occurredAt: row.occurred_at,
+      })), count.rows[0]?.total, options));
+    }
+
+    if (req.method === 'GET' && route === '/v1/admin/security/ip-blocks') {
+      ensureAdmin(user, 'security.read');
+      const options = adminListOptions(url);
+      const state = String(url.searchParams.get('state') || 'active');
+      if (!['active', 'all', 'unblocked'].includes(state)) throw fail(400, 'INVALID_BLOCK_STATE', 'Choose a supported IP block state.');
+      const params = [];
+      let where = 'WHERE true';
+      if (state === 'active') where += ' AND b.unblocked_at IS NULL';
+      if (state === 'unblocked') where += ' AND b.unblocked_at IS NOT NULL';
+      if (options.search) {
+        params.push(`%${options.search}%`);
+        where += ` AND (b.ip_address ILIKE $${params.length} OR b.reason ILIKE $${params.length}
+          OR b.blocked_by_name ILIKE $${params.length} OR COALESCE(b.unblocked_by_name, '') ILIKE $${params.length})`;
+      }
+      const count = await pool.query(`SELECT count(*)::int AS total FROM teko_admin_ip_blocks b ${where}`, params);
+      const rows = await pool.query(
+        `SELECT b.id, b.ip_address, b.reason, b.blocked_by_name, b.created_at,
+                b.unblocked_by_name, b.unblocked_at, b.unblock_reason
+           FROM teko_admin_ip_blocks b ${where}
+          ORDER BY b.created_at DESC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+        [...params, options.pageSize, (options.page - 1) * options.pageSize],
+      );
+      return sendJson(res, 200, pagedResponse(rows.rows.map((row) => ({
+        id: row.id, ipAddress: row.ip_address, reason: row.reason,
+        blockedByName: row.blocked_by_name, createdAt: row.created_at,
+        unblockedByName: row.unblocked_by_name, unblockedAt: row.unblocked_at,
+        unblockReason: row.unblock_reason, active: !row.unblocked_at,
+      })), count.rows[0]?.total, options));
+    }
+
+    if (req.method === 'POST' && route === '/v1/admin/security/ip-blocks') {
+      ensureAdmin(user, 'security.manage');
+      const body = await readJson(req);
+      const ipAddress = normalizeIp(body.ipAddress);
+      const reason = String(body.reason || '').trim().slice(0, 500);
+      if (!ipAddress) throw fail(400, 'INVALID_IP_ADDRESS', 'Enter a valid IPv4 or IPv6 address.');
+      if (reason.length < 5) throw fail(400, 'BLOCK_REASON_REQUIRED', 'Explain why this address must be blocked.');
+      if (getClientContext(req).ipAddress === ipAddress) throw fail(409, 'CANNOT_BLOCK_CURRENT_IP', 'You cannot block the address used by your current administrator session.');
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const existing = await client.query(
+          'SELECT id FROM teko_admin_ip_blocks WHERE ip_address = $1 AND unblocked_at IS NULL LIMIT 1 FOR UPDATE',
+          [ipAddress],
+        );
+        if (existing.rowCount) throw fail(409, 'IP_ALREADY_BLOCKED', 'This address is already blocked.');
+        const id = `ip-block-${randomUUID()}`;
+        await client.query(
+          `INSERT INTO teko_admin_ip_blocks (id, ip_address, reason, blocked_by, blocked_by_name)
+           VALUES ($1, $2, $3, $4, $5)`,
+          [id, ipAddress, reason, user.id, user.full_name],
+        );
+        await writeAdminAudit(client, user.id, 'security_ip_blocked', 'ip_address', id, { ipAddress, reason });
+        await recordSecurityEvent(client, req, {
+          eventType: 'admin.ip_blocked',
+          severity: 'high',
+          actorUserId: user.id,
+          actorName: user.full_name,
+          data: { ipAddress, reason },
+        });
+        await client.query('COMMIT');
+        return sendJson(res, 201, { id, ipAddress, reason, active: true });
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => {});
+        if (error.code === '23505') throw fail(409, 'IP_ALREADY_BLOCKED', 'This address is already blocked.');
+        throw error;
+      } finally {
+        client.release();
+      }
+    }
+
+    const unblockIpMatch = route.match(/^\/v1\/admin\/security\/ip-blocks\/([A-Za-z0-9_-]{1,100})\/unblock$/);
+    if (req.method === 'POST' && unblockIpMatch) {
+      ensureAdmin(user, 'security.manage');
+      const body = await readJson(req);
+      const reason = String(body.reason || '').trim().slice(0, 500);
+      if (reason.length < 3) throw fail(400, 'UNBLOCK_REASON_REQUIRED', 'Add a reason for unblocking this address.');
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const current = await client.query(
+          'SELECT id, ip_address FROM teko_admin_ip_blocks WHERE id = $1 AND unblocked_at IS NULL FOR UPDATE',
+          [unblockIpMatch[1]],
+        );
+        if (!current.rowCount) throw fail(404, 'ACTIVE_BLOCK_NOT_FOUND', 'The active IP block was not found.');
+        await client.query(
+          `UPDATE teko_admin_ip_blocks
+              SET unblocked_by = $2, unblocked_by_name = $3, unblocked_at = now(), unblock_reason = $4
+            WHERE id = $1`,
+          [current.rows[0].id, user.id, user.full_name, reason],
+        );
+        await writeAdminAudit(client, user.id, 'security_ip_unblocked', 'ip_address', current.rows[0].id, {
+          ipAddress: current.rows[0].ip_address, reason,
+        });
+        await recordSecurityEvent(client, req, {
+          eventType: 'admin.ip_unblocked',
+          severity: 'medium',
+          actorUserId: user.id,
+          actorName: user.full_name,
+          data: { ipAddress: current.rows[0].ip_address, reason },
+        });
+        await client.query('COMMIT');
+        return sendJson(res, 200, { id: current.rows[0].id, ipAddress: current.rows[0].ip_address, active: false });
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw error;
+      } finally {
+        client.release();
+      }
+    }
+
     if (req.method === 'GET' && route === '/v1/admin/admins') {
       ensureAdmin(user, 'admins.manage');
       const options = adminListOptions(url);
@@ -249,10 +421,370 @@ function createAdminRouteHandler({ pool, ensureAdmin, readJson, fail, sendJson, 
         })),
         recentActivity: recent.map((event) => ({
           id: event.id, actorName: event.actor_name, actorEmail: event.actor_email,
+          ipAddress: event.ip_address, city: event.city, country: event.country, userAgent: event.user_agent,
           eventType: event.event_type, entityType: event.entity_type, entityId: event.entity_id,
           data: event.data || {}, createdAt: event.created_at,
         })),
       });
+    }
+
+    if (req.method === 'GET' && route === '/v1/admin/finance/transactions') {
+      ensureAdmin(user, 'finance.read');
+      const options = adminListOptions(url);
+      const type = String(url.searchParams.get('type') || 'all');
+      const supportedTypes = ['all', 'orders', 'payments', 'refunds', 'seller_balance', 'withdrawals', 'referrals', 'certifications', 'withdrawal_accounts'];
+      if (!supportedTypes.includes(type)) throw fail(400, 'INVALID_FINANCE_TYPE', 'Choose a supported financial record type.');
+      const search = options.search ? `%${options.search}%` : null;
+      const selectedType = type === 'all' ? null : type;
+      const result = await pool.query(
+        `WITH order_sellers AS (
+           SELECT i.order_id,
+                  string_agg(DISTINCT seller.full_name, ', ') AS seller_names,
+                  string_agg(DISTINCT seller.email, ', ') AS seller_emails,
+                  string_agg(DISTINCT shop.name, ', ') AS shop_names
+             FROM teko_order_items i
+             JOIN teko_users seller ON seller.id = i.seller_id
+             JOIN teko_shops shop ON shop.id = i.shop_id
+            GROUP BY i.order_id
+         ), referral_history AS (
+           SELECT t.*,
+                  COALESCE(sum(t.amount_xof) OVER (
+                    PARTITION BY t.user_id ORDER BY t.created_at, t.id
+                    ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING
+                  ), 0)::numeric(14,2) AS balance_before,
+                  sum(t.amount_xof) OVER (
+                    PARTITION BY t.user_id ORDER BY t.created_at, t.id
+                    ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+                  )::numeric(14,2) AS balance_after
+             FROM teko_referral_transactions t
+         ), records AS (
+           SELECT o.id::text AS id, 'orders'::text AS type,
+                  COALESCE(o.order_reference, o.transaction_reference, o.id)::text AS reference,
+                  buyer.id::text AS user_id, buyer.full_name::text AS user_name, buyer.email::text AS user_email,
+                  NULL::text AS shop_id,
+                  COALESCE(os.seller_names, '')::text AS counterparty_name,
+                  COALESCE(os.shop_names, '')::text AS shop_name,
+                  o.total::numeric(14,2) AS amount_xof, o.payment_status::text AS status,
+                  NULL::text AS balance_scope, NULL::numeric(14,2) AS balance_before_xof,
+                  NULL::numeric(14,2) AS balance_after_xof,
+                  audit.actor_name_snapshot::text AS actor_name, audit.ip_address::text,
+                  audit.city::text, audit.country::text, o.created_at AS occurred_at,
+                  COALESCE(o.refund_status, '')::text AS note,
+                  concat_ws(' ', buyer.phone, os.seller_emails)::text AS search_text
+             FROM teko_orders o
+             JOIN teko_users buyer ON buyer.id = o.buyer_id
+             LEFT JOIN order_sellers os ON os.order_id = o.id
+             LEFT JOIN LATERAL (
+               SELECT a.actor_name_snapshot, a.ip_address, a.city, a.country
+                 FROM teko_audit_events a
+                WHERE a.entity_id = o.id AND a.entity_type IN ('order', 'payment')
+                ORDER BY a.created_at DESC LIMIT 1
+             ) audit ON true
+           UNION ALL
+           SELECT e.id, CASE WHEN e.event_type = 'refund' THEN 'refunds' ELSE 'payments' END,
+                  COALESCE(CASE WHEN e.event_type = 'refund' THEN o.refund_reference ELSE o.payment_reference END,
+                           o.transaction_reference, o.order_reference, o.id),
+                  buyer.id, buyer.full_name, buyer.email, NULL::text, COALESCE(os.seller_names, ''),
+                  COALESCE(os.shop_names, ''), o.total::numeric(14,2), e.next_status,
+                  NULL::text, NULL::numeric(14,2), NULL::numeric(14,2),
+                  COALESCE(actor.full_name, audit.actor_name_snapshot), COALESCE(audit.ip_address, NULL),
+                  audit.city, audit.country, e.created_at, COALESCE(e.note, e.previous_status, ''),
+                  concat_ws(' ', buyer.phone, os.seller_emails)
+             FROM teko_payment_events e
+             JOIN teko_orders o ON o.id = e.order_id
+             JOIN teko_users buyer ON buyer.id = o.buyer_id
+             LEFT JOIN order_sellers os ON os.order_id = o.id
+             LEFT JOIN teko_users actor ON actor.id = e.actor_user_id
+             LEFT JOIN LATERAL (
+               SELECT a.actor_name_snapshot, a.ip_address, a.city, a.country
+                 FROM teko_audit_events a
+                WHERE a.entity_id = e.id OR (a.entity_id = o.id AND a.entity_type IN ('order', 'payment'))
+                ORDER BY a.created_at DESC LIMIT 1
+             ) audit ON true
+           UNION ALL
+           SELECT l.id, 'seller_balance', l.source_type, seller.id, seller.full_name, seller.email, shop.id,
+                  seller.full_name, shop.name, l.amount_xof, l.source_type, 'seller_wallet',
+                  l.balance_before_xof, l.balance_after_xof, l.actor_name, l.ip_address,
+                   l.city, l.country, l.created_at, l.reason, concat_ws(' ', seller.email, seller.phone)
+             FROM teko_seller_balance_ledger l
+             JOIN teko_users seller ON seller.id = l.seller_id
+             JOIN teko_shops shop ON shop.id = l.shop_id
+             WHERE l.source_type IN ('order_credit', 'order_refund', 'withdrawal_release', 'admin_adjustment')
+           UNION ALL
+           SELECT w.id, 'withdrawals',
+                  COALESCE(w.id, ''), seller.id, seller.full_name, seller.email, shop.id, seller.full_name, shop.name,
+                  -w.amount, w.status, 'seller_wallet', ledger.balance_before_xof, ledger.balance_after_xof,
+                  COALESCE(audit.actor_name_snapshot, ledger.actor_name, seller.full_name),
+                  COALESCE(audit.ip_address, ledger.ip_address), COALESCE(audit.city, ledger.city),
+                  COALESCE(audit.country, ledger.country), w.created_at,
+                  concat_ws(' · ', w.operator_id_snapshot, w.owner_name_snapshot,
+                    CASE WHEN length(w.phone_snapshot) >= 4
+                      THEN left(w.phone_snapshot, 2) || repeat('*', greatest(length(w.phone_snapshot) - 4, 1)) || right(w.phone_snapshot, 2)
+                       ELSE '****' END), concat_ws(' ', seller.email, seller.phone)
+             FROM teko_withdrawals w
+             JOIN teko_users seller ON seller.id = w.owner_id
+             JOIN teko_shops shop ON shop.id = w.shop_id
+             LEFT JOIN teko_seller_balance_ledger ledger
+               ON ledger.source_type = 'withdrawal_reserve' AND ledger.source_id = w.id
+              AND ledger.seller_id = w.owner_id AND ledger.shop_id = w.shop_id
+             LEFT JOIN LATERAL (
+               SELECT a.actor_name_snapshot, a.ip_address, a.city, a.country
+                 FROM teko_audit_events a
+                WHERE a.entity_type = 'withdrawal' AND a.entity_id = w.id
+                ORDER BY a.created_at DESC LIMIT 1
+             ) audit ON true
+           UNION ALL
+           SELECT t.id, 'referrals', t.id, member.id, member.full_name, member.email, NULL::text,
+                  member.full_name, '', t.amount_xof, t.status, 'referral_commission',
+                  t.balance_before, t.balance_after, NULL::text, NULL::text, NULL::text, NULL::text,
+                   t.created_at, t.type, concat_ws(' ', member.email, member.phone)
+             FROM referral_history t
+             JOIN teko_users member ON member.id = t.user_id
+           UNION ALL
+           SELECT c.id, 'certifications', c.payment_reference, owner.id, owner.full_name, owner.email, shop.id,
+                  owner.full_name, shop.name, c.amount_xof, c.payment_status, NULL::text,
+                  NULL::numeric(14,2), NULL::numeric(14,2), audit.actor_name_snapshot,
+                  audit.ip_address, audit.city, audit.country, c.created_at,
+                   concat_ws(' · ', c.status, c.payment_method, c.provider_reference), concat_ws(' ', owner.email, owner.phone)
+             FROM teko_seller_certification_subscriptions c
+             JOIN teko_users owner ON owner.id = c.owner_id
+             JOIN teko_shops shop ON shop.id = c.shop_id
+             LEFT JOIN LATERAL (
+               SELECT a.actor_name_snapshot, a.ip_address, a.city, a.country
+                 FROM teko_audit_events a
+                WHERE a.entity_id = c.id AND a.entity_type = 'certification_subscription'
+                ORDER BY a.created_at DESC LIMIT 1
+             ) audit ON true
+           UNION ALL
+           SELECT a.id, 'withdrawal_accounts', a.entity_id,
+                  owner.id, owner.full_name, owner.email, shop.id, owner.full_name, shop.name,
+                  NULL::numeric(14,2), a.event_type, NULL::text, NULL::numeric(14,2), NULL::numeric(14,2),
+                  COALESCE(a.actor_name_snapshot, admin.full_name), a.ip_address, a.city, a.country,
+                  a.created_at, concat_ws(' · ', a.data->>'operatorId', a.data->>'ownerName',
+                   a.data->>'maskedPhone', a.data->>'reason'), concat_ws(' ', owner.email, owner.phone)
+             FROM teko_audit_events a
+             JOIN teko_users admin ON admin.id = a.actor_user_id
+             JOIN teko_users owner ON owner.id = a.data->>'ownerId'
+             JOIN teko_shops shop ON shop.id = a.data->>'shopId'
+            WHERE a.event_type IN ('withdrawal_account_added', 'withdrawal_account_updated')
+         ), filtered AS (
+           SELECT * FROM records
+            WHERE ($1::text IS NULL OR concat_ws(' ', id, reference, user_id, user_name, user_email, shop_id,
+                     counterparty_name, shop_name, status, note, actor_name, ip_address, city, country, search_text) ILIKE $1)
+              AND ($2::text IS NULL OR type = $2)
+         )
+         SELECT filtered.*, count(*) OVER()::int AS total
+           FROM filtered
+          ORDER BY occurred_at DESC, id DESC
+          LIMIT $3 OFFSET $4`,
+        [search, selectedType, options.pageSize, (options.page - 1) * options.pageSize],
+      );
+      const items = result.rows.map((row) => ({
+        id: row.id, type: row.type, reference: row.reference,
+        userId: row.user_id, userName: row.user_name, userEmail: row.user_email, shopId: row.shop_id,
+        counterpartyName: row.counterparty_name, shopName: row.shop_name,
+        amountXof: row.amount_xof === null ? null : Number(row.amount_xof),
+        status: row.status, balanceScope: row.balance_scope,
+        balanceBeforeXof: row.balance_before_xof === null ? null : Number(row.balance_before_xof),
+        balanceAfterXof: row.balance_after_xof === null ? null : Number(row.balance_after_xof),
+        actorName: row.actor_name, ipAddress: row.ip_address, city: row.city, country: row.country,
+        occurredAt: row.occurred_at, note: row.note,
+      }));
+      return sendJson(res, 200, pagedResponse(items, result.rows[0]?.total, options));
+    }
+
+    if (req.method === 'GET' && route === '/v1/admin/finance/withdrawal-accounts') {
+      ensureAdmin(user, 'finance.read');
+      const options = adminListOptions(url);
+      const params = [];
+      let where = 'WHERE true';
+      if (options.search) {
+        params.push(`%${options.search}%`);
+        where += ` AND (u.full_name ILIKE $${params.length} OR u.email ILIKE $${params.length}
+          OR s.name ILIKE $${params.length} OR a.phone ILIKE $${params.length} OR a.operator_id ILIKE $${params.length})`;
+      }
+      const count = await pool.query(
+        `SELECT count(*)::int AS total FROM teko_withdrawal_accounts a
+           JOIN teko_users u ON u.id = a.owner_id JOIN teko_shops s ON s.id = a.shop_id ${where}`,
+        params,
+      );
+      const rows = await pool.query(
+        `SELECT a.id, a.owner_id, u.full_name AS owner_name, u.email, a.shop_id, s.name AS shop_name,
+                a.operator_id, a.owner_name AS account_owner_name, a.phone,
+                a.created_at, a.updated_at
+           FROM teko_withdrawal_accounts a
+           JOIN teko_users u ON u.id = a.owner_id JOIN teko_shops s ON s.id = a.shop_id ${where}
+          ORDER BY a.updated_at DESC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+        [...params, options.pageSize, (options.page - 1) * options.pageSize],
+      );
+      return sendJson(res, 200, pagedResponse(rows.rows.map((row) => ({
+        id: row.id, ownerId: row.owner_id, ownerName: row.owner_name, ownerEmail: row.email,
+        shopId: row.shop_id, shopName: row.shop_name, accountOwnerName: row.account_owner_name,
+        operator: row.operator_id, maskedPhone: maskPhone(row.phone),
+        createdAt: row.created_at, updatedAt: row.updated_at,
+      })), count.rows[0]?.total, options));
+    }
+
+    if (req.method === 'POST' && route === '/v1/admin/finance/withdrawal-accounts') {
+      ensureAdmin(user, 'finance.manage');
+      const body = await readJson(req);
+      const accountId = String(body.accountId || '').trim();
+      const ownerId = String(body.ownerId || '').trim();
+      const shopId = String(body.shopId || '').trim();
+      const operatorId = String(body.operatorId || '');
+      const ownerName = String(body.ownerName || '').trim().slice(0, 120);
+      const phone = String(body.phone || '').trim().slice(0, 40);
+      const phoneDigits = phone.replace(/\D/g, '');
+      const reason = String(body.reason || '').trim().slice(0, 500);
+      if (!ownerId || !shopId || !['mixx', 'moov'].includes(operatorId)) throw fail(400, 'INVALID_WITHDRAWAL_ACCOUNT', 'Select a seller, shop, and supported mobile money operator.');
+      if (ownerName.length < 2 || phoneDigits.length < 8 || phoneDigits.length > 15) throw fail(400, 'INVALID_WITHDRAWAL_ACCOUNT', 'Enter a holder name and valid mobile money number.');
+      if (reason.length < 5) throw fail(400, 'FINANCE_REASON_REQUIRED', 'Add a reason of at least five characters.');
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const owner = await client.query(
+          `SELECT id, full_name, email FROM teko_users WHERE id = $1 AND role IN ('Vendeur', 'Admin') FOR SHARE`,
+          [ownerId],
+        );
+        if (!owner.rowCount) throw fail(404, 'SELLER_NOT_FOUND', 'The selected seller was not found.');
+        const shop = await client.query(
+          'SELECT id, name FROM teko_shops WHERE id = $1 AND owner_id = $2 FOR UPDATE',
+          [shopId, ownerId],
+        );
+        if (!shop.rowCount) throw fail(404, 'SHOP_NOT_FOUND', 'The selected shop does not belong to this seller.');
+        const existing = accountId
+          ? await client.query(
+            'SELECT id, owner_id, shop_id, operator_id, owner_name, phone FROM teko_withdrawal_accounts WHERE id = $1 FOR UPDATE',
+            [accountId],
+          )
+          : await client.query(
+            'SELECT id, owner_id, shop_id, operator_id, owner_name, phone FROM teko_withdrawal_accounts WHERE shop_id = $1 AND operator_id = $2 FOR UPDATE',
+            [shopId, operatorId],
+          );
+        if (existing.rowCount && (existing.rows[0].owner_id !== ownerId || existing.rows[0].shop_id !== shopId)) {
+          throw fail(409, 'WITHDRAWAL_ACCOUNT_OWNER_MISMATCH', 'This payout account belongs to another seller or shop.');
+        }
+        const old = existing.rows[0] || null;
+        const id = old?.id || `withdrawal-account-${randomUUID()}`;
+        const saved = old
+          ? await client.query(
+            `UPDATE teko_withdrawal_accounts
+                SET operator_id = $2, owner_name = $3, phone = $4, updated_at = now()
+              WHERE id = $1
+              RETURNING id, owner_id, shop_id, operator_id, owner_name, phone, created_at, updated_at`,
+            [id, operatorId, ownerName, phone],
+          )
+          : await client.query(
+            `INSERT INTO teko_withdrawal_accounts (id, owner_id, shop_id, operator_id, owner_name, phone)
+             VALUES ($1, $2, $3, $4, $5, $6)
+             RETURNING id, owner_id, shop_id, operator_id, owner_name, phone, created_at, updated_at`,
+            [id, ownerId, shopId, operatorId, ownerName, phone],
+          );
+        const maskedOld = old ? maskPhone(old.phone) : null;
+        const maskedNew = maskPhone(phone);
+        const action = old ? 'withdrawal_account_updated' : 'withdrawal_account_added';
+        await writeAdminAudit(client, user.id, action, 'withdrawal_account', id, {
+          ownerId, ownerName, shopId, shopName: shop.rows[0].name, operatorId,
+          maskedOldPhone: maskedOld, maskedPhone: maskedNew, reason,
+        });
+        await recordSecurityEvent(client, req, {
+          eventType: `admin.${action}`,
+          severity: 'medium',
+          actorUserId: user.id,
+          actorName: user.full_name,
+          targetUserId: ownerId,
+          data: { shopId, operatorId, maskedPhone: maskedNew, reason },
+        });
+        await client.query('COMMIT');
+        const row = saved.rows[0];
+        return sendJson(res, old ? 200 : 201, {
+          account: {
+            id: row.id, ownerId: row.owner_id, ownerName: owner.rows[0].full_name,
+            ownerEmail: owner.rows[0].email, shopId: row.shop_id, shopName: shop.rows[0].name,
+            operator: row.operator_id, accountOwnerName: row.owner_name,
+            maskedPhone: maskPhone(row.phone), createdAt: row.created_at, updatedAt: row.updated_at,
+          },
+        });
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => {});
+        if (error.code === '23505') throw fail(409, 'WITHDRAWAL_ACCOUNT_CONFLICT', 'An account already exists for this operator and shop.');
+        throw error;
+      } finally {
+        client.release();
+      }
+    }
+
+    const sellerBalanceAdjustmentMatch = route.match(/^\/v1\/admin\/finance\/sellers\/([A-Za-z0-9_-]{1,100})\/adjustments$/);
+    if (req.method === 'POST' && sellerBalanceAdjustmentMatch) {
+      ensureAdmin(user, 'finance.manage');
+      const body = await readJson(req);
+      const shopId = String(body.shopId || '').trim();
+      const amountXof = Number(body.amountXof);
+      const reason = String(body.reason || '').trim().slice(0, 500);
+      if (!Number.isSafeInteger(amountXof) || amountXof === 0 || Math.abs(amountXof) > 1_000_000_000) {
+        throw fail(400, 'INVALID_BALANCE_ADJUSTMENT', 'Enter a non-zero whole-number adjustment within the supported limit.');
+      }
+      if (reason.length < 5) throw fail(400, 'FINANCE_REASON_REQUIRED', 'Add a reason of at least five characters.');
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const seller = await client.query(
+          `SELECT id, full_name FROM teko_users WHERE id = $1 AND role IN ('Vendeur', 'Admin') FOR SHARE`,
+          [sellerBalanceAdjustmentMatch[1]],
+        );
+        if (!seller.rowCount) throw fail(404, 'SELLER_NOT_FOUND', 'The selected seller was not found.');
+        const shop = await client.query(
+          'SELECT id, name FROM teko_shops WHERE id = $1 AND owner_id = $2 FOR UPDATE',
+          [shopId, seller.rows[0].id],
+        );
+        if (!shop.rowCount) throw fail(404, 'SHOP_NOT_FOUND', 'The selected shop does not belong to this seller.');
+        const balance = await client.query(
+          `SELECT COALESCE(sum(amount_xof), 0)::numeric AS value
+             FROM teko_seller_balance_ledger WHERE seller_id = $1 AND shop_id = $2`,
+          [seller.rows[0].id, shopId],
+        );
+        const balanceBefore = Number(balance.rows[0].value);
+        const balanceAfter = balanceBefore + amountXof;
+        if (amountXof < 0 && balanceAfter < 0) throw fail(409, 'NEGATIVE_SELLER_BALANCE', 'This debit cannot make the seller balance negative.');
+        const id = `ledger-${randomUUID()}`;
+        const requestContext = getClientContext(req);
+        await client.query(
+          `INSERT INTO teko_seller_balance_ledger
+             (id, seller_id, shop_id, source_type, source_id, amount_xof,
+              balance_before_xof, balance_after_xof, reason, actor_user_id,
+              actor_name, ip_address, city, country, user_agent)
+           VALUES ($1, $2, $3, 'admin_adjustment', $4, $5, $6, $7, $8,
+                   $9, $10, $11, $12, $13, $14)`,
+          [
+            id, seller.rows[0].id, shopId, id, amountXof, balanceBefore,
+            balanceAfter, reason, user.id, user.full_name, requestContext.ipAddress,
+            requestContext.city, requestContext.country, requestContext.userAgent,
+          ],
+        );
+        await writeAdminAudit(client, user.id, 'seller_balance_adjusted', 'seller_balance', id, {
+          sellerId: seller.rows[0].id, sellerName: seller.rows[0].full_name,
+          shopId, shopName: shop.rows[0].name, amountXof,
+          balanceBeforeXof: balanceBefore, balanceAfterXof: balanceAfter, reason,
+        });
+        await recordSecurityEvent(client, req, {
+          eventType: 'admin.seller_balance_adjusted',
+          severity: 'high',
+          actorUserId: user.id,
+          actorName: user.full_name,
+          targetUserId: seller.rows[0].id,
+          data: { shopId, amountXof, balanceBeforeXof: balanceBefore, balanceAfterXof: balanceAfter, reason },
+        });
+        await client.query('COMMIT');
+        return sendJson(res, 200, {
+          id, sellerId: seller.rows[0].id, shopId, amountXof,
+          balanceBeforeXof: balanceBefore, balanceAfterXof: balanceAfter,
+        });
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw error;
+      } finally {
+        client.release();
+      }
     }
 
     if (req.method === 'GET' && route === '/v1/admin/notifications') {
@@ -562,11 +1094,12 @@ function createAdminRouteHandler({ pool, ensureAdmin, readJson, fail, sendJson, 
           [days],
         ),
         pool.query(
-          `SELECT GREATEST(
-             COALESCE((SELECT sum(i.unit_price * i.quantity) FROM teko_order_items i JOIN teko_orders o ON o.id = i.order_id
-                        WHERE o.status = 'Livrée' AND o.payment_status = 'paid' AND o.received_confirmed_at IS NOT NULL), 0)
-             - COALESCE((SELECT sum(w.amount) FROM teko_withdrawals w WHERE w.status NOT IN ('rejected', 'cancelled')), 0), 0
-           )::numeric AS amount`,
+          `SELECT COALESCE(sum(GREATEST(balance, 0)), 0)::numeric AS amount
+             FROM (
+               SELECT seller_id, shop_id, sum(amount_xof)::numeric AS balance
+                 FROM teko_seller_balance_ledger
+                GROUP BY seller_id, shop_id
+             ) seller_balances`,
         ),
         pool.query(
           `SELECT COALESCE(sum(amount_xof), 0)::numeric AS amount FROM teko_referral_transactions
@@ -634,9 +1167,14 @@ function createAdminRouteHandler({ pool, ensureAdmin, readJson, fail, sendJson, 
       );
       const rows = await pool.query(
         `SELECT w.id, w.owner_id, u.full_name AS seller_name, u.email AS seller_email, s.name AS shop_name,
-                w.amount, w.fee_amount, w.payout_amount, w.status, a.operator_id,
-                CASE WHEN length(a.phone) >= 4 THEN left(a.phone, 2) || repeat('*', greatest(length(a.phone) - 4, 1)) || right(a.phone, 2)
-                     ELSE '****' END AS masked_phone, w.created_at, w.data->>'adminNote' AS admin_note
+                w.amount, w.fee_amount, w.payout_amount, w.status,
+                COALESCE(w.operator_id_snapshot, a.operator_id) AS operator_id,
+                CASE WHEN length(COALESCE(w.phone_snapshot, a.phone)) >= 4
+                     THEN left(COALESCE(w.phone_snapshot, a.phone), 2)
+                       || repeat('*', greatest(length(COALESCE(w.phone_snapshot, a.phone)) - 4, 1))
+                       || right(COALESCE(w.phone_snapshot, a.phone), 2)
+                     ELSE '****' END AS masked_phone,
+                w.created_at, w.data->>'adminNote' AS admin_note
            FROM teko_withdrawals w JOIN teko_users u ON u.id = w.owner_id
            JOIN teko_shops s ON s.id = w.shop_id LEFT JOIN teko_withdrawal_accounts a ON a.id = w.account_id
            ${where}
@@ -802,14 +1340,17 @@ function createAdminRouteHandler({ pool, ensureAdmin, readJson, fail, sendJson, 
       let where = 'WHERE true';
       if (options.search) {
         params.push(`%${options.search}%`);
-        where += ` AND (a.event_type ILIKE $${params.length} OR a.entity_type ILIKE $${params.length} OR a.entity_id ILIKE $${params.length} OR u.full_name ILIKE $${params.length} OR u.email ILIKE $${params.length})`;
+        where += ` AND (a.event_type ILIKE $${params.length} OR a.entity_type ILIKE $${params.length} OR a.entity_id ILIKE $${params.length}
+          OR COALESCE(a.actor_name_snapshot, u.full_name, '') ILIKE $${params.length} OR u.email ILIKE $${params.length}
+          OR a.ip_address ILIKE $${params.length} OR a.city ILIKE $${params.length} OR a.country ILIKE $${params.length})`;
       }
       const count = await pool.query(
         `SELECT count(*)::int AS total FROM teko_audit_events a LEFT JOIN teko_users u ON u.id = a.actor_user_id ${where}`,
         params,
       );
       const rows = await pool.query(
-        `SELECT a.id, u.full_name AS actor_name, u.email AS actor_email, a.event_type,
+        `SELECT a.id, COALESCE(a.actor_name_snapshot, u.full_name) AS actor_name, u.email AS actor_email,
+                a.ip_address, a.city, a.country, a.user_agent, a.event_type,
                 a.entity_type, a.entity_id, a.data, a.created_at
            FROM teko_audit_events a LEFT JOIN teko_users u ON u.id = a.actor_user_id ${where}
           ORDER BY a.created_at DESC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
@@ -817,6 +1358,7 @@ function createAdminRouteHandler({ pool, ensureAdmin, readJson, fail, sendJson, 
       );
       const items = rows.rows.map((row) => ({
         id: row.id, actorName: row.actor_name, actorEmail: row.actor_email,
+        ipAddress: row.ip_address, city: row.city, country: row.country, userAgent: row.user_agent,
         eventType: row.event_type, entityType: row.entity_type, entityId: row.entity_id,
         data: row.data || {}, createdAt: row.created_at,
       }));

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Dimensions,
@@ -369,7 +369,9 @@ const stepT = [
 export function RegisterScreen({ navigation, route }) {
   const { register, checkReferralCode, showActionFeedback } = useCart();
   const compact = useCompactAuth();
-  const role = route?.params?.role === 'Vendeur' ? 'Vendeur' : 'Client';
+  const selectedRole = route?.params?.role;
+  const role = selectedRole === 'Client' || selectedRole === 'Vendeur' ? selectedRole : null;
+  const hasChosenRole = Boolean(role && route?.params?.roleSelected === true);
   const [step, setStep] = useState(0);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -377,6 +379,14 @@ export function RegisterScreen({ navigation, route }) {
   const [referralCode, setReferralCode] = useState('');
   const [pass, setPass] = useState('');
   const [pass2, setPass2] = useState('');
+  useEffect(() => {
+    if (hasChosenRole) return;
+    const params = route?.params?.returnTo ? { returnTo: route.params.returnTo } : {};
+    navigation.replace('Role', params);
+  }, [hasChosenRole, navigation, route?.params?.returnTo]);
+
+  if (!hasChosenRole) return null;
+
   const next = async () => {
     if (step === 0 && !name.trim()) {
       showActionFeedback('Nom requis', 'Saisissez votre nom complet pour continuer.', 'alert-circle-outline', 'warning');

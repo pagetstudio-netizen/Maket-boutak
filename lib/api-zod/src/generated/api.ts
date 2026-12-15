@@ -9,6 +9,15 @@ import * as zod from 'zod';
 
 
 /**
+ * @summary Check whether the Plesk API is reachable
+ */
+export const GetAdminApiHealthResponse = zod.object({
+  "status": zod.enum(['ok', 'unavailable']),
+  "error": zod.string().optional()
+})
+
+
+/**
  * Returns server health status
  * @summary Health check
  */
@@ -269,6 +278,10 @@ export const GetAdminDashboardResponse = zod.object({
   "id": zod.string(),
   "actorName": zod.string().nullish(),
   "actorEmail": zod.string().nullish(),
+  "ipAddress": zod.string().nullish(),
+  "city": zod.string().nullish(),
+  "country": zod.string().nullish(),
+  "userAgent": zod.string().nullish(),
   "eventType": zod.string(),
   "entityType": zod.string(),
   "entityId": zod.string(),
@@ -696,6 +709,328 @@ export const GetAdminFinanceResponse = zod.object({
 
 
 /**
+ * @summary Search financial records and balance history
+ */
+export const listAdminFinanceTransactionsQuerySearchMax = 120;
+
+export const listAdminFinanceTransactionsQueryPageDefault = 1;
+export const listAdminFinanceTransactionsQueryPageMin = 1;
+
+export const listAdminFinanceTransactionsQueryPageSizeDefault = 25;
+export const listAdminFinanceTransactionsQueryPageSizeMin = 10;
+export const listAdminFinanceTransactionsQueryPageSizeMax = 100;
+
+
+
+export const ListAdminFinanceTransactionsQueryParams = zod.object({
+  "search": zod.coerce.string().max(listAdminFinanceTransactionsQuerySearchMax).optional(),
+  "type": zod.enum(['all', 'orders', 'payments', 'refunds', 'seller_balance', 'withdrawals', 'referrals', 'certifications', 'withdrawal_accounts']).optional(),
+  "page": zod.coerce.number().int().min(listAdminFinanceTransactionsQueryPageMin).default(listAdminFinanceTransactionsQueryPageDefault),
+  "pageSize": zod.coerce.number().int().min(listAdminFinanceTransactionsQueryPageSizeMin).max(listAdminFinanceTransactionsQueryPageSizeMax).default(listAdminFinanceTransactionsQueryPageSizeDefault)
+})
+
+export const ListAdminFinanceTransactionsResponse = zod.object({
+  "page": zod.int(),
+  "pageSize": zod.int(),
+  "total": zod.int()
+}).and(zod.object({
+  "items": zod.array(zod.object({
+  "id": zod.string(),
+  "type": zod.string(),
+  "reference": zod.string().nullish(),
+  "userId": zod.string().nullish(),
+  "userName": zod.string().nullish(),
+  "userEmail": zod.string().nullish(),
+  "shopId": zod.string().nullish(),
+  "counterpartyName": zod.string().nullish(),
+  "shopName": zod.string().nullish(),
+  "amountXof": zod.number().nullish(),
+  "status": zod.string().nullish(),
+  "balanceScope": zod.string().nullish(),
+  "balanceBeforeXof": zod.number().nullish(),
+  "balanceAfterXof": zod.number().nullish(),
+  "actorName": zod.string().nullish(),
+  "ipAddress": zod.string().nullish(),
+  "city": zod.string().nullish(),
+  "country": zod.string().nullish(),
+  "occurredAt": zod.coerce.date(),
+  "note": zod.string().nullish()
+}))
+}))
+
+
+/**
+ * @summary Search payout accounts with masked phone numbers
+ */
+export const listAdminWithdrawalAccountsQuerySearchMax = 120;
+
+export const listAdminWithdrawalAccountsQueryPageDefault = 1;
+export const listAdminWithdrawalAccountsQueryPageMin = 1;
+
+export const listAdminWithdrawalAccountsQueryPageSizeDefault = 25;
+export const listAdminWithdrawalAccountsQueryPageSizeMin = 10;
+export const listAdminWithdrawalAccountsQueryPageSizeMax = 100;
+
+
+
+export const ListAdminWithdrawalAccountsQueryParams = zod.object({
+  "search": zod.coerce.string().max(listAdminWithdrawalAccountsQuerySearchMax).optional(),
+  "page": zod.coerce.number().int().min(listAdminWithdrawalAccountsQueryPageMin).default(listAdminWithdrawalAccountsQueryPageDefault),
+  "pageSize": zod.coerce.number().int().min(listAdminWithdrawalAccountsQueryPageSizeMin).max(listAdminWithdrawalAccountsQueryPageSizeMax).default(listAdminWithdrawalAccountsQueryPageSizeDefault)
+})
+
+export const ListAdminWithdrawalAccountsResponse = zod.object({
+  "page": zod.int(),
+  "pageSize": zod.int(),
+  "total": zod.int()
+}).and(zod.object({
+  "items": zod.array(zod.object({
+  "id": zod.string(),
+  "ownerId": zod.string(),
+  "ownerName": zod.string(),
+  "ownerEmail": zod.string(),
+  "shopId": zod.string(),
+  "shopName": zod.string(),
+  "accountOwnerName": zod.string(),
+  "operator": zod.enum(['mixx', 'moov']),
+  "maskedPhone": zod.string(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+}))
+}))
+
+
+/**
+ * @summary Add or update a seller payout account with an audit reason
+ */
+export const saveAdminWithdrawalAccountBodyAccountIdMax = 120;
+
+export const saveAdminWithdrawalAccountBodyOwnerIdMin = 1;
+export const saveAdminWithdrawalAccountBodyOwnerIdMax = 100;
+
+export const saveAdminWithdrawalAccountBodyShopIdMin = 1;
+export const saveAdminWithdrawalAccountBodyShopIdMax = 100;
+
+export const saveAdminWithdrawalAccountBodyOwnerNameMin = 2;
+export const saveAdminWithdrawalAccountBodyOwnerNameMax = 120;
+
+export const saveAdminWithdrawalAccountBodyPhoneMin = 8;
+export const saveAdminWithdrawalAccountBodyPhoneMax = 40;
+
+export const saveAdminWithdrawalAccountBodyReasonMin = 5;
+export const saveAdminWithdrawalAccountBodyReasonMax = 500;
+
+
+
+export const SaveAdminWithdrawalAccountBody = zod.object({
+  "accountId": zod.string().max(saveAdminWithdrawalAccountBodyAccountIdMax).optional(),
+  "ownerId": zod.string().min(saveAdminWithdrawalAccountBodyOwnerIdMin).max(saveAdminWithdrawalAccountBodyOwnerIdMax),
+  "shopId": zod.string().min(saveAdminWithdrawalAccountBodyShopIdMin).max(saveAdminWithdrawalAccountBodyShopIdMax),
+  "operatorId": zod.enum(['mixx', 'moov']),
+  "ownerName": zod.string().min(saveAdminWithdrawalAccountBodyOwnerNameMin).max(saveAdminWithdrawalAccountBodyOwnerNameMax),
+  "phone": zod.string().min(saveAdminWithdrawalAccountBodyPhoneMin).max(saveAdminWithdrawalAccountBodyPhoneMax),
+  "reason": zod.string().min(saveAdminWithdrawalAccountBodyReasonMin).max(saveAdminWithdrawalAccountBodyReasonMax)
+})
+
+export const SaveAdminWithdrawalAccountResponse = zod.object({
+  "account": zod.object({
+  "id": zod.string(),
+  "ownerId": zod.string(),
+  "ownerName": zod.string(),
+  "ownerEmail": zod.string(),
+  "shopId": zod.string(),
+  "shopName": zod.string(),
+  "accountOwnerName": zod.string(),
+  "operator": zod.enum(['mixx', 'moov']),
+  "maskedPhone": zod.string(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})
+})
+
+
+/**
+ * @summary Record a seller balance adjustment with before and after values
+ */
+export const adjustAdminSellerBalancePathSellerIdMin = 1;
+export const adjustAdminSellerBalancePathSellerIdMax = 100;
+
+
+
+export const AdjustAdminSellerBalanceParams = zod.object({
+  "sellerId": zod.coerce.string().min(adjustAdminSellerBalancePathSellerIdMin).max(adjustAdminSellerBalancePathSellerIdMax)
+})
+
+export const adjustAdminSellerBalanceBodyShopIdMin = 1;
+export const adjustAdminSellerBalanceBodyShopIdMax = 100;
+
+export const adjustAdminSellerBalanceBodyAmountXofMin = -1000000000;
+export const adjustAdminSellerBalanceBodyAmountXofMax = 1000000000;
+
+export const adjustAdminSellerBalanceBodyReasonMin = 5;
+export const adjustAdminSellerBalanceBodyReasonMax = 500;
+
+
+
+export const AdjustAdminSellerBalanceBody = zod.object({
+  "shopId": zod.string().min(adjustAdminSellerBalanceBodyShopIdMin).max(adjustAdminSellerBalanceBodyShopIdMax),
+  "amountXof": zod.int().min(adjustAdminSellerBalanceBodyAmountXofMin).max(adjustAdminSellerBalanceBodyAmountXofMax),
+  "reason": zod.string().min(adjustAdminSellerBalanceBodyReasonMin).max(adjustAdminSellerBalanceBodyReasonMax)
+})
+
+export const AdjustAdminSellerBalanceResponse = zod.object({
+  "id": zod.string(),
+  "sellerId": zod.string(),
+  "shopId": zod.string(),
+  "amountXof": zod.number(),
+  "balanceBeforeXof": zod.number(),
+  "balanceAfterXof": zod.number()
+})
+
+
+/**
+ * @summary Inspect authentication, application security, and administrative events
+ */
+export const listAdminSecurityEventsQuerySearchMax = 120;
+
+export const listAdminSecurityEventsQueryTypeMax = 100;
+
+export const listAdminSecurityEventsQueryPageDefault = 1;
+export const listAdminSecurityEventsQueryPageMin = 1;
+
+export const listAdminSecurityEventsQueryPageSizeDefault = 25;
+export const listAdminSecurityEventsQueryPageSizeMin = 10;
+export const listAdminSecurityEventsQueryPageSizeMax = 100;
+
+
+
+export const ListAdminSecurityEventsQueryParams = zod.object({
+  "search": zod.coerce.string().max(listAdminSecurityEventsQuerySearchMax).optional(),
+  "severity": zod.enum(['all', 'info', 'low', 'medium', 'high', 'critical']).optional(),
+  "type": zod.coerce.string().max(listAdminSecurityEventsQueryTypeMax).optional(),
+  "page": zod.coerce.number().int().min(listAdminSecurityEventsQueryPageMin).default(listAdminSecurityEventsQueryPageDefault),
+  "pageSize": zod.coerce.number().int().min(listAdminSecurityEventsQueryPageSizeMin).max(listAdminSecurityEventsQueryPageSizeMax).default(listAdminSecurityEventsQueryPageSizeDefault)
+})
+
+export const ListAdminSecurityEventsResponse = zod.object({
+  "page": zod.int(),
+  "pageSize": zod.int(),
+  "total": zod.int()
+}).and(zod.object({
+  "items": zod.array(zod.object({
+  "id": zod.string(),
+  "eventType": zod.string(),
+  "severity": zod.enum(['info', 'low', 'medium', 'high', 'critical']),
+  "actorUserId": zod.string().nullish(),
+  "actorName": zod.string().nullish(),
+  "targetUserId": zod.string().nullish(),
+  "targetName": zod.string().nullish(),
+  "ipAddress": zod.string().nullish(),
+  "city": zod.string().nullish(),
+  "country": zod.string().nullish(),
+  "method": zod.string().nullish(),
+  "path": zod.string().nullish(),
+  "userAgent": zod.string().nullish(),
+  "data": zod.record(zod.string(), zod.unknown()),
+  "occurredAt": zod.coerce.date()
+}))
+}))
+
+
+/**
+ * @summary Review active and historical exact IP blocks
+ */
+export const listAdminIpBlocksQuerySearchMax = 120;
+
+export const listAdminIpBlocksQueryPageDefault = 1;
+export const listAdminIpBlocksQueryPageMin = 1;
+
+export const listAdminIpBlocksQueryPageSizeDefault = 25;
+export const listAdminIpBlocksQueryPageSizeMin = 10;
+export const listAdminIpBlocksQueryPageSizeMax = 100;
+
+
+
+export const ListAdminIpBlocksQueryParams = zod.object({
+  "search": zod.coerce.string().max(listAdminIpBlocksQuerySearchMax).optional(),
+  "state": zod.enum(['active', 'all', 'unblocked']).optional(),
+  "page": zod.coerce.number().int().min(listAdminIpBlocksQueryPageMin).default(listAdminIpBlocksQueryPageDefault),
+  "pageSize": zod.coerce.number().int().min(listAdminIpBlocksQueryPageSizeMin).max(listAdminIpBlocksQueryPageSizeMax).default(listAdminIpBlocksQueryPageSizeDefault)
+})
+
+export const ListAdminIpBlocksResponse = zod.object({
+  "page": zod.int(),
+  "pageSize": zod.int(),
+  "total": zod.int()
+}).and(zod.object({
+  "items": zod.array(zod.object({
+  "id": zod.string(),
+  "ipAddress": zod.string(),
+  "reason": zod.string(),
+  "blockedByName": zod.string(),
+  "createdAt": zod.coerce.date(),
+  "unblockedByName": zod.string().nullish(),
+  "unblockedAt": zod.coerce.date().nullish(),
+  "unblockReason": zod.string().nullish(),
+  "active": zod.boolean()
+}))
+}))
+
+
+/**
+ * @summary Block one exact IP address
+ */
+export const createAdminIpBlockBodyIpAddressMin = 3;
+export const createAdminIpBlockBodyIpAddressMax = 45;
+
+export const createAdminIpBlockBodyReasonMin = 5;
+export const createAdminIpBlockBodyReasonMax = 500;
+
+
+
+export const CreateAdminIpBlockBody = zod.object({
+  "ipAddress": zod.string().min(createAdminIpBlockBodyIpAddressMin).max(createAdminIpBlockBodyIpAddressMax),
+  "reason": zod.string().min(createAdminIpBlockBodyReasonMin).max(createAdminIpBlockBodyReasonMax)
+})
+
+export const CreateAdminIpBlockResponse = zod.object({
+  "id": zod.string(),
+  "ipAddress": zod.string(),
+  "reason": zod.string().optional(),
+  "active": zod.boolean()
+})
+
+
+/**
+ * @summary Unblock an IP address with a reason
+ */
+export const unblockAdminIpPathIdMin = 1;
+export const unblockAdminIpPathIdMax = 100;
+
+
+
+export const UnblockAdminIpParams = zod.object({
+  "id": zod.coerce.string().min(unblockAdminIpPathIdMin).max(unblockAdminIpPathIdMax)
+})
+
+export const unblockAdminIpBodyReasonMin = 3;
+export const unblockAdminIpBodyReasonMax = 500;
+
+
+
+export const UnblockAdminIpBody = zod.object({
+  "reason": zod.string().min(unblockAdminIpBodyReasonMin).max(unblockAdminIpBodyReasonMax)
+})
+
+export const UnblockAdminIpResponse = zod.object({
+  "id": zod.string(),
+  "ipAddress": zod.string(),
+  "reason": zod.string().optional(),
+  "active": zod.boolean()
+})
+
+
+/**
  * @summary Review seller payout requests
  */
 export const listAdminWithdrawalsQuerySearchMax = 120;
@@ -1052,6 +1387,10 @@ export const ListAdminAuditEventsResponse = zod.object({
   "id": zod.string(),
   "actorName": zod.string().nullish(),
   "actorEmail": zod.string().nullish(),
+  "ipAddress": zod.string().nullish(),
+  "city": zod.string().nullish(),
+  "country": zod.string().nullish(),
+  "userAgent": zod.string().nullish(),
   "eventType": zod.string(),
   "entityType": zod.string(),
   "entityId": zod.string(),
