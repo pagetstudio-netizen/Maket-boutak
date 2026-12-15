@@ -1,0 +1,10 @@
+node_modules/
+.expo/
+.env
+.env.*
+!.env.example
+dist/
+web-build/
+generated-artifacts/
+npm-debug.log*
+.DS_Store
