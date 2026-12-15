@@ -1,4 +1,4 @@
-import { getTransactionReference } from './orderReferences.mjs';
+import { getPaymentReference, getTransactionReference } from './orderReferences.mjs';
 
 const pendingPaymentStatuses = new Set([
   'pending',
@@ -13,6 +13,10 @@ const refundedPaymentStatuses = new Set(['refunded', 'reversed']);
 const paidPaymentStatuses = new Set(['paid', 'confirmed', 'succeeded', 'success', 'captured', 'completed']);
 
 export function getCustomerPaymentReference(order = {}) {
+  return getPaymentReference(order);
+}
+
+export function getCustomerTransactionReference(order = {}) {
   return getTransactionReference(order);
 }
 
@@ -33,6 +37,8 @@ export function customerPaymentMatches(order, filter = 'Tout', query = '') {
   if (!normalizedQuery) return true;
   const values = [
     getCustomerPaymentReference(order),
+    getCustomerTransactionReference(order),
+    order.refundReference,
     order.id,
     order.status,
     getCustomerPaymentStatus(order),

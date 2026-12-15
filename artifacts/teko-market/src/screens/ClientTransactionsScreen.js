@@ -9,12 +9,13 @@ import { fcfa } from '../demo';
 import { useCart } from '../cart';
 import { EmptyStateIllustration } from '../ui';
 import { getBuyerIdentity } from '../productReviews.mjs';
-import { getOrderReference } from '../orderReferences.mjs';
+import { getOrderReference, getRefundReference } from '../orderReferences.mjs';
 import {
   customerPaymentMatches,
   getCustomerPaymentAmount,
   getCustomerPaymentEntries,
   getCustomerPaymentReference,
+  getCustomerTransactionReference,
   getCustomerPaymentStatus,
 } from '../customerPaymentHistory.mjs';
 import { BackButton } from '../components/BackButton';
@@ -141,7 +142,7 @@ export function ClientTransactionsScreen({ navigation }) {
                 <View style={styles.paymentIcon}><Ionicons name="card-outline" size={20} color={colors.forest} /></View>
                 <View style={styles.cardCopy}>
                   <Text style={styles.cardTitle} numberOfLines={1}>{getCustomerPaymentReference(order)}</Text>
-                  <Text style={styles.cardMeta} numberOfLines={1}>{paymentDate(order)} · {paymentMethod(order)}</Text>
+                  <Text style={styles.cardMeta} numberOfLines={1}>{getCustomerTransactionReference(order)} · {paymentDate(order)} · {paymentMethod(order)}</Text>
                 </View>
                 <Text style={styles.amount}>{fcfa(getCustomerPaymentAmount(order))}</Text>
               </View>
@@ -181,7 +182,9 @@ export function ClientTransactionsScreen({ navigation }) {
               {selectedPayment && (
                 <>
                   <PaymentRow label="Référence du paiement" value={getCustomerPaymentReference(selectedPayment)} numberOfLines={2} />
+                  <PaymentRow label="Référence de transaction" value={getCustomerTransactionReference(selectedPayment)} numberOfLines={2} />
                   <PaymentRow label="Référence de commande" value={getOrderReference(selectedPayment)} />
+                  {selectedPayment.refundReference && <PaymentRow label="Référence du remboursement" value={getRefundReference(selectedPayment)} numberOfLines={2} />}
                   <PaymentRow label="Date" value={paymentDate(selectedPayment)} />
                   <PaymentRow label="Moyen de paiement" value={paymentMethod(selectedPayment)} />
                   <PaymentRow label="Statut du paiement" value={getCustomerPaymentStatus(selectedPayment)} />

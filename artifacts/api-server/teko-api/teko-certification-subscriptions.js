@@ -5,6 +5,8 @@ async function activateCertificationSubscription(client, {
   paymentMethod,
   providerReference,
   confirmedAmountXof,
+  actorUserId,
+  adminNote,
 }) {
   if (!PAYMENT_METHODS.has(paymentMethod)) {
     throw Object.assign(new Error('Unsupported certification payment method.'), { code: 'INVALID_PAYMENT_METHOD' });
@@ -27,6 +29,9 @@ async function activateCertificationSubscription(client, {
   const existing = current.rows[0];
   if (Number(confirmedAmountXof) !== Number(existing.amount_xof)) {
     throw Object.assign(new Error('Confirmed payment amount does not match the subscription.'), { code: 'PAYMENT_AMOUNT_MISMATCH' });
+  }
+  if (!actorUserId) {
+    throw Object.assign(new Error('Administrator identity is required to confirm this payment.'), { code: 'ADMIN_ACTOR_REQUIRED' });
   }
   if (existing.status === 'active' && existing.provider_reference === normalizedProviderReference) {
     return existing;
@@ -87,11 +92,18 @@ async function activateCertificationSubscription(client, {
   );
   await client.query(
     `INSERT INTO teko_audit_events (id, actor_user_id, event_type, entity_type, entity_id, data)
-     VALUES ($1, NULL, 'certification_payment_confirmed', 'certification_subscription', $2, $3::jsonb)`,
+     VALUES ($1, $2, 'certification_payment_confirmed', 'certification_subscription', $3, $4::jsonb)`,
     [
       `audit-cert-${subscription.id}`,
+      actorUserId,
       subscription.id,
-      JSON.stringify({ paymentMethod, providerReference: normalizedProviderReference, amountXof: Number(subscription.amount_xof) }),
+      JSON.stringify({
+        paymentMethod,
+        providerReference: normalizedProviderReference,
+        amountXof: Number(subscription.amount_xof),
+        paymentReference: subscription.payment_reference,
+        adminNote: String(adminNote || '').trim().slice(0, 500),
+      }),
     ],
   );
   return subscription;

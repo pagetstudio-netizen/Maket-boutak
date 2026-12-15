@@ -19,7 +19,7 @@ import { confirmAction, EmptyStateIllustration } from '../ui';
 import { SellerPage, SellerPageTitle, SellerSectionTitle } from './SellerShared';
 import { getShopProducts } from '../sellerShops.mjs';
 import { canSellerCancelOrder, getSellerOrderActionLabel } from '../orderLifecycle.mjs';
-import { getOrderReference, getTransactionReference } from '../orderReferences.mjs';
+import { getOrderReference, getPaymentReference, getTransactionReference } from '../orderReferences.mjs';
 import { BackButton } from '../components/BackButton';
 import { goBackOrNavigate } from '../navigation.mjs';
 
@@ -310,7 +310,7 @@ export function SellerTransactions({ navigation }) {
   const [filter, setFilter] = useState('Tout');
   const [query, setQuery] = useState('');
   const [selectedOrder, setSelectedOrder] = useState(null);
-  const [cancelOrderId, setCancelOrderId] = useState(null);
+  const [cancelOrder, setCancelOrder] = useState(null);
   const [cancelReason, setCancelReason] = useState('');
   const [cancelError, setCancelError] = useState('');
   const shareInProgress = useRef(false);
@@ -426,6 +426,8 @@ export function SellerTransactions({ navigation }) {
         {selectedOrder && (
           <>
             <DetailLine label="Référence" value={getOrderReference(selectedOrder)} />
+            <DetailLine label="Référence de transaction" value={getTransactionReference(selectedOrder)} />
+            <DetailLine label="Référence de paiement" value={getPaymentReference(selectedOrder)} />
             <DetailLine label="Date" value={displayDate(selectedOrder)} />
             <DetailLine label="État de la commande" value={selectedOrder.status || 'Enregistrée'} />
             <DetailLine label="Paiement" value={paymentLabel(selectedOrder)} />
@@ -464,7 +466,7 @@ export function SellerTransactions({ navigation }) {
               <Pressable
                 style={s.orderCancelAction}
                 onPress={() => {
-                  setCancelOrderId(selectedOrder.id);
+                  setCancelOrder(selectedOrder);
                   setCancelReason('');
                   setCancelError('');
                   setSelectedOrder(null);
@@ -489,11 +491,11 @@ export function SellerTransactions({ navigation }) {
           </>
         )}
       </DetailSheet>
-      <Modal visible={Boolean(cancelOrderId)} transparent animationType="slide" onRequestClose={() => setCancelOrderId(null)}>
+      <Modal visible={Boolean(cancelOrder)} transparent animationType="slide" onRequestClose={() => setCancelOrder(null)}>
         <View style={s.cancelOverlay}>
           <Pressable
             style={StyleSheet.absoluteFillObject}
-            onPress={() => setCancelOrderId(null)}
+            onPress={() => setCancelOrder(null)}
             accessibilityRole="button"
             accessibilityLabel="Fermer l’annulation"
           />
@@ -503,7 +505,7 @@ export function SellerTransactions({ navigation }) {
               <View style={s.cancelIcon}><Ionicons name="close-circle-outline" size={22} color="#A13D3D" /></View>
               <View style={{ flex: 1 }}>
                 <Text style={s.cancelTitle}>Annuler la commande</Text>
-                <Text style={s.cancelSubtitle}>Commande {getOrderReference(cancelOrderId)}</Text>
+                <Text style={s.cancelSubtitle}>Commande {getOrderReference(cancelOrder)}</Text>
               </View>
             </View>
             <Text style={s.cancelPrompt}>Indiquez le motif. Le client le verra dans le suivi de sa commande.</Text>
@@ -526,9 +528,9 @@ export function SellerTransactions({ navigation }) {
                   setCancelError('Saisissez le motif avant de confirmer l’annulation.');
                   return;
                 }
-                void cancelSellerOrder(cancelOrderId, cancelReason).then((saved) => {
+                void cancelSellerOrder(cancelOrder.id, cancelReason).then((saved) => {
                   if (!saved) return;
-                  setCancelOrderId(null);
+                  setCancelOrder(null);
                   setCancelReason('');
                   setCancelError('');
                 });
@@ -538,7 +540,7 @@ export function SellerTransactions({ navigation }) {
               <Ionicons name="close-circle-outline" size={18} color={colors.white} />
               <Text style={s.cancelConfirmText}>Confirmer l’annulation</Text>
             </Pressable>
-            <Pressable onPress={() => setCancelOrderId(null)} style={s.sheetCloseButton} accessibilityRole="button">
+            <Pressable onPress={() => setCancelOrder(null)} style={s.sheetCloseButton} accessibilityRole="button">
               <Text style={s.sheetCloseText}>Garder la commande</Text>
             </Pressable>
           </View>
@@ -637,6 +639,7 @@ export function SellerWallet({ navigation }) {
           <>
             <DetailLine label="Opération" value="Paiement lié à une commande" />
             <DetailLine label="Référence" value={getTransactionReference(selectedTransaction)} />
+            <DetailLine label="Référence de paiement" value={getPaymentReference(selectedTransaction)} />
             <DetailLine label="Date" value={displayDate(selectedTransaction)} />
             <DetailLine label="Moyen de paiement" value={paymentMethodName(selectedTransaction)} />
             <DetailLine label="Statut" value={paymentLabel(selectedTransaction)} />

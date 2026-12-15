@@ -1,45 +1,61 @@
-# [Project name]
+# TEKO Marketplace
 
-_Replace the heading above with the project's name, and this line with one sentence describing what this app does for users._
+TEKO is a marketplace with a customer mobile app, a seller workspace, a Plesk-hosted API, and a separate web administration console.
 
 ## Run & Operate
 
-- `pnpm --filter @workspace/api-server run dev` — run the API server (port 5000)
+- `pnpm --filter @workspace/api-server run dev` — run the Replit API proxy (port 5000)
+- `pnpm --filter @workspace/teko-admin run dev` — run the administration console
+- `pnpm --filter @workspace/teko-market run dev` — run the Expo marketplace app
 - `pnpm run typecheck` — full typecheck across all packages
 - `pnpm run build` — typecheck + build all packages
 - `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from the OpenAPI spec
-- `pnpm --filter @workspace/db run push` — push DB schema changes (dev only)
-- Required env: `DATABASE_URL` — Postgres connection string
+- The admin console needs the server-side `TEKO_PLESK_API_BASE_URL` to reach the Plesk API. Without it, the console reports the service as unavailable.
+- Never put database connection strings, admin passwords, or session secrets in client code or committed files.
 
 ## Stack
 
-- pnpm workspaces, Node.js 24, TypeScript 5.9
-- API: Express 5
-- DB: PostgreSQL + Drizzle ORM
-- Validation: Zod (`zod/v4`), `drizzle-zod`
-- API codegen: Orval (from OpenAPI spec)
-- Build: esbuild (CJS bundle)
+- pnpm workspaces, Node.js, TypeScript
+- Mobile app: Expo / React Native
+- Administration console: React + Vite
+- Replit API: Express, OpenAPI, generated Orval clients and Zod schemas
+- TEKO production API: Node.js service on Plesk, connected to Supabase-hosted PostgreSQL
+- API contract: `lib/api-spec/openapi.yaml`
 
 ## Where things live
 
-_Populate as you build — short repo map plus pointers to the source-of-truth file for DB schema, API contracts, theme files, etc._
+- `artifacts/teko-market/` — customer and seller mobile experience.
+- `artifacts/teko-admin/` — administrator console, served at `/admin/`.
+- `artifacts/api-server/src/routes/admin-proxy.ts` — allowlisted server-to-server bridge to the Plesk API.
+- `artifacts/api-server/teko-api/` — Plesk API source, additive SQL schema, migration and operational notes.
+- `lib/api-spec/openapi.yaml` — source contract; regenerate shared clients after changes.
+- `lib/api-client-react/` and `lib/api-zod/` — generated API clients and validators; do not edit generated files directly.
 
 ## Architecture decisions
 
-_Populate as you build — non-obvious choices a reader couldn't infer from the code (3-5 bullets)._
+- The Plesk API is the source of truth for TEKO marketplace accounts and records. Do not replace it with the Replit workspace database.
+- The Replit API server proxies the admin console to Plesk; the browser must never connect to Supabase PostgreSQL.
+- The admin console uses separate administrator sessions and roles. Provisioning the first administrator is a one-time Plesk operation; do not run it during local development.
+- Payments are reviewed manually for now. Do not mark a payment or withdrawal complete without confirming the external payment/transfer reference.
+- Order, transaction, payment, and refund references are generated and stored by the API, not reconstructed from database IDs in the apps.
 
 ## Product
 
-_Describe the high-level user-facing capabilities of this app once they exist._
+Customers discover and buy marketplace products, sellers manage shops and orders, and administrators review marketplace operations, payments, KYC, withdrawals, certifications, reports, and audit events.
 
 ## User preferences
 
-_Populate as you build — explicit user instructions worth remembering across sessions._
+- Do not expose internal KYC duplicate-detection language in seller-facing UI.
 
 ## Gotchas
 
-_Populate as you build — sharp edges, "always run X before Y" rules._
+- Do not run the Plesk migration or first-administrator setup against production without the user's explicit request.
+- Plesk deployment is connected to the Git repository's `main` branch; API changes are not live until the user deploys them there.
+- Treat KYC documents as private; fetch them through the authenticated admin file endpoint and do not expose public URLs.
+- Keep Plesk API credentials and database URLs in the respective environment's secret manager, never in source control or client bundles.
 
 ## Pointers
 
-- See the `pnpm-workspace` skill for workspace structure, TypeScript setup, and package details
+- See `.agents/memory/teko-api-boundary.md` for the durable API/database boundary.
+- See `artifacts/api-server/teko-api/README.md` for Plesk setup and migration instructions.
+- See the `pnpm-workspace` skill for workspace structure and package details.

@@ -9,6 +9,10 @@ const {
 } = require('node:crypto');
 const { promisify } = require('node:util');
 const { createDatabasePool } = require('./teko-api-db');
+const { adminListOptions, createAdminNotification, pagedResponse, writeAdminAudit } = require('./teko-admin-utils');
+const { createAdminRouteHandler } = require('./teko-admin-routes');
+const { nextTekoReference } = require('./teko-reference-codes');
+const { activateCertificationSubscription } = require('./teko-certification-subscriptions');
 const {
   documentNumberFingerprint,
   parseKycFiles,
@@ -21,12 +25,20 @@ const { sendPushToUser } = require('./teko-api-push');
 
 const PORT = Number(process.env.PORT || process.env.TEKO_API_PORT || process.env.TRACKING_API_PORT || 3000);
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const ADMIN_SESSION_TTL_MS = 8 * 60 * 60 * 1000;
 const MAX_BODY_BYTES = 1_000_000;
 const MAX_KYC_BODY_BYTES = 14 * 1024 * 1024;
 const ORDER_STATUSES = ['Commande reçue', 'En préparation', 'En livraison', 'Livrée'];
 const scryptAsync = promisify(scrypt);
 const authAttempts = new Map();
 const pool = createDatabasePool();
+const ADMIN_ROLE_PERMISSIONS = {
+  super_admin: ['*'],
+  operations: ['admin.read', 'dashboard.read', 'users.read', 'shops.read', 'shops.manage', 'products.read', 'products.manage', 'orders.read', 'reports.read', 'reports.manage', 'audit.read'],
+  finance: ['admin.read', 'dashboard.read', 'orders.read', 'finance.read', 'finance.manage', 'withdrawals.read', 'withdrawals.manage', 'certifications.read', 'certifications.manage', 'audit.read'],
+  kyc_reviewer: ['admin.read', 'dashboard.read', 'kyc.read', 'kyc.manage', 'audit.read'],
+  auditor: ['admin.read', 'dashboard.read', 'users.read', 'shops.read', 'products.read', 'orders.read', 'finance.read', 'withdrawals.read', 'reports.read', 'kyc.read', 'certifications.read', 'audit.read'],
+};
 
 function dispatchPushNotification(userId, { title, body, data = {}, channelId = 'teko-notifications' } = {}) {
   if (!userId || !title) return;
@@ -120,6 +132,16 @@ function publicUser(row) {
   };
 }
 
+function publicAdminUser(row) {
+  return {
+    id: row.id,
+    name: row.full_name,
+    email: row.email,
+    role: row.role,
+    adminRole: row.admin_role,
+  };
+}
+
 function hashToken(token) {
   return createHash('sha256').update(token).digest('hex');
 }
@@ -164,18 +186,41 @@ async function persistSession(client, userId) {
   return { token, expiresAt: expiresAt.toISOString() };
 }
 
+async function persistAdminSession(client, userId) {
+  const token = createSessionToken();
+  const expiresAt = new Date(Date.now() + ADMIN_SESSION_TTL_MS);
+  await client.query(
+    'INSERT INTO teko_admin_sessions (token_hash, user_id, expires_at) VALUES ($1, $2, $3)',
+    [hashToken(token), userId, expiresAt],
+  );
+  return { token, expiresAt: expiresAt.toISOString() };
+}
+
 async function authenticatedUser(req) {
   const authorization = String(req.headers.authorization || '');
   const token = authorization.startsWith('Bearer ') ? authorization.slice(7).trim() : '';
   if (!token || token.length < 32 || token.length > 128) return null;
   const result = await pool.query(
-    `SELECT u.*, s.token_hash
-       FROM teko_sessions s
-       JOIN teko_users u ON u.id = s.user_id
-      WHERE s.token_hash = $1
-        AND s.expires_at > now()
-        AND u.disabled_at IS NULL
-      LIMIT 1`,
+    `SELECT * FROM (
+       SELECT u.*, s.token_hash, 'user'::text AS session_scope,
+              NULL::text AS admin_role, s.expires_at AS session_expires_at
+         FROM teko_sessions s
+         JOIN teko_users u ON u.id = s.user_id
+        WHERE s.token_hash = $1
+          AND s.expires_at > now()
+          AND u.disabled_at IS NULL
+       UNION ALL
+       SELECT u.*, s.token_hash, 'admin'::text AS session_scope,
+              a.admin_role, s.expires_at AS session_expires_at
+         FROM teko_admin_sessions s
+         JOIN teko_admin_accounts a ON a.user_id = s.user_id AND a.active = true
+         JOIN teko_users u ON u.id = s.user_id
+        WHERE s.token_hash = $1
+          AND s.expires_at > now()
+          AND u.disabled_at IS NULL
+          AND u.role = 'Admin'
+     ) AS sessions
+     LIMIT 1`,
     [hashToken(token)],
   );
   return result.rows[0] || null;
@@ -183,6 +228,7 @@ async function authenticatedUser(req) {
 
 function ensureAuth(user) {
   if (!user) throw fail(401, 'AUTH_REQUIRED', 'Sign in to continue.');
+  if (user.session_scope === 'admin') throw fail(403, 'ADMIN_SESSION_SCOPE', 'Use the administrator console for this session.');
   return user;
 }
 
@@ -192,11 +238,26 @@ function ensureSeller(user) {
   return user;
 }
 
-function ensureAdmin(user) {
-  ensureAuth(user);
-  if (user.role !== 'Admin') throw fail(403, 'ADMIN_REQUIRED', 'TEKO administrator access is required.');
+function ensureAdmin(user, permission = 'admin.read') {
+  if (!user) throw fail(401, 'AUTH_REQUIRED', 'Sign in to continue.');
+  if (user.role !== 'Admin' || user.session_scope !== 'admin' || !user.admin_role) {
+    throw fail(403, 'ADMIN_REQUIRED', 'TEKO administrator access is required.');
+  }
+  const permissions = ADMIN_ROLE_PERMISSIONS[user.admin_role] || [];
+  if (!permissions.includes('*') && !permissions.includes(permission)) {
+    throw fail(403, 'ADMIN_PERMISSION_REQUIRED', 'Your administrator role cannot perform this action.');
+  }
   return user;
 }
+
+const handleAdminRoute = createAdminRouteHandler({
+  pool,
+  ensureAdmin,
+  readJson,
+  fail,
+  sendJson,
+  dispatchPushNotification,
+});
 
 function asShop(row) {
   const data = { ...(row.data || {}) };
@@ -290,6 +351,9 @@ function asOrder(row, includePaymentPhone) {
   const result = {
     ...data,
     id: row.id,
+    orderReference: row.order_reference,
+    transactionReference: row.transaction_reference,
+    refundReference: row.refund_reference,
     buyerId: row.buyer_id,
     status: row.status,
     paymentStatus: row.payment_status,
@@ -440,6 +504,14 @@ async function handleRequest(req, res) {
         [id, email, fullName, phone, role, passwordHash, inviteCode, referredBy],
       );
       await client.query('INSERT INTO teko_user_settings (user_id) VALUES ($1)', [id]);
+      await createAdminNotification(client, {
+        category: role === 'Vendeur' ? 'seller' : 'user',
+        title: role === 'Vendeur' ? 'Nouveau vendeur inscrit' : 'Nouvelle inscription',
+        body: `Un nouveau compte ${role.toLocaleLowerCase('fr')} a été créé.`,
+        entityType: 'user',
+        entityId: id,
+        data: { userId: id, role },
+      });
       const session = await persistSession(client, id);
       await client.query('COMMIT');
       return sendJson(res, 201, { user: publicUser(created.rows[0]), ...session });
@@ -471,11 +543,83 @@ async function handleRequest(req, res) {
     }
   }
 
+  if (req.method === 'POST' && route === '/v1/admin/auth/login') {
+    rateLimitAuth(req);
+    const body = await readJson(req);
+    const email = normalizedEmail(body.email);
+    const password = String(body.password || '');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 8 || password.length > 200) {
+      throw fail(400, 'INVALID_CREDENTIALS_FORMAT', 'Enter a valid email address and password.');
+    }
+    const result = await pool.query(
+      `SELECT u.*, a.admin_role
+         FROM teko_admin_accounts a
+         JOIN teko_users u ON u.id = a.user_id
+        WHERE lower(u.email) = $1
+          AND a.active = true
+          AND u.disabled_at IS NULL
+          AND u.role = 'Admin'
+        LIMIT 1`,
+      [email],
+    );
+    const account = result.rows[0];
+    if (!account || !(await verifyPassword(password, account.password_hash))) {
+      throw fail(401, 'INVALID_CREDENTIALS', 'Email or password is incorrect.');
+    }
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const session = await persistAdminSession(client, account.id);
+      await client.query(
+        `INSERT INTO teko_audit_events (id, actor_user_id, event_type, entity_type, entity_id, data)
+         VALUES ($1, $2, 'admin_session_created', 'admin_account', $2, $3::jsonb)`,
+        [randomUUID(), account.id, JSON.stringify({ adminRole: account.admin_role })],
+      );
+      await client.query('COMMIT');
+      return sendJson(res, 200, { user: publicAdminUser(account), ...session });
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
   if (req.method === 'POST' && route === '/v1/auth/google') {
     throw fail(501, 'GOOGLE_AUTH_NOT_CONFIGURED', 'Google sign-in must be verified by a configured identity provider before it can be enabled.');
   }
 
   const user = await authenticatedUser(req);
+
+  if (req.method === 'GET' && route === '/v1/admin/auth/me') {
+    ensureAdmin(user);
+    return sendJson(res, 200, {
+      user: publicAdminUser(user),
+      expiresAt: user.session_expires_at,
+    });
+  }
+
+  if (req.method === 'POST' && route === '/v1/admin/auth/logout') {
+    ensureAdmin(user);
+    const token = String(req.headers.authorization || '').slice(7).trim();
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('DELETE FROM teko_admin_sessions WHERE token_hash = $1', [hashToken(token)]);
+      await client.query(
+        `INSERT INTO teko_audit_events (id, actor_user_id, event_type, entity_type, entity_id, data)
+         VALUES ($1, $2, 'admin_session_revoked', 'admin_account', $2, $3::jsonb)`,
+        [randomUUID(), user.id, JSON.stringify({ adminRole: user.admin_role })],
+      );
+      await client.query('COMMIT');
+      return sendJson(res, 200, { ok: true });
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
 
   if (req.method === 'POST' && route === '/v1/auth/logout') {
     ensureAuth(user);
@@ -488,6 +632,9 @@ async function handleRequest(req, res) {
     ensureAuth(user);
     return sendJson(res, 200, { user: publicUser(user) });
   }
+
+  await handleAdminRoute(req, res, url, route, user);
+  if (res.headersSent) return;
 
   if (req.method === 'PATCH' && route === '/v1/me') {
     ensureAuth(user);
@@ -671,6 +818,14 @@ async function handleRequest(req, res) {
          VALUES ($1, $2, 'seller_kyc_submitted', 'seller_kyc', $3, $4::jsonb)`,
         [`audit-${randomUUID()}`, user.id, id, JSON.stringify({ documentType, fileCount: storedFiles.length })],
       );
+      await createAdminNotification(client, {
+        category: 'kyc',
+        title: 'Nouvelle demande de vérification',
+        body: `Un dossier KYC est prêt à examiner pour ${user.full_name}.`,
+        entityType: 'seller_kyc',
+        entityId: id,
+        data: { ownerId: user.id, documentType },
+      });
       await client.query('COMMIT');
       return sendJson(res, 201, {
         submission: { id, documentType, status: 'pending', createdAt: new Date().toISOString() },
@@ -1112,14 +1267,26 @@ async function handleRequest(req, res) {
     }
     const client = await pool.connect();
     const orderPushRecipients = new Map();
+    let orderReference;
+    let transactionReference;
+    let paymentReference;
     try {
       await client.query('BEGIN');
+      orderReference = await nextTekoReference(client, 'CMD');
+      transactionReference = await nextTekoReference(client, 'TXN');
+      paymentReference = await nextTekoReference(client, 'PAY');
       await client.query(
         `INSERT INTO teko_orders
-          (id, buyer_id, status, payment_status, payment_method, payment_reference, payment_phone,
+          (id, buyer_id, status, payment_status, payment_method, payment_reference, order_reference,
+           transaction_reference, payment_phone,
            subtotal, delivery_fee, protection_fee, discount, total, delivery_address, delivery_latitude, delivery_longitude, data)
-         VALUES ($1, $2, 'Commande reçue', 'pending', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14::jsonb)`,
-        [id, user.id, paymentMethod, `TekoMarket-${id}`, paymentPhone, subtotal, deliveryFee, protectionFee, discount, total, address, coordinates ? latitude : null, coordinates ? longitude : null, JSON.stringify({ deliveryRequired: !hasDigital || itemRows.some((product) => product.product_type !== 'digital'), promoCode: promoCode || null })],
+         VALUES ($1, $2, 'Commande reçue', 'pending', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16::jsonb)`,
+        [
+          id, user.id, paymentMethod, paymentReference, orderReference, transactionReference, paymentPhone,
+          subtotal, deliveryFee, protectionFee, discount, total, address,
+          coordinates ? latitude : null, coordinates ? longitude : null,
+          JSON.stringify({ deliveryRequired: !hasDigital || itemRows.some((product) => product.product_type !== 'digital'), promoCode: promoCode || null }),
+        ],
       );
       await client.query(
         `INSERT INTO teko_order_status_history (order_id, status, actor_user_id)
@@ -1164,11 +1331,14 @@ async function handleRequest(req, res) {
           [
             `notification-${randomUUID()}`,
             product.owner_id,
-            `Commande ${id}`,
+            `Commande ${orderReference} · paiement ${paymentReference}`,
             JSON.stringify({
               type: 'seller_order_received',
               route: 'Vendeur',
               orderId: id,
+              orderReference,
+              transactionReference,
+              paymentReference,
               status: 'Commande reçue',
               shopId: product.shop_id,
               icon: 'receipt-outline',
@@ -1177,6 +1347,14 @@ async function handleRequest(req, res) {
         );
         orderPushRecipients.set(product.owner_id, product.shop_name);
       }
+      await createAdminNotification(client, {
+        category: 'order',
+        title: 'Nouvelle commande',
+        body: `${orderReference} · paiement en attente`,
+        entityType: 'order',
+        entityId: id,
+        data: { orderReference, transactionReference, paymentReference, buyerId: user.id },
+      });
       await client.query('DELETE FROM teko_cart_items WHERE user_id = $1', [user.id]);
       await client.query('COMMIT');
     } catch (error) {
@@ -1188,8 +1366,11 @@ async function handleRequest(req, res) {
     for (const [sellerId, shopName] of orderPushRecipients) {
       dispatchPushNotification(sellerId, {
         title: 'Nouvelle commande',
-        body: `La commande ${id} concerne votre boutique ${shopName}.`,
-        data: { type: 'seller_order_received', route: 'Vendeur', orderId: id },
+        body: `La commande ${orderReference} concerne votre boutique ${shopName}.`,
+        data: {
+          type: 'seller_order_received', route: 'Vendeur', orderId: id,
+          orderReference, transactionReference, paymentReference,
+        },
       });
     }
     const created = await getOrderForUser(id, user);
@@ -1253,6 +1434,23 @@ async function handleRequest(req, res) {
             }),
           ],
         );
+        await createAdminNotification(client, {
+          category: refundNotRequired ? 'order' : 'refund',
+          title: refundNotRequired ? 'Commande annulée' : 'Remboursement à traiter',
+          body: refundNotRequired
+            ? `${order.order_reference} · annulation vendeur`
+            : `${order.order_reference} · remboursement manuel en attente`,
+          entityType: 'order',
+          entityId: order.id,
+          data: {
+            orderReference: order.order_reference,
+            transactionReference: order.transaction_reference,
+            paymentReference: order.payment_reference,
+            refundReference: order.refund_reference,
+            refundStatus,
+            cancellationReason: reason,
+          },
+        });
         await client.query('COMMIT');
       } catch (error) {
         await client.query('ROLLBACK').catch(() => {});
@@ -1494,43 +1692,89 @@ async function handleRequest(req, res) {
 
   const paymentAdminMatch = route.match(/^\/v1\/admin\/orders\/([A-Za-z0-9_-]{1,100})\/payment$/);
   if (paymentAdminMatch && req.method === 'POST') {
-    ensureAdmin(user);
+    ensureAdmin(user, 'finance.manage');
     const body = await readJson(req);
     const nextStatus = String(body.paymentStatus || '');
     if (!['paid', 'failed', 'refunded'].includes(nextStatus)) throw fail(400, 'INVALID_PAYMENT_STATUS', 'Unsupported manual payment status.');
     const note = String(body.note || '').trim().slice(0, 500);
-    if (nextStatus === 'refunded' && note.length < 3) throw fail(400, 'REFUND_NOTE_REQUIRED', 'Add a note for the manually processed refund.');
+    const providerReference = String(body.providerReference || '').trim().slice(0, 160);
+    if (note.length < 3) throw fail(400, 'PAYMENT_NOTE_REQUIRED', 'Add an administrator note.');
+    if (nextStatus === 'paid' && (body.paymentConfirmed !== true || providerReference.length < 3)) {
+      throw fail(400, 'PAYMENT_CONFIRMATION_REQUIRED', 'Confirm the operator payment and record its provider reference.');
+    }
+    if (nextStatus === 'refunded' && (body.refundExecuted !== true || providerReference.length < 3)) {
+      throw fail(400, 'REFUND_CONFIRMATION_REQUIRED', 'Confirm the completed refund and record its provider reference.');
+    }
     const client = await pool.connect();
     let paymentPush = null;
     try {
       await client.query('BEGIN');
-      const current = await client.query('SELECT id, payment_status, buyer_id FROM teko_orders WHERE id = $1 FOR UPDATE', [paymentAdminMatch[1]]);
+      const current = await client.query(
+        `SELECT id, payment_status, buyer_id, payment_reference, order_reference,
+                transaction_reference, refund_reference
+           FROM teko_orders WHERE id = $1 FOR UPDATE`,
+        [paymentAdminMatch[1]],
+      );
       if (!current.rowCount) throw fail(404, 'ORDER_NOT_FOUND', 'Order not found.');
       if (nextStatus === 'refunded' && current.rows[0].payment_status !== 'paid') {
         throw fail(409, 'REFUND_NOT_ALLOWED', 'Only a verified payment can be marked as refunded.');
       }
+      if (nextStatus === 'paid' && current.rows[0].payment_status === 'paid') {
+        throw fail(409, 'PAYMENT_ALREADY_CONFIRMED', 'This payment has already been confirmed.');
+      }
+      const paymentReference = current.rows[0].payment_reference || await nextTekoReference(client, 'PAY');
+      const refundReference = nextStatus === 'refunded'
+        ? (current.rows[0].refund_reference || await nextTekoReference(client, 'REF'))
+        : current.rows[0].refund_reference;
       const result = await client.query(
         `UPDATE teko_orders SET payment_status = $2,
             refund_status = CASE WHEN $2 = 'refunded' THEN 'completed' ELSE refund_status END,
+            payment_reference = $3,
+            provider_payment_reference = CASE WHEN $2 = 'paid' AND $4 <> '' THEN $4 ELSE provider_payment_reference END,
+            provider_refund_reference = CASE WHEN $2 = 'refunded' AND $4 <> '' THEN $4 ELSE provider_refund_reference END,
+            refund_reference = $5,
             updated_at = now()
-          WHERE id = $1 RETURNING id, payment_status, buyer_id`,
-        [paymentAdminMatch[1], nextStatus],
+          WHERE id = $1 RETURNING id, payment_status, buyer_id, order_reference,
+            transaction_reference, payment_reference, refund_reference`,
+        [paymentAdminMatch[1], nextStatus, paymentReference, providerReference, refundReference],
       );
       await client.query(
-        `INSERT INTO teko_payment_events (id, order_id, actor_user_id, event_type, previous_status, next_status, note)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-        [`payment-${randomUUID()}`, paymentAdminMatch[1], user.id, nextStatus === 'refunded' ? 'refund' : 'verification', current.rows[0].payment_status, nextStatus, note],
+        `INSERT INTO teko_payment_events
+           (id, order_id, actor_user_id, event_type, previous_status, next_status, note, provider_reference)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, NULLIF($8, ''))`,
+        [
+          `payment-${randomUUID()}`, paymentAdminMatch[1], user.id,
+          nextStatus === 'refunded' ? 'refund' : 'verification',
+          current.rows[0].payment_status, nextStatus, note, providerReference,
+        ],
+      );
+      await writeAdminAudit(
+        client, user.id, nextStatus === 'refunded' ? 'order_refund_confirmed' : 'order_payment_reviewed',
+        'order', result.rows[0].id,
+        {
+          status: nextStatus,
+          note,
+          providerReference: providerReference || null,
+          orderReference: result.rows[0].order_reference,
+          transactionReference: result.rows[0].transaction_reference,
+          paymentReference: result.rows[0].payment_reference,
+          refundReference: result.rows[0].refund_reference,
+        },
       );
       const paymentTitle = 'État du paiement mis à jour';
       const paymentBody = nextStatus === 'paid'
-        ? `Le paiement de la commande ${paymentAdminMatch[1]} a été confirmé.`
+        ? `Le paiement de la commande ${result.rows[0].order_reference} a été confirmé (${result.rows[0].payment_reference}).`
         : nextStatus === 'refunded'
-          ? `Le remboursement de la commande ${paymentAdminMatch[1]} a été enregistré.`
-          : `Le paiement de la commande ${paymentAdminMatch[1]} n’a pas été confirmé.`;
+          ? `Le remboursement de la commande ${result.rows[0].order_reference} a été enregistré (${result.rows[0].refund_reference}).`
+          : `Le paiement de la commande ${result.rows[0].order_reference} n’a pas été confirmé.`;
       const paymentData = {
         type: 'buyer_payment_status',
         route: 'Notifications',
         orderId: paymentAdminMatch[1],
+        orderReference: result.rows[0].order_reference,
+        transactionReference: result.rows[0].transaction_reference,
+        paymentReference: result.rows[0].payment_reference,
+        refundReference: result.rows[0].refund_reference,
         paymentStatus: nextStatus,
         icon: 'card-outline',
       };
@@ -1540,9 +1784,21 @@ async function handleRequest(req, res) {
         [`notification-${randomUUID()}`, current.rows[0].buyer_id, paymentTitle, paymentBody, JSON.stringify(paymentData)],
       );
       paymentPush = { userId: current.rows[0].buyer_id, title: paymentTitle, body: paymentBody, data: paymentData };
+      await createAdminNotification(client, {
+        category: nextStatus === 'refunded' ? 'refund' : 'payment',
+        title: nextStatus === 'refunded' ? 'Remboursement enregistré' : 'Paiement examiné',
+        body: `${result.rows[0].order_reference} · ${nextStatus} · ${note}`,
+        entityType: 'order',
+        entityId: result.rows[0].id,
+        data: { paymentReference: result.rows[0].payment_reference, refundReference: result.rows[0].refund_reference },
+      });
       await client.query('COMMIT');
       if (paymentPush) dispatchPushNotification(paymentPush.userId, paymentPush);
-      return sendJson(res, 200, { ok: true, orderId: result.rows[0].id, paymentStatus: result.rows[0].payment_status });
+      return sendJson(res, 200, {
+        ok: true, orderId: result.rows[0].id, paymentStatus: result.rows[0].payment_status,
+        orderReference: result.rows[0].order_reference, transactionReference: result.rows[0].transaction_reference,
+        paymentReference: result.rows[0].payment_reference, refundReference: result.rows[0].refund_reference,
+      });
     } catch (error) {
       await client.query('ROLLBACK').catch(() => {});
       throw error;
@@ -1551,8 +1807,85 @@ async function handleRequest(req, res) {
     }
   }
 
+  const certificationPaymentMatch = route.match(/^\/v1\/admin\/certifications\/([A-Za-z0-9_-]{1,100})\/confirm$/);
+  if (certificationPaymentMatch && req.method === 'POST') {
+    ensureAdmin(user, 'certifications.manage');
+    const body = await readJson(req);
+    const paymentMethod = String(body.paymentMethod || '').toLowerCase();
+    const providerReference = String(body.providerReference || '').trim().slice(0, 160);
+    const note = String(body.note || '').trim().slice(0, 500);
+    if (!['mixx', 'moov', 'wallet'].includes(paymentMethod)
+      || body.paymentVerified !== true
+      || Number(body.amountXof) !== 5000
+      || providerReference.length < 3
+      || note.length < 5) {
+      throw fail(400, 'CERTIFICATION_PAYMENT_CONFIRMATION_REQUIRED', 'Confirm the 5,000 F CFA payment, enter the operator reference and add a review note.');
+    }
+    const client = await pool.connect();
+    let pushNotification;
+    try {
+      await client.query('BEGIN');
+      const current = await client.query(
+        `SELECT status, provider_reference FROM teko_seller_certification_subscriptions WHERE id = $1 FOR UPDATE`,
+        [certificationPaymentMatch[1]],
+      );
+      if (!current.rowCount) throw fail(404, 'SUBSCRIPTION_NOT_FOUND', 'Certification subscription not found.');
+      const alreadyActivated = current.rows[0].status === 'active'
+        && current.rows[0].provider_reference === providerReference;
+      const subscription = await activateCertificationSubscription(client, {
+        subscriptionId: certificationPaymentMatch[1],
+        paymentMethod,
+        providerReference,
+        confirmedAmountXof: Number(body.amountXof),
+        actorUserId: user.id,
+        adminNote: note,
+      });
+      if (!alreadyActivated) {
+        await createAdminNotification(client, {
+          category: 'certification',
+          title: 'Abonnement vendeur activé',
+          body: `${subscription.payment_reference} · paiement confirmé`,
+          entityType: 'certification_subscription',
+          entityId: subscription.id,
+          data: { shopId: subscription.shop_id, providerReference },
+        });
+      }
+      await client.query('COMMIT');
+      if (!alreadyActivated) {
+        pushNotification = {
+          userId: subscription.owner_id,
+          title: 'Certification activée',
+          body: 'Votre certification TEKO est active pour un mois.',
+          data: {
+            type: 'seller_certification_activated',
+            route: 'SellerCertification',
+            subscriptionId: subscription.id,
+            shopId: subscription.shop_id,
+            paymentReference: subscription.payment_reference,
+            expiresAt: subscription.expires_at,
+          },
+        };
+        dispatchPushNotification(pushNotification.userId, pushNotification);
+      }
+      return sendJson(res, 200, { ok: true });
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
+      if (error.code === 'SUBSCRIPTION_NOT_FOUND') throw fail(404, 'SUBSCRIPTION_NOT_FOUND', error.message);
+      if (error.code === 'SUBSCRIPTION_NOT_FOUND') throw fail(404, 'SUBSCRIPTION_NOT_FOUND', error.message);
+      if (error.code === 'SUBSCRIPTION_NOT_PAYABLE' || error.code === 'SUBSCRIPTION_STATE_CHANGED') {
+        throw fail(409, error.code, error.message);
+      }
+      if (error.code === 'PAYMENT_AMOUNT_MISMATCH' || error.code === 'INVALID_PAYMENT_METHOD') {
+        throw fail(400, error.code, error.message);
+      }
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
   if (route === '/v1/admin/seller-kyc' && req.method === 'GET') {
-    ensureAdmin(user);
+    ensureAdmin(user, 'kyc.read');
     const requestedStatus = String(url.searchParams.get('status') || 'pending');
     if (!['pending', 'approved', 'rejected', 'all'].includes(requestedStatus)) {
       throw fail(400, 'INVALID_KYC_STATUS', 'Choose a valid verification status.');
@@ -1576,7 +1909,7 @@ async function handleRequest(req, res) {
 
   const adminKycFileMatch = route.match(/^\/v1\/admin\/seller-kyc\/([A-Za-z0-9_-]{1,100})\/files\/(documentFront|documentBack|selfieWithDocument)$/);
   if (adminKycFileMatch && req.method === 'GET') {
-    ensureAdmin(user);
+    ensureAdmin(user, 'kyc.manage');
     const result = await pool.query(
       `SELECT id, storage_key, mime_type
          FROM teko_seller_kyc_files
@@ -1610,7 +1943,7 @@ async function handleRequest(req, res) {
 
   const adminKycReviewMatch = route.match(/^\/v1\/admin\/seller-kyc\/([A-Za-z0-9_-]{1,100})\/review$/);
   if (adminKycReviewMatch && req.method === 'POST') {
-    ensureAdmin(user);
+    ensureAdmin(user, 'kyc.manage');
     const body = await readJson(req);
     const nextStatus = String(body.status || '');
     if (!['approved', 'rejected'].includes(nextStatus)) throw fail(400, 'INVALID_KYC_REVIEW', 'Choose approved or rejected.');
@@ -1695,7 +2028,7 @@ async function handleRequest(req, res) {
 
   const adminShopPublish = route.match(/^\/v1\/admin\/shops\/([A-Za-z0-9_-]{1,100})\/publish$/);
   if (adminShopPublish && req.method === 'POST') {
-    ensureAdmin(user);
+    ensureAdmin(user, 'shops.manage');
     const body = await readJson(req);
     const note = String(body.reviewNote || '').trim().slice(0, 500);
     if (note.length < 5) throw fail(400, 'REVIEW_NOTE_REQUIRED', 'Record the administrator review note.');
@@ -1764,7 +2097,7 @@ async function handleRequest(req, res) {
 
   const adminProductPublish = route.match(/^\/v1\/admin\/products\/([A-Za-z0-9_-]{1,100})\/publish$/);
   if (adminProductPublish && req.method === 'POST') {
-    ensureAdmin(user);
+    ensureAdmin(user, 'products.manage');
     const result = await pool.query(
       `UPDATE teko_products p SET status = 'published', updated_at = now()
         WHERE p.id = $1
@@ -1997,7 +2330,7 @@ async function handleRequest(req, res) {
   }
   const adminCodeMatch = route.match(/^\/v1\/admin\/codes\/([A-Za-z0-9_-]{1,100})\/status$/);
   if (adminCodeMatch && req.method === 'POST') {
-    ensureAdmin(user);
+    ensureAdmin(user, 'shops.manage');
     const body = await readJson(req);
     const status = String(body.status || '');
     const note = String(body.note || '').trim().slice(0, 500);
@@ -2071,7 +2404,7 @@ async function handleRequest(req, res) {
   }
   const adminAdMatch = route.match(/^\/v1\/admin\/ads\/([A-Za-z0-9_-]{1,100})\/activate$/);
   if (adminAdMatch && req.method === 'POST') {
-    ensureAdmin(user);
+    ensureAdmin(user, 'finance.manage');
     const body = await readJson(req);
     const note = String(body.note || '').trim().slice(0, 500);
     if (body.paymentVerified !== true || note.length < 3) throw fail(400, 'AD_PAYMENT_REVIEW_REQUIRED', 'Confirm the manual payment and add an administrator note.');
@@ -2240,6 +2573,14 @@ async function handleRequest(req, res) {
          VALUES ($1, $2, $3, $4, $5, $6, $7, 'requested', $8::jsonb)`,
         [id, user.id, shopId, accountId, amount, feeAmount, payoutAmount, JSON.stringify({ operatorId: account.rows[0].operator_id })],
       );
+      await createAdminNotification(client, {
+        category: 'withdrawal',
+        title: 'Nouvelle demande de retrait',
+        body: `Demande de ${amount.toLocaleString('fr-FR')} F CFA en attente de traitement.`,
+        entityType: 'withdrawal',
+        entityId: id,
+        data: { ownerId: user.id, shopId, amountXof: amount, payoutXof: payoutAmount },
+      });
       await client.query('COMMIT');
       return sendJson(res, 201, { withdrawal: { id, amount, feeAmount, payoutAmount, status: 'requested', payoutMethod: 'manual' } });
     } catch (error) {
@@ -2251,25 +2592,70 @@ async function handleRequest(req, res) {
   }
   const adminWithdrawalMatch = route.match(/^\/v1\/admin\/withdrawals\/([A-Za-z0-9_-]{1,100})\/status$/);
   if (adminWithdrawalMatch && req.method === 'POST') {
-    ensureAdmin(user);
+    ensureAdmin(user, 'withdrawals.manage');
     const body = await readJson(req);
     const status = String(body.status || '');
     const note = String(body.note || '').trim().slice(0, 500);
     if (!['processing', 'completed', 'rejected'].includes(status) || note.length < 3) {
       throw fail(400, 'INVALID_WITHDRAWAL_UPDATE', 'Select a status and add an administrator note.');
     }
-    const result = await pool.query(
-      `UPDATE teko_withdrawals SET status = $2, data = data || $3::jsonb, updated_at = now()
-        WHERE id = $1 RETURNING id, status`,
-      [adminWithdrawalMatch[1], status, JSON.stringify({ adminNote: note, processedBy: user.id })],
-    );
-    if (!result.rowCount) throw fail(404, 'WITHDRAWAL_NOT_FOUND', 'Withdrawal not found.');
-    await pool.query(
-      `INSERT INTO teko_audit_events (id, actor_user_id, event_type, entity_type, entity_id, data)
-       VALUES ($1, $2, 'withdrawal_status_updated', 'withdrawal', $3, $4::jsonb)`,
-      [`audit-${randomUUID()}`, user.id, result.rows[0].id, JSON.stringify({ status, note })],
-    );
-    return sendJson(res, 200, { id: result.rows[0].id, status: result.rows[0].status, payoutMethod: 'manual' });
+    const transferReference = String(body.transferReference || '').trim().slice(0, 160);
+    if (status === 'completed' && (body.transferConfirmed !== true || transferReference.length < 3)) {
+      throw fail(400, 'TRANSFER_CONFIRMATION_REQUIRED', 'Confirm the completed transfer and record its operator reference.');
+    }
+    const client = await pool.connect();
+    let sellerNotification = null;
+    try {
+      await client.query('BEGIN');
+      const current = await client.query(
+        `SELECT id, owner_id, status FROM teko_withdrawals WHERE id = $1 FOR UPDATE`,
+        [adminWithdrawalMatch[1]],
+      );
+      if (!current.rowCount) throw fail(404, 'WITHDRAWAL_NOT_FOUND', 'Withdrawal not found.');
+      if (!['requested', 'processing'].includes(current.rows[0].status)) {
+        throw fail(409, 'WITHDRAWAL_ALREADY_PROCESSED', 'This payout request has already been completed or rejected.');
+      }
+      const result = await client.query(
+        `UPDATE teko_withdrawals SET status = $2,
+           data = COALESCE(data, '{}'::jsonb) || $3::jsonb,
+           updated_at = now()
+         WHERE id = $1 RETURNING id, owner_id, status`,
+        [
+          adminWithdrawalMatch[1],
+          status,
+          JSON.stringify({
+            adminNote: note,
+            processedBy: user.id,
+            transferReference: status === 'completed' ? transferReference : null,
+            transferConfirmed: status === 'completed',
+          }),
+        ],
+      );
+      await writeAdminAudit(
+        client, user.id, 'withdrawal_status_updated', 'withdrawal', result.rows[0].id,
+        { status, note, transferReference: status === 'completed' ? transferReference : null },
+      );
+      const message = status === 'completed'
+        ? 'Votre retrait a été payé par l’opérateur.'
+        : status === 'rejected'
+          ? 'Votre demande de retrait a été rejetée.'
+          : 'Votre demande de retrait est en cours de traitement.';
+      const notificationData = { type: 'seller_withdrawal_status', route: 'Vendeur', withdrawalId: result.rows[0].id, status };
+      await client.query(
+        `INSERT INTO teko_notifications (id, user_id, category, title, body, data)
+         VALUES ($1, $2, 'withdrawals', 'Mise à jour du retrait', $3, $4::jsonb)`,
+        [`notification-${randomUUID()}`, result.rows[0].owner_id, message, JSON.stringify(notificationData)],
+      );
+      await client.query('COMMIT');
+      sellerNotification = { userId: result.rows[0].owner_id, title: 'Mise à jour du retrait', body: message, data: notificationData };
+      dispatchPushNotification(sellerNotification.userId, sellerNotification);
+      return sendJson(res, 200, { id: result.rows[0].id, status: result.rows[0].status, payoutMethod: 'manual' });
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw error;
+    } finally {
+      client.release();
+    }
   }
 
   if (route === '/v1/me/settings' && req.method === 'GET') {
@@ -2437,7 +2823,7 @@ async function handleRequest(req, res) {
       }
 
       const id = `certsub-${randomUUID()}`;
-      const paymentReference = `TKT${randomBytes(6).toString('hex').toUpperCase()}`;
+      const paymentReference = await nextTekoReference(client, 'PAY');
       const created = await client.query(
         `INSERT INTO teko_seller_certification_subscriptions
            (id, owner_id, shop_id, amount_xof, status, payment_status, payment_reference, data)
@@ -2465,10 +2851,18 @@ async function handleRequest(req, res) {
         [
           `notification-cert-${id}`,
           user.id,
-          'Le paiement de 5 000 F CFA par mois sera disponible après la connexion des opérateurs.',
-          JSON.stringify({ subscriptionId: id, shopId, status: 'pending_payment' }),
+          `Le paiement de 5 000 F CFA par mois sera disponible après la connexion des opérateurs. Référence : ${paymentReference}.`,
+          JSON.stringify({ subscriptionId: id, shopId, status: 'pending_payment', paymentReference }),
         ],
       );
+      await createAdminNotification(client, {
+        category: 'certification',
+        title: 'Nouvelle demande de certification',
+        body: `${paymentReference} · paiement manuel à vérifier`,
+        entityType: 'certification_subscription',
+        entityId: id,
+        data: { ownerId: user.id, shopId, paymentReference, amountXof: 5000 },
+      });
       await client.query('COMMIT');
       return sendJson(res, 201, { subscription: created.rows[0], monthlyFeeXof: 5000, paymentAvailable: false });
     } catch (error) {
@@ -2494,11 +2888,31 @@ async function handleRequest(req, res) {
     const issues = [...new Set((Array.isArray(body.issues) ? body.issues : []).filter((item) => allowedIssues.has(item)))];
     if (!issues.length) throw fail(400, 'REPORT_ISSUE_REQUIRED', 'Choose at least one issue.');
     const id = `report-${randomUUID()}`;
-    await pool.query(
-      `INSERT INTO teko_order_reports (id, order_id, reporter_id, issues, details, status)
-       VALUES ($1, $2, $3, $4::jsonb, $5, 'pending')`,
-      [id, order.id, user.id, JSON.stringify(issues), String(body.details || '').trim().slice(0, 500)],
-    );
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(
+        `INSERT INTO teko_order_reports (id, order_id, reporter_id, issues, details, status)
+         VALUES ($1, $2, $3, $4::jsonb, $5, 'pending')`,
+        [id, order.id, user.id, JSON.stringify(issues), String(body.details || '').trim().slice(0, 500)],
+      );
+      await createAdminNotification(client, {
+        category: 'report',
+        title: 'Nouveau signalement de commande',
+        body: order.order_reference
+          ? `Le client a signalé la commande ${order.order_reference}.`
+          : 'Le client a signalé une commande.',
+        entityType: 'order_report',
+        entityId: id,
+        data: { orderId: order.id, orderReference: order.order_reference, reporterId: user.id },
+      });
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw error;
+    } finally {
+      client.release();
+    }
     return sendJson(res, 201, { id, status: 'pending' });
   }
 

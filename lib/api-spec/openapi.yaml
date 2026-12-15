@@ -2,14 +2,16 @@ openapi: 3.1.0
 info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
-  version: 0.1.0
-  description: API specification
+  version: 0.2.0
+  description: TEKO workspace API and secure administrator proxy
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: admin
+    description: Server-authorized administrator operations proxied to the existing Plesk API
 paths:
   /healthz:
     get:
@@ -24,13 +26,1222 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /admin-proxy/auth/login:
+    post:
+      operationId: adminLogin
+      tags: [admin]
+      summary: Sign in to the administrator console
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminLoginInput"
+      responses:
+        "200":
+          description: Administrator session created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminSession"
+        "401":
+          $ref: "#/components/responses/ApiError"
+        "403":
+          $ref: "#/components/responses/ApiError"
+
+  /admin-proxy/auth/me:
+    get:
+      operationId: getAdminSession
+      tags: [admin]
+      summary: Validate the current administrator session
+      responses:
+        "200":
+          description: Active administrator identity
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminIdentityResponse"
+        "401":
+          $ref: "#/components/responses/ApiError"
+        "403":
+          $ref: "#/components/responses/ApiError"
+
+  /admin-proxy/auth/logout:
+    post:
+      operationId: adminLogout
+      tags: [admin]
+      summary: Revoke the current administrator session
+      responses:
+        "200":
+          description: Session revoked
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResponse"
+
+  /admin-proxy/notifications:
+    get:
+      operationId: listAdminNotifications
+      tags: [admin]
+      summary: Read persistent administrator notifications
+      parameters:
+        - $ref: "#/components/parameters/NotificationReadStatus"
+        - $ref: "#/components/parameters/Search"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: Administrator notification inbox
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminNotificationPage"
+
+  /admin-proxy/notifications/{id}/read:
+    post:
+      operationId: markAdminNotificationRead
+      tags: [admin]
+      summary: Mark an administrator notification as read
+      parameters:
+        - $ref: "#/components/parameters/EntityId"
+      responses:
+        "200":
+          description: Notification marked as read
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResponse"
+
+  /admin-proxy/admins:
+    get:
+      operationId: listAdminAccounts
+      tags: [admin]
+      summary: List administrator accounts and roles
+      parameters:
+        - $ref: "#/components/parameters/Search"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: Administrator accounts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminAccountPage"
+    post:
+      operationId: createAdminAccount
+      tags: [admin]
+      summary: Grant administrator access to an existing TEKO account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAdminAccountInput"
+      responses:
+        "200":
+          description: Administrator access granted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResponse"
+
+  /admin-proxy/admins/{id}/role:
+    post:
+      operationId: updateAdminAccountRole
+      tags: [admin]
+      summary: Update an administrator role or revoke access
+      parameters:
+        - $ref: "#/components/parameters/EntityId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateAdminAccountRoleInput"
+      responses:
+        "200":
+          description: Administrator access updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResponse"
+
+  /admin-proxy/dashboard:
+    get:
+      operationId: getAdminDashboard
+      tags: [admin]
+      summary: Read marketplace metrics for a period
+      parameters:
+        - $ref: "#/components/parameters/Period"
+      responses:
+        "200":
+          description: Dashboard aggregates and recent activity
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminDashboard"
+
+  /admin-proxy/users:
+    get:
+      operationId: listAdminUsers
+      tags: [admin]
+      summary: Search customer and seller accounts
+      parameters:
+        - $ref: "#/components/parameters/Search"
+        - $ref: "#/components/parameters/Role"
+        - $ref: "#/components/parameters/AccountStatus"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: Users and sellers
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminUserPage"
+
+  /admin-proxy/users/{id}/status:
+    post:
+      operationId: setAdminUserStatus
+      tags: [admin]
+      summary: Disable or restore a user account
+      parameters:
+        - $ref: "#/components/parameters/EntityId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminUserStatusInput"
+      responses:
+        "200":
+          description: Account status updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResponse"
+        "400":
+          $ref: "#/components/responses/ApiError"
+        "403":
+          $ref: "#/components/responses/ApiError"
+        "404":
+          $ref: "#/components/responses/ApiError"
+
+  /admin-proxy/shops:
+    get:
+      operationId: listAdminShops
+      tags: [admin]
+      summary: Review marketplace shops
+      parameters:
+        - $ref: "#/components/parameters/Search"
+        - $ref: "#/components/parameters/ContentStatus"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: Shop moderation queue
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminShopPage"
+
+  /admin-proxy/shops/{id}/status:
+    post:
+      operationId: setAdminShopStatus
+      tags: [admin]
+      summary: Change a shop's publication status
+      parameters:
+        - $ref: "#/components/parameters/EntityId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminContentStatusInput"
+      responses:
+        "200":
+          description: Shop status updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResponse"
+        "400":
+          $ref: "#/components/responses/ApiError"
+        "403":
+          $ref: "#/components/responses/ApiError"
+
+  /admin-proxy/products:
+    get:
+      operationId: listAdminProducts
+      tags: [admin]
+      summary: Review marketplace products
+      parameters:
+        - $ref: "#/components/parameters/Search"
+        - $ref: "#/components/parameters/ContentStatus"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: Product moderation queue
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminProductPage"
+
+  /admin-proxy/products/{id}/status:
+    post:
+      operationId: setAdminProductStatus
+      tags: [admin]
+      summary: Change a product's publication status
+      parameters:
+        - $ref: "#/components/parameters/EntityId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminContentStatusInput"
+      responses:
+        "200":
+          description: Product status updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResponse"
+        "400":
+          $ref: "#/components/responses/ApiError"
+        "403":
+          $ref: "#/components/responses/ApiError"
+
+  /admin-proxy/orders:
+    get:
+      operationId: listAdminOrders
+      tags: [admin]
+      summary: Inspect marketplace orders
+      parameters:
+        - $ref: "#/components/parameters/Search"
+        - $ref: "#/components/parameters/OrderStatus"
+        - $ref: "#/components/parameters/PaymentStatus"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: Orders with their stable business references
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminOrderPage"
+
+  /admin-proxy/orders/{id}/payment:
+    post:
+      operationId: setAdminOrderPayment
+      tags: [admin]
+      summary: Record a manually verified payment or refund
+      parameters:
+        - $ref: "#/components/parameters/EntityId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminPaymentReviewInput"
+      responses:
+        "200":
+          description: Manual payment review recorded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResponse"
+        "400":
+          $ref: "#/components/responses/ApiError"
+        "403":
+          $ref: "#/components/responses/ApiError"
+
+  /admin-proxy/refunds:
+    get:
+      operationId: listAdminRefunds
+      tags: [admin]
+      summary: Review refund requests awaiting manual confirmation
+      parameters:
+        - $ref: "#/components/parameters/Search"
+        - $ref: "#/components/parameters/RefundStatus"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: Refund requests linked to actual marketplace orders
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminOrderPage"
+
+  /admin-proxy/finance:
+    get:
+      operationId: getAdminFinance
+      tags: [admin]
+      summary: Review payments, commissions, refunds, balances, and payouts
+      parameters:
+        - $ref: "#/components/parameters/Period"
+        - $ref: "#/components/parameters/Search"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: Financial records calculated from persisted marketplace data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminFinance"
+
+  /admin-proxy/withdrawals:
+    get:
+      operationId: listAdminWithdrawals
+      tags: [admin]
+      summary: Review seller payout requests
+      parameters:
+        - $ref: "#/components/parameters/Search"
+        - $ref: "#/components/parameters/WithdrawalStatus"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: Manual payout queue
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminWithdrawalPage"
+
+  /admin-proxy/withdrawals/{id}/status:
+    post:
+      operationId: setAdminWithdrawalStatus
+      tags: [admin]
+      summary: Update a payout after manual transfer review
+      parameters:
+        - $ref: "#/components/parameters/EntityId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminWithdrawalReviewInput"
+      responses:
+        "200":
+          description: Payout review recorded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResponse"
+        "400":
+          $ref: "#/components/responses/ApiError"
+        "403":
+          $ref: "#/components/responses/ApiError"
+
+  /admin-proxy/reports:
+    get:
+      operationId: listAdminReports
+      tags: [admin]
+      summary: Review customer order reports
+      parameters:
+        - $ref: "#/components/parameters/Search"
+        - $ref: "#/components/parameters/ReportStatus"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: Report queue
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminReportPage"
+
+  /admin-proxy/reports/{id}/status:
+    post:
+      operationId: setAdminReportStatus
+      tags: [admin]
+      summary: Resolve or dismiss an order report
+      parameters:
+        - $ref: "#/components/parameters/EntityId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminReportReviewInput"
+      responses:
+        "200":
+          description: Report review recorded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResponse"
+        "400":
+          $ref: "#/components/responses/ApiError"
+        "403":
+          $ref: "#/components/responses/ApiError"
+
+  /admin-proxy/kyc:
+    get:
+      operationId: listAdminKyc
+      tags: [admin]
+      summary: Review seller identity verification requests
+      parameters:
+        - $ref: "#/components/parameters/KycStatus"
+        - $ref: "#/components/parameters/Search"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: KYC review queue
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminKycPage"
+
+  /admin-proxy/kyc/{id}/review:
+    post:
+      operationId: reviewAdminKyc
+      tags: [admin]
+      summary: Approve or reject a KYC submission with a reason
+      parameters:
+        - $ref: "#/components/parameters/EntityId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminKycReviewInput"
+      responses:
+        "200":
+          description: KYC review recorded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResponse"
+        "400":
+          $ref: "#/components/responses/ApiError"
+        "403":
+          $ref: "#/components/responses/ApiError"
+
+  /admin-proxy/kyc/{id}/files/{kind}:
+    get:
+      operationId: getAdminKycFile
+      tags: [admin]
+      summary: Read a private KYC image with server-side audit logging
+      parameters:
+        - $ref: "#/components/parameters/EntityId"
+        - name: kind
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [documentFront, documentBack, selfieWithDocument]
+      responses:
+        "200":
+          description: Private identity image
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        "403":
+          $ref: "#/components/responses/ApiError"
+        "404":
+          $ref: "#/components/responses/ApiError"
+
+  /admin-proxy/certifications:
+    get:
+      operationId: listAdminCertifications
+      tags: [admin]
+      summary: Review seller certification subscriptions
+      parameters:
+        - $ref: "#/components/parameters/CertificationStatus"
+        - $ref: "#/components/parameters/Search"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: Certification requests and subscription history
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminCertificationPage"
+
+  /admin-proxy/certifications/{id}/confirm:
+    post:
+      operationId: confirmAdminCertificationPayment
+      tags: [admin]
+      summary: Activate certification after manual payment verification
+      parameters:
+        - $ref: "#/components/parameters/EntityId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminCertificationPaymentInput"
+      responses:
+        "200":
+          description: Payment confirmation and certification activation recorded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResponse"
+        "400":
+          $ref: "#/components/responses/ApiError"
+        "403":
+          $ref: "#/components/responses/ApiError"
+
+  /admin-proxy/audit:
+    get:
+      operationId: listAdminAuditEvents
+      tags: [admin]
+      summary: Read administrator and system audit activity
+      parameters:
+        - $ref: "#/components/parameters/Search"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: Audited activity history
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminAuditPage"
+
 components:
+  parameters:
+    EntityId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 100
+    Search:
+      name: search
+      in: query
+      schema:
+        type: string
+        maxLength: 120
+    Role:
+      name: role
+      in: query
+      schema:
+        type: string
+        enum: [all, Client, Vendeur, Admin]
+    AccountStatus:
+      name: status
+      in: query
+      schema:
+        type: string
+        enum: [all, active, disabled]
+    ContentStatus:
+      name: status
+      in: query
+      schema:
+        type: string
+        enum: [all, draft, pending, published, rejected, paused]
+    OrderStatus:
+      name: status
+      in: query
+      schema:
+        type: string
+        maxLength: 80
+    PaymentStatus:
+      name: paymentStatus
+      in: query
+      schema:
+        type: string
+        enum: [all, pending, paid, failed, refunded]
+    RefundStatus:
+      name: status
+      in: query
+      schema:
+        type: string
+        enum: [all, manual_pending, completed, not_required]
+    WithdrawalStatus:
+      name: status
+      in: query
+      schema:
+        type: string
+        enum: [all, requested, processing, completed, rejected]
+    ReportStatus:
+      name: status
+      in: query
+      schema:
+        type: string
+        enum: [all, pending, investigating, resolved, dismissed]
+    KycStatus:
+      name: status
+      in: query
+      schema:
+        type: string
+        enum: [all, pending, approved, rejected]
+    CertificationStatus:
+      name: status
+      in: query
+      schema:
+        type: string
+        enum: [all, pending_payment, active, expired, cancelled]
+    NotificationReadStatus:
+      name: readStatus
+      in: query
+      schema:
+        type: string
+        enum: [all, unread, read]
+    Page:
+      name: page
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    PageSize:
+      name: pageSize
+      in: query
+      schema:
+        type: integer
+        minimum: 10
+        maximum: 100
+        default: 25
+    Period:
+      name: period
+      in: query
+      schema:
+        type: string
+        enum: [7d, 30d, 90d]
+        default: 30d
+  responses:
+    ApiError:
+      description: Request rejected by the Plesk API or proxy
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
   schemas:
     HealthStatus:
       type: object
       properties:
         status:
           type: string
-      required:
-        - status
-
+      required: [status]
+    ApiError:
+      type: object
+      properties:
+        error:
+          type: string
+        message:
+          type: string
+      required: [error]
+    OkResponse:
+      type: object
+      properties:
+        ok: { type: boolean }
+        id: { type: ["string", "null"] }
+        status: { type: ["string", "null"] }
+        paymentStatus: { type: ["string", "null"] }
+        reference: { type: ["string", "null"] }
+      required: [ok]
+    AdminLoginInput:
+      type: object
+      additionalProperties: false
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+        password: { type: string, minLength: 8, maxLength: 200 }
+      required: [email, password]
+    AdminRole:
+      type: string
+      enum: [super_admin, operations, finance, kyc_reviewer, auditor]
+    CreateAdminAccountInput:
+      type: object
+      additionalProperties: false
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+        adminRole: { $ref: "#/components/schemas/AdminRole" }
+        note: { type: string, minLength: 5, maxLength: 500 }
+      required: [email, adminRole, note]
+    UpdateAdminAccountRoleInput:
+      type: object
+      additionalProperties: false
+      properties:
+        adminRole: { $ref: "#/components/schemas/AdminRole" }
+        active: { type: boolean }
+        note: { type: string, minLength: 5, maxLength: 500 }
+      required: [adminRole, active, note]
+    AdminIdentity:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        email: { type: string, format: email }
+        role: { type: string }
+        adminRole: { type: string }
+      required: [id, name, email, role, adminRole]
+    AdminAccount:
+      type: object
+      properties:
+        userId: { type: string }
+        name: { type: string }
+        email: { type: string, format: email }
+        adminRole: { $ref: "#/components/schemas/AdminRole" }
+        active: { type: boolean }
+        createdAt: { type: string, format: date-time }
+      required: [userId, name, email, adminRole, active, createdAt]
+    AdminAccountPage:
+      allOf:
+        - $ref: "#/components/schemas/AdminPageInfo"
+        - type: object
+          properties:
+            items:
+              type: array
+              items: { $ref: "#/components/schemas/AdminAccount" }
+          required: [items]
+    AdminSession:
+      type: object
+      properties:
+        user: { $ref: "#/components/schemas/AdminIdentity" }
+        token: { type: string }
+        expiresAt: { type: string, format: date-time }
+      required: [user, token, expiresAt]
+    AdminIdentityResponse:
+      type: object
+      properties:
+        user: { $ref: "#/components/schemas/AdminIdentity" }
+        expiresAt: { type: string, format: date-time }
+      required: [user, expiresAt]
+    AdminPageInfo:
+      type: object
+      properties:
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer }
+      required: [page, pageSize, total]
+    AdminUser:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        email: { type: string }
+        phone: { type: ["string", "null"] }
+        role: { type: string }
+        status: { type: string }
+        kycStatus: { type: string }
+        createdAt: { type: string, format: date-time }
+        shopCount: { type: integer }
+        orderCount: { type: integer }
+      required: [id, name, email, role, status, kycStatus, createdAt, shopCount, orderCount]
+    AdminShop:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        ownerId: { type: string }
+        ownerName: { type: string }
+        ownerEmail: { type: string }
+        status: { type: string }
+        visibility: { type: string }
+        city: { type: string }
+        kycStatus: { type: string }
+        productCount: { type: integer }
+        createdAt: { type: string, format: date-time }
+      required: [id, name, ownerId, ownerName, ownerEmail, status, visibility, city, kycStatus, productCount, createdAt]
+    AdminProduct:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        category: { type: ["string", "null"] }
+        priceXof: { type: number }
+        stock: { type: ["integer", "null"] }
+        status: { type: string }
+        productType: { type: string }
+        shopId: { type: string }
+        shopName: { type: string }
+        sellerName: { type: string }
+        createdAt: { type: string, format: date-time }
+      required: [id, name, priceXof, status, productType, shopId, shopName, sellerName, createdAt]
+    AdminOrder:
+      type: object
+      properties:
+        id: { type: string }
+        orderReference: { type: string }
+        transactionReference: { type: string }
+        paymentReference: { type: string }
+        refundReference: { type: ["string", "null"] }
+        buyerName: { type: string }
+        buyerEmail: { type: string }
+        itemSummary: { type: string }
+        status: { type: string }
+        paymentStatus: { type: string }
+        refundStatus: { type: ["string", "null"] }
+        paymentMethod: { type: ["string", "null"] }
+        totalXof: { type: number }
+        createdAt: { type: string, format: date-time }
+      required: [id, orderReference, transactionReference, paymentReference, buyerName, buyerEmail, itemSummary, status, paymentStatus, totalXof, createdAt]
+    AdminPayment:
+      type: object
+      properties:
+        orderId: { type: string }
+        orderReference: { type: string }
+        transactionReference: { type: string }
+        paymentReference: { type: string }
+        refundReference: { type: ["string", "null"] }
+        buyerName: { type: string }
+        paymentMethod: { type: ["string", "null"] }
+        paymentStatus: { type: string }
+        refundStatus: { type: ["string", "null"] }
+        totalXof: { type: number }
+        platformFeesXof: { type: number }
+        createdAt: { type: string, format: date-time }
+        lastEvent: { type: ["string", "null"] }
+      required: [orderId, orderReference, transactionReference, paymentReference, buyerName, paymentStatus, totalXof, platformFeesXof, createdAt]
+    AdminReport:
+      type: object
+      properties:
+        id: { type: string }
+        orderId: { type: string }
+        orderReference: { type: string }
+        reporterName: { type: string }
+        reporterEmail: { type: string }
+        issues:
+          type: array
+          items: { type: string }
+        details: { type: string }
+        status: { type: string }
+        createdAt: { type: string, format: date-time }
+      required: [id, orderId, orderReference, reporterName, reporterEmail, issues, details, status, createdAt]
+    AdminWithdrawal:
+      type: object
+      properties:
+        id: { type: string }
+        ownerId: { type: string }
+        sellerName: { type: string }
+        sellerEmail: { type: string }
+        shopName: { type: string }
+        amountXof: { type: number }
+        feeXof: { type: number }
+        payoutXof: { type: number }
+        status: { type: string }
+        operator: { type: string }
+        maskedPhone: { type: string }
+        createdAt: { type: string, format: date-time }
+        adminNote: { type: ["string", "null"] }
+      required: [id, ownerId, sellerName, sellerEmail, shopName, amountXof, feeXof, payoutXof, status, operator, maskedPhone, createdAt]
+    AdminKycSubmission:
+      type: object
+      properties:
+        id: { type: string }
+        ownerId: { type: string }
+        accountName: { type: string }
+        email: { type: string }
+        documentType: { type: string }
+        fullName: { type: string }
+        phone: { type: string }
+        address: { type: string }
+        status: { type: string }
+        reviewNote: { type: ["string", "null"] }
+        consentAt: { type: string, format: date-time }
+        createdAt: { type: string, format: date-time }
+        reviewedAt: { type: ["string", "null"], format: date-time }
+        fileKinds:
+          type: array
+          items:
+            type: string
+            enum: [documentFront, documentBack, selfieWithDocument]
+      required: [id, ownerId, accountName, email, documentType, fullName, phone, address, status, consentAt, createdAt, fileKinds]
+    AdminCertification:
+      type: object
+      properties:
+        id: { type: string }
+        ownerId: { type: string }
+        sellerName: { type: string }
+        sellerEmail: { type: string }
+        shopId: { type: string }
+        shopName: { type: string }
+        amountXof: { type: integer }
+        status: { type: string }
+        paymentStatus: { type: string }
+        paymentMethod: { type: ["string", "null"] }
+        paymentReference: { type: string }
+        providerReference: { type: ["string", "null"] }
+        startsAt: { type: ["string", "null"], format: date-time }
+        expiresAt: { type: ["string", "null"], format: date-time }
+        createdAt: { type: string, format: date-time }
+      required: [id, ownerId, sellerName, sellerEmail, shopId, shopName, amountXof, status, paymentStatus, paymentReference, createdAt]
+    AdminAuditEvent:
+      type: object
+      properties:
+        id: { type: string }
+        actorName: { type: ["string", "null"] }
+        actorEmail: { type: ["string", "null"] }
+        eventType: { type: string }
+        entityType: { type: string }
+        entityId: { type: string }
+        data: { type: object, additionalProperties: true }
+        createdAt: { type: string, format: date-time }
+      required: [id, eventType, entityType, entityId, data, createdAt]
+    AdminNotification:
+      type: object
+      properties:
+        id: { type: string }
+        category: { type: string }
+        title: { type: string }
+        body: { type: string }
+        entityType: { type: ["string", "null"] }
+        entityId: { type: ["string", "null"] }
+        data: { type: object, additionalProperties: true }
+        readAt: { type: ["string", "null"], format: date-time }
+        createdAt: { type: string, format: date-time }
+      required: [id, category, title, body, data, createdAt]
+    AdminSeriesPoint:
+      type: object
+      properties:
+        date: { type: string, format: date }
+        orders: { type: integer }
+        grossXof: { type: number }
+        registrations: { type: integer }
+        commissionsXof: { type: number }
+        activeSellers: { type: integer }
+      required: [date, orders, grossXof, registrations, commissionsXof, activeSellers]
+    AdminDashboard:
+      type: object
+      properties:
+        period: { type: string, enum: [7d, 30d, 90d] }
+        totals:
+          type: object
+          properties:
+            users: { type: integer }
+            buyers: { type: integer }
+            sellers: { type: integer }
+            shops: { type: integer }
+            products: { type: integer }
+            orders: { type: integer }
+            pendingOrders: { type: integer }
+            completedOrders: { type: integer }
+            cancelledOrders: { type: integer }
+            volumeXof: { type: number }
+            commissionsXof: { type: number }
+            pendingRefunds: { type: integer }
+            activeSellers: { type: integer }
+            pendingPayments: { type: integer }
+            pendingKyc: { type: integer }
+            pendingReports: { type: integer }
+            pendingWithdrawals: { type: integer }
+            activeCertifications: { type: integer }
+          required: [users, buyers, sellers, shops, products, orders, pendingOrders, completedOrders, cancelledOrders, volumeXof, commissionsXof, pendingRefunds, activeSellers, pendingPayments, pendingKyc, pendingReports, pendingWithdrawals, activeCertifications]
+        series:
+          type: array
+          items: { $ref: "#/components/schemas/AdminSeriesPoint" }
+        recentActivity:
+          type: array
+          items: { $ref: "#/components/schemas/AdminAuditEvent" }
+      required: [period, totals, series, recentActivity]
+    AdminFinance:
+      type: object
+      properties:
+        totals:
+          type: object
+          properties:
+            grossOrdersXof: { type: number }
+            platformFeesXof: { type: number }
+            pendingPaymentXof: { type: number }
+            verifiedPaymentXof: { type: number }
+            refundsXof: { type: number }
+            pendingRefundsXof: { type: number }
+            pendingPayoutXof: { type: number }
+            completedPayoutXof: { type: number }
+            sellerAvailableXof: { type: number }
+            referralCommissionsXof: { type: number }
+          required: [grossOrdersXof, platformFeesXof, pendingPaymentXof, verifiedPaymentXof, refundsXof, pendingRefundsXof, pendingPayoutXof, completedPayoutXof, sellerAvailableXof, referralCommissionsXof]
+        payments:
+          type: array
+          items: { $ref: "#/components/schemas/AdminPayment" }
+        events:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              orderReference: { type: string }
+              transactionReference: { type: string }
+              type: { type: string }
+              previousStatus: { type: ["string", "null"] }
+              nextStatus: { type: string }
+              note: { type: ["string", "null"] }
+              actorName: { type: ["string", "null"] }
+              createdAt: { type: string, format: date-time }
+            required: [id, orderReference, transactionReference, type, nextStatus, createdAt]
+        page: { $ref: "#/components/schemas/AdminPageInfo" }
+      required: [totals, payments, events, page]
+    AdminUserPage:
+      allOf:
+        - $ref: "#/components/schemas/AdminPageInfo"
+        - type: object
+          properties:
+            items:
+              type: array
+              items: { $ref: "#/components/schemas/AdminUser" }
+          required: [items]
+    AdminShopPage:
+      allOf:
+        - $ref: "#/components/schemas/AdminPageInfo"
+        - type: object
+          properties:
+            items:
+              type: array
+              items: { $ref: "#/components/schemas/AdminShop" }
+          required: [items]
+    AdminProductPage:
+      allOf:
+        - $ref: "#/components/schemas/AdminPageInfo"
+        - type: object
+          properties:
+            items:
+              type: array
+              items: { $ref: "#/components/schemas/AdminProduct" }
+          required: [items]
+    AdminOrderPage:
+      allOf:
+        - $ref: "#/components/schemas/AdminPageInfo"
+        - type: object
+          properties:
+            items:
+              type: array
+              items: { $ref: "#/components/schemas/AdminOrder" }
+          required: [items]
+    AdminWithdrawalPage:
+      allOf:
+        - $ref: "#/components/schemas/AdminPageInfo"
+        - type: object
+          properties:
+            items:
+              type: array
+              items: { $ref: "#/components/schemas/AdminWithdrawal" }
+          required: [items]
+    AdminReportPage:
+      allOf:
+        - $ref: "#/components/schemas/AdminPageInfo"
+        - type: object
+          properties:
+            items:
+              type: array
+              items: { $ref: "#/components/schemas/AdminReport" }
+          required: [items]
+    AdminKycPage:
+      allOf:
+        - $ref: "#/components/schemas/AdminPageInfo"
+        - type: object
+          properties:
+            items:
+              type: array
+              items: { $ref: "#/components/schemas/AdminKycSubmission" }
+          required: [items]
+    AdminCertificationPage:
+      allOf:
+        - $ref: "#/components/schemas/AdminPageInfo"
+        - type: object
+          properties:
+            items:
+              type: array
+              items: { $ref: "#/components/schemas/AdminCertification" }
+          required: [items]
+    AdminAuditPage:
+      allOf:
+        - $ref: "#/components/schemas/AdminPageInfo"
+        - type: object
+          properties:
+            items:
+              type: array
+              items: { $ref: "#/components/schemas/AdminAuditEvent" }
+          required: [items]
+    AdminNotificationPage:
+      allOf:
+        - $ref: "#/components/schemas/AdminPageInfo"
+        - type: object
+          properties:
+            items:
+              type: array
+              items: { $ref: "#/components/schemas/AdminNotification" }
+          required: [items]
+    AdminKycReviewInput:
+      type: object
+      additionalProperties: false
+      properties:
+        status:
+          type: string
+          enum: [approved, rejected]
+        reviewNote: { type: string, minLength: 5, maxLength: 500 }
+      required: [status, reviewNote]
+    AdminPaymentReviewInput:
+      type: object
+      additionalProperties: false
+      properties:
+        paymentStatus:
+          type: string
+          enum: [paid, failed, refunded]
+        note: { type: string, minLength: 3, maxLength: 500 }
+        paymentConfirmed: { type: boolean }
+        refundExecuted: { type: boolean }
+        providerReference: { type: string, maxLength: 160 }
+      required: [paymentStatus, note]
+    AdminWithdrawalReviewInput:
+      type: object
+      additionalProperties: false
+      properties:
+        status:
+          type: string
+          enum: [processing, completed, rejected]
+        note: { type: string, minLength: 3, maxLength: 500 }
+        transferConfirmed: { type: boolean }
+        transferReference: { type: string, maxLength: 160 }
+      required: [status, note]
+    AdminReportReviewInput:
+      type: object
+      additionalProperties: false
+      properties:
+        status:
+          type: string
+          enum: [investigating, resolved, dismissed]
+        note: { type: string, minLength: 3, maxLength: 500 }
+      required: [status, note]
+    AdminContentStatusInput:
+      type: object
+      additionalProperties: false
+      properties:
+        status:
+          type: string
+          enum: [published, paused, rejected]
+        note: { type: string, minLength: 5, maxLength: 500 }
+      required: [status, note]
+    AdminUserStatusInput:
+      type: object
+      additionalProperties: false
+      properties:
+        status:
+          type: string
+          enum: [active, disabled]
+        note: { type: string, minLength: 5, maxLength: 500 }
+      required: [status, note]
+    AdminCertificationPaymentInput:
+      type: object
+      additionalProperties: false
+      properties:
+        paymentMethod:
+          type: string
+          enum: [mixx, moov, wallet]
+        paymentVerified: { type: boolean }
+        amountXof: { type: integer, minimum: 5000, maximum: 5000 }
+        providerReference: { type: string, minLength: 3, maxLength: 160 }
+        note: { type: string, minLength: 5, maxLength: 500 }
+      required: [paymentMethod, paymentVerified, amountXof, providerReference, note]

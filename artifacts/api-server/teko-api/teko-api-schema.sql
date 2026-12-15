@@ -1,4 +1,4 @@
--- TEKO API schema v5. Additive only; no existing data is dropped or rewritten.
+-- TEKO API schema v6. Additive only; existing records and internal IDs are preserved.
 
 CREATE TABLE IF NOT EXISTS teko_schema_migrations (
   version integer PRIMARY KEY,
@@ -416,6 +416,170 @@ CREATE TABLE IF NOT EXISTS teko_audit_events (
 );
 CREATE INDEX IF NOT EXISTS teko_audit_entity_idx ON teko_audit_events (entity_type, entity_id, created_at DESC);
 
+CREATE TABLE IF NOT EXISTS teko_admin_accounts (
+  user_id text PRIMARY KEY REFERENCES teko_users(id) ON DELETE CASCADE,
+  admin_role text NOT NULL CHECK (admin_role IN ('super_admin', 'operations', 'finance', 'kyc_reviewer', 'auditor')),
+  active boolean NOT NULL DEFAULT true,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS teko_admin_accounts_active_role_idx
+  ON teko_admin_accounts (admin_role, active);
+
+CREATE TABLE IF NOT EXISTS teko_admin_sessions (
+  token_hash text PRIMARY KEY,
+  user_id text NOT NULL REFERENCES teko_admin_accounts(user_id) ON DELETE CASCADE,
+  expires_at timestamptz NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  last_seen_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS teko_admin_sessions_user_expiry_idx
+  ON teko_admin_sessions (user_id, expires_at);
+
+CREATE TABLE IF NOT EXISTS teko_admin_notifications (
+  id text PRIMARY KEY,
+  category text NOT NULL,
+  title text NOT NULL,
+  body text NOT NULL DEFAULT '',
+  entity_type text,
+  entity_id text,
+  data jsonb NOT NULL DEFAULT '{}'::jsonb,
+  read_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS teko_admin_notifications_created_idx
+  ON teko_admin_notifications (created_at DESC);
+
+ALTER TABLE teko_orders ADD COLUMN IF NOT EXISTS order_reference text;
+ALTER TABLE teko_orders ADD COLUMN IF NOT EXISTS transaction_reference text;
+ALTER TABLE teko_orders ADD COLUMN IF NOT EXISTS refund_reference text;
+ALTER TABLE teko_orders ADD COLUMN IF NOT EXISTS provider_payment_reference text;
+ALTER TABLE teko_orders ADD COLUMN IF NOT EXISTS provider_refund_reference text;
+ALTER TABLE teko_payment_events ADD COLUMN IF NOT EXISTS provider_reference text;
+
+CREATE TABLE IF NOT EXISTS teko_reference_counters (
+  reference_day date NOT NULL,
+  kind text NOT NULL CHECK (kind IN ('CMD', 'TXN', 'PAY', 'REF')),
+  last_value bigint NOT NULL CHECK (last_value >= 0),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (reference_day, kind)
+);
+
+UPDATE teko_orders
+   SET provider_payment_reference = payment_reference
+ WHERE provider_payment_reference IS NULL
+   AND payment_reference IS NOT NULL
+   AND payment_reference NOT LIKE 'TEKO-PAY-%';
+
+CREATE TEMP TABLE teko_reference_backfill (
+  kind text NOT NULL,
+  entity_type text NOT NULL,
+  entity_id text NOT NULL,
+  reference_day date NOT NULL,
+  reference_counter bigint NOT NULL,
+  suffix text NOT NULL,
+  PRIMARY KEY (kind, entity_type, entity_id)
+) ON COMMIT DROP;
+
+WITH RECURSIVE reference_rows AS (
+  SELECT 'CMD'::text AS kind, 'order'::text AS entity_type, id AS entity_id,
+         (created_at AT TIME ZONE 'UTC')::date AS reference_day, created_at AS sort_at
+    FROM teko_orders WHERE order_reference IS NULL
+  UNION ALL
+  SELECT 'TXN', 'order', id, (created_at AT TIME ZONE 'UTC')::date, created_at
+    FROM teko_orders WHERE transaction_reference IS NULL
+  UNION ALL
+  SELECT 'PAY', 'order', id, (created_at AT TIME ZONE 'UTC')::date, created_at
+    FROM teko_orders
+   WHERE payment_reference IS NULL OR payment_reference NOT LIKE 'TEKO-PAY-%'
+  UNION ALL
+  SELECT 'PAY', 'certification', id, (created_at AT TIME ZONE 'UTC')::date, created_at
+    FROM teko_seller_certification_subscriptions
+   WHERE payment_reference NOT LIKE 'TEKO-PAY-%'
+  UNION ALL
+  SELECT 'REF', 'order', id, (updated_at AT TIME ZONE 'UTC')::date, updated_at
+    FROM teko_orders
+   WHERE refund_reference IS NULL
+     AND refund_status IN ('manual_pending', 'completed', 'refunded')
+), numbered_references AS (
+  SELECT *,
+         row_number() OVER (PARTITION BY kind, reference_day ORDER BY sort_at, entity_type, entity_id) AS reference_counter
+    FROM reference_rows
+), encoded_references(kind, entity_type, entity_id, reference_day, reference_counter, suffix, remainder) AS (
+  SELECT kind, entity_type, entity_id, reference_day, reference_counter, ''::text, reference_counter
+    FROM numbered_references
+  UNION ALL
+  SELECT kind, entity_type, entity_id, reference_day, reference_counter,
+         substr('0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ', (remainder % 36)::integer + 1, 1) || suffix,
+         remainder / 36
+    FROM encoded_references
+   WHERE remainder > 0
+)
+INSERT INTO teko_reference_backfill (kind, entity_type, entity_id, reference_day, reference_counter, suffix)
+SELECT kind, entity_type, entity_id, reference_day, reference_counter, lpad(suffix, 5, '0')
+  FROM encoded_references
+ WHERE remainder = 0;
+
+UPDATE teko_orders AS orders
+   SET order_reference = 'TEKO-CMD-' || to_char(refs.reference_day, 'YYYYMMDD') || '-' || refs.suffix
+  FROM teko_reference_backfill AS refs
+ WHERE refs.kind = 'CMD' AND refs.entity_type = 'order' AND refs.entity_id = orders.id;
+UPDATE teko_orders AS orders
+   SET transaction_reference = 'TEKO-TXN-' || to_char(refs.reference_day, 'YYYYMMDD') || '-' || refs.suffix
+  FROM teko_reference_backfill AS refs
+ WHERE refs.kind = 'TXN' AND refs.entity_type = 'order' AND refs.entity_id = orders.id;
+UPDATE teko_orders AS orders
+   SET payment_reference = 'TEKO-PAY-' || to_char(refs.reference_day, 'YYYYMMDD') || '-' || refs.suffix
+  FROM teko_reference_backfill AS refs
+ WHERE refs.kind = 'PAY' AND refs.entity_type = 'order' AND refs.entity_id = orders.id;
+UPDATE teko_seller_certification_subscriptions AS subscriptions
+   SET payment_reference = 'TEKO-PAY-' || to_char(refs.reference_day, 'YYYYMMDD') || '-' || refs.suffix
+  FROM teko_reference_backfill AS refs
+ WHERE refs.kind = 'PAY' AND refs.entity_type = 'certification' AND refs.entity_id = subscriptions.id;
+UPDATE teko_orders AS orders
+   SET refund_reference = 'TEKO-REF-' || to_char(refs.reference_day, 'YYYYMMDD') || '-' || refs.suffix
+  FROM teko_reference_backfill AS refs
+ WHERE refs.kind = 'REF' AND refs.entity_type = 'order' AND refs.entity_id = orders.id;
+
+UPDATE teko_notifications AS notifications
+   SET body = concat_ws(
+         E'\n',
+         nullif(notifications.body, ''),
+         'Réf. commande : ' || orders.order_reference,
+         'Réf. transaction : ' || orders.transaction_reference,
+         'Réf. paiement : ' || orders.payment_reference,
+         CASE WHEN orders.refund_reference IS NOT NULL
+           THEN 'Réf. remboursement : ' || orders.refund_reference
+           ELSE NULL
+         END
+       ),
+       data = COALESCE(notifications.data, '{}'::jsonb) || jsonb_strip_nulls(jsonb_build_object(
+         'orderReference', orders.order_reference,
+         'transactionReference', orders.transaction_reference,
+         'paymentReference', orders.payment_reference,
+         'refundReference', orders.refund_reference
+       ))
+  FROM teko_orders AS orders
+ WHERE notifications.data->>'orderId' = orders.id
+   AND NOT (notifications.data ? 'orderReference');
+
+INSERT INTO teko_reference_counters (reference_day, kind, last_value)
+SELECT reference_day, kind, GREATEST(MAX(reference_counter), 100000)
+  FROM teko_reference_backfill
+ GROUP BY reference_day, kind
+ON CONFLICT (reference_day, kind) DO UPDATE
+   SET last_value = GREATEST(teko_reference_counters.last_value, EXCLUDED.last_value),
+       updated_at = now();
+
+CREATE UNIQUE INDEX IF NOT EXISTS teko_orders_order_reference_uq
+  ON teko_orders (order_reference) WHERE order_reference IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS teko_orders_transaction_reference_uq
+  ON teko_orders (transaction_reference) WHERE transaction_reference IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS teko_orders_payment_reference_uq
+  ON teko_orders (payment_reference) WHERE payment_reference IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS teko_orders_refund_reference_uq
+  ON teko_orders (refund_reference) WHERE refund_reference IS NOT NULL;
+
 -- TEKO traffic goes through the Plesk API. Keep the Supabase REST surface closed.
 ALTER TABLE teko_schema_migrations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE teko_users ENABLE ROW LEVEL SECURITY;
@@ -447,3 +611,7 @@ ALTER TABLE teko_seller_kyc_fingerprints ENABLE ROW LEVEL SECURITY;
 ALTER TABLE teko_seller_kyc_files ENABLE ROW LEVEL SECURITY;
 ALTER TABLE teko_tracking_sessions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE teko_audit_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE teko_admin_accounts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE teko_admin_sessions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE teko_admin_notifications ENABLE ROW LEVEL SECURITY;
+ALTER TABLE teko_reference_counters ENABLE ROW LEVEL SECURITY;
