@@ -19,7 +19,7 @@ import { confirmAction, EmptyStateIllustration } from '../ui';
 import { SellerPage, SellerPageTitle, SellerSectionTitle } from './SellerShared';
 import { getShopProducts } from '../sellerShops.mjs';
 import { canSellerCancelOrder, getSellerOrderActionLabel } from '../orderLifecycle.mjs';
-import { getOrderReference, getTransactionReference } from '../orderReferences.mjs';
+import { getOrderReference, getPaymentReference, getRefundReference, getTransactionReference } from '../orderReferences.mjs';
 import { BackButton } from '../components/BackButton';
 import { goBackOrNavigate } from '../navigation.mjs';
 
@@ -426,6 +426,9 @@ export function SellerTransactions({ navigation }) {
         {selectedOrder && (
           <>
             <DetailLine label="Référence" value={getOrderReference(selectedOrder)} />
+            <DetailLine label="Transaction" value={getTransactionReference(selectedOrder)} />
+            <DetailLine label="Paiement" value={getPaymentReference(selectedOrder)} />
+            {!!selectedOrder.refundReference && <DetailLine label="Remboursement" value={getRefundReference(selectedOrder)} />}
             <DetailLine label="Date" value={displayDate(selectedOrder)} />
             <DetailLine label="État de la commande" value={selectedOrder.status || 'Enregistrée'} />
             <DetailLine label="Paiement" value={paymentLabel(selectedOrder)} />
@@ -637,6 +640,9 @@ export function SellerWallet({ navigation }) {
           <>
             <DetailLine label="Opération" value="Paiement lié à une commande" />
             <DetailLine label="Référence" value={getTransactionReference(selectedTransaction)} />
+            <DetailLine label="Paiement" value={getPaymentReference(selectedTransaction)} />
+            <DetailLine label="Commande" value={getOrderReference(selectedTransaction)} />
+            {!!selectedTransaction.refundReference && <DetailLine label="Remboursement" value={getRefundReference(selectedTransaction)} />}
             <DetailLine label="Date" value={displayDate(selectedTransaction)} />
             <DetailLine label="Moyen de paiement" value={paymentMethodName(selectedTransaction)} />
             <DetailLine label="Statut" value={paymentLabel(selectedTransaction)} />
@@ -651,6 +657,7 @@ export function SellerWallet({ navigation }) {
 const toolLinks = [
   ['Commandes', 'receipt-outline', 'SellerTransactions'],
   ['Historique des transactions', 'wallet-outline', 'SellerWallet'],
+  ['Localisations', 'location-outline', 'SellerLocations'],
   ['Produits', 'cube-outline', 'SellerProducts'],
   ['Codes de réduction', 'pricetag-outline', 'SellerCodes'],
   ['Inviter des amis', 'person-add-outline', 'ReferralWallet'],
@@ -668,6 +675,7 @@ function toolAccent(route) {
   const accents = {
     SellerTransactions: { color: '#477A86', background: '#E2EEF0' },
     SellerWallet: { color: '#B9622C', background: '#FBE8D9' },
+    SellerLocations: { color: '#477A86', background: '#E2EEF0' },
     SellerProducts: { color: '#B9622C', background: '#FBE8D9' },
     SellerCodes: { color: '#B9622C', background: '#FBE8D9' },
     Invite: { color: '#716194', background: '#EEE9F5' },

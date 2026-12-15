@@ -15,7 +15,9 @@ import {
   getCustomerPaymentAmount,
   getCustomerPaymentEntries,
   getCustomerPaymentReference,
+  getCustomerRefundReference,
   getCustomerPaymentStatus,
+  getCustomerTransactionReference,
 } from '../customerPaymentHistory.mjs';
 import { BackButton } from '../components/BackButton';
 import { goBackOrNavigate } from '../navigation.mjs';
@@ -181,7 +183,9 @@ export function ClientTransactionsScreen({ navigation }) {
               {selectedPayment && (
                 <>
                   <PaymentRow label="Référence du paiement" value={getCustomerPaymentReference(selectedPayment)} numberOfLines={2} />
+                  <PaymentRow label="Référence de transaction" value={getCustomerTransactionReference(selectedPayment)} numberOfLines={2} />
                   <PaymentRow label="Référence de commande" value={getOrderReference(selectedPayment)} />
+                  {!!selectedPayment.refundReference && <PaymentRow label="Référence du remboursement" value={getCustomerRefundReference(selectedPayment)} numberOfLines={2} />}
                   <PaymentRow label="Date" value={paymentDate(selectedPayment)} />
                   <PaymentRow label="Moyen de paiement" value={paymentMethod(selectedPayment)} />
                   <PaymentRow label="Statut du paiement" value={getCustomerPaymentStatus(selectedPayment)} />

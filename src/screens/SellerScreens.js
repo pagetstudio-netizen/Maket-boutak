@@ -11,6 +11,7 @@ import { Btn, confirmAction, EmptyStateIllustration, SelectField } from '../ui';
 import { SellerNotice, SellerPage } from './SellerShared';
 import { getShopProducts } from '../sellerShops.mjs';
 import { isSponsoredCampaignActive } from '../sponsoredShops.mjs';
+import { getPaymentReference } from '../orderReferences.mjs';
 
 export { SellerShop } from './SellerShopScreen';
 export { SellerProducts, SellerProductForm } from './SellerProductScreens';
@@ -255,7 +256,7 @@ export function SellerKyc({ navigation, route }) {
               accessibilityState={{ checked: consent }}
             >
               <View style={[k.checkbox, consent && k.checkboxChecked]}>{consent && <Ionicons name="checkmark" size={16} color={colors.white} />}</View>
-              <Text style={k.consentText}>J’autorise TEKO à utiliser ces informations et justificatifs pour vérifier mon identité et détecter les doublons.</Text>
+              <Text style={k.consentText}>J’autorise TEKO à utiliser ces informations et justificatifs pour vérifier mon identité.</Text>
             </Pressable>
             {!!error && <Text style={k.formError}>{error}</Text>}
             <Pressable onPress={submit} disabled={submitting} style={[k.primaryButton, submitting && k.buttonDisabled]} accessibilityRole="button">
@@ -486,7 +487,7 @@ export function SellerCert({ navigation }) {
           )}
           {!loadingSubscriptions && subscriptionState.pending && (
             <SellerNotice title="En attente de paiement" tone="warning">
-              L’abonnement est enregistré sous la référence {subscriptionState.pending.payment_reference}. Le paiement par opérateur sera connecté ultérieurement; aucun badge n’est activé avant confirmation.
+              L’abonnement est enregistré sous la référence {getPaymentReference(subscriptionState.pending)}. Le paiement par opérateur sera connecté ultérieurement; aucun badge n’est activé avant confirmation.
             </SellerNotice>
           )}
           {!loadingSubscriptions && !subscriptionState.pending && (
@@ -532,7 +533,7 @@ export function SellerCert({ navigation }) {
                   <View style={{ flex: 1, gap: 3 }}>
                     <Text style={{ color: colors.forest, fontWeight: '800' }}>{statusLabel(subscription.status)}</Text>
                     <Text style={{ color: colors.muted, fontSize: 11 }}>
-                      {subscription.payment_reference} · {fcfa(subscription.amount_xof)} · {formatDate(subscription.created_at)}
+                      {getPaymentReference(subscription)} · {fcfa(subscription.amount_xof)} · {formatDate(subscription.created_at)}
                     </Text>
                     {subscription.starts_at && subscription.expires_at && (
                       <Text style={{ color: colors.muted, fontSize: 11 }}>

@@ -28,7 +28,7 @@ npm start
 
 For Plesk, set the Node.js application root to this `server` directory, the document root to its `public` subdirectory, and the startup file to `teko-api-server.js`. If deploying the full repository, the application root is `<repository>/server`; do not use the Expo repository root. Plesk supplies the listening `PORT`. The schema migration is additive and can be re-run; it does not drop application data.
 
-The current migration creates certification subscription history, push-token storage, and reminder records. Run `npm run migrate` before starting the new API code.
+The schema migration creates certification subscription history, push-token storage, and reminder records. Version 6 adds persistent, unique TEKO-CMD, TEKO-TXN, TEKO-PAY, and TEKO-REF references; it backfills existing order and certification-payment references without changing internal order IDs. Run `npm run migrate` before starting the updated API code so the new fields and reference counters exist.
 
 Add a Plesk scheduled task that runs this command once per day from the API application root:
 

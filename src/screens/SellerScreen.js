@@ -33,9 +33,9 @@ export default function SellerScreen({ navigation }) {
   const todaySales = getSellerDailySales(sellerOrders);
   const shopReference = String(shop?.reference || shop?.id || '');
   const onboardingSteps = [
-    { label: 'Vérifier votre identité', done: hasVerifiedKyc, route: 'SellerKyc', icon: 'shield-checkmark-outline' },
-    { label: 'Créer votre boutique', done: Boolean(shop), route: 'SellerShop', icon: 'storefront-outline' },
-    { label: 'Ajouter un premier produit', done: mine.length > 0, route: 'SellerProducts', icon: 'cube-outline' },
+    { label: 'Vérifier votre identité', done: hasVerifiedKyc },
+    { label: 'Créer votre boutique', done: Boolean(shop) },
+    { label: 'Ajouter un premier produit', done: mine.length > 0 },
   ];
   const completedSteps = onboardingSteps.filter((step) => step.done).length;
   const showOnboarding = completedSteps < onboardingSteps.length;
@@ -171,23 +171,21 @@ export default function SellerScreen({ navigation }) {
             <View style={[s.progressFill, { width: `${(completedSteps / onboardingSteps.length) * 100}%` }]} />
           </View>
           <View style={s.onboardingList}>
-            {onboardingSteps.map((step) => (
-              <Pressable
+            {onboardingSteps.map((step, index) => (
+              <View
                 key={step.label}
                 style={s.onboardingRow}
-                onPress={() => {
-                  if (step.route === 'SellerProducts' && !shop) navigation.navigate('SellerShop');
-                  else navigation.navigate(step.route);
-                }}
-                accessibilityRole="button"
-                accessibilityState={{ checked: step.done }}
+                accessibilityLabel={`Étape ${index + 1} : ${step.label}. ${step.done ? 'Terminée' : 'À faire'}.`}
               >
-                <View style={[s.stepCheck, step.done && s.stepCheckDone]}>
-                  <Ionicons name={step.done ? 'checkmark' : step.icon} size={16} color={step.done ? colors.black : colors.forest} />
+                <View style={[s.stepNumber, step.done && s.stepNumberDone]}>
+                  <Text style={[s.stepNumberText, step.done && s.stepNumberTextDone]}>{index + 1}</Text>
                 </View>
                 <Text style={[s.stepLabel, step.done && s.stepLabelDone]}>{step.label}</Text>
-                <Ionicons name="chevron-forward" size={18} color={colors.muted} />
-              </Pressable>
+                <View style={s.stepStatus}>
+                  <Ionicons name={step.done ? 'checkmark-circle' : 'ellipse-outline'} size={15} color={step.done ? '#188B62' : colors.muted} />
+                  <Text style={[s.stepStatusText, step.done && s.stepStatusTextDone]}>{step.done ? 'Terminé' : 'À faire'}</Text>
+                </View>
+              </View>
             ))}
           </View>
         </View>
@@ -280,10 +278,15 @@ const s = StyleSheet.create({
   progressFill: { height: '100%', borderRadius: 6, backgroundColor: colors.green },
   onboardingList: { gap: 2 },
   onboardingRow: { minHeight: 47, flexDirection: 'row', alignItems: 'center', gap: 10, borderBottomWidth: 1, borderBottomColor: '#EEF1EF' },
-  stepCheck: { width: 25, height: 25, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: '#AAB8B0', borderRadius: 13, backgroundColor: colors.white },
-  stepCheckDone: { borderColor: colors.green, backgroundColor: colors.green },
+  stepNumber: { width: 27, height: 27, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#AAB8B0', borderRadius: 14, backgroundColor: colors.white },
+  stepNumberDone: { borderColor: colors.green, backgroundColor: colors.green },
+  stepNumberText: { color: colors.forest, fontSize: 12, fontWeight: '900' },
+  stepNumberTextDone: { color: colors.black },
   stepLabel: { flex: 1, color: colors.forest, fontSize: 12, fontWeight: '700' },
   stepLabelDone: { color: colors.muted, textDecorationLine: 'line-through' },
+  stepStatus: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  stepStatusText: { color: colors.muted, fontSize: 9, fontWeight: '700' },
+  stepStatusTextDone: { color: '#188B62' },
   sectionTitle: { color: colors.black, fontSize: 17, fontWeight: '900', letterSpacing: -0.2 },
   statsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 13 },
   statCard: { width: '48%', minHeight: 108, justifyContent: 'space-between', padding: 12, borderRadius: 14, backgroundColor: colors.white, borderWidth: 1, borderColor: '#E7E7E7', shadowColor: colors.black, shadowOpacity: 0.075, shadowRadius: 5, shadowOffset: { width: 0, height: 2 }, elevation: 2 },

@@ -10,7 +10,7 @@ import { getTrackingSession } from '../trackingApi';
 import { getReadableAddressLabel } from '../locationDisplay.mjs';
 import { getCustomerPaymentStatus } from '../customerPaymentHistory.mjs';
 import { getOrderStatusProgress } from '../orderLifecycle.mjs';
-import { getOrderReference } from '../orderReferences.mjs';
+import { getOrderReference, getRefundReference } from '../orderReferences.mjs';
 
 const steps = [
   'Commande reçue',
@@ -36,7 +36,7 @@ function statusPresentation(status, order = null) {
   if (value.includes('annul')) {
     const reason = order?.cancellationReason ? `Motif : ${order.cancellationReason}` : 'Aucun motif communiqué.';
     const refund = order?.refundStatus === 'manual_pending'
-      ? 'Le remboursement doit être traité manuellement par TEKO.'
+      ? `Le remboursement doit être traité manuellement par TEKO. Référence : ${getRefundReference(order)}.`
       : order?.refundStatus === 'not_required'
         ? 'Aucun remboursement n’est dû pour un paiement à la livraison non encaissé.'
         : 'Le paiement reste à vérifier par TEKO.';

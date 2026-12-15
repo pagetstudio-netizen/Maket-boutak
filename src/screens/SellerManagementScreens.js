@@ -306,6 +306,22 @@ export function SellerShopDetailsScreen({ navigation }) {
             </View>
           </View>
           <SellerSectionTitle>Localisations</SellerSectionTitle>
+          {(shop.locations || []).length > 0 ? (shop.locations || []).map((location) => (
+            <View key={location.id} style={s.locationCard}>
+              <View style={s.actionIcon}>
+                <Ionicons name={location.coordinates ? 'navigate' : 'location-outline'} size={20} color={colors.forest} />
+              </View>
+              <View style={{ flex: 1, gap: 3 }}>
+                <Text style={s.actionTitle}>{location.label || location.place}</Text>
+                <Text style={s.actionSub}>{location.place}{location.label ? ` · ${location.placeType}` : ''}, région {location.region}</Text>
+                {!!location.address && <Text style={s.actionSub}>{location.address}</Text>}
+              </View>
+            </View>
+          )) : (
+            <SellerNotice title="Aucune localisation enregistrée">
+              Ajoutez les lieux de vente de votre boutique pour qu’ils apparaissent ici.
+            </SellerNotice>
+          )}
           <Pressable style={s.actionCard} onPress={() => navigation.navigate('SellerLocations')} accessibilityRole="button">
             <View style={s.actionIcon}><Ionicons name="location-outline" size={22} color={colors.forest} /></View>
             <View style={{ flex: 1, gap: 3 }}>
@@ -314,6 +330,7 @@ export function SellerShopDetailsScreen({ navigation }) {
             </View>
             <Ionicons name="chevron-forward" size={19} color={colors.muted} />
           </Pressable>
+          <Btn light tone="blue" t="Demander la certification" icon="ribbon-outline" onPress={() => navigation.navigate('Certification')} />
 
           <SellerSectionTitle>Réseaux sociaux</SellerSectionTitle>
           {socialFields.map(([key, label, placeholder]) => (
@@ -497,6 +514,12 @@ export function SellerLocationsScreen({ navigation }) {
           ))}
         </>
       )}
+      {!((shop.locations || []).length) && (
+        <SellerNotice title="Aucune localisation enregistrée">
+          Ajoutez votre premier lieu de vente. Les localisations enregistrées apparaîtront ici.
+        </SellerNotice>
+      )}
+      <Btn light tone="blue" t="Demander la certification" icon="ribbon-outline" onPress={() => navigation.navigate('Certification')} />
       <SellerSectionTitle>{editingId ? 'Modifier un lieu' : 'Ajouter un lieu'}</SellerSectionTitle>
       <SelectField
         label="Région *"

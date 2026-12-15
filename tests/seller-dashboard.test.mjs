@@ -63,13 +63,17 @@ test('onboarding starts with identity verification, shop creation, and the first
     [...onboarding.matchAll(/label: '([^']+)'/g)].map((match) => match[1]),
     ['Vérifier votre identité', 'Créer votre boutique', 'Ajouter un premier produit'],
   );
-  assert.match(onboarding, /route: 'SellerKyc'/);
-  assert.match(onboarding, /route: 'SellerShop'/);
-  assert.match(onboarding, /route: 'SellerProducts'/);
   assert.doesNotMatch(onboarding, /localisation|code de réduction/i);
   assert.equal((onboarding.match(/\{ label:/g) || []).length, 3);
   assert.doesNotMatch(dashboard, /Ajouter une localisation|Créer un code de réduction/);
   assert.match(sellerManagement, /Gérer les lieux de la boutique/);
+  assert.match(dashboard, /onboardingSteps\.map\(\(step, index\)/);
+  assert.match(dashboard, /Étape \$\{index \+ 1\}/);
+  assert.match(dashboard, /stepStatusText/);
+  assert.doesNotMatch(dashboard, /onPress=\{\(\) => \{\s*if \(step\.route/);
+  assert.match(sellerManagement, /shop\.locations \|\| \[\]\)\.map\(\(location\)/);
+  assert.match(sellerManagement, /Demander la certification/);
+  assert.match(sellerManagement, /navigation\.navigate\('Certification'\)/);
   assert.match(read('../src/screens/SellerCodesScreen.js'), /code de réduction/);
   assert.match(dashboard, /completedSteps < onboardingSteps\.length/);
 });
@@ -87,8 +91,10 @@ test('seller dashboard omits the two shop-status cards', () => {
   assert.match(dashboard, /completedSteps < onboardingSteps\.length/);
 });
 
-test('completed shop setup steps use a black checkmark on the green circle', () => {
-  assert.match(dashboard, /name=\{step\.done \? 'checkmark' : step\.icon\} size=\{16\} color=\{step\.done \? colors\.black : colors\.forest\}/);
+test('seller dashboard presents three numbered non-selectable steps with completion status', () => {
+  assert.match(dashboard, /stepNumberText/);
+  assert.match(dashboard, /stepStatusText/);
+  assert.doesNotMatch(dashboard, /<Pressable[\s\S]*?onPress=\{\(\) => \{\s*if \(step\.route/);
 });
 
 test('seller header can select or add stores and opens vendor support', () => {

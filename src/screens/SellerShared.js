@@ -10,6 +10,7 @@ const drawerLinks = [
   ['receipt-outline', 'Commandes', 'SellerTransactions'],
   ['wallet-outline', 'Historique des transactions', 'SellerWallet'],
   ['storefront-outline', 'Ma boutique', 'SellerShop'],
+  ['location-outline', 'Localisations', 'SellerLocations'],
   ['cube-outline', 'Mes produits', 'SellerProducts'],
   ['stats-chart-outline', 'Statistiques', 'SellerAnalytics'],
   ['pricetag-outline', 'Codes de réduction', 'SellerCodes'],
@@ -24,9 +25,9 @@ const drawerLinks = [
 ];
 
 const drawerSections = [
-  { title: 'GESTION', links: drawerLinks.slice(0, 5) },
-  { title: 'OUTILS', links: drawerLinks.slice(5, 10) },
-  { title: 'AUTRES', links: drawerLinks.slice(10) },
+  { title: 'GESTION', links: drawerLinks.slice(0, 6) },
+  { title: 'OUTILS', links: drawerLinks.slice(6, 11) },
+  { title: 'AUTRES', links: drawerLinks.slice(11) },
 ];
 
 const nativeHeaderRoutes = new Set([

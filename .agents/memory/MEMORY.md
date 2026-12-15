@@ -29,6 +29,6 @@
 - [Home product cap and Market link](home-product-catalog.md) — show at most 35 unique product cards on Home and link to Market for the full catalog.
 - [Notification delivery](notification-delivery.md) — show persisted account notifications from the API; keep local device alerts distinct from cross-device push.
 - [Startup splash loading](startup-splash-loading.md) — progress should reflect image preloading and finish before the app opens, not run as a timer-only animation.
-- [Customer payment history](customer-payment-history.md) — show only the signed-in customer’s order payments, with TekoMarket-prefixed references and shareable transaction details.
-- [Order and transaction references](order-transaction-references.md) — display TKOE order and TKT transaction references without year segments; preserve internal IDs.
+- [Customer payment history](customer-payment-history.md) — show signed-in customer payments with the stored TEKO-PAY, TEKO-TXN, TEKO-CMD, and TEKO-REF references.
+- [Order and transaction references](order-transaction-references.md) — persist unique TEKO-CMD, TEKO-TXN, TEKO-PAY, and TEKO-REF references consistently across the app.
 - [Supabase direct PostgreSQL backend](supabase-direct-postgres.md) — use a Plesk Node API and server-only database URL; do not use Supabase Auth or local-only persistence.

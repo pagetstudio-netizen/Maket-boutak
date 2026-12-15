@@ -134,7 +134,7 @@ test('certification reminders use server push and revoke the badge at expiry', a
   assert.match(server, /route === '\/v1\/me\/push-token'/);
   assert.match(server, /route === '\/v1\/seller\/certification-subscriptions'/);
   assert.match(readme, /npm run certification:reminders/);
-  assert.match(migration, /MIGRATION_VERSION = 5/);
+  assert.match(migration, /MIGRATION_VERSION = 6/);
 });
 
 test('reminder job persists an in-app notification when no push device is registered', async () => {
@@ -213,8 +213,10 @@ test('seller menus preserve existing shop navigation', async () => {
     readFile(new URL('../src/screens/SellerFinanceScreens.js', import.meta.url), 'utf8'),
     readFile(new URL('../src/screens/InfoScreens.js', import.meta.url), 'utf8'),
   ]);
-  assert.doesNotMatch(shared, /'Localisations'|'Tous les outils'/);
+  assert.match(shared, /'Localisations', 'SellerLocations'/);
+  assert.doesNotMatch(shared, /'Tous les outils'/);
   assert.doesNotMatch(finance, /Localisations de la boutique/);
   assert.doesNotMatch(settings, /Tous les outils vendeur/);
   assert.match(shared, /'Paramètres', 'Settings'/);
+  assert.match(finance, /\['Localisations', 'location-outline', 'SellerLocations'\]/);
 });

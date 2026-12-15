@@ -10,7 +10,7 @@ import { Btn, confirmAction, EmptyStateIllustration, Img, SelectField } from '..
 import { canConfirmReceipt, getBuyerIdentity } from '../productReviews.mjs';
 import { hasBuyerConfirmedReceipt, isVerifiedPayment } from '../sellerLedger.mjs';
 import { getCustomerPaymentStatus } from '../customerPaymentHistory.mjs';
-import { getOrderReference } from '../orderReferences.mjs';
+import { getOrderReference, getPaymentReference, getRefundReference, getTransactionReference } from '../orderReferences.mjs';
 import { useClientTabScroll } from '../clientTabScroll';
 
 const filters = ['Toutes', 'En cours', 'Livrées'];
@@ -70,6 +70,12 @@ function OrderCard({ order, buyerId, onTrack, onReport, onConfirmReceipt }) {
         <Ionicons name="card-outline" size={14} color={colors.muted} />
         <Text style={s.paymentStateText}>Paiement : {getCustomerPaymentStatus(order)}</Text>
       </View>
+      <View style={s.paymentState}>
+        <Ionicons name="receipt-outline" size={14} color={colors.muted} />
+        <Text style={s.paymentStateText} numberOfLines={1}>
+          {getTransactionReference(order)} · {getPaymentReference(order)}
+        </Text>
+      </View>
 
       {previewItems.map((item, index) => (
         <View key={`${order.id}-${item.p?.id || item.p?.name || index}`} style={s.productRow}>
@@ -108,7 +114,7 @@ function OrderCard({ order, buyerId, onTrack, onReport, onConfirmReceipt }) {
           <Text style={s.cancellationTitle}>Le vendeur a annulé votre commande.</Text>
           <Text style={s.cancellationText}>Motif : {order.cancellationReason || 'Aucun motif n’a été renseigné.'}</Text>
           {order.refundStatus === 'manual_pending' ? (
-            <Text style={s.cancellationText}>Le remboursement doit être traité manuellement par TEKO sur le numéro utilisé pour le paiement. Il n’a pas été exécuté automatiquement.</Text>
+            <Text style={s.cancellationText}>Le remboursement doit être traité manuellement par TEKO sur le numéro utilisé pour le paiement. Référence : {getRefundReference(order)}. Il n’a pas été exécuté automatiquement.</Text>
           ) : order.refundStatus === 'not_required' ? (
             <Text style={s.cancellationText}>Aucun remboursement n’est dû pour un paiement à la livraison qui n’a pas été encaissé.</Text>
           ) : (
@@ -202,6 +208,9 @@ export function OrdersScreen({ navigation }) {
       const matchesSearch = !term || [
         order.id,
         getOrderReference(order),
+        getTransactionReference(order),
+        getPaymentReference(order),
+        order.refundReference && getRefundReference(order),
         order.status,
         order.address,
         ...items.map(({ p }) => p?.name),

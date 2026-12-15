@@ -6,13 +6,22 @@ import {
   getCustomerPaymentAmount,
   getCustomerPaymentEntries,
   getCustomerPaymentReference,
+  getCustomerRefundReference,
   getCustomerPaymentStatus,
+  getCustomerTransactionReference,
 } from '../src/customerPaymentHistory.mjs';
 
-test('payment references use TKT and omit year-based segments', () => {
-  assert.equal(getCustomerPaymentReference({ id: 'TK1007' }), 'TKT-1007');
-  assert.equal(getCustomerPaymentReference({ paymentReference: 'TekoMarket-TKabc' }), 'TKT-ABC');
-  assert.equal(getCustomerPaymentReference({ paymentReference: 'TKT-2026-P9D2' }), 'TKT-P9D2');
+test('payment history exposes stable TEKO payment, transaction, and refund references', () => {
+  const order = {
+    id: 'internal-order-id',
+    createdAt: '2026-12-15T10:00:00.000Z',
+    paymentReference: 'TEKO-PAY-20261215-C5M82',
+    transactionReference: 'TEKO-TXN-20261215-B7K91',
+    refundReference: 'TEKO-REF-20261215-D3P61',
+  };
+  assert.equal(getCustomerPaymentReference(order), 'TEKO-PAY-20261215-C5M82');
+  assert.equal(getCustomerTransactionReference(order), 'TEKO-TXN-20261215-B7K91');
+  assert.equal(getCustomerRefundReference(order), 'TEKO-REF-20261215-D3P61');
 });
 
 test('customer payment statuses distinguish pending, paid, verify, failed and refunded', () => {
@@ -36,8 +45,15 @@ test('payment history includes only the signed-in buyer and sorts newest first',
 });
 
 test('payment search matches references and amount uses the full order total', () => {
-  const order = { id: 'TK1007', total: 2530, paymentStatus: 'pending', pay: 'mixx' };
-  assert.equal(customerPaymentMatches(order, 'Tout', 'tkt-1007'), true);
+  const order = {
+    id: 'internal-order-id',
+    total: 2530,
+    paymentStatus: 'pending',
+    pay: 'mixx',
+    paymentReference: 'TEKO-PAY-20261215-C5M82',
+    transactionReference: 'TEKO-TXN-20261215-B7K91',
+  };
+  assert.equal(customerPaymentMatches(order, 'Tout', 'teko-txn-20261215-b7k91'), true);
   assert.equal(customerPaymentMatches(order, 'En attente', ''), true);
   assert.equal(customerPaymentMatches(order, 'Payé', ''), false);
   assert.equal(getCustomerPaymentAmount(order), 2530);
@@ -60,5 +76,6 @@ test('client account links to a registered payment history screen', async () => 
   assert.match(screen, /Montant total/);
   assert.match(screen, /Copier la référence/);
   assert.match(cart, /tekoApi\('\/v1\/orders'/);
-  assert.match(api, /TekoMarket-\$\{id\}/);
+  assert.match(api, /paymentReference: row\.payment_reference/);
+  assert.match(api, /paymentReference: result\.rows\[0\]\.payment_reference/);
 });

@@ -9,6 +9,7 @@ const {
 } = require('node:crypto');
 const { promisify } = require('node:util');
 const { createDatabasePool } = require('./teko-api-db');
+const { nextTekoReference } = require('./teko-reference-codes');
 const {
   documentNumberFingerprint,
   parseKycFiles,
@@ -295,7 +296,10 @@ function asOrder(row, includePaymentPhone) {
     paymentStatus: row.payment_status,
     refundStatus: row.refund_status,
     pay: row.payment_method,
+    orderReference: row.order_reference,
+    transactionReference: row.transaction_reference,
     paymentReference: row.payment_reference,
+    refundReference: row.refund_reference,
     subtotal: Number(row.subtotal),
     deliveryFee: Number(row.delivery_fee),
     protectionFee: Number(row.protection_fee),
@@ -1103,6 +1107,8 @@ async function handleRequest(req, res) {
     const protectionFee = Math.round(protectionBase * 0.03);
     const total = subtotal - discount + deliveryFee + protectionFee;
     const id = `TK${Date.now().toString(36).toUpperCase()}${randomBytes(3).toString('hex').toUpperCase()}`;
+    const createdAt = new Date();
+    let references;
     const paymentPhone = paymentMethod === 'cash' ? null : String(body.paymentPhone || '').trim().slice(0, 40);
     const coordinates = body.deliveryCoordinates || null;
     const latitude = Number(coordinates?.latitude);
@@ -1114,12 +1120,17 @@ async function handleRequest(req, res) {
     const orderPushRecipients = new Map();
     try {
       await client.query('BEGIN');
+      references = {
+        orderReference: await nextTekoReference(client, 'CMD', createdAt),
+        transactionReference: await nextTekoReference(client, 'TXN', createdAt),
+        paymentReference: await nextTekoReference(client, 'PAY', createdAt),
+      };
       await client.query(
         `INSERT INTO teko_orders
-          (id, buyer_id, status, payment_status, payment_method, payment_reference, payment_phone,
+          (id, order_reference, transaction_reference, buyer_id, status, payment_status, payment_method, payment_reference, payment_phone,
            subtotal, delivery_fee, protection_fee, discount, total, delivery_address, delivery_latitude, delivery_longitude, data)
-         VALUES ($1, $2, 'Commande reçue', 'pending', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14::jsonb)`,
-        [id, user.id, paymentMethod, `TekoMarket-${id}`, paymentPhone, subtotal, deliveryFee, protectionFee, discount, total, address, coordinates ? latitude : null, coordinates ? longitude : null, JSON.stringify({ deliveryRequired: !hasDigital || itemRows.some((product) => product.product_type !== 'digital'), promoCode: promoCode || null })],
+         VALUES ($1, $2, $3, $4, 'Commande reçue', 'pending', $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16::jsonb)`,
+        [id, references.orderReference, references.transactionReference, user.id, paymentMethod, references.paymentReference, paymentPhone, subtotal, deliveryFee, protectionFee, discount, total, address, coordinates ? latitude : null, coordinates ? longitude : null, JSON.stringify({ deliveryRequired: !hasDigital || itemRows.some((product) => product.product_type !== 'digital'), promoCode: promoCode || null })],
       );
       await client.query(
         `INSERT INTO teko_order_status_history (order_id, status, actor_user_id)
@@ -1164,11 +1175,12 @@ async function handleRequest(req, res) {
           [
             `notification-${randomUUID()}`,
             product.owner_id,
-            `Commande ${id}`,
+            `Commande ${references.orderReference} reçue. Paiement ${references.paymentReference}.`,
             JSON.stringify({
               type: 'seller_order_received',
               route: 'Vendeur',
               orderId: id,
+              ...references,
               status: 'Commande reçue',
               shopId: product.shop_id,
               icon: 'receipt-outline',
@@ -1188,8 +1200,8 @@ async function handleRequest(req, res) {
     for (const [sellerId, shopName] of orderPushRecipients) {
       dispatchPushNotification(sellerId, {
         title: 'Nouvelle commande',
-        body: `La commande ${id} concerne votre boutique ${shopName}.`,
-        data: { type: 'seller_order_received', route: 'Vendeur', orderId: id },
+        body: `La commande ${references.orderReference} concerne votre boutique ${shopName}. Paiement ${references.paymentReference}.`,
+        data: { type: 'seller_order_received', route: 'Vendeur', orderId: id, ...references },
       });
     }
     const created = await getOrderForUser(id, user);
@@ -1216,13 +1228,17 @@ async function handleRequest(req, res) {
       const client = await pool.connect();
       try {
         await client.query('BEGIN');
+        const refundReference = refundStatus === 'manual_pending'
+          ? order.refund_reference || await nextTekoReference(client, 'REF')
+          : order.refund_reference;
         const update = await client.query(
           `UPDATE teko_orders SET status = 'Annulée', cancellation_reason = $3, cancelled_by = 'seller',
-             cancelled_at = now(), refund_status = $4, payment_status = $5, updated_at = now()
+             cancelled_at = now(), refund_status = $4, payment_status = $5,
+             refund_reference = COALESCE(refund_reference, $7), updated_at = now()
            WHERE id = $1 AND status = $6
              AND EXISTS (SELECT 1 FROM teko_order_items WHERE order_id = $1 AND seller_id = $2)
            RETURNING id`,
-          [order.id, user.id, reason, refundStatus, paymentStatus, order.status],
+          [order.id, user.id, reason, refundStatus, paymentStatus, order.status, refundReference || null],
         );
         if (!update.rowCount) throw fail(409, 'ORDER_CHANGED', 'The order changed. Reload it before trying again.');
         await client.query(
@@ -1243,11 +1259,15 @@ async function handleRequest(req, res) {
           [
             `notification-${randomUUID()}`,
             order.buyer_id,
-            reason,
+            `Commande ${order.order_reference} annulée. Motif : ${reason}${refundReference ? ` Remboursement ${refundReference} à traiter manuellement.` : ''}`,
             JSON.stringify({
               type: 'order_status_updated',
               route: 'Notifications',
               orderId: order.id,
+              orderReference: order.order_reference,
+              transactionReference: order.transaction_reference,
+              paymentReference: order.payment_reference,
+              refundReference: refundReference || null,
               status: 'Annulée',
               cancellationReason: reason,
             }),
@@ -1286,11 +1306,14 @@ async function handleRequest(req, res) {
           [
             `notification-${randomUUID()}`,
             order.buyer_id,
-            requested,
+            `${order.order_reference} · ${requested}`,
             JSON.stringify({
               type: 'order_status_updated',
               route: 'Notifications',
               orderId: order.id,
+              orderReference: order.order_reference,
+              transactionReference: order.transaction_reference,
+              paymentReference: order.payment_reference,
               status: requested,
               icon: 'receipt-outline',
             }),
@@ -1304,19 +1327,23 @@ async function handleRequest(req, res) {
         client.release();
       }
     }
+    const updated = await getOrderForUser(order.id, user);
     dispatchPushNotification(order.buyer_id, {
       title: isCancel ? 'Commande annulée' : 'Mise à jour de commande',
       body: isCancel
-        ? `La commande ${order.id} a été annulée. Motif : ${String(body.reason || '').trim()}.`
-        : `La commande ${order.id} est maintenant au statut « ${requested} ».`,
+        ? `La commande ${updated.order_reference} a été annulée. Motif : ${String(body.reason || '').trim()}.${updated.refund_reference ? ` Remboursement ${updated.refund_reference} en attente.` : ''}`
+        : `La commande ${updated.order_reference} est maintenant au statut « ${requested} ».`,
       data: {
         type: 'order_status_updated',
         route: 'Notifications',
         orderId: order.id,
+        orderReference: updated.order_reference,
+        transactionReference: updated.transaction_reference,
+        paymentReference: updated.payment_reference,
+        refundReference: updated.refund_reference || null,
         status: isCancel ? 'Annulée' : requested,
       },
     });
-    const updated = await getOrderForUser(order.id, user);
     return sendJson(res, 200, { order: asOrder(updated, false) });
   }
 
@@ -1332,7 +1359,7 @@ async function handleRequest(req, res) {
         `UPDATE teko_orders
             SET received_confirmed_at = now(), updated_at = now(), data = jsonb_set(data, '{sellerFundsStatus}', '"available_for_manual_payout"', true)
           WHERE id = $1 AND buyer_id = $2 AND status = 'Livrée' AND payment_status = 'paid' AND received_confirmed_at IS NULL
-          RETURNING id, buyer_id, received_confirmed_at`,
+          RETURNING id, buyer_id, received_confirmed_at, order_reference, transaction_reference, payment_reference`,
         [receiptMatch[1], user.id],
       );
       if (!result.rowCount) throw fail(409, 'RECEIPT_NOT_ALLOWED', 'Only the buyer can confirm receipt after delivery and verified payment.');
@@ -1344,11 +1371,14 @@ async function handleRequest(req, res) {
       );
       for (const seller of sellers.rows) {
         const title = 'Réception confirmée';
-        const message = `Le client a confirmé la réception de la commande ${result.rows[0].id}.`;
+        const message = `Le client a confirmé la commande ${result.rows[0].order_reference} (transaction ${result.rows[0].transaction_reference}).`;
         const data = {
           type: 'buyer_confirmed_receipt',
           route: 'Vendeur',
           orderId: result.rows[0].id,
+          orderReference: result.rows[0].order_reference,
+          transactionReference: result.rows[0].transaction_reference,
+          paymentReference: result.rows[0].payment_reference,
           shopId: seller.shop_id,
           icon: 'checkmark-circle-outline',
         };
@@ -1370,12 +1400,12 @@ async function handleRequest(req, res) {
            VALUES ($1, $2, 'reward', 75, 0, 'available', $3::jsonb)
            ON CONFLICT DO NOTHING
            RETURNING id`,
-          [`referral-reward-${user.id}`, referrerId, JSON.stringify({ referredUserId: user.id, referredUserName: referral.rows[0].full_name, orderId: result.rows[0].id })],
+          [`referral-reward-${user.id}`, referrerId, JSON.stringify({ referredUserId: user.id, referredUserName: referral.rows[0].full_name, orderId: result.rows[0].id, orderReference: result.rows[0].order_reference })],
         );
         if (reward.rowCount) {
           const title = 'Récompense de parrainage';
           const message = 'Votre ami a confirmé la réception de sa première commande.';
-          const data = { type: 'referral_reward', route: 'Notifications', orderId: result.rows[0].id, coins: 75 };
+          const data = { type: 'referral_reward', route: 'Notifications', orderId: result.rows[0].id, orderReference: result.rows[0].order_reference, transactionReference: result.rows[0].transaction_reference, coins: 75 };
           await client.query(
             `INSERT INTO teko_notifications (id, user_id, category, title, body, data)
              VALUES ($1, $2, 'referrals', $3, $4, $5::jsonb)`,
@@ -1504,17 +1534,27 @@ async function handleRequest(req, res) {
     let paymentPush = null;
     try {
       await client.query('BEGIN');
-      const current = await client.query('SELECT id, payment_status, buyer_id FROM teko_orders WHERE id = $1 FOR UPDATE', [paymentAdminMatch[1]]);
+      const current = await client.query(
+        `SELECT id, payment_status, buyer_id, order_reference, transaction_reference, payment_reference,
+                refund_reference, created_at
+           FROM teko_orders WHERE id = $1 FOR UPDATE`,
+        [paymentAdminMatch[1]],
+      );
       if (!current.rowCount) throw fail(404, 'ORDER_NOT_FOUND', 'Order not found.');
       if (nextStatus === 'refunded' && current.rows[0].payment_status !== 'paid') {
         throw fail(409, 'REFUND_NOT_ALLOWED', 'Only a verified payment can be marked as refunded.');
       }
+      const refundReference = nextStatus === 'refunded'
+        ? current.rows[0].refund_reference || await nextTekoReference(client, 'REF')
+        : current.rows[0].refund_reference;
       const result = await client.query(
         `UPDATE teko_orders SET payment_status = $2,
             refund_status = CASE WHEN $2 = 'refunded' THEN 'completed' ELSE refund_status END,
+            refund_reference = COALESCE(refund_reference, $3),
             updated_at = now()
-          WHERE id = $1 RETURNING id, payment_status, buyer_id`,
-        [paymentAdminMatch[1], nextStatus],
+          WHERE id = $1
+          RETURNING id, payment_status, buyer_id, order_reference, transaction_reference, payment_reference, refund_reference`,
+        [paymentAdminMatch[1], nextStatus, nextStatus === 'refunded' ? refundReference : null],
       );
       await client.query(
         `INSERT INTO teko_payment_events (id, order_id, actor_user_id, event_type, previous_status, next_status, note)
@@ -1523,14 +1563,18 @@ async function handleRequest(req, res) {
       );
       const paymentTitle = 'État du paiement mis à jour';
       const paymentBody = nextStatus === 'paid'
-        ? `Le paiement de la commande ${paymentAdminMatch[1]} a été confirmé.`
+        ? `Paiement ${result.rows[0].payment_reference} confirmé pour la commande ${result.rows[0].order_reference} (transaction ${result.rows[0].transaction_reference}).`
         : nextStatus === 'refunded'
-          ? `Le remboursement de la commande ${paymentAdminMatch[1]} a été enregistré.`
-          : `Le paiement de la commande ${paymentAdminMatch[1]} n’a pas été confirmé.`;
+          ? `Remboursement ${result.rows[0].refund_reference} enregistré pour la commande ${result.rows[0].order_reference}.`
+          : `Paiement ${result.rows[0].payment_reference} non confirmé pour la commande ${result.rows[0].order_reference}.`;
       const paymentData = {
         type: 'buyer_payment_status',
         route: 'Notifications',
         orderId: paymentAdminMatch[1],
+        orderReference: result.rows[0].order_reference,
+        transactionReference: result.rows[0].transaction_reference,
+        paymentReference: result.rows[0].payment_reference,
+        refundReference: result.rows[0].refund_reference || null,
         paymentStatus: nextStatus,
         icon: 'card-outline',
       };
@@ -1542,7 +1586,15 @@ async function handleRequest(req, res) {
       paymentPush = { userId: current.rows[0].buyer_id, title: paymentTitle, body: paymentBody, data: paymentData };
       await client.query('COMMIT');
       if (paymentPush) dispatchPushNotification(paymentPush.userId, paymentPush);
-      return sendJson(res, 200, { ok: true, orderId: result.rows[0].id, paymentStatus: result.rows[0].payment_status });
+      return sendJson(res, 200, {
+        ok: true,
+        orderId: result.rows[0].id,
+        orderReference: result.rows[0].order_reference,
+        transactionReference: result.rows[0].transaction_reference,
+        paymentReference: result.rows[0].payment_reference,
+        refundReference: result.rows[0].refund_reference || null,
+        paymentStatus: result.rows[0].payment_status,
+      });
     } catch (error) {
       await client.query('ROLLBACK').catch(() => {});
       throw error;
@@ -2437,7 +2489,7 @@ async function handleRequest(req, res) {
       }
 
       const id = `certsub-${randomUUID()}`;
-      const paymentReference = `TKT${randomBytes(6).toString('hex').toUpperCase()}`;
+      const paymentReference = await nextTekoReference(client, 'PAY');
       const created = await client.query(
         `INSERT INTO teko_seller_certification_subscriptions
            (id, owner_id, shop_id, amount_xof, status, payment_status, payment_reference, data)

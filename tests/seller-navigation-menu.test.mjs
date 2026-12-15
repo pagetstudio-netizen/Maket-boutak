@@ -9,6 +9,7 @@ const expectedLinks = [
   ['receipt-outline', 'Commandes', 'SellerTransactions'],
   ['wallet-outline', 'Historique des transactions', 'SellerWallet'],
   ['storefront-outline', 'Ma boutique', 'SellerShop'],
+  ['location-outline', 'Localisations', 'SellerLocations'],
   ['cube-outline', 'Mes produits', 'SellerProducts'],
   ['stats-chart-outline', 'Statistiques', 'SellerAnalytics'],
   ['pricetag-outline', 'Codes de réduction', 'SellerCodes'],
@@ -27,6 +28,7 @@ test('seller menu preserves every navigation button and destination in the same 
   const links = [...menuDeclaration.matchAll(/\['([^']+)', '([^']+)', '([^']+)'\]/g)]
     .map((match) => [match[1], match[2], match[3]]);
   assert.deepEqual(links, expectedLinks);
+  assert.match(source, /'Localisations', 'SellerLocations'/);
   assert.match(source, /if \(route === 'Tarifs'\) \{\s*Linking\.openURL\('https:\/\/myteko\.me\/tarifs\.html'\)/);
   assert.match(source, /if \(route === 'Support'\) navigation\?\.navigate\(route, \{ topic: 'Vendeurs' \}\)/);
   assert.match(source, /else navigation\?\.navigate\(route\)/);
@@ -34,10 +36,10 @@ test('seller menu preserves every navigation button and destination in the same 
 
 test('seller menu groups existing links and keeps responsive drawer sizing and real icons', () => {
   assert.match(source, /const drawerSections = \[/);
-  assert.match(source, /drawerLinks\.slice\(0, 5\)/);
-  assert.match(source, /drawerLinks\.slice\(5, 10\)/);
-  assert.match(source, /drawerLinks\.slice\(10\)/);
-  assert.doesNotMatch(source, /'Localisations'|'Tous les outils'/);
+  assert.match(source, /drawerLinks\.slice\(0, 6\)/);
+  assert.match(source, /drawerLinks\.slice\(6, 11\)/);
+  assert.match(source, /drawerLinks\.slice\(11\)/);
+  assert.doesNotMatch(source, /'Tous les outils'/);
   assert.match(source, /Math\.min\(width \* 0\.72, 420\)/);
   assert.match(source, /import \{ Ionicons \} from '@expo\/vector-icons'/);
   assert.match(source, /source=\{require\('\.\.\/\.\.\/assets\/teko-logo\.png'\)\}/);
