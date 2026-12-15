@@ -134,7 +134,7 @@ export function NotificationsScreen({ navigation }) {
 }
 
 export function SettingsScreen({ navigation }) {
-  const { settings, updateSettings, user, logout } = useCart();
+  const { settings, updateSettings, registerPushDevice, user, logout } = useCart();
   const [permissionMessage, setPermissionMessage] = useState('');
   const [permissionNeedsSettings, setPermissionNeedsSettings] = useState(false);
   const [requestingPermission, setRequestingPermission] = useState(false);
@@ -143,7 +143,7 @@ export function SettingsScreen({ navigation }) {
     setPermissionMessage('');
     setPermissionNeedsSettings(false);
     if (!enabled) {
-      updateSettings({ [key]: false });
+      await updateSettings({ [key]: false });
       return;
     }
 
@@ -164,9 +164,17 @@ export function SettingsScreen({ navigation }) {
         return;
       }
 
-      updateSettings(key === 'promotions'
+      const saved = await updateSettings(key === 'promotions'
         ? { notifications: true, promotions: true }
         : { notifications: true });
+      if (saved === false) return;
+      if (Platform.OS === 'web') {
+        setPermissionMessage('Les notifications push à distance sont disponibles dans l’application mobile TEKO.');
+        return;
+      }
+      if (!(await registerPushDevice())) {
+        setPermissionMessage('L’autorisation est active, mais cet appareil n’a pas pu être enregistré pour recevoir les notifications push.');
+      }
     } catch {
       setPermissionMessage('Impossible de demander l’autorisation maintenant. Réessayez dans les réglages.');
       setPermissionNeedsSettings(Platform.OS !== 'web');

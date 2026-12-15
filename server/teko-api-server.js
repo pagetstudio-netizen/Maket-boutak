@@ -28,6 +28,19 @@ const scryptAsync = promisify(scrypt);
 const authAttempts = new Map();
 const pool = createDatabasePool();
 
+function dispatchPushNotification(userId, { title, body, data = {}, channelId = 'teko-notifications' } = {}) {
+  if (!userId || !title) return;
+  void sendPushToUser(pool, userId, { title, body, data, channelId })
+    .then((delivery) => {
+      if (delivery.errors?.length) {
+        console.warn(`Push notification had ${delivery.errors.length} rejected token(s).`);
+      }
+    })
+    .catch((error) => {
+      console.warn('Push notification request failed:', String(error.message || 'unknown error').slice(0, 200));
+    });
+}
+
 function sendJson(res, status, body) {
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
@@ -1098,6 +1111,7 @@ async function handleRequest(req, res) {
       throw fail(400, 'INVALID_DELIVERY_COORDINATES', 'Delivery coordinates are invalid.');
     }
     const client = await pool.connect();
+    const orderPushRecipients = new Map();
     try {
       await client.query('BEGIN');
       await client.query(
@@ -1147,8 +1161,21 @@ async function handleRequest(req, res) {
         await client.query(
           `INSERT INTO teko_notifications (id, user_id, category, title, body, data)
            VALUES ($1, $2, 'orders', 'Nouvelle commande', $3, $4::jsonb)`,
-          [`notification-${randomUUID()}`, product.owner_id, `Commande ${id}`, JSON.stringify({ orderId: id, status: 'Commande reçue' })],
+          [
+            `notification-${randomUUID()}`,
+            product.owner_id,
+            `Commande ${id}`,
+            JSON.stringify({
+              type: 'seller_order_received',
+              route: 'Vendeur',
+              orderId: id,
+              status: 'Commande reçue',
+              shopId: product.shop_id,
+              icon: 'receipt-outline',
+            }),
+          ],
         );
+        orderPushRecipients.set(product.owner_id, product.shop_name);
       }
       await client.query('DELETE FROM teko_cart_items WHERE user_id = $1', [user.id]);
       await client.query('COMMIT');
@@ -1157,6 +1184,13 @@ async function handleRequest(req, res) {
       throw error;
     } finally {
       client.release();
+    }
+    for (const [sellerId, shopName] of orderPushRecipients) {
+      dispatchPushNotification(sellerId, {
+        title: 'Nouvelle commande',
+        body: `La commande ${id} concerne votre boutique ${shopName}.`,
+        data: { type: 'seller_order_received', route: 'Vendeur', orderId: id },
+      });
     }
     const created = await getOrderForUser(id, user);
     return sendJson(res, 201, { order: asOrder(created, true) });
@@ -1206,7 +1240,18 @@ async function handleRequest(req, res) {
         await client.query(
           `INSERT INTO teko_notifications (id, user_id, category, title, body, data)
            VALUES ($1, $2, 'orders', 'Commande annulée', $3, $4::jsonb)`,
-          [`notification-${randomUUID()}`, order.buyer_id, reason, JSON.stringify({ orderId: order.id, status: 'Annulée', cancellationReason: reason })],
+          [
+            `notification-${randomUUID()}`,
+            order.buyer_id,
+            reason,
+            JSON.stringify({
+              type: 'order_status_updated',
+              route: 'Notifications',
+              orderId: order.id,
+              status: 'Annulée',
+              cancellationReason: reason,
+            }),
+          ],
         );
         await client.query('COMMIT');
       } catch (error) {
@@ -1238,7 +1283,18 @@ async function handleRequest(req, res) {
         await client.query(
           `INSERT INTO teko_notifications (id, user_id, category, title, body, data)
            VALUES ($1, $2, 'orders', 'Mise à jour de commande', $3, $4::jsonb)`,
-          [`notification-${randomUUID()}`, order.buyer_id, requested, JSON.stringify({ orderId: order.id, status: requested })],
+          [
+            `notification-${randomUUID()}`,
+            order.buyer_id,
+            requested,
+            JSON.stringify({
+              type: 'order_status_updated',
+              route: 'Notifications',
+              orderId: order.id,
+              status: requested,
+              icon: 'receipt-outline',
+            }),
+          ],
         );
         await client.query('COMMIT');
       } catch (error) {
@@ -1248,6 +1304,18 @@ async function handleRequest(req, res) {
         client.release();
       }
     }
+    dispatchPushNotification(order.buyer_id, {
+      title: isCancel ? 'Commande annulée' : 'Mise à jour de commande',
+      body: isCancel
+        ? `La commande ${order.id} a été annulée. Motif : ${String(body.reason || '').trim()}.`
+        : `La commande ${order.id} est maintenant au statut « ${requested} ».`,
+      data: {
+        type: 'order_status_updated',
+        route: 'Notifications',
+        orderId: order.id,
+        status: isCancel ? 'Annulée' : requested,
+      },
+    });
     const updated = await getOrderForUser(order.id, user);
     return sendJson(res, 200, { order: asOrder(updated, false) });
   }
@@ -1256,6 +1324,8 @@ async function handleRequest(req, res) {
   if (receiptMatch && req.method === 'POST') {
     ensureAuth(user);
     const client = await pool.connect();
+    const sellerPushRecipients = [];
+    let referralPush = null;
     try {
       await client.query('BEGIN');
       const result = await client.query(
@@ -1266,6 +1336,29 @@ async function handleRequest(req, res) {
         [receiptMatch[1], user.id],
       );
       if (!result.rowCount) throw fail(409, 'RECEIPT_NOT_ALLOWED', 'Only the buyer can confirm receipt after delivery and verified payment.');
+      const sellers = await client.query(
+        `SELECT DISTINCT seller_id, shop_id
+           FROM teko_order_items
+          WHERE order_id = $1`,
+        [result.rows[0].id],
+      );
+      for (const seller of sellers.rows) {
+        const title = 'Réception confirmée';
+        const message = `Le client a confirmé la réception de la commande ${result.rows[0].id}.`;
+        const data = {
+          type: 'buyer_confirmed_receipt',
+          route: 'Vendeur',
+          orderId: result.rows[0].id,
+          shopId: seller.shop_id,
+          icon: 'checkmark-circle-outline',
+        };
+        await client.query(
+          `INSERT INTO teko_notifications (id, user_id, category, title, body, data)
+           VALUES ($1, $2, 'orders', $3, $4, $5::jsonb)`,
+          [`notification-receipt-${result.rows[0].id}-${seller.seller_id}`, seller.seller_id, title, message, JSON.stringify(data)],
+        );
+        sellerPushRecipients.push({ userId: seller.seller_id, title, body: message, data });
+      }
       const referral = await client.query(
         `SELECT referred_by, full_name FROM teko_users WHERE id = $1`,
         [user.id],
@@ -1280,14 +1373,22 @@ async function handleRequest(req, res) {
           [`referral-reward-${user.id}`, referrerId, JSON.stringify({ referredUserId: user.id, referredUserName: referral.rows[0].full_name, orderId: result.rows[0].id })],
         );
         if (reward.rowCount) {
+          const title = 'Récompense de parrainage';
+          const message = 'Votre ami a confirmé la réception de sa première commande.';
+          const data = { type: 'referral_reward', route: 'Notifications', orderId: result.rows[0].id, coins: 75 };
           await client.query(
             `INSERT INTO teko_notifications (id, user_id, category, title, body, data)
-             VALUES ($1, $2, 'referrals', 'Récompense de parrainage', 'Votre ami a confirmé la réception de sa première commande.', $3::jsonb)`,
-            [`notification-${randomUUID()}`, referrerId, JSON.stringify({ orderId: result.rows[0].id, coins: 75 })],
+             VALUES ($1, $2, 'referrals', $3, $4, $5::jsonb)`,
+            [`notification-${randomUUID()}`, referrerId, title, message, JSON.stringify(data)],
           );
+          referralPush = { userId: referrerId, title, body: message, data };
         }
       }
       await client.query('COMMIT');
+      for (const notification of sellerPushRecipients) {
+        dispatchPushNotification(notification.userId, notification);
+      }
+      if (referralPush) dispatchPushNotification(referralPush.userId, referralPush);
       return sendJson(res, 200, { ok: true, orderId: result.rows[0].id });
     } catch (error) {
       await client.query('ROLLBACK').catch(() => {});
@@ -1400,6 +1501,7 @@ async function handleRequest(req, res) {
     const note = String(body.note || '').trim().slice(0, 500);
     if (nextStatus === 'refunded' && note.length < 3) throw fail(400, 'REFUND_NOTE_REQUIRED', 'Add a note for the manually processed refund.');
     const client = await pool.connect();
+    let paymentPush = null;
     try {
       await client.query('BEGIN');
       const current = await client.query('SELECT id, payment_status, buyer_id FROM teko_orders WHERE id = $1 FOR UPDATE', [paymentAdminMatch[1]]);
@@ -1419,12 +1521,27 @@ async function handleRequest(req, res) {
          VALUES ($1, $2, $3, $4, $5, $6, $7)`,
         [`payment-${randomUUID()}`, paymentAdminMatch[1], user.id, nextStatus === 'refunded' ? 'refund' : 'verification', current.rows[0].payment_status, nextStatus, note],
       );
+      const paymentTitle = 'État du paiement mis à jour';
+      const paymentBody = nextStatus === 'paid'
+        ? `Le paiement de la commande ${paymentAdminMatch[1]} a été confirmé.`
+        : nextStatus === 'refunded'
+          ? `Le remboursement de la commande ${paymentAdminMatch[1]} a été enregistré.`
+          : `Le paiement de la commande ${paymentAdminMatch[1]} n’a pas été confirmé.`;
+      const paymentData = {
+        type: 'buyer_payment_status',
+        route: 'Notifications',
+        orderId: paymentAdminMatch[1],
+        paymentStatus: nextStatus,
+        icon: 'card-outline',
+      };
       await client.query(
         `INSERT INTO teko_notifications (id, user_id, category, title, body, data)
-         VALUES ($1, $2, 'payments', 'État du paiement mis à jour', $3, $4::jsonb)`,
-        [`notification-${randomUUID()}`, current.rows[0].buyer_id, nextStatus, JSON.stringify({ orderId: paymentAdminMatch[1], paymentStatus: nextStatus })],
+         VALUES ($1, $2, 'payments', $3, $4, $5::jsonb)`,
+        [`notification-${randomUUID()}`, current.rows[0].buyer_id, paymentTitle, paymentBody, JSON.stringify(paymentData)],
       );
+      paymentPush = { userId: current.rows[0].buyer_id, title: paymentTitle, body: paymentBody, data: paymentData };
       await client.query('COMMIT');
+      if (paymentPush) dispatchPushNotification(paymentPush.userId, paymentPush);
       return sendJson(res, 200, { ok: true, orderId: result.rows[0].id, paymentStatus: result.rows[0].payment_status });
     } catch (error) {
       await client.query('ROLLBACK').catch(() => {});
@@ -1500,6 +1617,7 @@ async function handleRequest(req, res) {
     const reviewNote = String(body.reviewNote || '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 500);
     if (reviewNote.length < 5) throw fail(400, 'KYC_REVIEW_NOTE_REQUIRED', 'Add a review note of at least five characters.');
     const client = await pool.connect();
+    let kycPush = null;
     try {
       await client.query('BEGIN');
       const current = await client.query(
@@ -1541,10 +1659,28 @@ async function handleRequest(req, res) {
           current.rows[0].owner_id,
           nextStatus === 'approved' ? 'Vérification d’identité approuvée' : 'Vérification d’identité à corriger',
           reviewNote,
-          JSON.stringify({ submissionId: adminKycReviewMatch[1], status: nextStatus }),
+          JSON.stringify({
+            type: 'seller_kyc_reviewed',
+            route: 'SellerKyc',
+            submissionId: adminKycReviewMatch[1],
+            status: nextStatus,
+            icon: nextStatus === 'approved' ? 'shield-checkmark-outline' : 'alert-circle-outline',
+          }),
         ],
       );
+      kycPush = {
+        userId: current.rows[0].owner_id,
+        title: nextStatus === 'approved' ? 'Vérification d’identité approuvée' : 'Vérification d’identité à corriger',
+        body: reviewNote,
+        data: {
+          type: 'seller_kyc_reviewed',
+          route: 'SellerKyc',
+          submissionId: adminKycReviewMatch[1],
+          status: nextStatus,
+        },
+      };
       await client.query('COMMIT');
+      if (kycPush) dispatchPushNotification(kycPush.userId, kycPush);
       return sendJson(res, 200, { ok: true, submissionId: adminKycReviewMatch[1], status: nextStatus });
     } catch (error) {
       await client.query('ROLLBACK').catch(() => {});
@@ -1564,6 +1700,7 @@ async function handleRequest(req, res) {
     const note = String(body.reviewNote || '').trim().slice(0, 500);
     if (note.length < 5) throw fail(400, 'REVIEW_NOTE_REQUIRED', 'Record the administrator review note.');
     const client = await pool.connect();
+    let shopPush = null;
     try {
       await client.query('BEGIN');
       const shop = await client.query(
@@ -1595,9 +1732,27 @@ async function handleRequest(req, res) {
       await client.query(
         `INSERT INTO teko_notifications (id, user_id, category, title, body, data)
          VALUES ($1, $2, 'shops', 'Boutique approuvée', $3, $4::jsonb)`,
-        [`notification-${randomUUID()}`, result.rows[0].owner_id, 'Votre boutique est maintenant visible sur TEKO.', JSON.stringify({ shopId: result.rows[0].id, status: 'published' })],
+        [
+          `notification-${randomUUID()}`,
+          result.rows[0].owner_id,
+          'Votre boutique est maintenant visible sur TEKO.',
+          JSON.stringify({
+            type: 'seller_shop_published',
+            route: 'SellerShop',
+            shopId: result.rows[0].id,
+            status: 'published',
+            icon: 'storefront-outline',
+          }),
+        ],
       );
+      shopPush = {
+        userId: result.rows[0].owner_id,
+        title: 'Boutique approuvée',
+        body: 'Votre boutique est maintenant visible sur TEKO.',
+        data: { type: 'seller_shop_published', route: 'SellerShop', shopId: result.rows[0].id, status: 'published' },
+      };
       await client.query('COMMIT');
+      if (shopPush) dispatchPushNotification(shopPush.userId, shopPush);
       return sendJson(res, 200, { ok: true, shopId: result.rows[0].id, status: 'published' });
     } catch (error) {
       await client.query('ROLLBACK').catch(() => {});
@@ -1938,8 +2093,23 @@ async function handleRequest(req, res) {
     await pool.query(
       `INSERT INTO teko_notifications (id, user_id, category, title, body, data)
        VALUES ($1, $2, 'ads', 'Publicité activée', 'Votre campagne sponsorisée est en ligne.', $3::jsonb)`,
-      [`notification-${randomUUID()}`, result.rows[0].owner_id, JSON.stringify({ adId: result.rows[0].id, status: 'active' })],
+      [
+        `notification-${randomUUID()}`,
+        result.rows[0].owner_id,
+        JSON.stringify({
+          type: 'seller_ad_activated',
+          route: 'SellerAds',
+          adId: result.rows[0].id,
+          status: 'active',
+          icon: 'megaphone-outline',
+        }),
+      ],
     );
+    dispatchPushNotification(result.rows[0].owner_id, {
+      title: 'Publicité activée',
+      body: 'Votre campagne sponsorisée est en ligne.',
+      data: { type: 'seller_ad_activated', route: 'SellerAds', adId: result.rows[0].id, status: 'active' },
+    });
     return sendJson(res, 200, { id: result.rows[0].id, status: 'active', startsAt: result.rows[0].starts_at, endsAt: result.rows[0].ends_at, payoutMethod: 'manual' });
   }
 

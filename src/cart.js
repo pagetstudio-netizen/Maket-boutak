@@ -12,12 +12,7 @@ import { getShopProducts } from './sellerShops.mjs';
 import { canPublishSellerProduct, canPublishSellerShop } from './sellerKyc.mjs';
 import { getSellerWalletSummary } from './sellerLedger.mjs';
 import { calculateSellerWithdrawalAmounts, prepareWithdrawalAccount, validateSellerWithdrawal } from './sellerWithdrawal.mjs';
-import { sendLocalNotification } from './localNotifications';
 import { addRemotePushReceivedListener, getExpoPushToken } from './remotePushNotifications';
-import {
-  createSellerReviewNotification,
-  isNotificationVisibleToUser,
-} from './notificationEvents.mjs';
 import {
   generateUniqueReferralCode,
   getReferralWalletSummary,
@@ -238,30 +233,16 @@ export function CartProvider({ children }) {
   }, [catalog.shops, sv.shop, sv.shops]);
   // Les réglages masquent les notifications du centre, pas le retour nécessaire à une action.
   const notify = (t, m, icon = 'notifications-outline', category = 'general', tone = 'success') => {
-    if (settings.notifications && !(category === 'promotion' && !settings.promotions)) {
-      setNotifs((list) => [{
-        id: String(Date.now() + Math.random()),
-        icon,
-        t,
-        m,
-        category,
-        read: false,
-        createdAt: new Date().toISOString(),
-        source: 'local',
-      }, ...list]);
-    }
+    void category;
     showActionFeedback(t, m, icon, tone);
   };
   const refreshNotifications = useCallback(async () => {
     try {
       const response = await tekoApi('/v1/notifications');
       const serverNotifications = mapBackendNotifications(response.notifications);
-      setNotifs((current) => {
-        const localNotifications = current.filter((notification) => notification.source !== 'server');
-        const combined = [...serverNotifications, ...localNotifications];
-        return [...new Map(combined.map((notification) => [notification.id, notification])).values()]
-          .sort((a, b) => new Date(b.createdAt || b.created_at || 0) - new Date(a.createdAt || a.created_at || 0));
-      });
+      setNotifs(serverNotifications.sort((a, b) => (
+        new Date(b.createdAt || b.created_at || 0) - new Date(a.createdAt || a.created_at || 0)
+      )));
       return true;
     } catch {
       return false;
@@ -288,38 +269,6 @@ export function CartProvider({ children }) {
       return false;
     }
   };
-  const enqueueNotification = (event, { push = true } = {}) => {
-    const notification = {
-      ...event,
-      id: `notification-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-      createdAt: new Date().toISOString(),
-      deviceNotifiedAt: null,
-      read: false,
-      source: 'local',
-    };
-    if (!settings.notifications) return null;
-    setNotifs((list) => [notification, ...list]);
-    if (push && isNotificationVisibleToUser(notification, user, sv.shop?.id)) {
-      void sendLocalNotification({
-        title: notification.title,
-        body: notification.body,
-        data: { type: notification.type, shopId: notification.shopId },
-      }).then((sent) => {
-        if (sent) {
-          setNotifs((list) => list.map((item) => (
-            item.id === notification.id ? { ...item, deviceNotifiedAt: new Date().toISOString() } : item
-          )));
-        }
-      }).catch(() => {});
-    }
-    return notification;
-  };
-  // Les décisions KYC/publicité doivent venir d’un futur service d’administration réel.
-  const notifySellerReview = ({ kind, status, shopId, campaignId } = {}) => {
-    const event = createSellerReviewNotification({ kind, status, shopId, campaignId });
-    if (!event) return false;
-    return Boolean(enqueueNotification(event));
-  };
   const updateSettings = async (patch, { silent = false } = {}) => {
     if (!user) {
       showActionFeedback('Connexion requise', 'Connectez-vous pour enregistrer vos préférences.', 'lock-closed-outline', 'warning');
@@ -338,6 +287,7 @@ export function CartProvider({ children }) {
     if (!silent) {
       showActionFeedback('Préférences enregistrées', 'Vos réglages de notifications ont été mis à jour.', 'settings-outline');
     }
+    return true;
   };
   const updateProfile = async (patch) => {
     if (!user) {
@@ -469,8 +419,8 @@ export function CartProvider({ children }) {
   const enableCertificationPushReminders = async () => {
     if (!user) return false;
     try {
-      const device = await getExpoPushToken({ requestPermission: true });
-      if (!device) {
+      const registered = await registerPushDevice({ requestPermission: true });
+      if (!registered) {
         showActionFeedback(
           'Rappels non activés',
           Platform.OS === 'web'
@@ -481,11 +431,6 @@ export function CartProvider({ children }) {
         );
         return false;
       }
-      await tekoApi('/v1/me/push-token', {
-        method: 'POST',
-        body: device,
-      });
-      setRegisteredPushToken(device.token);
       showActionFeedback('Rappels activés', 'Vous recevrez les rappels avant l’expiration de votre certification.', 'notifications-outline');
       return true;
     } catch {
@@ -1368,7 +1313,7 @@ export function CartProvider({ children }) {
       return false;
     }
   };
-  const value = { items, favs, followedShops, orders, productReviews, referralTransactions, orderReports, submitOrderReport, confirmReceipt, addProductReview, user, catalog, apiStatus, add, setQty, remove, toggleFav, toggleFollowShop, total, count, login, loginGoogle, register, resetPass, changePassword, logout, updateProfile, getSellerKyc, submitSellerKyc, getSellerCertificationSubscriptions, prepareSellerCertificationSubscription, getSellerReviews, setSellerReviewVisibility, enableCertificationPushReminders, registerPushDevice, registeredPushToken, checkReferralCode, ensureReferralCode, updateReferralCode, convertReferralCoins, requestReferralWithdrawal, settings, updateSettings, placeOrder, updateOrder, transitionSellerOrder, cancelSellerOrder, sv, hasVerifiedKyc, notifs, notify, notifySellerReview, refreshNotifications, markNotificationRead, showActionFeedback, showActionModal, saveShop, updateShop, publishShop, publishProduct, unpublishProduct, selectShop, saveWithdrawalAccount, addWithdrawal, addProduct, updateProduct, deleteProduct, promote, stopAd, addCode, updateCode, removeCode };
+  const value = { items, favs, followedShops, orders, productReviews, referralTransactions, orderReports, submitOrderReport, confirmReceipt, addProductReview, user, catalog, apiStatus, add, setQty, remove, toggleFav, toggleFollowShop, total, count, login, loginGoogle, register, resetPass, changePassword, logout, updateProfile, getSellerKyc, submitSellerKyc, getSellerCertificationSubscriptions, prepareSellerCertificationSubscription, getSellerReviews, setSellerReviewVisibility, enableCertificationPushReminders, registerPushDevice, registeredPushToken, checkReferralCode, ensureReferralCode, updateReferralCode, convertReferralCoins, requestReferralWithdrawal, settings, updateSettings, placeOrder, updateOrder, transitionSellerOrder, cancelSellerOrder, sv, hasVerifiedKyc, notifs, notify, refreshNotifications, markNotificationRead, showActionFeedback, showActionModal, saveShop, updateShop, publishShop, publishProduct, unpublishProduct, selectShop, saveWithdrawalAccount, addWithdrawal, addProduct, updateProduct, deleteProduct, promote, stopAd, addCode, updateCode, removeCode };
   return (
     <Ctx.Provider value={value}>
       <View style={{ flex: 1 }}>

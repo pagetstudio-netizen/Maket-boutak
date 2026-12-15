@@ -13,6 +13,22 @@ test('push notifications route to the seller destination that matches their even
     { role: 'Vendeur' },
   ), { routeName: 'Certification' });
   assert.deepEqual(getNotificationDestination(
+    { type: 'seller_order_received' },
+    { role: 'Vendeur' },
+  ), { routeName: 'Vendeur' });
+  assert.deepEqual(getNotificationDestination(
+    { type: 'seller_kyc_reviewed' },
+    { role: 'Vendeur' },
+  ), { routeName: 'SellerKyc' });
+  assert.deepEqual(getNotificationDestination(
+    { type: 'seller_shop_published' },
+    { role: 'Vendeur' },
+  ), { routeName: 'SellerShop' });
+  assert.deepEqual(getNotificationDestination(
+    { type: 'seller_ad_activated' },
+    { role: 'Vendeur' },
+  ), { routeName: 'SellerAds' });
+  assert.deepEqual(getNotificationDestination(
     { type: 'seller_product_review' },
     { role: 'Client' },
   ), { routeName: 'Notifications' });
@@ -44,6 +60,19 @@ test('posting a verified review saves an account notification and attempts a pus
   assert.match(api, /seller_product_review/);
   assert.match(api, /INSERT INTO teko_notifications/);
   assert.match(api, /sendPushToUser\(pool, seller\.seller_id/);
+});
+
+test('server-persisted order, payment, KYC, shop, and ad notices request remote push', async () => {
+  const api = await readFile(new URL('../server/teko-api-server.js', import.meta.url), 'utf8');
+  assert.match(api, /function dispatchPushNotification\(userId/);
+  assert.match(api, /dispatchPushNotification\(sellerId/);
+  assert.match(api, /dispatchPushNotification\(order\.buyer_id/);
+  assert.match(api, /dispatchPushNotification\(notification\.userId/);
+  assert.match(api, /dispatchPushNotification\(paymentPush\.userId/);
+  assert.match(api, /dispatchPushNotification\(kycPush\.userId/);
+  assert.match(api, /dispatchPushNotification\(shopPush\.userId/);
+  assert.match(api, /dispatchPushNotification\(result\.rows\[0\]\.owner_id/);
+  assert.match(api, /type: 'buyer_confirmed_receipt'/);
 });
 
 test('push response handlers support cold starts and notification-specific destinations', async () => {

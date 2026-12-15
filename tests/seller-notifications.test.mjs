@@ -60,7 +60,7 @@ test('ad expiry notifications include the campaign target', () => {
   assert.match(notification.body, /Pagne/);
 });
 
-test('local event wiring is present without claiming remote delivery', async () => {
+test('account notifications come from the API instead of simulated local alerts', async () => {
   const [cart, notificationsScreen, settings, localService, app, api] = await Promise.all([
     readFile(new URL('../src/cart.js', import.meta.url), 'utf8'),
     readFile(new URL('../src/screens/InfoScreens.js', import.meta.url), 'utf8'),
@@ -72,7 +72,6 @@ test('local event wiring is present without claiming remote delivery', async () 
   assert.match(cart, /tekoApi\('\/v1\/orders'/);
   assert.match(api, /INSERT INTO teko_notifications/);
   assert.match(api, /route === '\/v1\/notifications'/);
-  assert.match(cart, /notifySellerReview/);
   assert.match(notificationsScreen, /isNotificationVisibleToUser/);
   assert.match(notificationsScreen, /style=\{\[s\.notificationCard/);
   assert.match(notificationsScreen, /notificationBody/);
@@ -80,13 +79,16 @@ test('local event wiring is present without claiming remote delivery', async () 
   assert.match(notificationsScreen, /refreshControl=\{<RefreshControl/);
   assert.match(notificationsScreen, /notificationUnreadDot/);
   assert.match(cart, /tekoApi\('\/v1\/notifications'\)/);
+  assert.match(cart, /setNotifs\(serverNotifications/);
+  assert.doesNotMatch(cart, /sendLocalNotification|source: 'local'|localNotifications/);
   assert.match(cart, /\/v1\/notifications\/\$\{encodeURIComponent\(id\)\}\/read/);
   assert.match(settings, /requestLocalNotificationPermission/);
+  assert.match(settings, /registerPushDevice\(\)/);
   assert.match(app, /requestFirstLaunchNotificationPermission\(\)/);
+  assert.match(app, /registerPushDevice\(\)/);
   assert.match(app, /updateSettings\(\{ notifications: false, promotions: false \}, \{ silent: true \}\)/);
   assert.match(localService, /FileSystem\.writeAsStringAsync\(promptMarkerFile, 'requested'\)/);
   assert.match(localService, /Browsers require a user gesture/);
-  assert.match(localService, /window\.Notification/);
-  assert.match(localService, /scheduleNotificationAsync/);
-  assert.doesNotMatch(localService, /getExpoPushTokenAsync|fetch\(/);
+  assert.doesNotMatch(localService, /sendLocalNotification|scheduleLocalNotification|scheduleNotificationAsync/);
+  assert.match(api, /dispatchPushNotification/);
 });
