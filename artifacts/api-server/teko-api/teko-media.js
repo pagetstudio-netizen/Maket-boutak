@@ -1,0 +1,375 @@
+const fs = require('node:fs/promises');
+const { createWriteStream } = require('node:fs');
+const path = require('node:path');
+const { Transform } = require('node:stream');
+const { pipeline } = require('node:stream/promises');
+const { createHash, randomUUID } = require('node:crypto');
+const { resolveKycFilePath } = require('./teko-kyc');
+
+const MAX_PRODUCT_IMAGE_BYTES = 5 * 1024 * 1024;
+const MAX_KYC_UPLOAD_BYTES = 3 * 1024 * 1024;
+const MAX_PRODUCT_UPLOADS = 8;
+const MAX_KYC_UPLOADS = 4;
+const PUBLIC_ROOT = path.resolve(__dirname, 'public');
+const MIME_EXTENSIONS = Object.freeze({
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+});
+let activeProductUploads = 0;
+let activeKycUploads = 0;
+
+function mediaError(status, code, message) {
+  const error = new Error(message);
+  error.status = status;
+  error.code = code;
+  return error;
+}
+
+function normalizeImageMimeType(value) {
+  return String(value || '').split(';')[0].trim().toLowerCase();
+}
+
+function imageSignatureMatches(buffer, mimeType) {
+  if (mimeType === 'image/jpeg') {
+    return buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+  }
+  if (mimeType === 'image/png') {
+    return buffer.length >= 8
+      && buffer.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+  }
+  if (mimeType === 'image/webp') {
+    return buffer.length >= 12
+      && buffer.toString('ascii', 0, 4) === 'RIFF'
+      && buffer.toString('ascii', 8, 12) === 'WEBP';
+  }
+  return false;
+}
+
+function configuredPublicBaseUrl() {
+  const raw = String(process.env.MEDIA_PUBLIC_BASE_URL || 'https://api.sendavapay.com').trim();
+  try {
+    const url = new URL(raw);
+    if (
+      url.protocol !== 'https:'
+      || url.username
+      || url.password
+      || (url.pathname !== '/' && url.pathname !== '')
+      || url.search
+      || url.hash
+    ) {
+      throw new Error();
+    }
+    return url.origin;
+  } catch {
+    throw mediaError(503, 'MEDIA_PUBLIC_URL_NOT_CONFIGURED', 'Public image delivery is not configured.');
+  }
+}
+
+function publicStorageRoot() {
+  const configured = String(process.env.MEDIA_STORAGE_DIR || '').trim();
+  const resolved = configured ? path.resolve(configured) : path.join(PUBLIC_ROOT, 'media');
+  if (configured && !path.isAbsolute(configured)) {
+    throw mediaError(503, 'MEDIA_STORAGE_NOT_CONFIGURED', 'Public image storage must use an absolute path.');
+  }
+  if (!resolved.startsWith(`${PUBLIC_ROOT}${path.sep}`)) {
+    throw mediaError(503, 'MEDIA_STORAGE_NOT_PUBLIC', 'Public images must be stored in the API website media directory.');
+  }
+  return resolved;
+}
+
+function privateKycStorageRoot() {
+  const configured = String(process.env.KYC_STORAGE_DIR || '').trim();
+  if (!configured || !path.isAbsolute(configured)) {
+    throw mediaError(503, 'KYC_STORAGE_NOT_CONFIGURED', 'Secure identity document storage is not configured.');
+  }
+  const resolved = path.resolve(configured);
+  const publicSegments = new Set(['httpdocs', 'htdocs', 'public', 'public_html', 'wwwroot']);
+  if (resolved.split(path.sep).some((segment) => publicSegments.has(segment.toLowerCase()))) {
+    throw mediaError(503, 'KYC_STORAGE_NOT_PRIVATE', 'Identity document storage must be outside the public website directory.');
+  }
+  return resolved;
+}
+
+function acquireUploadSlot(kind) {
+  if (kind === 'kyc') {
+    if (activeKycUploads >= MAX_KYC_UPLOADS) {
+      throw mediaError(429, 'UPLOAD_BUSY', 'Too many verification photos are uploading. Try again shortly.');
+    }
+    activeKycUploads += 1;
+    return () => { activeKycUploads -= 1; };
+  }
+  if (activeProductUploads >= MAX_PRODUCT_UPLOADS) {
+    throw mediaError(429, 'UPLOAD_BUSY', 'Too many product photos are uploading. Try again shortly.');
+  }
+  activeProductUploads += 1;
+  return () => { activeProductUploads -= 1; };
+}
+
+async function streamImageToFile(req, targetPath, mimeType, maxBytes, fileMode, directoryMode) {
+  const declaredLength = Number(req.headers['content-length']);
+  if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
+    req.resume();
+    throw mediaError(413, 'MEDIA_FILE_TOO_LARGE', 'The image is larger than the allowed size.');
+  }
+
+  await fs.mkdir(path.dirname(targetPath), { recursive: true, mode: directoryMode });
+  await fs.chmod(path.dirname(targetPath), directoryMode).catch(() => {});
+  let byteSize = 0;
+  let header = Buffer.alloc(0);
+  const digest = createHash('sha256');
+  const guard = new Transform({
+    transform(chunk, _encoding, callback) {
+      byteSize += chunk.length;
+      if (byteSize > maxBytes) {
+        callback(mediaError(413, 'MEDIA_FILE_TOO_LARGE', 'The image is larger than the allowed size.'));
+        return;
+      }
+      digest.update(chunk);
+      if (header.length < 12) {
+        header = Buffer.concat([header, chunk.subarray(0, 12 - header.length)]);
+      }
+      callback(null, chunk);
+    },
+  });
+
+  try {
+    await pipeline(
+      req,
+      guard,
+      createWriteStream(targetPath, { flags: 'wx', mode: fileMode }),
+    );
+    if (!byteSize) throw mediaError(400, 'EMPTY_MEDIA_FILE', 'Choose a non-empty image.');
+    if (!imageSignatureMatches(header, mimeType)) {
+      throw mediaError(400, 'INVALID_MEDIA_FILE', 'The image content does not match its file type.');
+    }
+    return { byteSize, checksumSha256: digest.digest('hex') };
+  } catch (error) {
+    await fs.unlink(targetPath).catch(() => {});
+    if (error.status) throw error;
+    if (req.aborted || error.code === 'ERR_STREAM_PREMATURE_CLOSE') {
+      throw mediaError(400, 'UPLOAD_INTERRUPTED', 'The image upload was interrupted. Try again.');
+    }
+    throw error;
+  }
+}
+
+function assertImageMimeType(req) {
+  const mimeType = normalizeImageMimeType(req.headers['content-type']);
+  if (!MIME_EXTENSIONS[mimeType]) {
+    req.resume();
+    throw mediaError(415, 'UNSUPPORTED_MEDIA_TYPE', 'Upload a JPEG, PNG, or WebP image.');
+  }
+  if (req.headers['content-encoding'] && req.headers['content-encoding'] !== 'identity') {
+    req.resume();
+    throw mediaError(415, 'UNSUPPORTED_MEDIA_ENCODING', 'Compressed request bodies are not supported.');
+  }
+  return mimeType;
+}
+
+function isSafeProductStorageKey(storageKey) {
+  return /^\d{4}\/(?:0[1-9]|1[0-2])\/[a-f0-9-]+\.(?:jpg|png|webp)$/i.test(String(storageKey || ''));
+}
+
+function publicMediaUrl(storageKey) {
+  if (!isSafeProductStorageKey(storageKey)) {
+    throw mediaError(400, 'INVALID_STORAGE_KEY', 'The image storage key is invalid.');
+  }
+  const encodedKey = String(storageKey).split('/').map(encodeURIComponent).join('/');
+  return `${configuredPublicBaseUrl()}/media/${encodedKey}`;
+}
+
+function validateProductMediaIds(value, { required = true } = {}) {
+  if (value === undefined && !required) return [];
+  if (!Array.isArray(value) || value.length < (required ? 1 : 0) || value.length > 5) {
+    throw mediaError(400, 'PRODUCT_MEDIA_REQUIRED', 'Add between one and five product photos.');
+  }
+  const ids = value.map((item) => String(item || '').trim());
+  if (ids.some((id) => !/^media-[A-Za-z0-9-]{16,100}$/.test(id)) || new Set(ids).size !== ids.length) {
+    throw mediaError(400, 'INVALID_PRODUCT_MEDIA', 'The selected product photos are invalid.');
+  }
+  return ids;
+}
+
+async function uploadProductImage(req, pool, { ownerId, shopId }) {
+  const releaseSlot = acquireUploadSlot('product');
+  let targetPath;
+  try {
+    const mimeType = assertImageMimeType(req);
+    const extension = MIME_EXTENSIONS[mimeType];
+    const now = new Date();
+    const year = String(now.getUTCFullYear());
+    const month = String(now.getUTCMonth() + 1).padStart(2, '0');
+    const storageKey = `${year}/${month}/${randomUUID()}.${extension}`;
+    const root = publicStorageRoot();
+    targetPath = path.join(root, ...storageKey.split('/'));
+    const stored = await streamImageToFile(req, targetPath, mimeType, MAX_PRODUCT_IMAGE_BYTES, 0o644, 0o755);
+    const id = `media-${randomUUID()}`;
+    const url = publicMediaUrl(storageKey);
+    await pool.query(
+      `INSERT INTO teko_media_assets
+        (id, owner_id, shop_id, storage_key, public_url, mime_type, byte_size, is_private, data)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, false, $8::jsonb)`,
+      [id, ownerId, shopId, storageKey, url, mimeType, stored.byteSize,
+        JSON.stringify({ purpose: 'product_image', checksumSha256: stored.checksumSha256 })],
+    );
+    return { id, url, mimeType, byteSize: stored.byteSize };
+  } catch (error) {
+    if (targetPath) await fs.unlink(targetPath).catch(() => {});
+    throw error;
+  } finally {
+    releaseSlot();
+  }
+}
+
+async function uploadKycImage(req, pool, { ownerId, fileKind }) {
+  const releaseSlot = acquireUploadSlot('kyc');
+  let targetPath;
+  try {
+    const mimeType = assertImageMimeType(req);
+    const extension = MIME_EXTENSIONS[mimeType];
+    const storageKey = `upload-${randomUUID()}/file-${randomUUID()}.${extension}`;
+    const root = privateKycStorageRoot();
+    await fs.mkdir(root, { recursive: true, mode: 0o700 });
+    await fs.chmod(root, 0o700);
+    targetPath = resolveKycFilePath(storageKey);
+    const stored = await streamImageToFile(req, targetPath, mimeType, MAX_KYC_UPLOAD_BYTES, 0o600, 0o700);
+    const id = `media-${randomUUID()}`;
+    await pool.query(
+      `INSERT INTO teko_media_assets
+        (id, owner_id, storage_key, public_url, mime_type, byte_size, is_private, data)
+       VALUES ($1, $2, $3, NULL, $4, $5, true, $6::jsonb)`,
+      [id, ownerId, storageKey, mimeType, stored.byteSize,
+        JSON.stringify({ purpose: 'seller_kyc_upload', fileKind, checksumSha256: stored.checksumSha256 })],
+    );
+    return { id, mimeType, byteSize: stored.byteSize };
+  } catch (error) {
+    if (targetPath) await fs.unlink(targetPath).catch(() => {});
+    throw error;
+  } finally {
+    releaseSlot();
+  }
+}
+
+async function attachProductMedia(client, { ownerId, shopId, productId, assetIds }) {
+  const ids = validateProductMediaIds(assetIds);
+  const result = await client.query(
+    `SELECT id, storage_key, public_url, mime_type
+       FROM teko_media_assets
+      WHERE id = ANY($1::text[])
+        AND owner_id = $2
+        AND shop_id = $3
+        AND is_private = false
+        AND data->>'purpose' = 'product_image'
+        AND (product_id IS NULL OR product_id = $4)
+      FOR UPDATE`,
+    [ids, ownerId, shopId, productId],
+  );
+  if (result.rowCount !== ids.length || result.rows.some((row) => !row.public_url)) {
+    throw mediaError(400, 'INVALID_PRODUCT_MEDIA', 'One or more product photos are missing or belong to another seller.');
+  }
+  const byId = new Map(result.rows.map((row) => [row.id, row]));
+  const ordered = ids.map((id) => byId.get(id));
+  const removed = await client.query(
+    `DELETE FROM teko_media_assets
+      WHERE product_id = $1
+        AND owner_id = $2
+        AND data->>'purpose' = 'product_image'
+        AND NOT (id = ANY($3::text[]))
+      RETURNING storage_key`,
+    [productId, ownerId, ids],
+  );
+  await client.query(
+    `UPDATE teko_media_assets
+        SET product_id = $4
+      WHERE id = ANY($1::text[])
+        AND owner_id = $2
+        AND shop_id = $3
+        AND is_private = false`,
+    [ids, ownerId, shopId, productId],
+  );
+  const urls = ordered.map((row) => row.public_url);
+  return {
+    ids,
+    urls,
+    mimeTypes: ordered.map((row) => row.mime_type),
+    removedStorageKeys: removed.rows.map((row) => row.storage_key),
+  };
+}
+
+function productDataWithMedia(data, media) {
+  return {
+    ...data,
+    image: media.urls[0],
+    images: media.urls,
+    gallery: media.urls,
+    mediaAssetIds: media.ids,
+    imageMimeTypes: media.mimeTypes,
+  };
+}
+
+async function removeProductMediaFiles(storageKeys) {
+  const root = publicStorageRoot();
+  for (const storageKey of storageKeys || []) {
+    if (!isSafeProductStorageKey(storageKey)) continue;
+    const targetPath = path.resolve(root, ...storageKey.split('/'));
+    if (!targetPath.startsWith(`${root}${path.sep}`)) continue;
+    await fs.unlink(targetPath).catch((error) => {
+      if (error.code !== 'ENOENT') throw error;
+    });
+  }
+}
+
+async function purgeExpiredStagedMedia(pool) {
+  const client = await pool.connect();
+  const removed = [];
+  try {
+    await client.query('BEGIN');
+    const expired = await client.query(
+      `SELECT id, storage_key, is_private, data->>'purpose' AS purpose
+         FROM teko_media_assets
+        WHERE product_id IS NULL
+          AND data->>'purpose' IN ('product_image', 'seller_kyc_upload')
+          AND created_at < now() - interval '24 hours'
+        ORDER BY created_at ASC
+        LIMIT 100
+        FOR UPDATE SKIP LOCKED`,
+    );
+    for (const row of expired.rows) {
+      try {
+        const targetPath = row.is_private
+          ? resolveKycFilePath(row.storage_key)
+          : path.join(publicStorageRoot(), ...String(row.storage_key).split('/'));
+        await fs.unlink(targetPath).catch((error) => {
+          if (error.code !== 'ENOENT') throw error;
+        });
+        await client.query('DELETE FROM teko_media_assets WHERE id = $1', [row.id]);
+        removed.push(row.id);
+      } catch (error) {
+        console.warn('Staged media cleanup skipped an asset:', String(error.message || 'unknown error').slice(0, 160));
+      }
+    }
+    await client.query('COMMIT');
+    return removed.length;
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+module.exports = {
+  MAX_KYC_UPLOAD_BYTES,
+  MAX_PRODUCT_IMAGE_BYTES,
+  attachProductMedia,
+  imageSignatureMatches,
+  normalizeImageMimeType,
+  productDataWithMedia,
+  publicMediaUrl,
+  purgeExpiredStagedMedia,
+  removeProductMediaFiles,
+  uploadKycImage,
+  uploadProductImage,
+  validateProductMediaIds,
+};

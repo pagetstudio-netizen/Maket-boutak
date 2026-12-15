@@ -21,8 +21,8 @@ test('seller KYC endpoints require seller authentication and never return docume
 test('KYC documents are private and only administrator routes can inspect them', () => {
   assert.match(schema, /CREATE TABLE IF NOT EXISTS teko_seller_kyc_files/);
   assert.match(schema, /ALTER TABLE teko_seller_kyc_files ENABLE ROW LEVEL SECURITY/);
-  assert.match(api, /adminKycFileMatch && req\.method === 'GET'\) \{\s*ensureAdmin\(user\)/);
-  assert.match(api, /adminKycReviewMatch && req\.method === 'POST'\) \{\s*ensureAdmin\(user\)/);
+  assert.match(api, /adminKycFileMatch && req\.method === 'GET'\) \{\s*ensureAdmin\(user, 'kyc\.manage'\)/);
+  assert.match(api, /adminKycReviewMatch && req\.method === 'POST'\) \{\s*ensureAdmin\(user, 'kyc\.manage'\)/);
   assert.match(api, /Content-Disposition': `inline; filename="identity-document\./);
   assert.match(storage, /process\.env\.KYC_STORAGE_DIR/);
   assert.match(retention, /s\.status = 'rejected'/);

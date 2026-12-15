@@ -1,6 +1,8 @@
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
+import { File } from 'expo-file-system';
+import { fetch as expoFetch } from 'expo/fetch';
 
 const TOKEN_KEY = 'teko_api_session';
 const API_BASE_URL = String(Constants.expoConfig?.extra?.apiBaseUrl || '').replace(/\/$/, '');
@@ -72,6 +74,40 @@ export async function tekoApi(path, options = {}) {
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
     throw new TekoApiError(data.message || data.error || 'The API request failed.', data.error, response.status);
+  }
+  return data;
+}
+
+export async function tekoApiUpload(path, fileUri, { mimeType, timeoutMs = 90_000, maxBytes = 5 * 1024 * 1024 } = {}) {
+  if (!API_BASE_URL) throw new TekoApiError('API base URL is not configured.', 'API_NOT_CONFIGURED', 503);
+  const token = await readSessionToken();
+  if (!token) throw new TekoApiError('Sign in to continue.', 'AUTH_REQUIRED', 401);
+  const file = new File(String(fileUri || ''));
+  if (!file.exists) throw new TekoApiError('The selected image is no longer available.', 'UPLOAD_FILE_NOT_FOUND', 400);
+  if (file.size > maxBytes) throw new TekoApiError('The image is larger than the allowed size.', 'MEDIA_FILE_TOO_LARGE', 413);
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  let response;
+  try {
+    response = await expoFetch(`${API_BASE_URL}${path.startsWith('/') ? path : `/${path}`}`, {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${token}`,
+        'Content-Type': mimeType || file.type || 'application/octet-stream',
+      },
+      body: file,
+      signal: controller.signal,
+    });
+  } catch (error) {
+    if (error.name === 'AbortError') throw new TekoApiError('The image upload timed out.', 'API_TIMEOUT', 408);
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+  }
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new TekoApiError(data.message || data.error || 'The image could not be uploaded.', data.error, response.status);
   }
   return data;
 }

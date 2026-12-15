@@ -12,7 +12,8 @@
     "kyc:cleanup": "node teko-api-kyc-cleanup.js",
     "certification:reminders": "node teko-api-certification-reminders.js",
     "telegram:setup": "node teko-telegram.js setup",
-    "telegram:dispatch": "node teko-telegram.js dispatch"
+    "telegram:dispatch": "node teko-telegram.js dispatch",
+    "telegram:test": "node teko-telegram.js test"
   },
   "dependencies": {
     "pg": "^8.23.1"

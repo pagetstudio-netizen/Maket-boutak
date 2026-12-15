@@ -19,7 +19,9 @@ import {
   useListAdminSecurityEvents, useListAdminIpBlocks, useCreateAdminIpBlock, useUnblockAdminIp,
   useListAdminFinanceTransactions, useListAdminWithdrawalAccounts, useSaveAdminWithdrawalAccount,
   useAdjustAdminSellerBalance,
+  useGetAdminPanelAccess,
   getGetAdminSessionQueryKey, getGetAdminDashboardQueryKey,
+  getGetAdminPanelAccessQueryKey,
   getListAdminUsersQueryKey, getListAdminShopsQueryKey, getListAdminProductsQueryKey,
   getListAdminOrdersQueryKey, getGetAdminFinanceQueryKey, getListAdminWithdrawalsQueryKey,
   getListAdminReportsQueryKey, getListAdminKycQueryKey, getListAdminCertificationsQueryKey,
@@ -237,7 +239,23 @@ function AuditRow({ event }: { event: AdminAuditEvent }) {
 
 function Console() {
   const [location, setLocation] = useLocation();
-  const session = useGetAdminSession({ query: { queryKey: getGetAdminSessionQueryKey(), retry: false } });
+  const panelAccess = useGetAdminPanelAccess({
+    query: {
+      queryKey: getGetAdminPanelAccessQueryKey(),
+      retry: false,
+      refetchOnMount: 'always',
+      refetchOnWindowFocus: false,
+      staleTime: 0,
+    },
+  });
+  const panelAllowed = panelAccess.data?.allowed === true;
+  const session = useGetAdminSession({
+    query: {
+      queryKey: getGetAdminSessionQueryKey(),
+      retry: false,
+      enabled: panelAllowed,
+    },
+  });
   const logout = useAdminLogout();
   const queryClient = useQueryClient();
   const [search, setSearch] = useState('');
@@ -350,6 +368,8 @@ function Console() {
     if (draft.entity === 'admin') updateAdminRole.mutate({ id, data: { adminRole: selectedStatus as 'super_admin' | 'operations' | 'finance' | 'kyc_reviewer' | 'auditor', active: selectedActive, note: reason } }, { onSuccess, onError });
   };
 
+  if (panelAccess.isLoading) return <div style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', color: 'hsl(var(--muted-foreground))' }}><div style={{ width: 260 }}><div className="skeleton" style={{ height: 48, marginBottom: 15 }} /><div className="skeleton" style={{ height: 13, width: '65%' }} /><p style={{ fontSize: 11 }}>Vérification de l’accès administrateur…</p></div></div>;
+  if (!panelAllowed) return <NotFoundPage />;
   if (loginRoute || (!authenticated && session.isError)) return <Login sessionLoading={session.isLoading} onLoggedIn={(authSession) => { queryClient.setQueryData(getGetAdminSessionQueryKey(), { user: authSession.user, expiresAt: authSession.expiresAt }); setLocation('/'); }} />;
   if (session.isLoading || (!authenticated && !session.isError)) return <div style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', color: 'hsl(var(--muted-foreground))' }}><div style={{ width: 260 }}><div className="skeleton" style={{ height: 48, marginBottom: 15 }} /><div className="skeleton" style={{ height: 13, width: '65%' }} /><p style={{ fontSize: 11 }}>Vérification de la session administrateur…</p></div></div>;
 
@@ -789,8 +809,7 @@ function ActionDialog({ draft, reason, setReason, reference, setReference, payme
 }
 
 function NotFoundPage() {
-  const [, setLocation] = useLocation();
-  return <main className="auth-panel" style={{ minHeight: '100dvh' }}><div className="auth-form"><span className="eyebrow">Erreur 404</span><h2>Cette page n’existe pas.</h2><p>Le chemin demandé ne correspond à aucune vue de la console.</p><button className="btn btn-primary" onClick={() => setLocation('/')}>Retour au pilotage <ArrowRight size={13} /></button></div></main>;
+  return <main className="auth-panel" style={{ minHeight: '100dvh' }}><div className="auth-form"><span className="eyebrow">Erreur 404</span><h2>Cet écran n’existe pas.</h2><a className="btn btn-primary" href="/">Retour à l’écran d’accueil <ArrowRight size={13} /></a></div></main>;
 }
 
 function Router() {
@@ -802,7 +821,23 @@ function Router() {
 }
 
 function App() {
-  return <QueryClientProvider client={queryClient}><WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, '')}><Router /></WouterRouter></QueryClientProvider>;
+  const fallbackBase = import.meta.env.BASE_URL.replace(/\/$/, '') || '/';
+  const pathname = typeof window === 'undefined' ? fallbackBase : window.location.pathname.replace(/\/+$/, '') || '/';
+  const isPublicAdminRoot = pathname === '/admin';
+  if (isPublicAdminRoot) return <NotFoundPage />;
+
+  let routeBase = fallbackBase;
+  if (typeof window !== 'undefined') {
+    const savedBase = window.sessionStorage.getItem('teko-admin-route-base') || '';
+    if (savedBase.startsWith(`${fallbackBase}/`) && (pathname === savedBase || pathname.startsWith(`${savedBase}/`))) {
+      routeBase = savedBase;
+    } else if (pathname.startsWith(`${fallbackBase}/`) && pathname.endsWith('/login')) {
+      routeBase = pathname.slice(0, -'/login'.length);
+      window.sessionStorage.setItem('teko-admin-route-base', routeBase);
+    }
+  }
+
+  return <QueryClientProvider client={queryClient}><WouterRouter base={routeBase}><Router /></WouterRouter></QueryClientProvider>;
 }
 
 export default App;

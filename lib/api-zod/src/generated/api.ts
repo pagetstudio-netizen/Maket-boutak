@@ -9,6 +9,14 @@ import * as zod from 'zod';
 
 
 /**
+ * @summary Check whether this request comes from the configured administrator panel
+ */
+export const GetAdminPanelAccessResponse = zod.object({
+  "allowed": zod.boolean()
+})
+
+
+/**
  * @summary Check whether the Plesk API is reachable
  */
 export const GetAdminApiHealthResponse = zod.object({

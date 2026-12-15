@@ -30,7 +30,7 @@ const Pay = ({ m, setM, n, setN }) => (
 );
 
 export function SellerKyc({ navigation, route }) {
-  const { hasVerifiedKyc, user, getSellerKyc, submitSellerKyc } = useCart();
+  const { hasVerifiedKyc, user, getSellerKyc, submitSellerKyc, uploadSellerKycImage } = useCart();
   const fromRegistration = route?.params?.entry === 'signup';
   const [submission, setSubmission] = useState(null);
   const [statusLoading, setStatusLoading] = useState(false);
@@ -83,28 +83,27 @@ export function SellerKyc({ navigation, route }) {
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
         allowsEditing: false,
-        quality: 0.78,
-        base64: true,
+        quality: 0.72,
+        base64: false,
         exif: false,
       });
       if (result.canceled) return;
       const asset = result.assets?.[0];
-      const base64 = String(asset?.base64 || '');
       const extension = String(asset?.fileName || asset?.uri || '').toLowerCase();
       const mimeType = String(asset?.mimeType || (
         extension.endsWith('.png') ? 'image/png'
           : extension.endsWith('.webp') ? 'image/webp'
             : 'image/jpeg'
       )).toLowerCase();
-      if (!asset?.uri || !base64 || !['image/jpeg', 'image/png', 'image/webp'].includes(mimeType)) {
+      if (!asset?.uri || !['image/jpeg', 'image/png', 'image/webp'].includes(mimeType)) {
         setError('Choisissez une photo JPEG, PNG ou WebP lisible.');
         return;
       }
-      if (Math.ceil(base64.length * 0.75) > 3 * 1024 * 1024) {
+      if (Number(asset.fileSize) > 3 * 1024 * 1024) {
         setError('Chaque photo doit faire 3 Mo maximum. Choisissez une image plus légère.');
         return;
       }
-      setPhotos((current) => ({ ...current, [key]: { uri: asset.uri, base64, mimeType } }));
+      setPhotos((current) => ({ ...current, [key]: { uri: asset.uri, mimeType } }));
     } catch {
       setError('La photo n’a pas pu être sélectionnée. Réessayez.');
     }
@@ -122,6 +121,24 @@ export function SellerKyc({ navigation, route }) {
     if (requiredPhotos.some((key) => !photos[key])) return setError('Ajoutez toutes les photos demandées.');
     if (!consent) return setError('Confirmez l’utilisation de ces informations pour la vérification.');
     setSubmitting(true);
+    const uploadedFiles = {};
+    for (const key of requiredPhotos) {
+      const upload = await uploadSellerKycImage(photos[key].uri, key, photos[key].mimeType);
+      if (!upload.ok) {
+        setSubmitting(false);
+        const uploadMessages = {
+          MEDIA_FILE_TOO_LARGE: 'Chaque photo doit faire 3 Mo maximum. Choisissez une image plus légère.',
+          INVALID_MEDIA_FILE: 'La photo ne correspond pas à son format. Choisissez une image JPEG, PNG ou WebP.',
+          UNSUPPORTED_MEDIA_TYPE: 'Choisissez une photo JPEG, PNG ou WebP.',
+          KYC_STORAGE_NOT_CONFIGURED: 'Le stockage privé des justificatifs n’est pas encore configuré sur le serveur.',
+          KYC_STORAGE_NOT_PRIVATE: 'Le stockage des justificatifs doit être placé hors du dossier public du site.',
+          UPLOAD_BUSY: 'Le serveur reçoit plusieurs photos. Attendez quelques secondes puis réessayez.',
+        };
+        setError(uploadMessages[upload.code] || 'Une photo n’a pas pu être envoyée. Vérifiez votre connexion puis réessayez.');
+        return;
+      }
+      uploadedFiles[key] = upload.asset.id;
+    }
     const result = await submitSellerKyc({
       documentType,
       documentNumber: documentNumber.trim(),
@@ -129,10 +146,7 @@ export function SellerKyc({ navigation, route }) {
       phone: phone.trim(),
       address: address.trim(),
       consent,
-      files: Object.fromEntries(requiredPhotos.map((key) => [key, {
-        base64: photos[key].base64,
-        mimeType: photos[key].mimeType,
-      }])),
+      files: uploadedFiles,
     });
     setSubmitting(false);
     if (!result.ok) {
@@ -142,6 +156,8 @@ export function SellerKyc({ navigation, route }) {
         KYC_FILE_TOO_LARGE: 'Chaque photo doit faire 3 Mo maximum.',
         KYC_FILE_REQUIRED: 'Ajoutez toutes les photos demandées.',
         INVALID_KYC_FILE: 'Une photo n’est pas lisible ou son format n’est pas pris en charge.',
+        MEDIA_FILE_TOO_LARGE: 'Chaque photo doit faire 3 Mo maximum.',
+        UPLOAD_BUSY: 'Le serveur reçoit plusieurs photos. Attendez quelques secondes puis réessayez.',
         INVALID_DOCUMENT_NUMBER: 'Vérifiez le numéro inscrit sur votre pièce.',
         INVALID_KYC_NAME: 'Saisissez le nom complet indiqué sur votre pièce.',
         INVALID_KYC_PHONE: 'Vérifiez le numéro de téléphone saisi.',

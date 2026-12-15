@@ -47,6 +47,7 @@ export * from './adminNotificationPage';
 export * from './adminOrder';
 export * from './adminOrderPage';
 export * from './adminPageInfo';
+export * from './adminPanelAccess';
 export * from './adminPayment';
 export * from './adminPaymentReviewInput';
 export * from './adminPaymentReviewInputPaymentStatus';

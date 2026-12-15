@@ -11,6 +11,7 @@ TEKO is a marketplace with a customer mobile app, a seller workspace, a Plesk-ho
 - `pnpm run build` — typecheck + build all packages
 - `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from the OpenAPI spec
 - The admin console needs the server-side `TEKO_PLESK_API_BASE_URL` to reach the Plesk API. Without it, the console reports the service as unavailable.
+- Keep `RESPONSABLE_PANEL_URL` in Replit Secrets; the API proxy checks its HTTPS host, and the login page must match its configured path. The value never reaches browser code. Do not rename it with a `VITE_` prefix.
 - Never put database connection strings, admin passwords, or session secrets in client code or committed files.
 
 ## Stack

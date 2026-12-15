@@ -164,7 +164,7 @@ function ProductFormSection({ icon, title, subtitle, required, children }) {
 }
 
 export function SellerProductForm({ navigation, route }) {
-  const { sv, addProduct, updateProduct } = useCart();
+  const { sv, addProduct, updateProduct, uploadSellerProductImage } = useCart();
   const { width: screenWidth } = useWindowDimensions();
   const productId = route?.params?.productId;
   const shopProducts = getShopProducts(sv.products, sv.shop?.id, Math.max(sv.shops?.length || 0, 1));
@@ -207,7 +207,16 @@ export function SellerProductForm({ navigation, route }) {
   const [discountValue, setDiscountValue] = useState(existingDiscountValue);
   const [stock, setStock] = useState(existing?.stock != null ? String(existing.stock) : String(existing?.qty ?? 0));
   const [description, setDescription] = useState(existing?.description || existing?.desc || '');
-  const [images, setImages] = useState(existing?.images || existing?.gallery?.filter(Boolean) || (existing?.image ? [existing.image] : []));
+  const initialImages = Array.isArray(existing?.images)
+    ? existing.images
+    : existing?.gallery?.filter(Boolean) || (existing?.image ? [existing.image] : []);
+  const [images, setImages] = useState(initialImages);
+  const [imageAssetIds, setImageAssetIds] = useState(() => (
+    Array.isArray(existing?.mediaAssetIds) ? existing.mediaAssetIds : initialImages.map(() => null)
+  ));
+  const [imageMimeTypes, setImageMimeTypes] = useState(() => (
+    Array.isArray(existing?.imageMimeTypes) ? existing.imageMimeTypes : initialImages.map(() => 'image/jpeg')
+  ));
   const [selectedColors, setSelectedColors] = useState(existing?.variants?.colors || []);
   const [sizes, setSizes] = useState((existing?.variants?.sizes || []).join(', '));
   const [deliveryTime, setDeliveryTime] = useState(existing?.deliveryTime === 'À convenir' || deliveryOptions.includes(existing?.deliveryTime) ? existing.deliveryTime : existing?.deliveryTime ? 'Personnalisé' : '');
@@ -222,6 +231,7 @@ export function SellerProductForm({ navigation, route }) {
   const [imageError, setImageError] = useState('');
   const [digitalFileError, setDigitalFileError] = useState('');
   const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
   useEffect(() => {
     if (route?.params?.openPreview) setPreviewOpen(true);
@@ -243,11 +253,25 @@ export function SellerProductForm({ navigation, route }) {
         mediaTypes: ['images'],
         allowsMultipleSelection: true,
         selectionLimit: Math.max(1, MAX_IMAGES - images.length),
-        quality: 0.85,
+        quality: 0.76,
       });
       if (!result.canceled) {
-        const selected = (result.assets || []).map((asset) => asset.uri).filter(Boolean);
-        setImages((current) => [...new Set([...current, ...selected])].slice(0, MAX_IMAGES));
+        const currentUris = new Set(images);
+        const selectedAssets = (result.assets || [])
+          .filter((asset) => asset.uri && !currentUris.has(asset.uri))
+          .map((asset) => ({
+            uri: asset.uri,
+            mimeType: String(asset.mimeType || 'image/jpeg').toLowerCase(),
+          }));
+        const supportedAssets = selectedAssets.filter((asset) => ['image/jpeg', 'image/png', 'image/webp'].includes(asset.mimeType));
+        if (supportedAssets.length !== selectedAssets.length) {
+          setImageError('Une photo a un format non pris en charge. Choisissez une image JPEG, PNG ou WebP.');
+        }
+        const uniqueSelected = [...new Map(supportedAssets.map((asset) => [asset.uri, asset])).values()]
+          .slice(0, Math.max(0, MAX_IMAGES - images.length));
+        setImages((current) => [...current, ...uniqueSelected.map((asset) => asset.uri)].slice(0, MAX_IMAGES));
+        setImageAssetIds((current) => [...current, ...uniqueSelected.map(() => null)].slice(0, MAX_IMAGES));
+        setImageMimeTypes((current) => [...current, ...uniqueSelected.map((asset) => asset.mimeType)].slice(0, MAX_IMAGES));
       }
     } catch {
       setImageError('La galerie photo n’a pas pu être ouverte. Réessayez depuis votre téléphone.');
@@ -350,6 +374,36 @@ export function SellerProductForm({ navigation, route }) {
     if (productType === 'physical' && deliveryFee.trim() && (!Number.isInteger(parsedDeliveryFee) || parsedDeliveryFee < 0)) {
       return setError('Les frais de livraison doivent être un montant entier positif ou nul.');
     }
+    if (saving) return;
+    setSaving(true);
+    const resolvedImages = [...images];
+    const resolvedAssetIds = [...imageAssetIds];
+    const uploadErrors = {
+      MEDIA_FILE_TOO_LARGE: 'Chaque photo doit faire 5 Mo maximum. Choisissez une image plus légère.',
+      INVALID_MEDIA_FILE: 'La photo ne correspond pas à son format. Choisissez une image JPEG, PNG ou WebP.',
+      UNSUPPORTED_MEDIA_TYPE: 'Choisissez une photo JPEG, PNG ou WebP.',
+      UPLOAD_BUSY: 'Le serveur reçoit plusieurs photos. Attendez quelques secondes puis réessayez.',
+      UPLOAD_FILE_NOT_FOUND: 'Une ancienne photo n’est plus disponible sur cet appareil. Supprimez-la puis sélectionnez-la à nouveau.',
+    };
+    for (let index = 0; index < images.length; index += 1) {
+      const uri = images[index];
+      if (resolvedAssetIds[index] && /^https?:\/\//i.test(uri)) continue;
+      if (/^https?:\/\//i.test(uri)) {
+        setSaving(false);
+        setError('Une ancienne photo n’est pas encore liée au stockage TEKO. Supprimez-la puis importez-la à nouveau.');
+        return;
+      }
+      const uploaded = await uploadSellerProductImage(uri, sv.shop.id, imageMimeTypes[index]);
+      if (!uploaded.ok) {
+        setSaving(false);
+        setError(uploadErrors[uploaded.code] || 'Une photo n’a pas pu être envoyée. Vérifiez votre connexion puis réessayez.');
+        return;
+      }
+      resolvedImages[index] = uploaded.asset.url;
+      resolvedAssetIds[index] = uploaded.asset.id;
+      setImages([...resolvedImages]);
+      setImageAssetIds([...resolvedAssetIds]);
+    }
     const digitalAssetId = productType === 'digital'
       ? digitalFile?.id || existing?.digitalFile?.assetId || `digital-${Date.now()}`
       : null;
@@ -380,9 +434,11 @@ export function SellerProductForm({ navigation, route }) {
       seller: 'me',
       rating: existing?.rating || 0,
       icon: categories.find((item) => item.name === productCategory)?.icon || 'cube-outline',
-      image: images[0],
-      images,
-      gallery: images,
+      image: resolvedImages[0],
+      images: resolvedImages,
+      gallery: resolvedImages,
+      mediaAssetIds: resolvedAssetIds,
+      imageMimeTypes,
       variants: { colors: selectedColors, sizes: normalizedSizes },
       deliveryTime: productType === 'physical' ? normalizedDeliveryTime : '',
       deliveryFee: productType === 'physical' && deliveryFee.trim() ? parsedDeliveryFee : null,
@@ -399,6 +455,7 @@ export function SellerProductForm({ navigation, route }) {
     const saved = existing
       ? await updateProduct(existing.id, next)
       : await addProduct(next);
+    setSaving(false);
     if (!saved) return;
     goBackOrNavigate(navigation, 'SellerProducts');
   };
@@ -419,11 +476,12 @@ export function SellerProductForm({ navigation, route }) {
       </View>
       <Pressable
         onPress={save}
-        style={[s.headerSaveButton, !ready && s.headerSaveButtonDisabled]}
+        disabled={!ready || saving}
+        style={[s.headerSaveButton, (!ready || saving) && s.headerSaveButtonDisabled]}
         accessibilityRole="button"
         accessibilityLabel={existing ? 'Enregistrer les modifications' : 'Enregistrer le produit'}
       >
-        <Text style={[s.headerSaveText, !ready && s.headerSaveTextDisabled]}>Enregistrer</Text>
+        <Text style={[s.headerSaveText, (!ready || saving) && s.headerSaveTextDisabled]}>{saving ? 'Envoi…' : 'Enregistrer'}</Text>
       </Pressable>
     </View>
   );
@@ -478,7 +536,11 @@ export function SellerProductForm({ navigation, route }) {
                   <View key={`${uri}-${index}`} style={s.photoFrame}>
                     <Image source={{ uri }} style={s.photo} resizeMode="cover" accessibilityLabel={`Photo ${index + 1} du produit`} />
                     <Pressable
-                      onPress={() => setImages((current) => current.filter((_, itemIndex) => itemIndex !== index))}
+                      onPress={() => {
+                        setImages((current) => current.filter((_, itemIndex) => itemIndex !== index));
+                        setImageAssetIds((current) => current.filter((_, itemIndex) => itemIndex !== index));
+                        setImageMimeTypes((current) => current.filter((_, itemIndex) => itemIndex !== index));
+                      }}
                       style={s.removePhoto}
                       accessibilityRole="button"
                       accessibilityLabel={`Retirer la photo ${index + 1}`}

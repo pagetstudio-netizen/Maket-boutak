@@ -811,6 +811,25 @@ async function setupTelegramBot() {
   console.log(JSON.stringify({ ok: true, webhook: normalizedUrl, commandCount: TELEGRAM_COMMANDS.length }));
 }
 
+async function sendTelegramTestMessage() {
+  const { token, chatId } = getTelegramConfig();
+  if (!token || !chatId) {
+    throw Object.assign(new Error('Telegram bot token and administrator chat ID are required.'), {
+      code: 'TELEGRAM_NOT_CONFIGURED',
+    });
+  }
+  if (!/^-?\d{1,24}$/.test(chatId)) {
+    throw Object.assign(new Error('The administrator group chat ID must be numeric.'), {
+      code: 'TELEGRAM_CHAT_ID_INVALID',
+    });
+  }
+  await telegramApi('sendMessage', {
+    chat_id: chatId,
+    text: 'TEKO — test de connexion réussi. Le bot peut envoyer des messages à ce groupe.',
+  });
+  console.log(JSON.stringify({ ok: true, testMessageSent: true }));
+}
+
 async function dispatchOnceFromCli() {
   const { createDatabasePool } = require('./teko-api-db');
   const pool = createDatabasePool();
@@ -824,9 +843,15 @@ async function dispatchOnceFromCli() {
 
 if (require.main === module) {
   const action = process.argv[2];
-  const run = action === 'setup' ? setupTelegramBot : action === 'dispatch' ? dispatchOnceFromCli : null;
+  const run = action === 'setup'
+    ? setupTelegramBot
+    : action === 'dispatch'
+      ? dispatchOnceFromCli
+      : action === 'test'
+        ? sendTelegramTestMessage
+        : null;
   if (!run) {
-    console.error('Usage: node teko-telegram.js <setup|dispatch>');
+    console.error('Usage: node teko-telegram.js <setup|dispatch|test>');
     process.exitCode = 2;
   } else {
     run().catch((error) => {
@@ -851,6 +876,7 @@ module.exports = {
   getWithdrawalsEnabled,
   handleTelegramWebhook,
   hasTelegramDeliveryConfig,
+  sendTelegramTestMessage,
   commandParts,
   compareSecret,
   normalizeIp,

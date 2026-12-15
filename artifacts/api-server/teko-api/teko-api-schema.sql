@@ -350,6 +350,14 @@ CREATE TABLE IF NOT EXISTS teko_media_assets (
   data jsonb NOT NULL DEFAULT '{}'::jsonb,
   created_at timestamptz NOT NULL DEFAULT now()
 );
+CREATE INDEX IF NOT EXISTS teko_media_assets_owner_created_idx
+  ON teko_media_assets (owner_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS teko_media_assets_product_idx
+  ON teko_media_assets (product_id)
+  WHERE product_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS teko_media_assets_staged_idx
+  ON teko_media_assets (created_at)
+  WHERE product_id IS NULL;
 
 CREATE TABLE IF NOT EXISTS teko_seller_kyc_submissions (
   id text PRIMARY KEY,

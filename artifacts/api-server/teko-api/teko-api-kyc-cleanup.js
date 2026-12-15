@@ -1,11 +1,13 @@
 const { createDatabasePool } = require('./teko-api-db');
 const { purgeRejectedKycPhotos } = require('./teko-kyc-retention');
+const { purgeExpiredStagedMedia } = require('./teko-media');
 
 async function run() {
   const pool = createDatabasePool();
   try {
     const deletedFiles = await purgeRejectedKycPhotos(pool);
-    console.log(JSON.stringify({ ok: true, deletedFiles }));
+    const deletedStagedMedia = await purgeExpiredStagedMedia(pool);
+    console.log(JSON.stringify({ ok: true, deletedFiles, deletedStagedMedia }));
   } finally {
     await pool.end();
   }

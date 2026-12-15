@@ -21,7 +21,7 @@ import {
   REFERRAL_REDEMPTION_COINS,
   REFERRAL_REDEMPTION_XOF,
 } from './referrals.mjs';
-import { clearApiSessionToken, setApiSessionToken, tekoApi } from './tekoApi';
+import { clearApiSessionToken, setApiSessionToken, tekoApi, tekoApiUpload } from './tekoApi';
 const Ctx = createContext(null);
 const mapBackendNotifications = (items) => (Array.isArray(items) ? items : []).map((item) => ({
   ...item,
@@ -344,6 +344,30 @@ export function CartProvider({ children }) {
       return { ok: true, submission: response.submission };
     } catch (error) {
       return { ok: false, code: error.code || 'API_ERROR' };
+    }
+  };
+  const uploadSellerKycImage = async (uri, fileKind, mimeType) => {
+    try {
+      const response = await tekoApiUpload(
+        `/v1/seller/kyc/files?kind=${encodeURIComponent(fileKind)}`,
+        uri,
+        { mimeType, maxBytes: 3 * 1024 * 1024 },
+      );
+      return { ok: true, asset: response.asset };
+    } catch (error) {
+      return { ok: false, code: error.code || 'UPLOAD_FAILED' };
+    }
+  };
+  const uploadSellerProductImage = async (uri, shopId, mimeType) => {
+    try {
+      const response = await tekoApiUpload(
+        `/v1/seller/media?shopId=${encodeURIComponent(shopId)}`,
+        uri,
+        { mimeType, maxBytes: 5 * 1024 * 1024 },
+      );
+      return { ok: true, asset: response.asset };
+    } catch (error) {
+      return { ok: false, code: error.code || 'UPLOAD_FAILED' };
     }
   };
   const getSellerCertificationSubscriptions = async (shopId) => {
@@ -1313,7 +1337,7 @@ export function CartProvider({ children }) {
       return false;
     }
   };
-  const value = { items, favs, followedShops, orders, productReviews, referralTransactions, orderReports, submitOrderReport, confirmReceipt, addProductReview, user, catalog, apiStatus, add, setQty, remove, toggleFav, toggleFollowShop, total, count, login, loginGoogle, register, resetPass, changePassword, logout, updateProfile, getSellerKyc, submitSellerKyc, getSellerCertificationSubscriptions, prepareSellerCertificationSubscription, getSellerReviews, setSellerReviewVisibility, enableCertificationPushReminders, registerPushDevice, registeredPushToken, checkReferralCode, ensureReferralCode, updateReferralCode, convertReferralCoins, requestReferralWithdrawal, settings, updateSettings, placeOrder, updateOrder, transitionSellerOrder, cancelSellerOrder, sv, hasVerifiedKyc, notifs, notify, refreshNotifications, markNotificationRead, showActionFeedback, showActionModal, saveShop, updateShop, publishShop, publishProduct, unpublishProduct, selectShop, saveWithdrawalAccount, addWithdrawal, addProduct, updateProduct, deleteProduct, promote, stopAd, addCode, updateCode, removeCode };
+  const value = { items, favs, followedShops, orders, productReviews, referralTransactions, orderReports, submitOrderReport, confirmReceipt, addProductReview, user, catalog, apiStatus, add, setQty, remove, toggleFav, toggleFollowShop, total, count, login, loginGoogle, register, resetPass, changePassword, logout, updateProfile, getSellerKyc, submitSellerKyc, uploadSellerKycImage, uploadSellerProductImage, getSellerCertificationSubscriptions, prepareSellerCertificationSubscription, getSellerReviews, setSellerReviewVisibility, enableCertificationPushReminders, registerPushDevice, registeredPushToken, checkReferralCode, ensureReferralCode, updateReferralCode, convertReferralCoins, requestReferralWithdrawal, settings, updateSettings, placeOrder, updateOrder, transitionSellerOrder, cancelSellerOrder, sv, hasVerifiedKyc, notifs, notify, refreshNotifications, markNotificationRead, showActionFeedback, showActionModal, saveShop, updateShop, publishShop, publishProduct, unpublishProduct, selectShop, saveWithdrawalAccount, addWithdrawal, addProduct, updateProduct, deleteProduct, promote, stopAd, addCode, updateCode, removeCode };
   return (
     <Ctx.Provider value={value}>
       <View style={{ flex: 1 }}>

@@ -1,10 +1,12 @@
 import { Router, type IRouter, type Request, type Response } from "express";
+import { timingSafeEqual } from "node:crypto";
 import {
   AdminLoginBody,
   AdminLoginResponse,
   AdminLogoutResponse,
   GetAdminSessionResponse,
   GetAdminApiHealthResponse,
+  GetAdminPanelAccessResponse,
   GetAdminDashboardResponse,
   ListAdminUsersResponse,
   ListAdminShopsResponse,
@@ -97,6 +99,83 @@ const queryAllowlist = new Set([
   "pageSize",
 ]);
 
+function configuredPanelUrl(): URL | null {
+  const raw = String(process.env.RESPONSABLE_PANEL_URL || "").trim();
+  if (!raw) return null;
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== "https:" || url.username || url.password) return null;
+    return url;
+  } catch {
+    return null;
+  }
+}
+
+function matchesConfiguredAdminCredentials(email: string, password: string): boolean {
+  const expectedEmail = String(process.env.RESPONSABLE_EMAIL || "").trim().toLowerCase();
+  const expectedPassword = String(process.env.RESPONSABLE_PASSWORD || "");
+  if (!expectedEmail || !expectedPassword) {
+    throw Object.assign(new Error("Administrator sign-in is not configured."), {
+      status: 503,
+      code: "ADMIN_CREDENTIALS_NOT_CONFIGURED",
+    });
+  }
+
+  const actualEmail = Buffer.from(String(email || "").trim().toLowerCase(), "utf8");
+  const configuredEmail = Buffer.from(expectedEmail, "utf8");
+  const actualPassword = Buffer.from(String(password || ""), "utf8");
+  const configuredPassword = Buffer.from(expectedPassword, "utf8");
+  const emailMatches = actualEmail.length === configuredEmail.length
+    && timingSafeEqual(actualEmail, configuredEmail);
+  const passwordMatches = actualPassword.length === configuredPassword.length
+    && timingSafeEqual(actualPassword, configuredPassword);
+  return emailMatches && passwordMatches;
+}
+
+function isConfiguredPanelRequest(
+  req: Request,
+  {
+    requireLoginPath = false,
+    requirePanelPath = false,
+  }: { requireLoginPath?: boolean; requirePanelPath?: boolean } = {},
+): boolean {
+  const configuredUrl = configuredPanelUrl();
+  if (!configuredUrl) return false;
+
+  const forwardedHost = req.get("x-forwarded-host");
+  const requestHost = (forwardedHost || req.get("host") || "")
+    .split(",")[0]
+    .trim()
+    .toLowerCase();
+  if (!requestHost || requestHost !== configuredUrl.host.toLowerCase()) return false;
+
+  const originOrReferer = requireLoginPath
+    ? req.get("referer")
+    : req.get("origin") || req.get("referer");
+  if (!originOrReferer) return !requireLoginPath && !requirePanelPath;
+  try {
+    const sourceUrl = new URL(originOrReferer);
+    if (sourceUrl.origin !== configuredUrl.origin) return false;
+    if (!requireLoginPath && !requirePanelPath) return true;
+
+    const configuredPath = configuredUrl.pathname.replace(/\/+$/, "") || "/";
+    const expectedLoginPath = configuredPath === "/"
+      ? "/admin/login"
+      : configuredPath.toLowerCase().endsWith("/login")
+        ? configuredPath
+        : `${configuredPath}/login`;
+    const sourcePath = sourceUrl.pathname.replace(/\/+$/, "") || "/";
+    if (requireLoginPath) return sourcePath === expectedLoginPath;
+
+    const panelBasePath = expectedLoginPath.slice(0, -"/login".length) || "/";
+    return sourcePath === panelBasePath
+      || panelBasePath === "/"
+      || sourcePath.startsWith(`${panelBasePath}/`);
+  } catch {
+    return false;
+  }
+}
+
 function getPleskBaseUrl(): URL {
   const value = String(process.env.TEKO_PLESK_API_BASE_URL || "").trim();
   if (!value) {
@@ -133,6 +212,25 @@ function getPleskBaseUrl(): URL {
   parsed.pathname = parsed.pathname.replace(/\/+$/, "");
   return parsed;
 }
+
+router.get("/admin-proxy/panel-access", (req, res) => {
+  res
+    .setHeader("Cache-Control", "no-store, private")
+    .json(GetAdminPanelAccessResponse.parse({
+      allowed: isConfiguredPanelRequest(req, { requirePanelPath: true }),
+    }));
+});
+
+router.use((req, res, next) => {
+  if (isConfiguredPanelRequest(req)) {
+    next();
+    return;
+  }
+  res
+    .status(404)
+    .setHeader("Cache-Control", "no-store, private")
+    .json({ error: "NOT_FOUND" });
+});
 
 function validatedId(value: unknown): string {
   const id = String(value || "");
@@ -207,12 +305,27 @@ async function proxyRequest(
 ): Promise<void> {
   const authorization = String(req.headers.authorization || "");
   const isLogin = options.upstreamPath === "/v1/admin/auth/login";
+  if (isLogin && !isConfiguredPanelRequest(req, { requireLoginPath: true })) {
+    res.status(404).json({ error: "NOT_FOUND" });
+    return;
+  }
   if (!isLogin && !/^Bearer [A-Za-z0-9_-]{32,128}$/.test(authorization)) {
     res.status(401).json({ error: "AUTH_REQUIRED", message: "Sign in to continue." });
     return;
   }
 
   const body = options.bodySchema ? options.bodySchema.parse(req.body) : undefined;
+  if (isLogin) {
+    const credentials = body as { email: string; password: string };
+    if (!matchesConfiguredAdminCredentials(credentials.email, credentials.password)) {
+      req.log.warn({ code: "ADMIN_SECRET_CREDENTIAL_MISMATCH" }, "Administrator login rejected by server-side credential check");
+      res.status(401).json({
+        error: "INVALID_CREDENTIALS",
+        message: "Email ou mot de passe incorrect.",
+      });
+      return;
+    }
+  }
   const baseUrl = getPleskBaseUrl();
   const target = new URL(
     `${options.upstreamPath}${options.query || ""}`,

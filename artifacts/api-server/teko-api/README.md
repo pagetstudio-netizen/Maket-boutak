@@ -10,6 +10,8 @@ Set these values in the Plesk Node.js application environment:
 - `CORS_ALLOWED_ORIGINS`: comma-separated exact app origins, including the current Replit preview origin while testing.
 - `PORT`: provided by Plesk, if applicable.
 - `SUPABASE_DB_CA_CERT`: optional PEM contents. If unset, the API uses `certs/supabase-root-ca-2021.crt`.
+- `MEDIA_STORAGE_DIR`: optional absolute path for public product images. It must resolve inside the API document root's `media` directory; the default is `public/media`.
+- `MEDIA_PUBLIC_BASE_URL`: optional HTTPS origin used in product image URLs; defaults to `https://api.sendavapay.com`.
 - `EXPO_ACCESS_TOKEN`: optional Expo Push service access token for server-side reminder delivery.
 - `TELEGRAM_BOT_TOKEN`: Telegram bot token; secret, kept only in Plesk.
 - `TELEGRAM_ADMIN_CHAT_ID`: the configured administrator group's chat ID.
@@ -19,6 +21,14 @@ Set these values in the Plesk Node.js application environment:
 Do not set Replit's reserved `DATABASE_URL`; TEKO uses the distinct `SUPABASE_DATABASE_URL` name.
 The API requires Node.js 22.13 or newer and HTTPS at the Plesk reverse proxy.
 The Expo project must also have valid APNs/FCM credentials configured in EAS before native devices can receive remote push notifications.
+
+## Product and KYC images
+
+Product photos are uploaded one at a time as binary streams (up to 5 MB each), not as base64 inside the product record. The API validates the file signature, stores each photo under a random immutable path in `public/media`, and records its HTTPS URL, storage key, MIME type and size in `teko_media_assets`. Product rows keep only the uploaded URLs and asset IDs. Plesk serves those files directly as static assets; the API limits concurrent uploads and removes unattached uploads after 24 hours.
+
+Keep `public/media` on persistent Plesk storage and include it in backups. Do not commit image files. If the hosting domain changes, set `MEDIA_PUBLIC_BASE_URL` to the new HTTPS origin.
+
+KYC photos use a separate private directory outside the document root. The app uploads each photo as a stream to private staging, then submits only the upload IDs with the KYC form. PostgreSQL stores private storage keys and file metadata; it deliberately does not store public KYC URLs. Only the authenticated administrator file endpoint can read them. Keep `KYC_STORAGE_DIR` private and persistent.
 
 ## Start and migrate
 
@@ -32,13 +42,15 @@ npm start
 
 For Plesk, set the Node.js application root to the `artifacts/api-server/teko-api` directory inside the checked-out repository. Set the document root to that directory's `public` subdirectory and the startup file to `teko-api-server.js` (relative to the application root). Do not point the application root at a nonexistent top-level `server` directory: this repository keeps the Plesk API under `artifacts/api-server/teko-api`. Run `npm install`, `npm run migrate`, and `npm start` from that application root. Plesk supplies the listening `PORT`. The schema migration is additive and can be re-run; it does not drop existing data.
 
-The current additive migration is version 8. It adds certification subscriptions, push reminders, administrator sessions and roles, persistent references, security and IP-block records, audit context, seller balance history, and Telegram outbox, command-confirmation, and runtime-setting tables. It also seeds withdrawals as enabled to preserve existing behavior. The seller ledger backfills credits and withdrawal reservations; confirmed refunds reverse seller credits, and any remaining debt blocks future withdrawals. Run `npm run migrate` from the Plesk API application root before starting the updated API code. The migration is additive; it does not drop application data. Do not deploy the API routes before the migration has completed successfully.
+The latest additive migration is version 9. Version 8 added certification subscriptions, push reminders, administrator sessions and roles, persistent references, security and IP-block records, audit context, seller balance history, and Telegram outbox, command-confirmation, and runtime-setting tables. Version 9 adds query indexes for media storage and cleanup. Run `npm run migrate` from the Plesk API application root to apply it; the existing API routes continue to work with version 8, but the indexes should be present before handling substantial image volume. The migration is additive, idempotent, and does not drop application data.
 
 ## Telegram administrator bot
 
-After the v8 migration and API deployment, create a bot with BotFather, add it to the administrator group as a group administrator, and set the four Telegram environment values above in Plesk. Use a random `TELEGRAM_WEBHOOK_SECRET` of at least 32 characters, using letters, numbers, `_` or `-`. The bot verifies the configured group ID and checks that each command sender is a group creator or administrator. Never store the token or webhook secret in source control or send them in chat.
+After the database migration and API deployment, create a bot with BotFather, add it to the administrator group as a group administrator, and set the four Telegram environment values above in Plesk. Use a random `TELEGRAM_WEBHOOK_SECRET` of at least 32 characters, using letters, numbers, `_` or `-`. The bot verifies the configured group ID and checks that each command sender is a group creator or administrator. Never store the token or webhook secret in source control or send them in chat.
 
 From the Plesk API application root, run `npm run telegram:setup` once after setting the environment values. This registers the HTTPS webhook and the bot's French command menu. TEKO queues notifications in PostgreSQL and sends them from the API process with retries. `npm run telegram:dispatch` can be run manually or as a recovery task. Notifications are not sent until the bot token and group ID exist; earlier events remain in the TEKO audit/security history, not in a Telegram replay queue.
+
+To verify a token and chat ID without displaying either value, run `npm run telegram:test`. It sends one fixed test message to the configured group. Run it in the same environment as the bot process; Replit Secrets are not automatically copied to Plesk.
 
 Available group commands are `/help`, `/stats`, `/withdrawals`, `/withdrawals on <motif>`, `/withdrawals off <motif>`, `/ip_block <adresse> <motif>`, `/ip_unblock <adresse> <motif>`, `/confirm <code>` and `/cancel`. A state change first creates a five-minute confirmation code and must be confirmed by the same Telegram administrator in the same group. Each executed change is recorded in the administrator audit and security log. Telegram command audits identify the Telegram account and group; Telegram does not provide the administrator's real client IP or city, so those fields are not fabricated.
 
@@ -81,6 +93,8 @@ Payment and withdrawal review remain manual. Confirm an external payment or tran
 - `PATCH /v1/me`
 - `GET|POST /v1/shops`; `PATCH /v1/shops/:id`
 - `GET|POST /v1/products`; `PATCH|DELETE /v1/products/:id`; `PATCH /v1/products/:id/visibility`
+- `POST /v1/seller/media?shopId=...` — authenticated binary upload for one public product photo
+- `POST /v1/seller/kyc/files?kind=...` — authenticated binary upload for one private KYC photo
 - `GET|POST /v1/products/:id/reviews`
 - `GET /v1/cart`; `PUT|DELETE /v1/cart/:productId`
 - `GET|POST /v1/orders`

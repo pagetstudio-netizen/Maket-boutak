@@ -2,7 +2,7 @@
 
 The seller submission flow accepts a national identity card, passport, or voter card; the required photos depend on the selected document. It collects the seller's legal name, phone number, address, and document number, plus a photo holding the document.
 
-The raw document number is sent over HTTPS to the API only long enough to calculate a keyed HMAC fingerprint for duplicate detection. The raw number is not written to PostgreSQL, application logs, or a public image URL. Document photos are stored on the API host in a dedicated private directory; the database stores only private storage keys and file metadata. Never put KYC documents under `httpdocs`, `public_html`, `public`, or `wwwroot`, and never use the public media host for them.
+The raw document number is sent over HTTPS to the API only long enough to calculate a keyed HMAC fingerprint for duplicate detection. The raw number is not written to PostgreSQL, application logs, or a public image URL. The seller app uploads each KYC photo as a separate binary stream to private staging, then submits upload IDs with the form. The API moves those references into the KYC submission records. Document photos stay in a dedicated private directory; the database stores private storage keys and file metadata, never a public URL. Never put KYC documents under `httpdocs`, `public_html`, `public`, or `wwwroot`, and never use the public media host for them.
 
 ## Required Plesk environment
 
@@ -21,6 +21,6 @@ The seller API exposes only the seller's submission status. Administrator-only A
 
 Pending photos remain until an administrator decides. Approved photos are kept and are never automatically deleted. Photos on rejected submissions are deleted five days after the decision; the submission record, contact details, review note, and keyed document-number fingerprint remain for duplicate detection. The raw document number is not retained.
 
-The API process also checks for expired rejected photos every 15 minutes. Configure a Plesk scheduled task to run `npm run kyc:cleanup` from the API application root every 15 minutes as a backup when Passenger has stopped the API process. The task deletes only rejected-submission photos and marks their file records with `deleted_at`.
+The API process also checks for expired rejected photos and unsubmitted image uploads every 15 minutes. Configure a Plesk scheduled task to run `npm run kyc:cleanup` from the API application root every 15 minutes as a backup when Passenger has stopped the API process. The task deletes rejected-submission photos after five days and marks their file records with `deleted_at`; abandoned product and KYC staging uploads are deleted after 24 hours.
 
-There is no administrator review screen yet. Do not accept real identity documents until the private directory, stable HMAC secret, database migration, scheduled cleanup task, and administrator review process are all configured.
+The administrator console reviews submissions and reads photos through the authenticated, no-store API endpoint. Do not accept real identity documents until the private directory, stable HMAC secret, database migration, scheduled cleanup task, and administrator access are all configured.

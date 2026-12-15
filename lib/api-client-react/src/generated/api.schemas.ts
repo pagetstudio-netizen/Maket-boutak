@@ -22,6 +22,10 @@ export interface AdminApiHealth {
   error?: string;
 }
 
+export interface AdminPanelAccess {
+  allowed: boolean;
+}
+
 export interface ApiError {
   error: string;
   message?: string;

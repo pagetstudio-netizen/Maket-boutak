@@ -15,6 +15,19 @@ tags:
   - name: security
     description: Audited security monitoring and exact-address blocking
 paths:
+  /admin-proxy/panel-access:
+    get:
+      operationId: getAdminPanelAccess
+      tags: [admin]
+      summary: Check whether this request comes from the configured administrator panel
+      responses:
+        "200":
+          description: Whether the request uses the configured administrator panel origin
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminPanelAccess"
+
   /admin-proxy/health:
     get:
       operationId: getAdminApiHealth
@@ -949,6 +962,11 @@ components:
         status: { type: string, enum: [ok, unavailable] }
         error: { type: string }
       required: [status]
+    AdminPanelAccess:
+      type: object
+      properties:
+        allowed: { type: boolean }
+      required: [allowed]
     ApiError:
       type: object
       properties:

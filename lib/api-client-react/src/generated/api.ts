@@ -44,6 +44,7 @@ import type {
   AdminLoginInput,
   AdminNotificationPage,
   AdminOrderPage,
+  AdminPanelAccess,
   AdminPaymentReviewInput,
   AdminProductPage,
   AdminReportPage,
@@ -131,6 +132,107 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   }
   return result;
 };
+
+export const getGetAdminPanelAccessUrl = () => {
+
+
+
+
+  return `/api/admin-proxy/panel-access`
+}
+
+/**
+ * @summary Check whether this request comes from the configured administrator panel
+ */
+export const getAdminPanelAccess = async ( options?: Parameters<typeof customFetch>[1]): Promise<AdminPanelAccess> => {
+
+  return customFetch<AdminPanelAccess>(getGetAdminPanelAccessUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminPanelAccessQueryKey = () => {
+    return [
+    `/api/admin-proxy/panel-access`
+    ] as const;
+    }
+
+
+export const getGetAdminPanelAccessQueryOptions = <TData = Awaited<ReturnType<typeof getAdminPanelAccess>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminPanelAccess>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminPanelAccessQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminPanelAccess>>> = ({ signal }) => getAdminPanelAccess({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminPanelAccess>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAdminPanelAccessQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminPanelAccess>>>
+export type GetAdminPanelAccessQueryError = ErrorType<unknown>
+
+
+/** @summary Check whether this request comes from the configured administrator panel */
+export function useGetAdminPanelAccess<TData = Awaited<ReturnType<typeof getAdminPanelAccess>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminPanelAccess>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminPanelAccess>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminPanelAccess>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Check whether this request comes from the configured administrator panel */
+export function useGetAdminPanelAccess<TData = Awaited<ReturnType<typeof getAdminPanelAccess>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminPanelAccess>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminPanelAccess>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminPanelAccess>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Check whether this request comes from the configured administrator panel */
+export function useGetAdminPanelAccess<TData = Awaited<ReturnType<typeof getAdminPanelAccess>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminPanelAccess>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Check whether this request comes from the configured administrator panel */
+export function useGetAdminPanelAccess<TData = Awaited<ReturnType<typeof getAdminPanelAccess>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminPanelAccess>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetAdminPanelAccessQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getGetAdminApiHealthUrl = () => {
 
