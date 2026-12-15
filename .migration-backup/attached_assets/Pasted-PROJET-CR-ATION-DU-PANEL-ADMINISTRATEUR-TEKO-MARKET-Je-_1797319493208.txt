@@ -1,0 +1,393 @@
+PROJET : CRÉATION DU PANEL ADMINISTRATEUR TEKO MARKET
+
+Je souhaite créer un véritable panneau d'administration professionnel et sécurisé pour TEKO MARKET.
+
+L'objectif est de permettre à l'équipe administrative de gérer toute la plateforme depuis une interface centralisée.
+
+1. EXAMEN DU PROJET EXISTANT
+
+Avant toute modification :
+
+- Examine entièrement le projet existant.
+- Identifie les technologies utilisées.
+- Examine le backend, les routes API et la base de données.
+- Identifie les tables déjà existantes.
+- Réutilise les fonctionnalités déjà développées.
+- Ne crée pas de tables en double.
+- Ne remplace pas inutilement les technologies existantes.
+- Ne casse aucune fonctionnalité de l'application mobile.
+
+Le panel doit être connecté au véritable backend et aux véritables données de TEKO MARKET.
+
+Aucune donnée fictive ne doit être utilisée.
+
+2. DESIGN DU PANEL
+
+Créer une interface professionnelle, moderne et responsive.
+
+Identité visuelle :
+
+- Vert principal : #21FF79.
+- Blanc.
+- Noir.
+- Gris clair pour les arrière-plans.
+- Cartes statistiques modernes.
+- Icônes cohérentes.
+- Graphiques professionnels.
+- Navigation latérale.
+- Interface adaptée aux ordinateurs, tablettes et téléphones.
+
+Le panel doit comporter une barre latérale avec les différentes sections administratives.
+
+3. TABLEAU DE BORD
+
+Afficher les statistiques réelles :
+
+- Nombre total d'utilisateurs.
+- Nombre d'acheteurs.
+- Nombre de vendeurs.
+- Nombre de boutiques.
+- Nombre de produits.
+- Nombre de commandes.
+- Commandes en attente.
+- Commandes terminées.
+- Commandes annulées.
+- Volume total des transactions.
+- Commissions générées par TEKO MARKET.
+- Remboursements en attente.
+- Demandes de retrait en attente.
+- 
+
+Ajouter des graphiques pour :
+
+- Évolution des inscriptions.
+- Évolution des commandes.
+- Volume des ventes.
+- Revenus et commissions.
+- Activité des vendeurs.
+
+Prévoir des filtres par période.
+
+4. GESTION DES UTILISATEURS
+
+L'administrateur doit pouvoir :
+
+- Consulter tous les utilisateurs.
+- Rechercher un utilisateur.
+- Filtrer par rôle.
+- Consulter les profils.
+- Consulter l'historique des commandes.
+- Consulter les transactions.
+- Activer ou suspendre un compte.
+- Consulter les dates d'inscription et de dernière connexion.
+- Examiner les signalements.
+- Consulter l'historique des actions administratives.
+
+Prévoir une fiche détaillée pour chaque utilisateur.
+
+5. GESTION DES VENDEURS ET BOUTIQUES
+
+Fonctionnalités :
+
+- Liste de tous les vendeurs.
+- Consultation des boutiques.
+- Validation des nouvelles boutiques si nécessaire.
+- Suspension et réactivation d'une boutique.
+- Consultation des produits publiés.
+- Consultation des ventes.
+- Consultation du solde vendeur.
+- Consultation des commissions.
+- Historique des activités.
+- Gestion des signalements contre les vendeurs.
+
+6. GESTION DES PRODUITS
+
+L'administrateur doit pouvoir :
+
+- Consulter tous les produits.
+- Rechercher et filtrer les produits.
+- Consulter les détails.
+- Masquer ou suspendre un produit.
+- Réactiver un produit.
+- Supprimer un produit uniquement selon une procédure contrôlée.
+- Consulter les produits signalés.
+- Gérer les catégories et sous-catégories.
+
+7. GESTION DES COMMANDES
+
+Créer une section complète pour gérer les commandes.
+
+Afficher :
+
+- Numéro de commande.
+- Acheteur.
+- Vendeur.
+- Produits commandés.
+- Montant.
+- Frais.
+- Statut du paiement.
+- Statut de la livraison.
+- Date de commande.
+
+L'administrateur doit pouvoir consulter les détails et intervenir en cas de litige.
+
+Respecter le fonctionnement prévu pour TEKO MARKET : le vendeur assure lui-même la livraison de ses articles.
+
+Prévoir les statuts :
+
+- En attente.
+- Confirmée.
+- En préparation.
+- Prête à être livrée.
+- En cours de livraison.
+- Livrée, en attente de confirmation.
+- Terminée.
+- Annulée.
+
+8. GESTION DES PAIEMENTS
+
+Créer une section financière complète.
+
+L'administrateur doit pouvoir :
+
+- Consulter les paiements.
+- Consulter les références de transactions.
+- Vérifier les paiements.
+- Consulter les paiements en attente.
+- Consulter les paiements réussis.
+- Consulter les paiements échoués.
+- Consulter les commissions.
+- Filtrer les transactions.
+- Exporter les rapports.
+
+Ne jamais considérer un paiement comme réussi uniquement parce que l'application mobile l'affirme.
+
+Les confirmations doivent être effectuées côté serveur à partir des réponses vérifiées des prestataires et de leurs webhooks.
+
+9. GESTION DES REMBOURSEMENTS
+
+Créer une section dédiée.
+
+Lorsqu'un vendeur annule une commande déjà payée :
+
+- La commande passe à « Annulée par le vendeur ».
+- Le motif et le message du vendeur sont enregistrés.
+- Le client reçoit une notification.
+- Le paiement passe à « Remboursement en cours ».
+- Une demande apparaît dans le panel administrateur.
+
+L'administrateur doit pouvoir :
+
+- Consulter la demande.
+- Consulter la commande concernée.
+- Consulter le motif d'annulation.
+- Consulter le montant à rembourser.
+- Approuver ou rejeter la demande avec justification.
+- Effectuer ou déclencher le remboursement selon les capacités du prestataire.
+- Enregistrer la référence du remboursement.
+- Passer au statut « Remboursé » uniquement après confirmation réelle de l'opération.
+
+Conserver un historique complet des remboursements.
+
+10. GESTION DES PORTEFEUILLES VENDEURS
+
+Créer une section permettant de consulter :
+
+- Solde en attente.
+- Solde disponible.
+- Montants bloqués.
+- Commissions prélevées.
+- Historique des crédits.
+- Historique des débits.
+- Demandes de retrait.
+
+L'administrateur ne doit pas pouvoir modifier arbitrairement les soldes.
+
+Toutes les opérations financières doivent passer par des transactions backend sécurisées et un journal comptable traçable.
+
+11. GESTION DES RETRAITS
+
+L'administrateur doit pouvoir :
+
+- Consulter les demandes de retrait.
+- Voir le vendeur concerné.
+- Voir le montant demandé.
+- Voir le moyen de paiement.
+- Vérifier les informations de retrait.
+- Approuver ou rejeter une demande.
+- Enregistrer la référence de paiement.
+- Marquer le retrait comme effectué uniquement après confirmation.
+
+Prévoir les statuts :
+
+- En attente.
+- En vérification.
+- Approuvé.
+- En cours de traitement.
+- Effectué.
+- Rejeté.
+
+12. GESTION DU CHAT ET DES SIGNALEMENTS
+
+Prévoir :
+
+- Consultation des signalements.
+- Gestion des litiges acheteur-vendeur.
+- Consultation des commandes concernées.
+- Historique des échanges lorsque nécessaire.
+- Possibilité d'intervenir dans un litige avec traçabilité.
+
+Respecter la confidentialité des conversations et limiter l'accès aux cas nécessitant une intervention administrative.
+
+13. NOTIFICATIONS
+
+Créer un centre de notifications administratives pour :
+
+- Nouvelles inscriptions.
+- Nouveaux vendeurs.
+- Nouvelles commandes.
+- Annulations.
+- Remboursements en attente.
+- Demandes de retrait.
+- Signalements.
+- Alertes de sécurité.
+
+14. GESTION DES ADMINISTRATEURS
+
+Prévoir un système de rôles et permissions :
+
+- Super administrateur.
+- Administrateur.
+- Responsable financier.
+- Responsable support.
+- Modérateur.
+
+Chaque rôle doit disposer uniquement des permissions nécessaires.
+
+Le super administrateur peut gérer les autres administrateurs et leurs permissions.
+
+Enregistrer toutes les actions sensibles dans un journal d'audit :
+
+- Administrateur concerné.
+- Action effectuée.
+- Date et heure.
+- Objet concerné.
+- Résultat de l'opération.
+
+15. AUTHENTIFICATION ADMINISTRATEUR
+
+Ne pas utiliser Supabase Auth.
+
+Créer une authentification personnalisée reliée au backend existant.
+
+Exigences :
+
+- Connexion par adresse e-mail et mot de passe.
+- Mots de passe hachés avec Argon2id.
+- Sessions sécurisées.
+- Jetons d'accès avec expiration.
+- Renouvellement sécurisé des sessions.
+- Déconnexion et révocation des sessions.
+- Limitation des tentatives de connexion.
+- Protection contre les attaques par force brute.
+- Protection CSRF si des cookies sont utilisés.
+- Vérification des permissions côté serveur.
+- Authentification à deux facteurs pour les administrateurs, si possible.
+
+Ne jamais stocker un mot de passe en clair.
+
+16. CONFIGURATION DES SECRETS REPLIT
+
+Le système doit être conçu pour utiliser les Secrets de Replit.
+
+Prévoir notamment les variables suivantes :
+
+RESPONSABLE_PANEL_URL=
+RESPONSABLE_EMAIL=
+RESPONSABLE_PASSWORD=
+JWT_SECRET=
+RESPONSABLE_SESSION_SECRET=
+
+Les noms des variables peuvent être adaptés à l'architecture existante.
+
+IMPORTANT :
+
+- L'adresse officielle du panel doit être configurée dans le secret ADMIN_PANEL_URL.
+- Ne pas inscrire cette adresse en dur dans les fichiers source.
+- Ne jamais exposer les variables d'environnement dans le navigateur.
+- Ne jamais envoyer ADMIN_PASSWORD ou JWT_SECRET au frontend.
+- Ne jamais committer les secrets sur GitHub.
+- Ajouter les fichiers sensibles au .gitignore.
+
+Attention : le secret ADMIN_PANEL_URL sert à centraliser l'URL officielle et à configurer les redirections et les contrôles côté serveur. Il ne faut pas considérer cette URL comme un mécanisme de sécurité : la protection doit reposer sur l'authentification et les permissions.
+
+17. CRÉATION DU PREMIER SUPER ADMINISTRATEUR
+
+Créer un mécanisme sécurisé d'initialisation du premier compte administrateur.
+
+Le processus doit être le suivant :
+
+1. Construire entièrement le panel administrateur.
+2. Préparer les migrations et la table des administrateurs.
+3. Préparer le mécanisme d'initialisation.
+4. Attendre la configuration des Secrets Replit :
+   - ADMIN_EMAIL
+   - ADMIN_PASSWORD
+   - ADMIN_PANEL_URL
+5. Exécuter une commande d'initialisation sécurisée.
+6. Créer le premier compte Super Administrateur.
+7. Hacher le mot de passe avant son enregistrement.
+8. Refuser toute nouvelle initialisation si un Super Administrateur existe déjà.
+
+Ne pas créer de compte administrateur avec des identifiants par défaut.
+
+Ne pas inscrire les identifiants dans le code source, les logs ou les réponses API.
+
+18. SÉCURITÉ GÉNÉRALE
+
+- Vérification des permissions sur chaque route API.
+- Validation des données côté serveur.
+- Protection contre les injections SQL.
+- Protection XSS.
+- Protection CSRF selon le mécanisme de session.
+- Rate limiting.
+- Journalisation des opérations sensibles.
+- Gestion sécurisée des erreurs.
+- Aucun secret dans le frontend.
+- Aucun accès direct à PostgreSQL depuis le navigateur.
+- Contrôle strict des opérations financières.
+- Protection des routes administratives.
+
+19. CONTRAINTES TECHNIQUES
+
+- Réutiliser le backend existant.
+- Réutiliser PostgreSQL Supabase.
+- Créer les migrations nécessaires.
+- Ne pas utiliser de données fictives.
+- Ne pas casser l'application mobile.
+- Prévoir une architecture évolutive.
+- Prévoir la compatibilité avec le déploiement Plesk.
+- Prévoir une configuration distincte pour développement et production.
+
+20. LIVRABLE ATTENDU
+
+À la fin du développement, fournir :
+
+1. Le panel administrateur fonctionnel.
+2. Les migrations SQL nécessaires.
+3. Le système d'authentification.
+4. Le mécanisme de création du premier Super Administrateur.
+5. La liste des Secrets Replit à configurer.
+6. Les commandes d'initialisation.
+7. Les routes API administratives.
+8. Les instructions de déploiement sur Plesk.
+9. Les tests de sécurité et de fonctionnement.
+10. Consultez l'avis de cliquer 
+
+Sans oublier l'espace de validation kyc et validation des demandes de certificat 
+
+Ne te contente pas de créer une maquette visuelle. Toutes les fonctionnalités doivent être reliées au backend et fonctionner avec les vraies données.
+
+Commence par examiner le projet existant, puis établis le plan d'intégration avant de modifier les fichiers.
+
+La page d'authentification de l'administration et doivent sur une autre lien jamais jamais l'utilisateur dans l'application mobile jamais

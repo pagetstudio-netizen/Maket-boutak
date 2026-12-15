@@ -1,0 +1,34 @@
+- [Foreground GPS capture](foreground-gps-capture.md) — the user confirmed the checkout GPS capture detects a position.
+- [Order tracking map](order-tracking-map.md) — user chose live courier markers only, without calculating or drawing road routes.
+- [Seller payout confirmation](seller-payout-confirmation.md) — remind buyers who omit receipt confirmation; never release seller funds automatically.
+- [Seller withdrawal fee](seller-withdrawal-fee.md) — deduct 4% from the gross withdrawal amount and show the net payout.
+- [Payment protection fee](payment-protection-fee.md) — show the calculated 3% fee without exposing the rate; keep it adjustable for future buyer controls.
+- [Seller setup and delivery terms](seller-setup-and-delivery.md) — create in three steps; configure required regional places afterward; show delivery details only when sellers add them.
+- [Media storage and digital delivery](digital-product-delivery.md) — host uploaded images on medias.myteko.me, store only URLs in Supabase, and keep digital files private until payment is verified.
+- [Shop profile and following](shop-profile-and-following.md) — show each shop’s own catalog, searchable categories, certification details, follow feed, and a share link using the current app domain.
+- [Market tab product discovery](market-tab-shops-only.md) — show products in Market while preserving sponsored-shop carousels and pinned product filters.
+- [Shop-specific references](shop-identifiers.md) — each shop has its own reference; switching shops must update the visible and copied value.
+- [Product detail image gallery](product-detail-gallery.md) — when a product has multiple images, show selectable thumbnails above the title and sync them with left-right swiping.
+- [Verified product reviews](verified-product-reviews.md) — only the account behind a valid paid order may review, after delivery and its receipt are confirmed.
+- [Referral rewards and wallet navigation](referral-wallet-rewards.md) — preserve the 75-coin rule and route every invite shortcut directly to ReferralWallet.
+- [App action feedback](app-action-feedback.md) — use a branded modal with an action icon and button for user-facing results and confirmations.
+- [EAS package lock portability](eas-package-lock-portability.md) — check Expo package tarball URLs after Replit installs; EAS needs public registry URLs, not workspace-internal hosts.
+- [Seller analytics truthfulness](seller-analytics-truthfulness.md) — never invent seller visits, profit, countries, or income; show unavailable data until real records support it.
+- [Seller KYC submission and approval](seller-kyc-workflow.md) — collect approved identity documents through the API, store them privately, and require a real admin decision.
+- [Consistent back navigation](back-navigation-control.md) — use the shared inset chevron on return controls, while leaving the seller statistics button position unchanged.
+- [Seller account shortcut](seller-account-shortcut.md) — place the plain user icon beside each seller-page title except Dashboard and Statistics.
+- [Shop and product visibility](shop-product-visibility.md) — private shops disappear from public discovery and hide their products; each product keeps its own visibility setting.
+- [Offline connectivity screen](offline-connectivity-screen.md) — show an offline page without unmounting navigation, then restore the same screen automatically when connectivity returns.
+- [Email-based account access](email-based-account-access.md) — use email for signup and sign-in; keep phone as a separate contact field.
+- [Customer authentication gates](customer-auth-gating.md) — keep category exploration, product filters, and assistance public; gate customer account and personal shortcuts.
+- [Authentication error feedback](authentication-error-feedback.md) — show login and registration errors through toast feedback, not duplicate inline messages.
+- [Login screen corner radius](login-screen-layout.md) — keep a clearly rounded transition from the dark header to the white login form.
+- [Home sponsored products](home-sponsored-products.md) — show seller-sponsored product cards horizontally in the middle of Home, separate from sponsored shops.
+- [Seller transaction history](seller-transaction-history.md) — match the seller orders screen’s layout without changing that screen; filter using real payment states.
+- [Seller certification subscription](seller-certification-subscription.md) — charge 5,000 F CFA monthly; activate only after confirmed payment, remind at five and two days, and remove the badge at expiry.
+- [Home product cap and Market link](home-product-catalog.md) — show at most 35 unique product cards on Home and link to Market for the full catalog.
+- [Notification delivery](notification-delivery.md) — show persisted account notifications from the API; keep local device alerts distinct from cross-device push.
+- [Startup splash loading](startup-splash-loading.md) — progress should reflect image preloading and finish before the app opens, not run as a timer-only animation.
+- [Customer payment history](customer-payment-history.md) — show signed-in customer payments with the stored TEKO-PAY, TEKO-TXN, TEKO-CMD, and TEKO-REF references.
+- [Order and transaction references](order-transaction-references.md) — persist unique TEKO-CMD, TEKO-TXN, TEKO-PAY, and TEKO-REF references consistently across the app.
+- [Supabase direct PostgreSQL backend](supabase-direct-postgres.md) — use a Plesk Node API and server-only database URL; do not use Supabase Auth or local-only persistence.

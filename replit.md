@@ -1,21 +1,45 @@
-# TEKO on Replit
+# [Project name]
 
-This is the imported React Native / Expo application. Keep its existing structure and stack.
+_Replace the heading above with the project's name, and this line with one sentence describing what this app does for users._
 
-## Run
+## Run & Operate
 
-- Runtime: Node.js 22 (the package requires Node >=22.13).
-- Install dependencies with `npm ci`.
-- Press **Run** to launch the **TEKO** workflow, or run `BROWSER=none npm run web` in the Replit shell. `BROWSER=none` prevents Expo from trying to launch a desktop browser on the server.
-- Expo serves the web preview on port 5000, listening on the LAN interface for Replit's proxy.
-- For native development, use `npm start` and connect a compatible Expo Go client. Native-device access may require an Expo tunnel or another reachable network connection; the browser preview does not validate iOS/Android.
+- `pnpm --filter @workspace/api-server run dev` — run the API server (port 5000)
+- `pnpm run typecheck` — full typecheck across all packages
+- `pnpm run build` — typecheck + build all packages
+- `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from the OpenAPI spec
+- `pnpm --filter @workspace/db run push` — push DB schema changes (dev only)
+- Required env: `DATABASE_URL` — Postgres connection string
 
-## Current scope
+## Stack
 
-The Expo client uses the Plesk API for authentication, public catalog, customer cart/favorites/follows/orders/reports/reviews, seller shops/products/codes/withdrawals, seller KYC submissions and certification subscriptions, device push-token registration, referrals, account settings, and order status changes. The API is in `server/`; it connects directly to Supabase PostgreSQL through server-only `SUPABASE_DATABASE_URL`, uses the bundled Supabase CA certificate, and keeps RLS enabled without public policies. Never expose the database URL to the mobile or web client.
+- pnpm workspaces, Node.js 24, TypeScript 5.9
+- API: Express 5
+- DB: PostgreSQL + Drizzle ORM
+- Validation: Zod (`zod/v4`), `drizzle-zod`
+- API codegen: Orval (from OpenAPI spec)
+- Build: esbuild (CJS bundle)
 
-The deployed API at `https://api.sendavapay.com` was verified to return a healthy database connection. The client URL defaults to this API and can be overridden with `EXPO_PUBLIC_API_BASE_URL`. Payment verification, refunds, and seller payouts remain manual. Public seller-media uploads and secure digital-product delivery are not connected. Seller KYC documents are stored privately on the API host, never on the public media host; see `server/KYC.md` for required Plesk configuration and migration steps. Administrator review APIs exist, but there is no KYC administration screen yet.
+## Where things live
 
-Web support uses React Native Web with the same application entry point; no separate web app or framework migration was introduced.
+_Populate as you build — short repo map plus pointers to the source-of-truth file for DB schema, API contracts, theme files, etc._
 
-Expo may report that its optional desktop React Native DevTools cannot launch because a system library is missing. This does not prevent the web preview from running; use the browser's developer tools for web debugging. The splash animation also reports a web-only warning and falls back to JavaScript animation.
+## Architecture decisions
+
+_Populate as you build — non-obvious choices a reader couldn't infer from the code (3-5 bullets)._
+
+## Product
+
+_Describe the high-level user-facing capabilities of this app once they exist._
+
+## User preferences
+
+_Populate as you build — explicit user instructions worth remembering across sessions._
+
+## Gotchas
+
+_Populate as you build — sharp edges, "always run X before Y" rules._
+
+## Pointers
+
+- See the `pnpm-workspace` skill for workspace structure, TypeScript setup, and package details

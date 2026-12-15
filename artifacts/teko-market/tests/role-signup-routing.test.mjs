@@ -1,0 +1,43 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import test from 'node:test';
+
+const source = (path) => readFile(new URL(path, import.meta.url), 'utf8');
+
+test('role screen uses supplied artwork and sends buyer and seller selections to registration', async () => {
+  const screen = await source('../src/screens/RoleScreen.js');
+  assert.match(screen, /20261210_225152_1796944071358\.png/);
+  assert.match(screen, /20261210_225344_1796944071416\.png/);
+  assert.match(screen, /Je souhaite acheter/);
+  assert.match(screen, /Je suis un vendeur/);
+  assert.match(screen, /En continuant, vous acceptez nos conditions d’utilisation et notre politique de confidentialité\./);
+  assert.match(screen, /navigation\.navigate\('Register', \{ role \}\)/);
+  assert.match(screen, /accessibilityRole="button"/);
+});
+
+test('profile and login signup entry points open the role choice first', async () => {
+  const [profile, auth] = await Promise.all([
+    source('../src/screens/InfoScreens.js'),
+    source('../src/screens/AuthScreens.js'),
+  ]);
+  assert.match(profile, /t="Créer un compte"[^>]*onPress=\{go\('Role'\)\}/);
+  assert.match(auth, /onPress=\{\(\) => navigation\.navigate\('Role'\)\}/);
+});
+
+test('registration starts with information form and takes the selected role through Google and account creation', async () => {
+  const auth = await source('../src/screens/AuthScreens.js');
+  const cart = await source('../src/cart.js');
+  const informationStep = auth.match(/\{step === 0 && \(\s*<>([\s\S]*?)<\/>\s*\)\}/)?.[1] || '';
+  const passwordStep = auth.match(/\{step === 1 && \(\s*<>([\s\S]*?)<\/>\s*\)\}/)?.[1] || '';
+  assert.match(auth, /const role = route\?\.params\?\.role === 'Vendeur' \? 'Vendeur' : 'Client'/);
+  assert.match(auth, /if \(step === 0 && !name\.trim\(\)\)/);
+  assert.match(auth, /if \(step === 0 && !isValidEmail\(email\)\)/);
+  assert.doesNotMatch(auth, /Qui êtes-vous \?|const roles = \[/);
+  assert.doesNotMatch(informationStep, /Code de parrainage/);
+  assert.match(passwordStep, /Code de parrainage \(facultatif\)/);
+  assert.match(auth, /<GoogleButton navigation=\{navigation\} role=\{role\} \/>/);
+  assert.match(cart, /role: account\.role === 'Vendeur' \? 'Vendeur' : 'Client'/);
+  assert.match(cart, /tekoApi\('\/v1\/auth\/register'/);
+  assert.match(cart, /setApiSessionToken\(response\.token\)/);
+  assert.match(auth, /Connexion Google indisponible/);
+});

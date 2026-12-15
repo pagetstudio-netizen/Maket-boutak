@@ -1,0 +1,617 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { View, Text, TextInput, ScrollView, Modal, StyleSheet, Share } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Pressable } from '../TekoPressable';
+import { Ionicons } from '@expo/vector-icons';
+import * as Location from 'expo-location';
+import { colors } from '../theme';
+import { fcfa } from '../demo';
+import { useCart } from '../cart';
+import { getOrderReference } from '../orderReferences.mjs';
+import { Btn, EmptyStateIllustration, SelectField } from '../ui';
+import { createTrackingSession } from '../trackingApi';
+import { formatReverseGeocodeAddress } from '../locationDisplay.mjs';
+import { couponLabel, discountForCoupon, eligibleCouponsForItems } from '../coupons';
+import { calculatePaymentProtectionFee } from '../paymentProtection.mjs';
+
+// PARCOURS FICTIF : aucun paiement réel, aucun débit Mobile Money.
+const pays = [
+  { key: 'mixx', name: 'Mixx by Yas', subtitle: 'Mobile Money', logo: require('../../assets/payments/mixx-tg.png'), icon: 'phone-portrait-outline' },
+  { key: 'moov', name: 'Moov Money', subtitle: 'Mobile Money · Flooz', logo: require('../../assets/payments/moov-money-flooz.png'), icon: 'phone-portrait-outline' },
+  { key: 'cash', name: 'Paiement à la livraison', subtitle: 'Selon les modalités du vendeur', mark: null, icon: 'cash-outline' },
+];
+
+export default function CheckoutScreen({ navigation, route }) {
+  const insets = useSafeAreaInsets();
+  const { items, total, placeOrder, updateOrder, sv, showActionFeedback } = useCart();
+  const availableCodes = useMemo(() => eligibleCouponsForItems(sv.sellerCodes, items), [sv.sellerCodes, items]);
+  const [addr, setAddr] = useState(''); const [pay, setPay] = useState('mixx'); const [num, setNum] = useState(''); const [err, setErr] = useState(''); const [done, setDone] = useState(null);
+  const [deliveryCoordinates, setDeliveryCoordinates] = useState(null); const [locating, setLocating] = useState(false); const [locationMessage, setLocationMessage] = useState('');
+  const [submitting, setSubmitting] = useState(false); const [trackingError, setTrackingError] = useState('');
+  const [confirmVisible, setConfirmVisible] = useState(false);
+  const [locationModalVisible, setLocationModalVisible] = useState(false);
+  const locationReady = Boolean(addr.trim());
+  const digitalItems = items.filter(({ p }) => p.productType === 'digital');
+  const deliveryItems = items.filter(({ p }) => p.productType !== 'digital' && (p.deliveryTime || p.deliveryInstructions || p.deliveryFee != null));
+  const paymentOptions = deliveryItems.length && digitalItems.length === 0 ? pays : pays.filter(({ key }) => key !== 'cash');
+  const deliveryFee = items.reduce((sum, item) => {
+    const unitFee = Number(item.p.deliveryFee);
+    return sum + (item.p.productType !== 'digital' && item.p.deliveryFee != null && Number.isFinite(unitFee) && unitFee >= 0 ? unitFee * item.q : 0);
+  }, 0);
+  const [code, setCode] = useState(null); const [inp, setInp] = useState(route?.params?.promoCode || ''); const [show, setShow] = useState(false); const [cerr, setCerr] = useState('');
+  const appliedCode = availableCodes.find((item) => item.code === code?.code) || null;
+  const discount = discountForCoupon(appliedCode, items);
+  const amountBeforeProtection = Math.max(0, total - discount + deliveryFee);
+  const protectionFee = pay === 'cash' ? 0 : calculatePaymentProtectionFee(amountBeforeProtection);
+  const payableTotal = amountBeforeProtection + protectionFee;
+  useEffect(() => {
+    if (items.length > 0 && !done && !locationReady) setLocationModalVisible(true);
+  }, [items.length, done, locationReady]);
+  useEffect(() => {
+    const requestedCode = route?.params?.promoCode;
+    if (!requestedCode) return;
+    const matchingCode = availableCodes.find((item) => item.code === requestedCode);
+    if (!matchingCode) return;
+    setInp(matchingCode.code);
+    if (route?.params?.openPromo) {
+      setShow(true);
+      navigation.setParams({ openPromo: false });
+    }
+  }, [availableCodes, navigation, route?.params?.openPromo, route?.params?.promoCode]);
+  const applyCode = () => {
+    const c = availableCodes.find((x) => x.code === inp.trim().toUpperCase());
+    if (!c) {
+      setCerr('Code invalide.');
+      showActionFeedback('Code invalide', 'Vérifiez le code de réduction et réessayez.', 'alert-circle-outline', 'error');
+      return;
+    }
+    if (!discountForCoupon(c, items)) {
+      setCerr("Ce code ne s'applique pas à votre panier.");
+      showActionFeedback('Code non applicable', 'Ce code ne concerne aucun article de votre panier.', 'pricetag-outline', 'warning');
+      return;
+    }
+    setCode(c); setShow(false); setCerr('');
+    showActionFeedback('Réduction appliquée', `Le code ${c.code} a été pris en compte.`, 'pricetag-outline');
+  };
+  const shareCourierCode = async () => {
+    try {
+      const result = await Share.share({ message: `Pour partager votre position avec la commande ${done.id}, ouvrez l’espace livreur dans TEKO et saisissez ce code : ${done.courierToken}` });
+      if (result.action === Share.sharedAction) showActionFeedback('Code partagé', `Le code de suivi de la commande ${done.id} a été partagé.`, 'share-social-outline');
+    } catch {
+      showActionFeedback('Partage indisponible', 'Vous pouvez réessayer de partager le code plus tard.', 'alert-circle-outline', 'error');
+    }
+  };
+  if (done) {
+    const itemCount = (done.items || []).reduce((count, item) => count + (Number(item.q) || 1), 0);
+    const doneSubtotal = (done.items || []).reduce((sum, item) => sum + (Number(item.p?.price) || 0) * (Number(item.q) || 1), 0);
+    const doneDeliveryFee = Number(done.deliveryFee ?? done.fee) || 0;
+    const doneDiscount = Number(done.discount) || 0;
+    const doneProtectionFee = Number(done.protectionFee) || 0;
+    const doneDigitalItems = (done.items || []).filter((item) => item.p?.productType === 'digital');
+    const paymentName = pays.find((option) => option.key === done.pay)?.name || 'Non précisé';
+    return (
+      <ScrollView
+        style={s.successPage}
+        contentContainerStyle={s.successContent}
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={s.successHero}>
+          <View style={s.successMarkOuter}>
+            <View style={s.successMark}>
+              <Ionicons name="checkmark" size={39} color={colors.forest} />
+            </View>
+          </View>
+          <Text style={s.successEyebrow}>COMMANDE ENREGISTRÉE</Text>
+          <Text style={s.successTitle}>Merci pour votre commande !</Text>
+          <Text style={s.successSubtitle}>Votre référence est prête. Gardez-la pour retrouver facilement votre commande.</Text>
+        </View>
+
+        <View style={s.successOrderCard}>
+          <View style={s.successOrderTop}>
+            <View style={s.successOrderIcon}><Ionicons name="receipt-outline" size={21} color={colors.green} /></View>
+            <View style={s.successOrderCopy}>
+              <Text style={s.successOrderLabel}>RÉFÉRENCE DE COMMANDE</Text>
+              <Text style={s.successOrderId}>{done.id}</Text>
+            </View>
+             <View style={s.successStatus}><Ionicons name="checkmark-circle" size={14} color="#16844A" /><Text style={s.successStatusText}>Commande reçue</Text></View>
+          </View>
+          <View style={s.successDivider} />
+          {(done.items || []).slice(0, 3).map((item, index) => (
+            <View key={`${item.p?.id || item.p?.name || 'article'}-${index}`} style={s.successItemRow}>
+              <Text numberOfLines={1} style={s.successItemName}>{item.p?.name || 'Article'}</Text>
+              <Text style={s.successItemQty}>× {Number(item.q) || 1}</Text>
+              <Text style={s.successItemPrice}>{fcfa((Number(item.p?.price) || 0) * (Number(item.q) || 1))}</Text>
+            </View>
+          ))}
+          {(done.items || []).length > 3 && <Text style={s.successMore}>+ {(done.items || []).length - 3} autre(s) article(s)</Text>}
+          <View style={s.successDivider} />
+          <View style={s.successMetaRow}><Text style={s.successMetaLabel}>Référence de commande</Text><Text style={s.successMetaValue}>{getOrderReference(done)}</Text></View>
+          <View style={s.successMetaRow}><Text style={s.successMetaLabel}>Nombre d’articles</Text><Text style={s.successMetaValue}>{itemCount}</Text></View>
+          <View style={s.successMetaRow}><Text style={s.successMetaLabel}>Date</Text><Text style={s.successMetaValue}>{done.date}</Text></View>
+          <View style={s.successMetaRow}><Text style={s.successMetaLabel}>Moyen choisi</Text><Text style={s.successMetaValue}>{paymentName}</Text></View>
+          <View style={s.successMetaRow}><Text style={s.successMetaLabel}>Prix des articles</Text><Text style={s.successMetaValue}>{fcfa(doneSubtotal)}</Text></View>
+          {doneDeliveryFee > 0 && <View style={s.successMetaRow}><Text style={s.successMetaLabel}>Frais indiqués par la boutique</Text><Text style={s.successMetaValue}>{fcfa(doneDeliveryFee)}</Text></View>}
+          {doneDiscount > 0 && <View style={s.successMetaRow}><Text style={s.successMetaLabel}>Réduction</Text><Text style={s.successMetaValue}>-{fcfa(doneDiscount)}</Text></View>}
+          {doneProtectionFee > 0 && <View style={s.successMetaRow}><Text style={s.successMetaLabel}>Frais de protection du paiement</Text><Text style={s.successMetaValue}>{fcfa(doneProtectionFee)}</Text></View>}
+          <View style={[s.successMetaRow, s.successTotalRow]}><Text style={s.successTotalLabel}>Total de la commande</Text><Text style={s.successTotalValue}>{fcfa(done.total)}</Text></View>
+        </View>
+
+        <View style={s.paymentPendingNotice}>
+          <Ionicons name="time-outline" size={19} color="#8A6916" />
+          <View style={s.paymentPendingCopy}>
+            <Text style={s.paymentPendingTitle}>Paiement en attente de vérification</Text>
+            <Text style={s.paymentPendingText}>TEKO vérifie les règlements manuellement. Aucun paiement ni remboursement n’est exécuté automatiquement dans l’application.</Text>
+          </View>
+        </View>
+
+        {doneDigitalItems.length > 0 && (
+          <View style={s.digitalNotice}>
+            <Ionicons name="lock-closed-outline" size={19} color={colors.forest} />
+            <Text style={s.digitalNoticeText}>Le fichier numérique reste indisponible : le paiement réel et le stockage sécurisé ne sont pas encore connectés à TEKO.</Text>
+          </View>
+        )}
+
+        {done.deliveryRequired && done.courierToken ? (
+          <View style={s.successTrackingCard}>
+            <View style={s.successTrackingHeading}>
+              <Ionicons name="navigate-circle-outline" size={22} color={colors.forest} />
+              <Text style={s.successTrackingTitle}>Suivi de la commande</Text>
+            </View>
+            <Text style={s.successTrackingText}>Vous pouvez partager ce code pour activer le suivi de la position.</Text>
+            <Text selectable style={s.courierCode}>{done.courierToken}</Text>
+            <Btn light t="Partager le code" icon="share-social-outline" onPress={shareCourierCode} />
+          </View>
+        ) : done.deliveryRequired ? (
+          <Text style={s.locationMessage}>{trackingError || 'Le suivi de position pourra être activé dès que le service sera disponible.'}</Text>
+        ) : null}
+
+        {done.deliveryRequired && done.courierToken && (
+          <Btn t="Suivre la livraison" icon="navigate-outline" onPress={() => navigation.replace('Tracking', { orderId: done.id })} />
+        )}
+        <Btn light t="Voir mes commandes" icon="receipt-outline" onPress={() => navigation.navigate('Client', { screen: 'Commandes' })} />
+        <Pressable
+          style={s.successContinue}
+          onPress={() => navigation.reset({ index: 0, routes: [{ name: 'Client' }] })}
+          accessibilityRole="button"
+        >
+          <Text style={s.successContinueText}>Continuer mes achats</Text>
+        </Pressable>
+      </ScrollView>
+    );
+  }
+  if (!items.length) return <View style={s.ok}><EmptyStateIllustration variant="default" width={190} height={142} /><Text>Votre panier est vide.</Text></View>;
+  const submit = async () => {
+    if (submitting) return;
+    if (!locationReady) return setErr('Ajoutez votre localisation pour continuer votre achat.');
+    if (digitalItems.length > 0 && pay === 'cash') return setErr('Un paiement électronique est nécessaire pour une commande numérique.');
+    if (pay !== 'cash' && num.trim().length < 8) return setErr('Indiquez un numéro Mobile Money valide.');
+    setErr('');
+    setConfirmVisible(true);
+  };
+  const confirmOrder = async () => {
+    if (submitting) return;
+    setConfirmVisible(false);
+    setSubmitting(true);
+    try {
+      const order = await placeOrder({
+        address: addr.trim(),
+        deliveryCoordinates,
+        deliveryRequired: deliveryItems.length > 0,
+        pay,
+        paymentPhone: pay === 'cash' ? '' : num.trim(),
+        deliveryFee,
+        discount,
+        protectionFee,
+        promoCode: appliedCode?.code || '',
+        promoShopId: appliedCode?.shopId || '',
+      });
+      if (order.deliveryRequired && order.address) {
+        try {
+          const session = await createTrackingSession({ orderId: order.id, address: order.address, destination: deliveryCoordinates });
+          const tokens = { trackingToken: session.customerToken, courierToken: session.courierToken };
+          updateOrder(order.id, tokens);
+          setDone({ ...order, ...tokens });
+        } catch {
+          setTrackingError('Le suivi est indisponible pour le moment. Votre commande est enregistrée.');
+          setDone(order);
+        }
+      } else {
+        setDone(order);
+      }
+    } catch (error) {
+      const messages = {
+        DELIVERY_AREA_UNAVAILABLE: 'Le vendeur ne livre pas dans cette zone ou n’a pas défini de tarif.',
+        PRODUCT_UNAVAILABLE: 'Un produit du panier n’est plus disponible.',
+        INSUFFICIENT_STOCK: 'La quantité demandée n’est plus disponible.',
+        PROMO_CODE_INVALID: 'Le code de réduction n’est plus valide.',
+        PROMO_CODE_NOT_APPLICABLE: 'Le code ne s’applique pas aux articles du panier.',
+        AUTH_REQUIRED: 'Reconnectez-vous pour enregistrer la commande.',
+      };
+      setErr(messages[error.code] || 'La commande n’a pas pu être enregistrée. Vérifiez votre connexion puis réessayez.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+  const useCurrentLocation = async () => {
+    if (locating) return;
+    setLocating(true);
+    setLocationMessage('');
+    try {
+      const permission = await Location.requestForegroundPermissionsAsync();
+      if (permission.status !== 'granted') {
+        setLocationMessage('Autorisez la localisation dans les réglages de votre appareil ou saisissez votre adresse manuellement.');
+        return;
+      }
+      const position = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+      const coordinates = { latitude: position.coords.latitude, longitude: position.coords.longitude };
+      setDeliveryCoordinates(coordinates);
+      let readableAddress = '';
+      try {
+        const [place] = await Location.reverseGeocodeAsync(coordinates);
+        readableAddress = formatReverseGeocodeAddress(place);
+      } catch {}
+      setAddr((current) => readableAddress || current);
+      setLocationMessage(readableAddress
+        ? `Position détectée : ${readableAddress}. Vérifiez l’adresse avant de confirmer.`
+        : addr.trim()
+          ? 'Position détectée. Votre adresse saisie a été conservée.'
+          : 'Position détectée, mais le quartier ou la ville n’a pas été identifié. Saisissez le lieu dans le champ ci-dessus.');
+    } catch {
+      setLocationMessage('Position indisponible. Vérifiez que le GPS est activé ou saisissez votre adresse manuellement.');
+    } finally {
+      setLocating(false);
+    }
+  };
+  return (
+    <ScrollView style={{ backgroundColor: colors.white }} contentContainerStyle={{ padding: 16, gap: 10 }} keyboardShouldPersistTaps="handled">
+      <View style={s.pageIntro}>
+        <View style={s.pageIntroIcon}><Ionicons name="shield-checkmark-outline" size={23} color={colors.green} /></View>
+        <View style={{ flex: 1 }}>
+          <Text style={s.eyebrow}>FINALISATION</Text>
+          <Text style={s.pageTitle}>Paiement de la commande</Text>
+          <Text style={s.pageSubtitle}>Vérifiez les articles et choisissez un moyen de paiement.</Text>
+          <Text style={s.pageProtectionText}>Après l’enregistrement, le paiement reste en attente de vérification manuelle par TEKO.</Text>
+        </View>
+      </View>
+      <View style={s.stepRow}>
+        <Text style={s.stepDone}>1  Panier</Text>
+        <View style={s.stepLine} />
+        <Text style={s.stepCurrent}>2  Paiement</Text>
+        <View style={s.stepLine} />
+        <Text style={s.stepLater}>3  Confirmation</Text>
+      </View>
+      <View style={s.orderPreview}>
+        <View style={s.orderPreviewHeading}>
+          <Ionicons name="bag-handle-outline" size={19} color={colors.forest} />
+          <Text style={s.orderPreviewTitle}>Résumé de la commande</Text>
+          <Text style={s.orderPreviewCount}>{items.reduce((sum, item) => sum + item.q, 0)} article(s)</Text>
+        </View>
+        {items.slice(0, 3).map((item, index) => (
+          <View key={`${item.p.id || item.p.name}-${index}`} style={s.orderPreviewRow}>
+            <Text numberOfLines={1} style={s.orderPreviewName}>{item.p.name}</Text>
+            <Text style={s.orderPreviewQty}>× {item.q}</Text>
+            <Text style={s.orderPreviewPrice}>{fcfa(item.p.price * item.q)}</Text>
+          </View>
+        ))}
+        {items.length > 3 && <Text style={s.orderPreviewMore}>+ {items.length - 3} autre(s) article(s)</Text>}
+      </View>
+      {deliveryItems.length > 0 && <>
+        <Text style={s.h}>Modalités précisées par la boutique</Text>
+        {deliveryItems.map((item, index) => (
+          <View key={`${item.p.id || item.p.name}-${index}`} style={s.deliveryCard}>
+            <Text style={s.deliveryName}>{item.p.name}</Text>
+            {!!item.p.deliveryTime && <Text style={s.deliveryText}>Délai : {item.p.deliveryTime}</Text>}
+            {item.p.deliveryFee != null && <Text style={s.deliveryText}>Frais : {Number(item.p.deliveryFee) === 0 ? 'offerts' : `${fcfa(Number(item.p.deliveryFee) * item.q)} pour ${item.q} article${item.q === 1 ? '' : 's'}`}</Text>}
+            {!!item.p.deliveryInstructions && <Text style={s.deliveryText}>{item.p.deliveryInstructions}</Text>}
+          </View>
+        ))}
+      </>}
+      <View style={s.locationSummary}>
+        <View style={s.locationSummaryIcon}><Ionicons name="location" size={20} color={colors.green} /></View>
+        <View style={s.locationSummaryCopy}>
+          <Text style={s.locationSummaryTitle}>Votre localisation</Text>
+          <Text style={s.locationSummaryAddress} numberOfLines={2}>{locationReady ? addr : 'À renseigner avant de poursuivre'}</Text>
+          {deliveryCoordinates && <Text style={s.locationSummaryGps}>Position GPS ajoutée</Text>}
+        </View>
+        <Pressable
+          onPress={() => { setLocationMessage(''); setLocationModalVisible(true); }}
+          accessibilityRole="button"
+          accessibilityLabel="Modifier votre localisation"
+        >
+          <Text style={s.locationEdit}>Modifier</Text>
+        </Pressable>
+      </View>
+      {availableCodes.length > 0 && (
+        <Pressable style={s.promoTrigger} onPress={() => setShow(true)} accessibilityRole="button">
+          <Ionicons name="pricetag-outline" size={20} color={colors.forest} />
+          <Text style={s.promoTriggerText}>{appliedCode ? `Code ${appliedCode.code} appliqué` : 'Ajouter un code de réduction'}</Text>
+          <Ionicons name="chevron-forward" size={18} color={colors.forest} />
+        </Pressable>
+      )}
+      <SelectField
+        label="Moyen de paiement"
+        value={pay}
+        options={paymentOptions.map((option) => ({
+          value: option.key,
+          label: option.name,
+          description: option.subtitle,
+          image: option.logo,
+          icon: option.icon,
+        }))}
+        onChange={setPay}
+        placeholder="Choisir un opérateur"
+      />
+      {pay !== 'cash' && <View style={s.f}><Ionicons name="call-outline" size={20} color={colors.muted} /><TextInput style={{ flex: 1 }} placeholder={`Numéro ${pay === 'mixx' ? 'Mixx by Yas' : 'Moov Money'}`} keyboardType="phone-pad" value={num} onChangeText={setNum} /></View>}
+      <View style={s.sum}>
+        <View style={s.r}><Text>Articles</Text><Text>{fcfa(total)}</Text></View>
+        {deliveryFee > 0 && <View style={s.r}><Text>Frais indiqués par la boutique</Text><Text>{fcfa(deliveryFee)}</Text></View>}
+        {discount > 0 && <View style={s.r}><Text style={{ color: '#0BBE55', fontWeight: '700' }}>Réduction {appliedCode.code}</Text><Text style={{ color: '#0BBE55', fontWeight: '700' }}>-{fcfa(discount)}</Text></View>}
+        {protectionFee > 0 && <View style={s.r}><Text>Frais de protection du paiement</Text><Text>{fcfa(protectionFee)}</Text></View>}
+        <View style={s.r}><Text style={{ fontWeight: '800' }}>Total</Text><Text style={{ fontWeight: '900', fontSize: 18 }}>{fcfa(payableTotal)}</Text></View>
+      </View>
+      {!!err && <Text style={{ color: '#E11D48' }}>{err}</Text>}
+      <Btn t={submitting ? 'Préparation du suivi…' : 'Confirmer la commande'} icon="shield-checkmark-outline" style={{ opacity: submitting ? 0.6 : 1 }} onPress={submit} />
+      <Modal
+        visible={locationModalVisible}
+        transparent
+        animationType="slide"
+        onRequestClose={() => {
+          if (locationReady) setLocationModalVisible(false);
+          else setLocationMessage('Ajoutez votre localisation pour poursuivre ou retournez au panier.');
+        }}
+      >
+        <View style={s.locationBackdrop}>
+          <View style={[s.locationSheet, { paddingBottom: Math.max(24, insets.bottom + 24) }]}>
+            <View style={s.locationHandle} />
+            <View style={s.locationSheetHeading}>
+              <View style={s.locationSheetIcon}><Ionicons name="location-outline" size={24} color={colors.green} /></View>
+              <View style={s.locationSheetCopy}>
+                <Text style={s.locationSheetTitle}>Où êtes-vous ?</Text>
+                <Text style={s.locationSheetSubtitle}>Ajoutez votre localisation pour continuer votre achat.</Text>
+              </View>
+              {locationReady && (
+                <Pressable onPress={() => setLocationModalVisible(false)} accessibilityRole="button" accessibilityLabel="Fermer">
+                  <Ionicons name="close-circle" size={25} color={colors.muted} />
+                </Pressable>
+              )}
+            </View>
+            <Text style={s.locationInputLabel}>Saisir une adresse ou un repère</Text>
+            <View style={s.locationInput}>
+              <Ionicons name="search-outline" size={19} color={colors.muted} />
+              <TextInput
+                style={s.locationInputText}
+                placeholder="Quartier, rue, ville ou village"
+                value={addr}
+                onChangeText={(value) => {
+                  setAddr(value);
+                  if (value !== addr) setDeliveryCoordinates(null);
+                  setLocationMessage('');
+                  setErr('');
+                }}
+                autoCapitalize="words"
+                returnKeyType="done"
+                accessibilityLabel="Votre adresse ou repère"
+              />
+            </View>
+            <View style={s.locationChoiceDivider}>
+              <View style={s.locationDividerLine} />
+              <Text style={s.locationOr}>OU</Text>
+              <View style={s.locationDividerLine} />
+            </View>
+            <Pressable style={s.locateButton} onPress={useCurrentLocation} disabled={locating} accessibilityRole="button">
+              {locating
+                ? <Text style={s.locateText}>Localisation en cours…</Text>
+                : <><Ionicons name="locate-outline" size={19} color={colors.forest} /><Text style={s.locateText}>Détecter ma position GPS</Text></>}
+            </Pressable>
+            <Text style={s.locationHint}>L’accès GPS ne sera demandé que si vous choisissez cette option. Vérifiez l’adresse détectée avant de continuer.</Text>
+            {!!locationMessage && <Text style={s.locationMessage}>{locationMessage}</Text>}
+            <Pressable
+              style={[s.locationContinue, !locationReady && s.locationContinueDisabled]}
+              onPress={() => {
+                if (!locationReady) {
+                  setLocationMessage('Saisissez une adresse ou détectez votre position GPS.');
+                  return;
+                }
+                setLocationModalVisible(false);
+                setLocationMessage('Localisation ajoutée à cette commande.');
+              }}
+              disabled={!locationReady}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: !locationReady }}
+            >
+              <Text style={s.locationContinueText}>Continuer vers le paiement</Text>
+              <Ionicons name="arrow-forward" size={18} color={colors.white} />
+            </Pressable>
+            {!locationReady && (
+              <Pressable onPress={() => navigation.goBack()} accessibilityRole="button">
+                <Text style={s.locationBack}>Retour au panier</Text>
+              </Pressable>
+            )}
+          </View>
+        </View>
+      </Modal>
+      <Modal visible={confirmVisible} transparent animationType="fade" onRequestClose={() => setConfirmVisible(false)}>
+        <View style={s.modalBackdrop}>
+          <View style={s.confirmModal}>
+            <View style={s.confirmIcon}><Ionicons name="shield-checkmark" size={28} color={colors.green} /></View>
+            <Text style={s.confirmTitle}>Confirmer votre achat ?</Text>
+            <Text style={s.confirmIntro}>Vérifiez les articles, le montant et le moyen de paiement avant de continuer.</Text>
+            <View style={s.confirmSummary}>
+              {items.slice(0, 3).map((item, index) => (
+                <View key={`${item.p.id || item.p.name}-${index}`} style={s.confirmRow}>
+                  <Text numberOfLines={1} style={s.confirmProduct}>{item.p.name}</Text>
+                  <Text style={s.confirmQty}>× {item.q}</Text>
+                </View>
+              ))}
+              {items.length > 3 && <Text style={s.confirmExtra}>+ {items.length - 3} autre(s) article(s)</Text>}
+              <View style={s.confirmDivider} />
+              <View style={s.confirmRow}><Text>Articles</Text><Text>{fcfa(total)}</Text></View>
+              {deliveryFee > 0 && <View style={s.confirmRow}><Text>Frais indiqués par la boutique</Text><Text>{fcfa(deliveryFee)}</Text></View>}
+              {discount > 0 && <View style={s.confirmRow}><Text>Réduction</Text><Text>-{fcfa(discount)}</Text></View>}
+              {protectionFee > 0 && <View style={s.confirmRow}><Text>Frais de protection du paiement</Text><Text>{fcfa(protectionFee)}</Text></View>}
+              <View style={s.confirmRow}><Text style={s.confirmTotalLabel}>Total</Text><Text style={s.confirmTotal}>{fcfa(payableTotal)}</Text></View>
+              <Text style={s.confirmMethod}>Moyen choisi : {paymentOptions.find((option) => option.key === pay)?.name}</Text>
+            </View>
+            <Btn t={submitting ? 'Préparation…' : 'Confirmer la commande'} icon="checkmark-circle-outline" onPress={confirmOrder} />
+            <Pressable onPress={() => { setConfirmVisible(false); navigation.navigate('Support'); }} accessibilityRole="button">
+              <Text style={s.supportLink}>Ouvrir l’assistance</Text>
+            </Pressable>
+            <Pressable onPress={() => setConfirmVisible(false)} accessibilityRole="button">
+              <Text style={s.cancelConfirm}>Modifier ma commande</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
+      <Modal visible={show && availableCodes.length > 0} transparent animationType="fade" onRequestClose={() => setShow(false)}>
+        <View style={s.promoBackdrop}>
+          <View style={s.promoModal}>
+            <View style={s.promoIcon}><Ionicons name="pricetag-outline" size={25} color={colors.green} /></View>
+            <Text style={s.promoModalTitle}>Codes disponibles</Text>
+            <Text style={s.promoModalText}>Choisissez un code activé par une boutique pour les produits de votre panier.</Text>
+            <ScrollView style={{ maxHeight: 190 }} nestedScrollEnabled keyboardShouldPersistTaps="handled">
+              {availableCodes.map((availableCode) => (
+                <Pressable key={availableCode.id || availableCode.code} style={s.availableCode} onPress={() => setInp(availableCode.code)} accessibilityRole="button">
+                  <View style={{ flex: 1 }}>
+                    <Text style={s.availableCodeName}>{availableCode.code}</Text>
+                    <Text style={s.availableCodeMeta}>{availableCode.scope === 'products' ? 'Produits sélectionnés' : 'Toute la boutique'}</Text>
+                  </View>
+                  <Text style={s.availableCodeValue}>{couponLabel(availableCode)}</Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+            <View style={s.f}><TextInput style={{ flex: 1 }} autoCapitalize="characters" placeholder="Saisir un code actif" value={inp} onChangeText={setInp} /></View>
+            {!!cerr && <Text style={{ color: '#E11D48' }}>{cerr}</Text>}
+            <Btn t="Appliquer le code" icon="checkmark" onPress={applyCode} />
+            <Pressable onPress={() => setShow(false)}><Text style={s.promoCancel}>Fermer</Text></Pressable>
+          </View>
+        </View>
+      </Modal>
+    </ScrollView>
+  );
+}
+const s = StyleSheet.create({
+  pageIntro: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, borderRadius: 20, backgroundColor: colors.forest },
+  pageIntroIcon: { width: 45, height: 45, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: '#294B3D' },
+  eyebrow: { color: '#A5D6B6', fontSize: 9, fontWeight: '900', letterSpacing: 1.2 },
+  pageTitle: { color: colors.white, fontSize: 19, fontWeight: '900', marginTop: 2 },
+  pageSubtitle: { color: '#D0DFD7', fontSize: 11, lineHeight: 16, marginTop: 3 },
+  pageProtectionText: { color: '#E7F0EA', fontSize: 10, lineHeight: 14, fontWeight: '600', marginTop: 5 },
+  stepRow: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 2, paddingVertical: 5 },
+  stepDone: { color: colors.forest, fontSize: 9, fontWeight: '800' },
+  stepCurrent: { color: '#304EDB', fontSize: 9, fontWeight: '900' },
+  stepLater: { color: colors.muted, fontSize: 9, fontWeight: '700' },
+  stepLine: { flex: 1, height: 1, backgroundColor: colors.line },
+  orderPreview: { gap: 9, padding: 14, borderRadius: 17, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
+  orderPreviewHeading: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingBottom: 7, borderBottomWidth: 1, borderColor: colors.line },
+  orderPreviewTitle: { flex: 1, color: colors.forest, fontSize: 13, fontWeight: '900' },
+  orderPreviewCount: { color: colors.muted, fontSize: 10, fontWeight: '700' },
+  orderPreviewRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  orderPreviewName: { flex: 1, color: colors.forest, fontSize: 11, fontWeight: '700' },
+  orderPreviewQty: { color: colors.muted, fontSize: 10, fontWeight: '700' },
+  orderPreviewPrice: { minWidth: 68, color: colors.forest, fontSize: 11, fontWeight: '800', textAlign: 'right' },
+  orderPreviewMore: { color: colors.muted, fontSize: 10, marginTop: -3 },
+  h: { fontSize: 17, fontWeight: '800', marginTop: 10 }, f: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.surface, borderRadius: 14, height: 52, paddingHorizontal: 14 },
+  promoTrigger: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 52, paddingHorizontal: 14, borderRadius: 15, backgroundColor: '#F0FAF4', borderWidth: 1, borderColor: '#CBEBD8' },
+  promoTriggerText: { flex: 1, color: colors.forest, fontSize: 13, fontWeight: '800' },
+  locationSummary: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 15, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
+  locationSummaryIcon: { width: 39, height: 39, alignItems: 'center', justifyContent: 'center', borderRadius: 13, backgroundColor: colors.forest },
+  locationSummaryCopy: { flex: 1, minWidth: 0, gap: 2 },
+  locationSummaryTitle: { color: colors.forest, fontSize: 12, fontWeight: '900' },
+  locationSummaryAddress: { color: colors.muted, fontSize: 11, lineHeight: 15 },
+  locationSummaryGps: { color: '#16844A', fontSize: 9, fontWeight: '800' },
+  locationEdit: { color: '#304EDB', fontSize: 11, fontWeight: '800' },
+  locateButton: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: colors.softGreen, borderRadius: 14, paddingHorizontal: 12 },
+  locateText: { color: colors.forest, fontWeight: '700', fontSize: 14 },
+  locationMessage: { color: colors.muted, fontSize: 12, lineHeight: 17, marginTop: -4 },
+  locationBackdrop: { flex: 1, justifyContent: 'flex-end', alignItems: 'center', backgroundColor: 'rgba(12,20,36,0.55)' },
+  locationSheet: { width: '100%', maxWidth: 540, maxHeight: '86%', gap: 13, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 24, borderTopLeftRadius: 27, borderTopRightRadius: 27, backgroundColor: colors.white },
+  locationHandle: { alignSelf: 'center', width: 42, height: 4, marginBottom: 2, borderRadius: 4, backgroundColor: '#D8DCE1' },
+  locationSheetHeading: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  locationSheetIcon: { width: 45, height: 45, alignItems: 'center', justifyContent: 'center', borderRadius: 15, backgroundColor: colors.forest },
+  locationSheetCopy: { flex: 1, gap: 3 },
+  locationSheetTitle: { color: colors.forest, fontSize: 18, fontWeight: '900' },
+  locationSheetSubtitle: { color: colors.muted, fontSize: 11, lineHeight: 16 },
+  locationInputLabel: { color: colors.forest, fontSize: 11, fontWeight: '800', marginBottom: -7 },
+  locationInput: { minHeight: 51, flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 13, borderRadius: 14, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line },
+  locationInputText: { flex: 1, color: colors.forest, fontSize: 13, paddingVertical: 10 },
+  locationChoiceDivider: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  locationDividerLine: { flex: 1, height: 1, backgroundColor: colors.line },
+  locationOr: { color: colors.muted, fontSize: 9, fontWeight: '900', letterSpacing: 1 },
+  locationHint: { color: colors.muted, fontSize: 10, lineHeight: 15 },
+  locationContinue: { minHeight: 49, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9, borderRadius: 15, backgroundColor: colors.forest },
+  locationContinueDisabled: { opacity: 0.48 },
+  locationContinueText: { color: colors.white, fontSize: 13, fontWeight: '900' },
+  locationBack: { color: colors.muted, fontSize: 12, fontWeight: '800', textAlign: 'center', paddingVertical: 5 },
+  deliveryCard: { gap: 4, padding: 11, borderRadius: 13, backgroundColor: colors.softGreen },
+  deliveryName: { color: colors.forest, fontSize: 12, fontWeight: '800' },
+  deliveryText: { color: colors.forest, fontSize: 11, lineHeight: 16 },
+  shareIntro: { color: colors.muted, textAlign: 'center', lineHeight: 19 },
+  courierCode: { color: colors.forest, fontSize: 17, fontWeight: '900', letterSpacing: 1, backgroundColor: colors.softGreen, borderRadius: 14, paddingHorizontal: 15, paddingVertical: 12 },
+  o: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.surface, borderRadius: 14, padding: 14, borderWidth: 2, borderColor: 'transparent' },
+  sum: { backgroundColor: colors.surface, borderRadius: 14, padding: 14, gap: 8, marginTop: 8 }, r: { flexDirection: 'row', justifyContent: 'space-between' },
+  modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.58)', justifyContent: 'center', padding: 18 },
+  promoBackdrop: { flex: 1, backgroundColor: 'rgba(12,20,36,0.52)', justifyContent: 'center', padding: 20 },
+  promoModal: { backgroundColor: colors.white, borderRadius: 25, padding: 20, gap: 11, maxHeight: '90%' },
+  promoIcon: { alignSelf: 'center', width: 57, height: 57, borderRadius: 18, backgroundColor: colors.forest, alignItems: 'center', justifyContent: 'center' },
+  promoModalTitle: { color: colors.forest, fontSize: 20, fontWeight: '900', textAlign: 'center' },
+  promoModalText: { color: colors.muted, fontSize: 12, lineHeight: 17, textAlign: 'center' },
+  availableCode: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 52, paddingHorizontal: 12, marginBottom: 7, borderRadius: 13, backgroundColor: colors.surface },
+  availableCodeName: { color: colors.forest, fontSize: 12, fontWeight: '900', letterSpacing: 0.6 },
+  availableCodeMeta: { color: colors.muted, fontSize: 10, marginTop: 2 },
+  availableCodeValue: { color: '#16844A', fontSize: 12, fontWeight: '900' },
+  promoCancel: { paddingVertical: 5, color: colors.muted, textAlign: 'center', fontWeight: '700' },
+  confirmModal: { backgroundColor: colors.white, borderRadius: 24, padding: 20, gap: 12, maxHeight: '92%' },
+  confirmIcon: { alignSelf: 'center', backgroundColor: colors.black, width: 54, height: 54, borderRadius: 27, alignItems: 'center', justifyContent: 'center' },
+  confirmTitle: { fontSize: 21, fontWeight: '900', textAlign: 'center' },
+  confirmIntro: { color: colors.muted, textAlign: 'center', lineHeight: 19 },
+  confirmSummary: { backgroundColor: colors.surface, borderRadius: 16, padding: 14, gap: 8 },
+  confirmRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
+  confirmProduct: { flex: 1, fontWeight: '600' }, confirmQty: { color: colors.muted, fontWeight: '700' },
+  confirmExtra: { color: colors.muted, fontSize: 12 },
+  confirmDivider: { height: 1, backgroundColor: '#DDE1E6', marginVertical: 2 },
+  confirmTotalLabel: { fontWeight: '900' }, confirmTotal: { fontSize: 17, fontWeight: '900' },
+  confirmMethod: { color: colors.muted, fontSize: 12, marginTop: 2 },
+  supportLink: { textAlign: 'center', color: colors.forest, fontWeight: '800', paddingVertical: 4 },
+  cancelConfirm: { textAlign: 'center', fontWeight: '700', paddingVertical: 4 },
+  successPage: { flex: 1, backgroundColor: colors.canvas },
+  successContent: { flexGrow: 1, gap: 13, padding: 16, paddingBottom: 26 },
+  successHero: { alignItems: 'center', gap: 8, paddingHorizontal: 20, paddingTop: 22, paddingBottom: 24, borderRadius: 23, backgroundColor: colors.forest },
+  successMarkOuter: { width: 76, height: 76, alignItems: 'center', justifyContent: 'center', borderRadius: 24, backgroundColor: '#315541', borderWidth: 1, borderColor: '#517963' },
+  successMark: { width: 54, height: 54, alignItems: 'center', justifyContent: 'center', borderRadius: 27, backgroundColor: colors.green },
+  successEyebrow: { marginTop: 3, color: '#B7D8C3', fontSize: 10, fontWeight: '900', letterSpacing: 1.4 },
+  successTitle: { color: colors.white, fontSize: 23, lineHeight: 29, fontWeight: '900', textAlign: 'center' },
+  successSubtitle: { maxWidth: 300, color: '#DDE9E1', fontSize: 12, lineHeight: 18, textAlign: 'center' },
+  successOrderCard: { gap: 10, padding: 15, borderRadius: 18, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
+  successOrderTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  successOrderIcon: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: colors.forest },
+  successOrderCopy: { flex: 1, minWidth: 0, gap: 3 },
+  successOrderLabel: { color: colors.muted, fontSize: 9, fontWeight: '800', letterSpacing: 0.7 },
+  successOrderId: { color: colors.forest, fontSize: 17, fontWeight: '900' },
+  successStatus: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 7, paddingVertical: 5, borderRadius: 11, backgroundColor: '#E8F6EE' },
+  successStatusText: { color: '#16844A', fontSize: 9, fontWeight: '800' },
+  paymentPendingNotice: { flexDirection: 'row', alignItems: 'flex-start', gap: 9, padding: 13, borderRadius: 15, backgroundColor: '#FFF5DA', borderWidth: 1, borderColor: '#F1D99B' },
+  paymentPendingCopy: { flex: 1, gap: 3 },
+  paymentPendingTitle: { color: '#806624', fontSize: 12, fontWeight: '900' },
+  paymentPendingText: { color: colors.forest, fontSize: 10, lineHeight: 15 },
+  successDivider: { height: 1, backgroundColor: colors.line },
+  successItemRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  successItemName: { flex: 1, color: colors.forest, fontSize: 11, fontWeight: '700' },
+  successItemQty: { color: colors.muted, fontSize: 10, fontWeight: '700' },
+  successItemPrice: { minWidth: 70, color: colors.forest, fontSize: 11, fontWeight: '800', textAlign: 'right' },
+  successMore: { color: colors.muted, fontSize: 10 },
+  successMetaRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
+  successMetaLabel: { color: colors.muted, fontSize: 11 },
+  successMetaValue: { color: colors.forest, fontSize: 11, fontWeight: '700', textAlign: 'right' },
+  successTotalRow: { paddingTop: 9, borderTopWidth: 1, borderColor: colors.line },
+  successTotalLabel: { color: colors.forest, fontSize: 13, fontWeight: '900' },
+  successTotalValue: { color: colors.forest, fontSize: 17, fontWeight: '900' },
+  digitalNotice: { flexDirection: 'row', alignItems: 'flex-start', gap: 9, padding: 13, borderRadius: 15, backgroundColor: '#FFF4DD', borderWidth: 1, borderColor: '#F1D99B' },
+  digitalNoticeText: { flex: 1, color: colors.forest, fontSize: 11, lineHeight: 16, fontWeight: '700' },
+  successTrackingCard: { gap: 10, padding: 14, borderRadius: 17, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
+  successTrackingHeading: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  successTrackingTitle: { color: colors.forest, fontSize: 14, fontWeight: '900' },
+  successTrackingText: { color: colors.muted, fontSize: 11, lineHeight: 16 },
+  successContinue: { minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 13 },
+  successContinueText: { color: colors.forest, fontSize: 13, fontWeight: '800' },
+  ok: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 14, padding: 24, backgroundColor: colors.white }, t: { fontSize: 22, fontWeight: '800' },
+});

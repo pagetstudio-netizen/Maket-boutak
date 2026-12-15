@@ -1,0 +1,47 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import { calculatePaymentProtectionFee } from '../src/paymentProtection.mjs';
+
+const checkoutSource = readFileSync(new URL('../src/screens/CheckoutScreen.js', import.meta.url), 'utf8');
+const cartSource = readFileSync(new URL('../src/cart.js', import.meta.url), 'utf8');
+const ordersSource = readFileSync(new URL('../src/screens/OrdersScreen.js', import.meta.url), 'utf8');
+const sellerOrdersSource = readFileSync(new URL('../src/screens/SellerFinanceScreens.js', import.meta.url), 'utf8');
+const apiSource = readFileSync(new URL('../../api-server/teko-api/teko-api-server.js', import.meta.url), 'utf8');
+
+test('payment protection fee is 3 percent without displaying the rate', () => {
+  assert.equal(calculatePaymentProtectionFee(15000), 450);
+  assert.equal(calculatePaymentProtectionFee(0), 0);
+  assert.equal(calculatePaymentProtectionFee(-15000), 0);
+  assert.equal(calculatePaymentProtectionFee('invalid'), 0);
+  assert.match(checkoutSource, /Frais de protection du paiement/);
+  assert.match(checkoutSource, /calculatePaymentProtectionFee\(amountBeforeProtection\)/);
+  assert.doesNotMatch(checkoutSource, /Frais de protection du paiement.{0,50}3\s*%/);
+});
+
+test('checkout shows products, protection fees and final total before confirmation', () => {
+  assert.match(checkoutSource, /const payableTotal = amountBeforeProtection \+ protectionFee/);
+  assert.match(checkoutSource, /fcfa\(payableTotal\)/);
+  assert.match(checkoutSource, /deliveryFee,\s*discount,\s*protectionFee/s);
+  assert.match(cartSource, /tekoApi\('\/v1\/orders'/);
+  assert.match(apiSource, /Math\.round\(protectionBase \* 0\.03\)/);
+  assert.match(apiSource, /'Commande reçue', 'pending'/);
+  assert.match(checkoutSource, /Après l’enregistrement, le paiement reste en attente de vérification manuelle par TEKO/);
+});
+
+test('buyer orders explain when the seller payment is held and label the action Recevoir', () => {
+  assert.match(ordersSource, /tone === 'delivered' && isVerifiedPayment\(order\) && !hasBuyerConfirmedReceipt\(order\)/);
+  assert.match(ordersSource, /cliquez sur « Recevoir mon colis » pour régler le paiement au vendeur/);
+  assert.match(ordersSource, /<Text style=\{s\.receiptButtonText\}>Recevoir mon colis<\/Text>/);
+});
+
+test('seller orders distinguish pending manual payment from verified payment', () => {
+  assert.match(sellerOrdersSource, /Paiement en attente de vérification manuelle par TEKO/);
+  assert.match(sellerOrdersSource, /Nous avons bien reçu le paiement de vos produits/);
+  assert.doesNotMatch(sellerOrdersSource, /Commande enregistrée · paiement réel non vérifié/);
+});
+
+test('checkout screens do not display the unwanted generic payment disclaimer', () => {
+  assert.doesNotMatch(checkoutSource, /Le paiement réel n’est pas encore traité/);
+  assert.doesNotMatch(checkoutSource, /Aucun montant n’a été prélevé/);
+});

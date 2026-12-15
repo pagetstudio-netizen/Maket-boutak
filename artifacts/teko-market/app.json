@@ -1,0 +1,69 @@
+{
+  "expo": {
+    "name": "TEKO",
+    "slug": "teko",
+    "scheme": "teko",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "icon": "./assets/icon.png",
+    "ios": {
+      "bundleIdentifier": "tg.teko.app"
+    },
+    "android": {
+      "package": "tg.teko.app",
+      "softwareKeyboardLayoutMode": "resize",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#FFFFFF"
+      }
+    },
+    "plugins": [
+      "expo-router",
+      "expo-font",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "TEKO utilise votre position, uniquement après autorisation, pour préciser l’adresse de livraison ou de votre boutique et la partager avec le client pendant une livraison active."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "TEKO utilise vos photos pour ajouter des images à vos produits et soumettre les justificatifs de vérification du compte vendeur.",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "color": "#09A841"
+        }
+      ],
+      [
+        "expo-navigation-bar",
+        {
+          "enforceContrast": false,
+          "style": "light"
+        }
+      ],
+      "./plugins/withTransparentNavigationBarDivider"
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "2fc666b8-bcd5-464c-b690-04fdcf8e3802"
+      },
+      "origin": "https://replit.com"
+    },
+    "web": {
+      "favicon": "./assets/icon.png",
+      "output": "static"
+    },
+    "experiments": {
+      "typedRoutes": true,
+      "reactCompiler": true
+    }
+  }
+}

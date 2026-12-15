@@ -1,0 +1,76 @@
+
+Rechercher...
+
+
+
+Sites Web et domaines
+Api.sendavapay.com
+Node.js sur Api.sendavapay.com
+Aucun processus n'est en cours d'exécution. L'application démarrera à la prochaine requête.
+Tableau de bord
+Environnement
+L'application ne peut pas démarrer car le fichier de démarrage /teko.sendavapay.com/teko-api-server.js est introuvable. Ce fichier est recherché par rapport à la racine de l'application /teko.sendavapay.com; veuillez donc indiquer un chemin relatif à celle-ci, par exemple app.js ou dist/server.js.
+L'application ne peut pas s'exécuter car le répertoire racine du document /httpdocs/server se trouve en dehors du répertoire racine de l'application /teko.sendavapay.com. Choisissez un répertoire racine du document à l'intérieur du répertoire racine de l'application, par exemple /teko.sendavapay.com/public:
+
+
+
+
+
+
+Type d'application
+Statique (React)
+Détecté à partir du fichier package.json. La configuration automatique peut configurer l'hébergement pour ce type de configuration.
+Statut
+Inactif
+Aucun processus n'est en cours d'exécution. L'application démarrera à la prochaine requête.
+Version Node.js
+22.24.0
+
+Gestionnaire de paquets
+npm
+
+Racine du document
+/httpdocs/server
+
+Le répertoire se trouve en dehors de la racine de l'application.
+Il s'agit du répertoire racine du site web, tel qu'il apparaît dans les paramètres d'hébergement. Le modifier ici le modifie également là-bas.
+Mode application
+production
+
+URL de l'application
+https://Api.sendavapay.com
+Racine de l'application
+/teko.sendavapay.com
+
+ouvrir
+Fichier de démarrage de l'application
+teko-api-server.js
+
+Le fichier n'existe pas.
+Accès aux fichiers de configuration
+Cliquez sur un nom de fichier pour le modifier :
+
+package.json
+Actions supplémentaires
+Relancer l'assistant
+plesk.com
+Suggérer une idée
+Accessibilité
+Cookies
+Installation NPM
+
+
+Installation des dépendances de l'application.
+Erreur npm : ENOTFOUND
+Erreur npm lors de l'appel système getaddrinfo
+Erreur npm errno ENOTFOUND
+Erreur npm : la requête réseau vers http://package-firewall.replit.internal/npm/postgres-bytea/-/postgres-bytea-1.0.1.tgz a échoué, raison : getaddrinfo ENOTFOUND package-firewall.replit.internal
+Erreur réseau npm : Il s'agit d'un problème lié à la connectivité réseau.
+Erreur réseau npm Dans la plupart des cas, vous êtes derrière un proxy ou vos paramètres réseau sont incorrects.
+Réseau d'erreurs npm
+Erreur réseau npm Si vous êtes derrière un proxy, veuillez vous assurer que le
+Erreur npm : la configuration du proxy réseau est pourtant correcte. Voir : « npm help config ».
+Erreur npm. Un journal complet de cette exécution est disponible dans : /var/www/vhosts/sendavapay.com/.npm/_logs/2026-12-14T15_06_50_497Z-debug-0.log
+Échec
+
+Fermer

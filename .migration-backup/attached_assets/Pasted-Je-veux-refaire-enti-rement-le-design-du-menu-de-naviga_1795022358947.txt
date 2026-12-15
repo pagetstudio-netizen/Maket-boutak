@@ -1,0 +1,77 @@
+Je veux refaire entièrement le design du menu de navigation de l'espace vendeur de TEKO MARKET en prenant la capture d'écran fournie comme référence visuelle.
+
+1. Objectif
+
+Reproduire fidèlement le style professionnel du menu présenté sur la capture :
+
+- Design moderne et élégant.
+- Présentation très professionnelle.
+- Icônes de qualité, cohérentes avec chaque rubrique.
+- Couleurs identiques à la capture.
+- Espacements et alignements soignés.
+- Coins arrondis et effets visuels subtils.
+- Bonne hiérarchie visuelle.
+- Adaptation parfaite aux écrans mobiles et ordinateurs.
+
+2. IMPORTANT : conserver les boutons existants
+
+La capture sert uniquement de référence pour le design du menu.
+
+Ne copie PAS les boutons de navigation de la capture.
+
+Notre application TEKO MARKET possède déjà ses propres boutons de navigation.
+
+Tu dois :
+
+- Conserver intégralement nos boutons actuels.
+- Conserver leurs fonctions et leurs destinations.
+- Ne pas ajouter de nouveaux boutons de navigation.
+- Ne pas supprimer les boutons existants.
+- Ne pas modifier leur comportement.
+
+Applique uniquement le style visuel de la capture à notre menu actuel.
+
+3. Icônes
+
+Utilise de véritables icônes professionnelles provenant de la bibliothèque d'icônes déjà installée dans le projet.
+
+Chaque rubrique doit avoir une icône adaptée à sa fonction.
+
+Évite les emojis, les icônes improvisées et les symboles Unicode.
+
+Les icônes doivent être homogènes en taille, épaisseur et style.
+
+4. Qualité du design
+
+Je veux un résultat comparable à celui d'une grande marketplace professionnelle.
+
+Le menu doit être :
+
+- Très propre.
+- Moderne.
+- Facile à comprendre.
+- Agréable à utiliser.
+- Visuellement cohérent avec l'identité TEKO MARKET.
+
+Respecte les couleurs officielles de TEKO lorsqu'elles sont présentes dans la capture.
+
+5. Contraintes techniques
+
+Avant de modifier le code :
+
+1. Examine le menu actuel de l'espace vendeur.
+2. Identifie ses composants et ses boutons existants.
+3. Identifie les bibliothèques d'icônes déjà installées.
+4. Réutilise l'architecture actuelle.
+
+Ne modifie pas les fonctionnalités métier ni les autres pages.
+
+OBJECTIF FINAL
+
+Je veux exactement le style visuel du menu de la capture, mais avec les rubriques, les boutons et les fonctionnalités de navigation qui existent déjà dans TEKO MARKET.
+
+Ne crée pas un nouveau système de navigation.
+
+Travaille directement dans le projet, réalise les modifications et vérifie le rendu final sur mobile et ordinateur.
+
+Ne me pose aucune question et ne te contente pas de proposer une maquette : réalise directement l'intégration.
