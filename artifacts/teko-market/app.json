@@ -39,7 +39,6 @@
       }
     },
     "plugins": [
-      "expo-router",
       "expo-font",
       [
         "expo-location",
@@ -83,7 +82,6 @@
       "output": "static"
     },
     "experiments": {
-      "typedRoutes": true,
       "reactCompiler": true
     }
   }

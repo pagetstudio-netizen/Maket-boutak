@@ -263,7 +263,6 @@ function AppNavigation() {
   return (
     <NetworkBoundary>
       <NavigationContainer
-        independent
         key={sessionKey}
         ref={navigationRef}
         onReady={() => setReadySessionKey(sessionKey)}
