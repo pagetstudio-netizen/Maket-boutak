@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { View, Text, TextInput, FlatList, ScrollView, Switch, StyleSheet, Platform, Linking, RefreshControl } from 'react-native';
+import { View, Text, TextInput, FlatList, ScrollView, Switch, StyleSheet, Platform, Linking, RefreshControl, Image } from 'react-native';
 import { Pressable } from '../TekoPressable';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
@@ -15,6 +15,8 @@ import { requestLocalNotificationPermission } from '../localNotifications';
 import { isNotificationVisibleToUser } from '../notificationEvents.mjs';
 import { formatNotificationTimestamp } from '../notificationPresentation.mjs';
 import { getNotificationDestination } from '../notificationNavigation.mjs';
+import { remoteVisual } from '../theme';
+import { subscribeVisualUpdates } from '../appVisualIdentity.mjs';
 
 const Empty = ({ icon, t }) => <View style={s.c}><Ionicons name={icon} size={60} color={colors.muted} /><Text style={{ color: colors.muted, marginTop: 10 }}>{t}</Text></View>;
 const Top = ({ t, children }) => <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.canvas }}><Text style={s.h1}>{t}</Text>{children}</SafeAreaView>;
@@ -74,6 +76,13 @@ export { OrdersScreen } from './OrdersScreen';
 export function NotificationsScreen({ navigation }) {
   const { notifs, user, sv, refreshNotifications, markNotificationRead } = useCart();
   const [refreshing, setRefreshing] = useState(false);
+  const [visualRevision, setVisualRevision] = useState(0);
+  const [failedNotificationVisual, setFailedNotificationVisual] = useState(false);
+  useEffect(() => subscribeVisualUpdates(() => {
+    setFailedNotificationVisual(false);
+    setVisualRevision((value) => value + 1);
+  }), []);
+  void visualRevision;
   const visibleNotifications = notifs.filter((notification) => (
     isNotificationVisibleToUser(notification, user, sv.shop?.id)
   ));
@@ -95,6 +104,13 @@ export function NotificationsScreen({ navigation }) {
       showsVerticalScrollIndicator={false}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.forest} colors={[colors.forest]} />}
     >
+      {remoteVisual.notificationImageUrl && !failedNotificationVisual && <Image
+        source={{ uri: remoteVisual.notificationImageUrl }}
+        style={{ width: '100%', height: 140, marginBottom: 14, borderRadius: 18 }}
+        resizeMode="cover"
+        onError={() => setFailedNotificationVisual(true)}
+        accessibilityLabel="Visuel du centre de notifications TEKO"
+      />}
       {visibleNotifications.map((notification) => (
         <Pressable
           key={notification.id}

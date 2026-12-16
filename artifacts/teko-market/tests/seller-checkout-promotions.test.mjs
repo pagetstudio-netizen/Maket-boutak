@@ -6,6 +6,7 @@ const checkoutSource = readFileSync(new URL('../src/screens/CheckoutScreen.js', 
 const productSource = readFileSync(new URL('../src/screens/ProductScreen.js', import.meta.url), 'utf8');
 const sellerCodesSource = readFileSync(new URL('../src/screens/SellerCodesScreen.js', import.meta.url), 'utf8');
 const couponSource = readFileSync(new URL('../src/coupons.js', import.meta.url), 'utf8');
+const paymentConfigSource = readFileSync(new URL('../../api-server/teko-api/teko-payment-config.js', import.meta.url), 'utf8');
 
 test('checkout discount dialog stays closed until an eligible-code button is tapped', () => {
   assert.match(checkoutSource, /useState\(false\).*setCerr/);
@@ -22,9 +23,11 @@ test('only active seller codes for the current product can be displayed and appl
   assert.match(sellerCodesSource, /status: coupon\.status === 'active' \? 'draft' : 'active'/);
 });
 
-test('payment options use the requested Togo mobile-money providers', () => {
-  assert.match(checkoutSource, /Mixx by Yas/);
-  assert.match(checkoutSource, /Moov Money/);
+test('payment options come from the remote operator configuration', () => {
+  assert.match(checkoutSource, /activeOperators\.map\(\(operator\)/);
+  assert.match(checkoutSource, /operator\.name/);
+  assert.match(paymentConfigSource, /name: 'Mixx by Yas'/);
+  assert.match(paymentConfigSource, /name: 'Moov Money'/);
   assert.doesNotMatch(checkoutSource, /T-Money/);
 });
 

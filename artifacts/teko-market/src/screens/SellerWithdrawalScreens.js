@@ -1,38 +1,59 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Image, Modal, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useFocusEffect } from '@react-navigation/native';
 import { Pressable } from '../TekoPressable';
 import { useCart } from '../cart';
 import { fcfa } from '../demo';
 import { colors } from '../theme';
 import { getSellerWalletSummary } from '../sellerLedger.mjs';
 import { getShopProducts, getShopRecords } from '../sellerShops.mjs';
-import { calculateSellerWithdrawalAmounts, SELLER_WITHDRAWAL_FEE_RATE, SELLER_WITHDRAWAL_OPERATORS } from '../sellerWithdrawal.mjs';
+import { calculateSellerWithdrawalAmounts } from '../sellerWithdrawal.mjs';
 import { SellerPage, SellerPageTitle, SellerSectionTitle } from './SellerShared';
 import { getSellerOrders } from './SellerFinanceScreens';
 import { BackButton } from '../components/BackButton';
 import { goBackOrNavigate } from '../navigation.mjs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-const operators = [
-  {
-    id: 'mixx',
-    name: 'Mixx by Yas',
-    detail: 'Mobile Money',
-    logo: require('../../assets/payments/mixx-tg.png'),
-  },
-  {
-    id: 'moov',
-    name: 'Moov Money',
-    detail: 'Flooz',
-    logo: require('../../assets/payments/moov-money-flooz.png'),
-  },
-].filter((operator) => SELLER_WITHDRAWAL_OPERATORS.includes(operator.id));
+const knownOperatorLogos = {
+  mixx: require('../../assets/payments/mixx-tg.png'),
+  moov: require('../../assets/payments/moov-money-flooz.png'),
+};
+
+function getWithdrawalOperators(paymentConfig) {
+  return (paymentConfig?.countries || []).flatMap((country) => (
+    country.status === 'active'
+      ? (country.operators || [])
+        .filter((operator) => operator.status === 'active' && operator.acceptsWithdrawal)
+        .map((operator) => ({
+          ...operator,
+          countryCode: country.code,
+          countryName: country.name,
+          detail: [operator.detail, country.name].filter(Boolean).join(' · '),
+          logo: knownOperatorLogos[operator.id] || null,
+        }))
+      : []
+  ));
+}
+
+function getWithdrawalMaintenanceLabels(paymentConfig) {
+  return (paymentConfig?.countries || []).flatMap((country) => (
+    country.status === 'maintenance'
+      ? [`${country.name} · pays en maintenance`]
+      : country.status === 'active'
+        ? (country.operators || [])
+          .filter((operator) => operator.status === 'maintenance' && operator.acceptsWithdrawal)
+          .map((operator) => `${operator.name} · ${country.name}`)
+        : []
+  ));
+}
 
 function OperatorLogo({ operatorId, style = s.operatorLogo }) {
-  const operator = operators.find((item) => item.id === operatorId);
+  const operator = Object.prototype.hasOwnProperty.call(knownOperatorLogos, operatorId)
+    ? { logo: knownOperatorLogos[operatorId] }
+    : null;
   if (!operator) return <View style={[style, s.operatorLogoFallback]}><Ionicons name="phone-portrait-outline" size={22} color={colors.forest} /></View>;
-  return <Image source={operator.logo} resizeMode="contain" style={style} accessibilityLabel={`Logo ${operator.name}`} />;
+  return <Image source={operator.logo} resizeMode="contain" style={style} accessibilityLabel="Logo de l’opérateur" />;
 }
 
 function WithdrawalKycNotice({ navigation }) {
@@ -51,7 +72,11 @@ function WithdrawalKycNotice({ navigation }) {
 }
 
 export function SellerWithdrawal({ navigation, route }) {
-  const { orders, sv, hasVerifiedKyc, addWithdrawal } = useCart();
+  const { orders, sv, hasVerifiedKyc, addWithdrawal, paymentConfig, refreshPaymentConfig } = useCart();
+  const operators = getWithdrawalOperators(paymentConfig);
+  const maintenanceLabels = getWithdrawalMaintenanceLabels(paymentConfig);
+  const withdrawalFeePercent = Number(paymentConfig?.sellerWithdrawalFeePercent) || 0;
+  const withdrawalFeeRate = withdrawalFeePercent / 100;
   const insets = useSafeAreaInsets();
   const shopCount = Math.max(sv.shops?.length || 0, 1);
   const shopProducts = getShopProducts(sv.products, sv.shop?.id, shopCount);
@@ -59,7 +84,7 @@ export function SellerWithdrawal({ navigation, route }) {
   const sellerOrders = useMemo(() => getSellerOrders(orders, productIds), [orders, productIds]);
   const withdrawals = getShopRecords(sv.withdrawals, sv.shop?.id, shopCount);
   const wallet = useMemo(() => getSellerWalletSummary(sellerOrders, withdrawals), [sellerOrders, withdrawals]);
-  const accounts = sv.withdrawalAccounts || [];
+  const accounts = getShopRecords(sv.withdrawalAccounts, sv.shop?.id, shopCount);
   const [selectedAccountId, setSelectedAccountId] = useState(accounts[0]?.id || null);
   const [amount, setAmount] = useState('');
   const [error, setError] = useState('');
@@ -75,7 +100,13 @@ export function SellerWithdrawal({ navigation, route }) {
     navigation.setParams({ promptMissingAccount: false });
   }, [accounts.length, navigation, route?.params?.promptMissingAccount]);
   const selectedAccount = accounts.find((account) => account.id === selectedAccountId);
-  const withdrawalAmounts = calculateSellerWithdrawalAmounts(Number(amount));
+  const withdrawalAmounts = calculateSellerWithdrawalAmounts(Number(amount), withdrawalFeeRate);
+  const selectedWithdrawalOperator = operators.find((operator) => (
+    operator.id === selectedAccount?.operatorId && operator.countryCode === (selectedAccount?.countryCode || 'TG')
+  ));
+  useFocusEffect(useCallback(() => {
+    void refreshPaymentConfig();
+  }, [refreshPaymentConfig]));
   const requestWithdrawal = async () => {
     const result = await addWithdrawal({ amount, accountId: selectedAccountId });
     if (result.ok) {
@@ -104,10 +135,13 @@ export function SellerWithdrawal({ navigation, route }) {
 
       {!hasVerifiedKyc && <WithdrawalKycNotice navigation={navigation} />}
 
+      {maintenanceLabels.length > 0 && <Text style={s.maintenanceNotice}>Retraits temporairement en maintenance : {maintenanceLabels.join(' · ')}</Text>}
+
       <View style={s.sectionHeading}>
         <SellerSectionTitle>Compte de retrait</SellerSectionTitle>
         <Pressable
           onPress={() => navigation.navigate('SellerWithdrawalAccount', { isNew: accounts.length < operators.length })}
+          disabled={operators.length === 0}
           accessibilityRole="button"
           accessibilityLabel="Configurer les comptes de retrait"
         >
@@ -118,7 +152,7 @@ export function SellerWithdrawal({ navigation, route }) {
         <View style={s.accountList}>
           {accounts.map((account) => {
             const selected = account.id === selectedAccountId;
-            const operator = operators.find((item) => item.id === account.operatorId);
+            const operator = operators.find((item) => item.id === account.operatorId && item.countryCode === (account.countryCode || 'TG'));
             return (
               <Pressable
                 key={account.id}
@@ -129,7 +163,7 @@ export function SellerWithdrawal({ navigation, route }) {
               >
                 <OperatorLogo operatorId={account.operatorId} />
                 <View style={s.accountOptionCopy}>
-                  <Text style={s.accountOptionName}>{operator?.name || 'Compte mobile money'}</Text>
+                  <Text style={s.accountOptionName}>{operator?.name || 'Opérateur indisponible'}</Text>
                   <Text style={s.accountOptionDetail}>{account.ownerName} · {account.phone}</Text>
                 </View>
                 <Ionicons name={selected ? 'radio-button-on' : 'radio-button-off'} size={21} color={selected ? colors.forest : colors.muted} />
@@ -142,13 +176,14 @@ export function SellerWithdrawal({ navigation, route }) {
           <Ionicons name="phone-portrait-outline" size={24} color={colors.forest} />
           <View style={s.emptyAccountCopy}>
             <Text style={s.emptyAccountTitle}>Aucun compte enregistré</Text>
-            <Text style={s.emptyAccountText}>Ajoutez un numéro Mixx by Yas ou Moov Money.</Text>
+            <Text style={s.emptyAccountText}>{operators.length ? 'Ajoutez un numéro auprès d’un opérateur actif.' : 'Aucun opérateur de retrait n’est disponible pour le moment.'}</Text>
           </View>
           <Pressable
             onPress={() => navigation.navigate('SellerWithdrawalAccount', { isNew: true })}
             style={s.addIconButton}
             accessibilityRole="button"
             accessibilityLabel="Ajouter un compte de retrait"
+            disabled={operators.length === 0}
           >
             <Ionicons name="add" size={23} color={colors.white} />
           </Pressable>
@@ -169,11 +204,15 @@ export function SellerWithdrawal({ navigation, route }) {
           />
           <Text style={s.currency}>FCFA</Text>
         </View>
-        <Text style={s.amountHint}>Maximum disponible : {fcfa(wallet.available)}</Text>
+        <Text style={s.amountHint}>
+          Maximum disponible : {fcfa(wallet.available)}
+          {selectedWithdrawalOperator?.minWithdrawalXof != null ? ` · Minimum : ${fcfa(selectedWithdrawalOperator.minWithdrawalXof)}` : ''}
+          {selectedWithdrawalOperator?.maxWithdrawalXof != null ? ` · Maximum opérateur : ${fcfa(selectedWithdrawalOperator.maxWithdrawalXof)}` : ''}
+        </Text>
         {!!amount && Number(amount) > 0 && (
           <View style={s.feeSummary} accessibilityLiveRegion="polite">
             <View style={s.feeRow}>
-              <Text style={s.feeLabel}>Frais de retrait ({SELLER_WITHDRAWAL_FEE_RATE * 100} %)</Text>
+              <Text style={s.feeLabel}>Frais de retrait ({withdrawalFeePercent} %)</Text>
               <Text style={s.feeAmount}>{fcfa(withdrawalAmounts.feeAmount)}</Text>
             </View>
             <View style={s.feeRow}>
@@ -187,8 +226,8 @@ export function SellerWithdrawal({ navigation, route }) {
       {!!error && <Text style={s.errorText}>{error}</Text>}
       <Pressable
         onPress={requestWithdrawal}
-        disabled={!hasVerifiedKyc || !selectedAccount || wallet.available <= 0}
-        style={[s.submitButton, (!hasVerifiedKyc || !selectedAccount || wallet.available <= 0) && s.submitButtonDisabled]}
+        disabled={!hasVerifiedKyc || !selectedAccount || !selectedWithdrawalOperator || wallet.available <= 0}
+        style={[s.submitButton, (!hasVerifiedKyc || !selectedAccount || !selectedWithdrawalOperator || wallet.available <= 0) && s.submitButtonDisabled]}
         accessibilityRole="button"
       >
         <Text style={s.submitButtonText}>Demander le retrait</Text>
@@ -198,7 +237,8 @@ export function SellerWithdrawal({ navigation, route }) {
 
       <SellerSectionTitle>Demandes récentes</SellerSectionTitle>
       {withdrawals.slice(0, 4).map((withdrawal) => {
-        const operator = operators.find((item) => item.id === withdrawal.operatorId);
+        const operator = operators.find((item) => item.id === withdrawal.operatorId && item.countryCode === (withdrawal.countryCode || 'TG'));
+        const feePercent = Number(withdrawal.feePercent ?? withdrawalFeePercent);
         return (
           <View key={withdrawal.id} style={s.historyRow}>
             <OperatorLogo operatorId={withdrawal.operatorId} style={s.historyLogo} />
@@ -208,7 +248,7 @@ export function SellerWithdrawal({ navigation, route }) {
               </Text>
               {withdrawal.feeAmount != null && (
                 <Text style={s.historyMeta}>
-                  Demandé : {fcfa(withdrawal.amount)} · Frais ({SELLER_WITHDRAWAL_FEE_RATE * 100} %) : {fcfa(withdrawal.feeAmount)}
+                  Demandé : {fcfa(withdrawal.amount)} · Frais ({feePercent} %) : {fcfa(withdrawal.feeAmount)}
                 </Text>
               )}
               <Text style={s.historyMeta}>
@@ -280,36 +320,51 @@ export function SellerWithdrawal({ navigation, route }) {
 }
 
 export function SellerWithdrawalAccount({ navigation, route }) {
-  const { sv, saveWithdrawalAccount } = useCart();
-  const accounts = sv.withdrawalAccounts || [];
+  const { sv, saveWithdrawalAccount, paymentConfig, refreshPaymentConfig } = useCart();
+  const operators = getWithdrawalOperators(paymentConfig);
+  const maintenanceLabels = getWithdrawalMaintenanceLabels(paymentConfig);
+  const shopCount = Math.max(sv.shops?.length || 0, 1);
+  const accounts = getShopRecords(sv.withdrawalAccounts, sv.shop?.id, shopCount);
   const initialAccount = accounts.find((account) => account.id === route?.params?.accountId);
-  const firstAvailable = operators.find((operator) => !accounts.some((account) => account.operatorId === operator.id));
+  const firstAvailable = operators.find((operator) => !accounts.some((account) => account.operatorId === operator.id && (account.countryCode || 'TG') === operator.countryCode));
   const [editing, setEditing] = useState(Boolean(initialAccount || route?.params?.isNew || accounts.length === 0));
-  const [operatorId, setOperatorId] = useState(initialAccount?.operatorId || route?.params?.operatorId || firstAvailable?.id || operators[0].id);
+  const [operatorId, setOperatorId] = useState(initialAccount?.operatorId || route?.params?.operatorId || firstAvailable?.id || operators[0]?.id || '');
+  const [countryCode, setCountryCode] = useState(initialAccount?.countryCode || firstAvailable?.countryCode || operators[0]?.countryCode || 'TG');
   const [ownerName, setOwnerName] = useState(initialAccount?.ownerName || '');
   const [phone, setPhone] = useState(initialAccount?.phone || '');
   const [pickerVisible, setPickerVisible] = useState(false);
   const [error, setError] = useState('');
-  const selectedOperator = operators.find((operator) => operator.id === operatorId) || operators[0];
+  const selectedOperator = operators.find((operator) => operator.id === operatorId && operator.countryCode === countryCode) || null;
+  useFocusEffect(useCallback(() => {
+    void refreshPaymentConfig();
+  }, [refreshPaymentConfig]));
+  useEffect(() => {
+    if (!operatorId && operators[0]) {
+      setOperatorId(operators[0].id);
+      setCountryCode(operators[0].countryCode);
+    }
+  }, [selectedOperator, operators]);
 
   const selectAccountForEdit = (account) => {
     setOperatorId(account.operatorId);
+    setCountryCode(account.countryCode || 'TG');
     setOwnerName(account.ownerName);
     setPhone(account.phone);
     setEditing(true);
     setError('');
   };
   const addAccount = () => {
-    const nextOperator = operators.find((operator) => !accounts.some((account) => account.operatorId === operator.id));
+    const nextOperator = operators.find((operator) => !accounts.some((account) => account.operatorId === operator.id && (account.countryCode || 'TG') === operator.countryCode));
     if (!nextOperator) return;
     setOperatorId(nextOperator.id);
+    setCountryCode(nextOperator.countryCode);
     setOwnerName('');
     setPhone('');
     setEditing(true);
     setError('');
   };
   const submitAccount = async () => {
-    const result = await saveWithdrawalAccount({ operatorId, ownerName, phone });
+    const result = await saveWithdrawalAccount({ operatorId, countryCode, ownerName, phone });
     if (!result.ok) {
       setError(result.error);
       return;
@@ -328,19 +383,20 @@ export function SellerWithdrawalAccount({ navigation, route }) {
 
       <View style={s.formNotice}>
         <Ionicons name="information-circle-outline" size={23} color={colors.forest} />
-        <Text style={s.formNoticeText}>Vérifiez soigneusement le nom et le numéro du compte. Les comptes acceptés sont Mixx by Yas et Moov Money.</Text>
+        <Text style={s.formNoticeText}>Vérifiez soigneusement le nom et le numéro du compte. Seuls les opérateurs actifs configurés par TEKO peuvent être utilisés.</Text>
       </View>
+      {maintenanceLabels.length > 0 && <Text style={s.maintenanceNotice}>Retraits temporairement en maintenance : {maintenanceLabels.join(' · ')}</Text>}
 
       {accounts.length > 0 && (
         <View style={s.savedAccounts}>
-          <SellerSectionTitle>Comptes enregistrés · {accounts.length}/2</SellerSectionTitle>
+          <SellerSectionTitle>Comptes enregistrés · {accounts.length}{operators.length ? `/${operators.length}` : ''}</SellerSectionTitle>
           {accounts.map((account) => {
-            const operator = operators.find((item) => item.id === account.operatorId);
+            const operator = operators.find((item) => item.id === account.operatorId && item.countryCode === (account.countryCode || 'TG'));
             return (
               <View key={account.id} style={s.savedAccountRow}>
                 <OperatorLogo operatorId={account.operatorId} />
                 <View style={s.savedAccountCopy}>
-                  <Text style={s.savedAccountName}>{operator?.name}</Text>
+              <Text style={s.savedAccountName}>{operator?.name || 'Opérateur indisponible'}</Text>
                   <Text style={s.savedAccountDetail}>{account.ownerName} · {account.phone}</Text>
                 </View>
                 <Pressable
@@ -361,7 +417,7 @@ export function SellerWithdrawalAccount({ navigation, route }) {
       {!editing && accounts.length < operators.length && (
         <Pressable onPress={addAccount} style={s.addAnotherButton} accessibilityRole="button">
           <Ionicons name="add-circle-outline" size={20} color={colors.forest} />
-          <Text style={s.addAnotherText}>Ajouter l’autre opérateur</Text>
+          <Text style={s.addAnotherText}>Ajouter un opérateur actif</Text>
         </Pressable>
       )}
 
@@ -381,14 +437,15 @@ export function SellerWithdrawalAccount({ navigation, route }) {
           <Text style={[s.fieldLabel, s.spacedLabel]}>Opérateur mobile money</Text>
           <Pressable
             onPress={() => setPickerVisible(true)}
+            disabled={!operators.length}
             style={s.operatorSelector}
             accessibilityRole="button"
-            accessibilityLabel={`Opérateur sélectionné : ${selectedOperator.name}. Ouvrir la liste.`}
+            accessibilityLabel={`Opérateur sélectionné : ${selectedOperator?.name || 'aucun'}. Ouvrir la liste.`}
           >
-            <OperatorLogo operatorId={selectedOperator.id} />
+            {selectedOperator && <OperatorLogo operatorId={selectedOperator.id} />}
             <View style={s.operatorSelectorCopy}>
-              <Text style={s.operatorSelectorLabel}>{selectedOperator.name}</Text>
-              <Text style={s.operatorSelectorDetail}>{selectedOperator.detail}</Text>
+                <Text style={s.operatorSelectorLabel}>{selectedOperator?.name || 'Aucun opérateur disponible'}</Text>
+              <Text style={s.operatorSelectorDetail}>{selectedOperator?.detail || 'Ajoutez ou activez un opérateur depuis l’administration.'}</Text>
             </View>
             <Ionicons name="chevron-down" size={20} color={colors.muted} />
           </Pressable>
@@ -408,7 +465,7 @@ export function SellerWithdrawalAccount({ navigation, route }) {
           </View>
 
           {!!error && <Text style={s.errorText}>{error}</Text>}
-          <Pressable onPress={submitAccount} style={s.submitButton} accessibilityRole="button">
+          <Pressable onPress={submitAccount} disabled={!selectedOperator} style={[s.submitButton, !selectedOperator && s.submitButtonDisabled]} accessibilityRole="button">
             <Text style={s.submitButtonText}>Enregistrer le compte</Text>
             <Ionicons name="checkmark" size={19} color={colors.white} />
           </Pressable>
@@ -429,16 +486,16 @@ export function SellerWithdrawalAccount({ navigation, route }) {
               <Pressable
                 key={operator.id}
                 style={[s.operatorOption, operator.id === operatorId && s.operatorOptionSelected]}
-                onPress={() => { setOperatorId(operator.id); setPickerVisible(false); setError(''); }}
+                onPress={() => { setOperatorId(operator.id); setCountryCode(operator.countryCode); setPickerVisible(false); setError(''); }}
                 accessibilityRole="radio"
-                accessibilityState={{ checked: operator.id === operatorId }}
+                accessibilityState={{ checked: operator.id === operatorId && operator.countryCode === countryCode }}
               >
                 <OperatorLogo operatorId={operator.id} />
                 <View style={s.operatorSelectorCopy}>
                   <Text style={s.operatorSelectorLabel}>{operator.name}</Text>
                   <Text style={s.operatorSelectorDetail}>{operator.detail}</Text>
                 </View>
-                {operator.id === operatorId && <Ionicons name="checkmark-circle" size={21} color={colors.forest} />}
+                {operator.id === operatorId && operator.countryCode === countryCode && <Ionicons name="checkmark-circle" size={21} color={colors.forest} />}
               </Pressable>
             ))}
           </View>
@@ -464,6 +521,7 @@ const s = StyleSheet.create({
   kycCopy: { flex: 1, gap: 3 },
   kycTitle: { color: '#594719', fontSize: 12, fontWeight: '900' },
   kycText: { color: '#67582D', fontSize: 10, lineHeight: 15 },
+  maintenanceNotice: { padding: 10, borderRadius: 9, color: '#775915', backgroundColor: '#FFF7E8', fontSize: 11, lineHeight: 16, fontWeight: '700' },
   kycButton: { minHeight: 35, justifyContent: 'center', paddingHorizontal: 11, borderRadius: 18, backgroundColor: colors.white },
   kycButtonText: { color: colors.forest, fontSize: 10, fontWeight: '900' },
   sectionHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },

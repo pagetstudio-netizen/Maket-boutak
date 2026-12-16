@@ -14,8 +14,13 @@ export function hasBuyerConfirmedReceipt(order = {}) {
 }
 
 export function sellerNetAmount(order = {}) {
-  const value = Number(order.sellerNetAmount ?? order.sellerAmount);
-  return Number.isFinite(value) && value > 0 ? value : 0;
+  const explicitNet = order.sellerNetAmount == null ? NaN : Number(order.sellerNetAmount);
+  if (Number.isFinite(explicitNet) && explicitNet >= 0) return explicitNet;
+  const gross = Number(order.sellerAmount);
+  if (!Number.isFinite(gross) || gross <= 0) return 0;
+  const collectionFeePercent = Number(order.sellerCollectionFeePercent);
+  const rate = Number.isFinite(collectionFeePercent) ? Math.min(100, Math.max(0, collectionFeePercent)) : 0;
+  return Math.max(0, gross - Math.round(gross * rate / 100));
 }
 
 function orderCreatedAt(order) {

@@ -5,8 +5,11 @@ import {
   Activity, AlertCircle, ArrowRight, BadgeCheck, BarChart3, Bell, Check,
   CreditCard, Download, FileSearch, Fingerprint, LayoutDashboard, LockKeyhole, LogOut,
   Menu, PanelTop, RefreshCw, Search, Shield, ShieldAlert, ShieldCheck, Ban,
-  Share2, Store, ShoppingBag, Users, Wallet, X, Smartphone, Upload,
+  Share2, Store, ShoppingBag, Users, Wallet, X, Smartphone, Upload, Megaphone, Palette,
 } from 'lucide-react';
+import PromotionsPage from './components/PromotionsPage';
+import VisualIdentityPage from './components/VisualIdentityPage';
+import PaymentSettingsPage from './components/PaymentSettingsPage';
 import {
   useAdminLogin, useGetAdminSession, useAdminLogout, useGetAdminDashboard,
   useListAdminUsers, useSetAdminUserStatus, useListAdminShops, useSetAdminShopStatus,
@@ -63,13 +66,16 @@ const navItems: NavItem[] = [
   { title: 'Comptes', href: '/users', icon: Users, group: 'Marketplace' },
   { title: 'Boutiques', href: '/shops', icon: Store, group: 'Marketplace' },
   { title: 'Produits', href: '/products', icon: ShoppingBag, group: 'Marketplace' },
+  { title: 'Bannières et promotions', href: '/promotions', icon: Megaphone, group: 'Marketplace' },
   { title: 'Commandes', href: '/orders', icon: PanelTop, group: 'Marketplace' },
   { title: 'Finance', href: '/finance', icon: BarChart3, group: 'Trésorerie' },
   { title: 'Remboursements', href: '/refunds', icon: CreditCard, group: 'Trésorerie' },
   { title: 'Retraits', href: '/withdrawals', icon: Wallet, group: 'Trésorerie' },
+  { title: 'Pays et opérateurs', href: '/payments', icon: CreditCard, group: 'Trésorerie' },
   { title: 'Sécurité et appareils', href: '/security', icon: ShieldAlert, group: 'Sécurité' },
   { title: 'Partage et liens', href: '/sharing', icon: Share2, group: 'Configuration' },
   { title: 'Gestion des versions', href: '/versions', icon: Smartphone, group: 'Configuration' },
+  { title: 'Identité visuelle', href: '/visual-identity', icon: Palette, group: 'Configuration' },
   { title: 'Signalements', href: '/reports', icon: AlertCircle, group: 'Confiance & conformité' },
   { title: 'Vérifications KYC', href: '/kyc', icon: Fingerprint, group: 'Confiance & conformité' },
   { title: 'Certifications', href: '/certifications', icon: BadgeCheck, group: 'Confiance & conformité' },
@@ -86,19 +92,25 @@ const rolePermissions: Record<string, string[]> = {
 const pageReadPermission: Record<string, string> = {
   '/notifications': 'dashboard.read', '/users': 'users.read', '/shops': 'shops.read',
   '/products': 'products.read', '/orders': 'orders.read', '/finance': 'finance.read',
+  '/promotions': 'admins.manage',
   '/refunds': 'finance.read', '/withdrawals': 'withdrawals.read', '/reports': 'reports.read', '/kyc': 'kyc.read',
   '/certifications': 'certifications.read', '/activity': 'audit.read', '/admins': 'admins.manage',
   '/security': 'security.read',
   '/sharing': 'admins.manage',
   '/versions': 'admins.manage',
+  '/visual-identity': 'admins.manage',
+  '/payments': 'finance.read',
 };
 const pageManagePermission: Record<string, string> = {
   '/users': 'users.manage', '/shops': 'shops.manage', '/products': 'products.manage',
+  '/promotions': 'admins.manage',
   '/orders': 'finance.manage', '/finance': 'finance.manage', '/withdrawals': 'withdrawals.manage',
   '/refunds': 'finance.manage', '/reports': 'reports.manage', '/kyc': 'kyc.manage', '/certifications': 'certifications.manage', '/admins': 'admins.manage',
   '/security': 'security.manage',
   '/sharing': 'admins.manage',
   '/versions': 'admins.manage',
+  '/visual-identity': 'admins.manage',
+  '/payments': 'finance.manage',
 };
 const hasPermission = (role: string, permission: string) => rolePermissions[role]?.includes('*') || rolePermissions[role]?.includes(permission) || false;
 const canReadPage = (role: string, href: string) => href === '/' || hasPermission(role, pageReadPermission[href] || 'dashboard.read');
@@ -114,6 +126,9 @@ const pageMeta: Record<string, { title: string; subtitle: string; kicker: string
   '/security': { title: 'Sécurité et appareils', subtitle: 'Examiner les connexions, appareils associés et risques de comptes ou commandes.', kicker: 'Surveillance & protection' },
   '/sharing': { title: 'Partage et liens', subtitle: 'Configurer les liens de boutique et suivre leur ouverture dans TEKO.', kicker: 'Configuration des liens publics' },
   '/versions': { title: 'Gestion des versions', subtitle: 'Définir les versions minimales et suivre les installations Android et iOS.', kicker: 'Mises à jour de TEKO' },
+  '/visual-identity': { title: 'Identité visuelle', subtitle: 'Contrôler les icônes natives et les éléments visuels distribués à distance.', kicker: 'Configuration de la marque TEKO' },
+  '/payments': { title: 'Pays, opérateurs et frais', subtitle: 'Configurer les moyens déclarés, leurs limites et les frais de la marketplace.', kicker: 'Configuration des paiements' },
+  '/promotions': { title: 'Gestion des bannières et promotions', subtitle: 'Publier et ordonner les bannières du carrousel d’accueil mobile.', kicker: 'Campagnes de la page d’accueil' },
   '/refunds': { title: 'Remboursements', subtitle: 'Traiter les demandes après vérification effective de l’opération.', kicker: 'Revue financière manuelle' },
   '/withdrawals': { title: 'Retraits', subtitle: 'Traiter les demandes de versement avec confirmation opérateur.', kicker: 'File de paiement manuelle' },
   '/reports': { title: 'Signalements', subtitle: 'Qualifier les problèmes remontés par les clients.', kicker: 'Assistance & litiges' },
@@ -430,7 +445,7 @@ function Console() {
           {pageError && <div className="page-error" role="alert">{pageError}{dataError && <button className="btn btn-small" style={{ marginLeft: 9 }} onClick={onRetry}>Réessayer</button>}</div>}
           {location === '/finance' && finance.data && <FinanceTotals totals={finance.data.totals} />}
            {location === '/admins' && <CreateAdminAccountForm />}
-          {location === '/versions' ? <AppUpdatesSettingsPage /> : location === '/sharing' ? <ShareSettingsPage /> : location === '/security' ? <SecurityCenter search={pageSearch} page={page} setPage={setPage} canManage={canManagePage(adminRole, '/security')} /> : <>
+           {location === '/payments' ? <PaymentSettingsPage canManage={canManagePage(adminRole, '/payments')} /> : location === '/promotions' ? <PromotionsPage canManage={canManagePage(adminRole, '/promotions')} /> : location === '/visual-identity' ? <VisualIdentityPage /> : location === '/versions' ? <AppUpdatesSettingsPage /> : location === '/sharing' ? <ShareSettingsPage /> : location === '/security' ? <SecurityCenter search={pageSearch} page={page} setPage={setPage} canManage={canManagePage(adminRole, '/security')} /> : <>
            <div className="toolbar">
              <div className="search-field"><Search size={14} /><input className="field" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={location === '/kyc' ? 'Nom, e-mail ou téléphone' : 'Rechercher dans les résultats…'} aria-label="Rechercher" data-testid={`input-search-${location.slice(1)}`} /></div>
              {statusFilters[location] && <select className="select" aria-label="Filtrer par statut" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option value="all">Tous les statuts</option>{statusFilters[location].map((option) => <option value={option.value} key={option.value}>{option.label}</option>)}</select>}

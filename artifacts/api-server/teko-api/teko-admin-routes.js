@@ -10,6 +10,26 @@ const {
   invalidateAppUpdateConfigCache,
   normalizeAppUpdateConfig,
 } = require('./teko-app-updates');
+const {
+  homeBannerFromRow,
+  listHomeBanners,
+  normalizeHomeBannerInput,
+} = require('./teko-home-banners');
+const {
+  activateDueIdentitySchedule,
+  getVisualIdentityAdminData,
+  isIconId,
+  loadIdentityConfig,
+  normalizeTheme,
+  saveIdentityConfig,
+  writeIdentityHistory,
+} = require('./teko-visual-identity');
+const { normalizePaymentConfig, readPaymentConfig } = require('./teko-payment-config');
+const {
+  normalizePlatformControls,
+  persistPlatformControls,
+  readPlatformControls,
+} = require('./teko-platform-controls');
 
 const NATIVE_SHARE_DOMAIN = 'share.myteko.me';
 
@@ -21,6 +41,8 @@ function createAdminRouteHandler({
   sendJson,
   dispatchPushNotification,
   uploadAppUpdateBanner,
+  uploadHomeBannerImage,
+  uploadAppIconAsset,
 }) {
   const maskPhone = (value) => {
     const phone = String(value || '');
@@ -91,7 +113,445 @@ function createAdminRouteHandler({
     return sendJson(res, 200, pagedResponse(items, count.rows[0]?.total, options));
   }
 
+  async function assertHomeBannerImage(client, imageAssetId) {
+    const asset = await client.query(
+      `SELECT id, public_url
+         FROM teko_media_assets
+        WHERE id = $1 AND is_private = false
+          AND data->>'purpose' = 'home_promotion_banner'
+        FOR UPDATE`,
+      [imageAssetId],
+    );
+    if (!asset.rowCount || !asset.rows[0].public_url) {
+      throw fail(400, 'INVALID_BANNER_IMAGE', 'The uploaded promotion image is unavailable.');
+    }
+    return asset.rows[0];
+  }
+
+  async function assertHomeBannerTarget(client, banner) {
+    if (banner.actionType === 'product') {
+      const target = await client.query(
+        `SELECT 1
+           FROM teko_products p
+           JOIN teko_shops s ON s.id = p.shop_id
+          WHERE p.id = $1 AND p.status = 'published'
+            AND s.status = 'published' AND s.visibility <> 'private'
+          LIMIT 1`,
+        [banner.actionTarget],
+      );
+      if (!target.rowCount) throw fail(400, 'BANNER_PRODUCT_NOT_FOUND', 'Choose a published product in a public shop.');
+    } else if (banner.actionType === 'shop') {
+      const target = await client.query(
+        `SELECT 1 FROM teko_shops
+          WHERE id = $1 AND status = 'published' AND visibility <> 'private'
+          LIMIT 1`,
+        [banner.actionTarget],
+      );
+      if (!target.rowCount) throw fail(400, 'BANNER_SHOP_NOT_FOUND', 'Choose a published public shop.');
+    } else if (banner.actionType === 'category') {
+      const target = await client.query(
+        `SELECT 1 FROM teko_products p
+           JOIN teko_shops s ON s.id = p.shop_id
+          WHERE p.category = $1 AND p.status = 'published'
+            AND s.status = 'published' AND s.visibility <> 'private'
+          LIMIT 1`,
+        [banner.actionTarget],
+      );
+      if (!target.rowCount) throw fail(400, 'BANNER_CATEGORY_NOT_FOUND', 'Choose a category that has published products.');
+    }
+  }
+
+  async function readHomeBanner(id) {
+    const result = await pool.query(
+      `SELECT b.id, b.title, b.description, b.image_asset_id, m.public_url AS image_url,
+              b.sort_order, b.is_active, b.starts_at, b.ends_at, b.clickable,
+              b.action_type, b.action_target, b.published_at, b.created_at, b.updated_at
+         FROM teko_home_banners b
+         JOIN teko_media_assets m ON m.id = b.image_asset_id
+        WHERE b.id = $1`,
+      [id],
+    );
+    return result.rows[0] || null;
+  }
+
+  async function ensureIconSupportedOnEnabledPlatforms(iconId, platformAndroid, platformIos) {
+    if (iconId === 'classic-green') return;
+    const support = await pool.query(
+      `SELECT
+         count(*) FILTER (
+           WHERE platform = 'android' AND supported_app_icon_ids @> ARRAY[$1::text]
+             AND last_seen_at >= now() - interval '365 days'
+         )::int AS android,
+         count(*) FILTER (
+           WHERE platform = 'ios' AND supported_app_icon_ids @> ARRAY[$1::text]
+             AND last_seen_at >= now() - interval '365 days'
+         )::int AS ios
+       FROM teko_device_installations`,
+      [iconId],
+    );
+    const row = support.rows[0] || {};
+    if (platformAndroid && Number(row.android) < 1) {
+      throw fail(409, 'ICON_ANDROID_BUILD_REQUIRED', 'Aucun appareil Android rapporté ne contient cette icône. Intégrez-la dans un build Android avant de l’activer.');
+    }
+    if (platformIos && Number(row.ios) < 1) {
+      throw fail(409, 'ICON_IOS_BUILD_REQUIRED', 'Aucun appareil iOS rapporté ne contient cette icône. Intégrez-la dans un build iOS avant de l’activer.');
+    }
+  }
+
   return async function handleAdminRoute(req, res, url, route, user) {
+    if (req.method === 'GET' && route === '/v1/admin/platform-controls') {
+      ensureAdmin(user, 'admins.manage');
+      return sendJson(res, 200, await readPlatformControls(pool));
+    }
+
+    if (req.method === 'PUT' && route === '/v1/admin/platform-controls') {
+      ensureAdmin(user, 'admins.manage');
+      const body = await readJson(req);
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const previous = await readPlatformControls(client, { forUpdate: true });
+        const next = normalizePlatformControls(body, {
+          nextVersion: previous.configurationVersion + 1,
+        });
+        const saved = await persistPlatformControls(client, next, {
+          updatedByUserId: user.id,
+          updatedByName: user.full_name,
+        });
+        await writeAdminAudit(client, user.id, 'platform_controls_updated', 'platform_controls', 'platform_controls', {
+          previous: previous.services,
+          next: saved.services,
+          configurationVersion: saved.configurationVersion,
+        });
+        await client.query('COMMIT');
+        return sendJson(res, 200, saved);
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw error;
+      } finally {
+        client.release();
+      }
+    }
+
+    if (req.method === 'GET' && route === '/v1/admin/visual-identity') {
+      ensureAdmin(user, 'admins.manage');
+      try {
+        return sendJson(res, 200, await getVisualIdentityAdminData(pool));
+      } catch (error) {
+        if (error?.code === '42P01') {
+          throw fail(503, 'VISUAL_IDENTITY_MIGRATION_REQUIRED', 'Run the additive Plesk API migration before managing app identity.');
+        }
+        throw error;
+      }
+    }
+
+    if (req.method === 'PUT' && route === '/v1/admin/visual-identity') {
+      ensureAdmin(user, 'admins.manage');
+      const body = await readJson(req);
+      const current = await activateDueIdentitySchedule(pool);
+      const action = String(body.action || '');
+      const platformAndroid = typeof body.platformAndroid === 'boolean' ? body.platformAndroid : current.platformAndroid;
+      const platformIos = typeof body.platformIos === 'boolean' ? body.platformIos : current.platformIos;
+      let next = {
+        ...current,
+        enabled: typeof body.enabled === 'boolean' ? body.enabled : current.enabled,
+        platformAndroid,
+        platformIos,
+        configurationVersion: current.configurationVersion + 1,
+        theme: Object.prototype.hasOwnProperty.call(body, 'theme') ? normalizeTheme(body.theme) : current.theme,
+      };
+      let eventType = 'settings_updated';
+      let historyData = { enabled: next.enabled, platformAndroid, platformIos };
+      if (action === 'apply') {
+        if (!next.enabled) throw fail(409, 'VISUAL_IDENTITY_DISABLED', 'Activez la gestion des icônes avant d’appliquer une variante.');
+        const iconId = String(body.iconId || '');
+        if (!isIconId(iconId)) throw fail(400, 'INVALID_ICON_ID', 'Choose one of the registered TEKO icon variants.');
+        await ensureIconSupportedOnEnabledPlatforms(iconId, platformAndroid, platformIos);
+        next = {
+          ...next,
+          previousIconId: current.currentIconId,
+          currentIconId: iconId,
+          activationDate: new Date().toISOString(),
+          scheduledActivation: null,
+        };
+        eventType = iconId === 'classic-green' ? 'restored' : 'applied';
+        historyData = { ...historyData, iconId };
+      } else if (action === 'schedule') {
+        if (!next.enabled) throw fail(409, 'VISUAL_IDENTITY_DISABLED', 'Activez la gestion des icônes avant de programmer une variante.');
+        const iconId = String(body.iconId || '');
+        const activation = new Date(body.activateAt);
+        if (!isIconId(iconId) || !Number.isFinite(activation.getTime()) || activation.getTime() <= Date.now()) {
+          throw fail(400, 'INVALID_ICON_SCHEDULE', 'Choose a supported icon and a future activation time.');
+        }
+        await ensureIconSupportedOnEnabledPlatforms(iconId, platformAndroid, platformIos);
+        next = { ...next, scheduledActivation: { iconId, at: activation.toISOString() } };
+        eventType = 'scheduled';
+        historyData = { ...historyData, iconId, activateAt: activation.toISOString() };
+      } else if (action === 'restore') {
+        next = {
+          ...next,
+          previousIconId: current.currentIconId,
+          currentIconId: 'classic-green',
+          activationDate: new Date().toISOString(),
+          scheduledActivation: null,
+        };
+        eventType = 'restored';
+        historyData = { ...historyData, iconId: 'classic-green' };
+      } else if (action === 'settings') {
+        if (body.scheduledActivation === null) next.scheduledActivation = null;
+      } else {
+        throw fail(400, 'INVALID_VISUAL_IDENTITY_ACTION', 'Choose apply, schedule, restore, or settings.');
+      }
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await saveIdentityConfig(client, next, {
+          userId: user.id,
+          userName: user.full_name,
+          eventType,
+          previousIconId: current.currentIconId,
+          data: historyData,
+        });
+        await writeAdminAudit(client, user.id, `admin.visual_identity_${eventType}`, 'visual_identity',
+          String(next.configurationVersion), historyData);
+        await client.query('COMMIT');
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw error;
+      } finally {
+        client.release();
+      }
+      return sendJson(res, 200, await getVisualIdentityAdminData(pool));
+    }
+
+    const iconImageMatch = route.match(/^\/v1\/admin\/visual-identity\/icons\/(classic-green|black|white|special|promotional)\/image$/);
+    if (req.method === 'POST' && iconImageMatch) {
+      ensureAdmin(user, 'admins.manage');
+      if (typeof uploadAppIconAsset !== 'function') {
+        throw fail(503, 'APP_ICON_STORAGE_UNAVAILABLE', 'TEKO icon storage is unavailable.');
+      }
+      const iconId = iconImageMatch[1];
+      const uploaded = await uploadAppIconAsset(req, pool, { ownerId: user.id, iconId });
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const catalog = await client.query(
+          `UPDATE teko_app_icon_catalog
+              SET preview_asset_id = $2, uploaded_by_user_id = $3, updated_at = now()
+            WHERE id = $1
+            RETURNING label`,
+          [iconId, uploaded.id, user.id],
+        );
+        if (!catalog.rowCount) throw fail(404, 'APP_ICON_NOT_FOUND', 'The selected icon variant does not exist.');
+        const config = await loadIdentityConfig(pool);
+        await writeIdentityHistory(client, config, {
+          eventType: 'asset_uploaded',
+          actorUserId: user.id,
+          actorName: user.full_name,
+          data: { iconId, imageAssetId: uploaded.id, nativeStatus: 'awaiting_build' },
+        });
+        await writeAdminAudit(client, user.id, 'admin.visual_identity_asset_uploaded', 'app_icon', iconId, {
+          imageAssetId: uploaded.id,
+          mimeType: uploaded.mimeType,
+          byteSize: uploaded.byteSize,
+          nativeStatus: 'awaiting_build',
+        });
+        await client.query('COMMIT');
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw error;
+      } finally {
+        client.release();
+      }
+      return sendJson(res, 201, await getVisualIdentityAdminData(pool));
+    }
+
+    if (req.method === 'GET' && route === '/v1/admin/home-banners') {
+      ensureAdmin(user, 'admins.manage');
+      return sendJson(res, 200, await listHomeBanners(pool));
+    }
+
+    if (req.method === 'POST' && route === '/v1/admin/home-banners/image') {
+      ensureAdmin(user, 'admins.manage');
+      if (typeof uploadHomeBannerImage !== 'function') {
+        throw fail(503, 'HOME_BANNER_STORAGE_UNAVAILABLE', 'Promotion image storage is unavailable.');
+      }
+      const asset = await uploadHomeBannerImage(req, pool, { ownerId: user.id });
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await writeAdminAudit(client, user.id, 'admin.home_banner_image_uploaded', 'media_asset', asset.id, {
+          mimeType: asset.mimeType,
+          byteSize: asset.byteSize,
+        });
+        await client.query('COMMIT');
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw error;
+      } finally {
+        client.release();
+      }
+      return sendJson(res, 201, { asset });
+    }
+
+    if (req.method === 'POST' && route === '/v1/admin/home-banners') {
+      ensureAdmin(user, 'admins.manage');
+      const body = await readJson(req);
+      const banner = normalizeHomeBannerInput(body);
+      const id = `banner-${randomUUID()}`;
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await assertHomeBannerImage(client, banner.imageAssetId);
+        await assertHomeBannerTarget(client, banner);
+        await client.query(
+          `INSERT INTO teko_home_banners
+             (id, title, description, image_asset_id, sort_order, is_active, starts_at, ends_at,
+              clickable, action_type, action_target, created_by, published_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12,
+                   CASE WHEN $6::boolean THEN COALESCE($7::timestamptz, now()) ELSE NULL END)`,
+          [
+            id, banner.title, banner.description, banner.imageAssetId, banner.sortOrder,
+            banner.isActive, banner.startsAt, banner.endsAt, banner.clickable,
+            banner.actionType, banner.actionTarget, user.id,
+          ],
+        );
+        await writeAdminAudit(client, user.id, 'admin.home_banner_created', 'home_banner', id, {
+          title: banner.title,
+          active: banner.isActive,
+          actionType: banner.actionType,
+          sortOrder: banner.sortOrder,
+        });
+        await client.query('COMMIT');
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw error;
+      } finally {
+        client.release();
+      }
+      const row = await readHomeBanner(id);
+      return sendJson(res, 201, { item: homeBannerFromRow(row) });
+    }
+
+    if (req.method === 'PUT' && route === '/v1/admin/home-banners/order') {
+      ensureAdmin(user, 'admins.manage');
+      const body = await readJson(req);
+      const ids = Array.isArray(body.ids) ? body.ids.map((id) => String(id)) : [];
+      if (!ids.length || ids.length > 200 || new Set(ids).size !== ids.length
+        || ids.some((id) => !/^banner-[A-Za-z0-9-]{16,100}$/.test(id))) {
+        throw fail(400, 'INVALID_BANNER_ORDER', 'Provide the full, unique list of banner IDs in display order.');
+      }
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const current = await client.query(
+          'SELECT id FROM teko_home_banners ORDER BY sort_order, created_at FOR UPDATE',
+        );
+        if (current.rowCount !== ids.length || current.rows.some((row) => !ids.includes(row.id))) {
+          throw fail(409, 'BANNER_ORDER_CHANGED', 'The banner list changed. Refresh it before reordering.');
+        }
+        for (const [sortOrder, id] of ids.entries()) {
+          await client.query(
+            'UPDATE teko_home_banners SET sort_order = $2, updated_at = now() WHERE id = $1',
+            [id, sortOrder],
+          );
+        }
+        await writeAdminAudit(client, user.id, 'admin.home_banners_reordered', 'home_banner', 'home_banner_order', {
+          count: ids.length,
+        });
+        await client.query('COMMIT');
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw error;
+      } finally {
+        client.release();
+      }
+      return sendJson(res, 200, await listHomeBanners(pool));
+    }
+
+    const homeBannerMatch = route.match(/^\/v1\/admin\/home-banners\/(banner-[A-Za-z0-9-]{16,100})$/);
+    if (homeBannerMatch && req.method === 'PUT') {
+      ensureAdmin(user, 'admins.manage');
+      const id = homeBannerMatch[1];
+      const body = await readJson(req);
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const currentResult = await client.query(
+          `SELECT b.id, b.title, b.description, b.image_asset_id, m.public_url AS image_url,
+                  b.sort_order, b.is_active, b.starts_at, b.ends_at, b.clickable,
+                  b.action_type, b.action_target, b.published_at, b.created_at, b.updated_at
+             FROM teko_home_banners b
+             JOIN teko_media_assets m ON m.id = b.image_asset_id
+            WHERE b.id = $1 FOR UPDATE OF b`,
+          [id],
+        );
+        if (!currentResult.rowCount) throw fail(404, 'HOME_BANNER_NOT_FOUND', 'This banner no longer exists.');
+        const current = homeBannerFromRow(currentResult.rows[0]);
+        const banner = normalizeHomeBannerInput(body, current);
+        await assertHomeBannerImage(client, banner.imageAssetId);
+        if (banner.actionType !== current.actionType || banner.actionTarget !== current.actionTarget) {
+          await assertHomeBannerTarget(client, banner);
+        }
+        await client.query(
+          `UPDATE teko_home_banners
+              SET title = $2, description = $3, image_asset_id = $4, sort_order = $5,
+                  is_active = $6, starts_at = $7, ends_at = $8, clickable = $9,
+                  action_type = $10, action_target = $11,
+                  published_at = CASE
+                    WHEN $6::boolean THEN COALESCE(published_at, $7::timestamptz, now())
+                    ELSE published_at
+                  END,
+                  updated_at = now()
+            WHERE id = $1`,
+          [
+            id, banner.title, banner.description, banner.imageAssetId, banner.sortOrder,
+            banner.isActive, banner.startsAt, banner.endsAt, banner.clickable,
+            banner.actionType, banner.actionTarget,
+          ],
+        );
+        await writeAdminAudit(client, user.id, 'admin.home_banner_updated', 'home_banner', id, {
+          title: banner.title,
+          active: banner.isActive,
+          actionType: banner.actionType,
+          sortOrder: banner.sortOrder,
+          imageReplaced: current.imageAssetId !== banner.imageAssetId,
+        });
+        await client.query('COMMIT');
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw error;
+      } finally {
+        client.release();
+      }
+      const row = await readHomeBanner(id);
+      return sendJson(res, 200, { item: homeBannerFromRow(row) });
+    }
+
+    if (homeBannerMatch && req.method === 'DELETE') {
+      ensureAdmin(user, 'admins.manage');
+      const id = homeBannerMatch[1];
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const deleted = await client.query(
+          'DELETE FROM teko_home_banners WHERE id = $1 RETURNING id, title, image_asset_id',
+          [id],
+        );
+        if (!deleted.rowCount) throw fail(404, 'HOME_BANNER_NOT_FOUND', 'This banner no longer exists.');
+        await writeAdminAudit(client, user.id, 'admin.home_banner_deleted', 'home_banner', id, {
+          title: deleted.rows[0].title,
+        });
+        await client.query('COMMIT');
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw error;
+      } finally {
+        client.release();
+      }
+      return sendJson(res, 200, { ok: true });
+    }
+
     if (req.method === 'GET' && route === '/v1/admin/app-updates/policy') {
       ensureAdmin(user, 'admins.manage');
       return sendJson(res, 200, await getAdminUpdatePolicy(pool));
@@ -186,6 +646,59 @@ function createAdminRouteHandler({
         client.release();
       }
       return sendJson(res, 201, { asset });
+    }
+
+    if (req.method === 'GET' && route === '/v1/admin/payments/config') {
+      ensureAdmin(user, 'finance.read');
+      return sendJson(res, 200, await readPaymentConfig(pool));
+    }
+
+    if (req.method === 'PUT' && route === '/v1/admin/payments/config') {
+      ensureAdmin(user, 'finance.manage');
+      const body = await readJson(req);
+      const client = await pool.connect();
+      let saved;
+      try {
+        await client.query('BEGIN');
+        const current = await readPaymentConfig(client, { forUpdate: true });
+        const config = normalizePaymentConfig(body.config || body, {
+          nextVersion: current.config.configurationVersion + 1,
+        });
+        const result = await client.query(
+          `INSERT INTO teko_runtime_settings
+             (setting_key, setting_value, updated_at, updated_by_user_id, updated_by_name)
+           VALUES ('payment_config', $1::jsonb, now(), $2, $3)
+           ON CONFLICT (setting_key)
+           DO UPDATE SET setting_value = EXCLUDED.setting_value,
+                         updated_at = now(),
+                         updated_by_user_id = EXCLUDED.updated_by_user_id,
+                         updated_by_name = EXCLUDED.updated_by_name
+           RETURNING setting_value, updated_at, updated_by_name`,
+          [JSON.stringify(config), user.id, user.full_name],
+        );
+        saved = {
+          config: normalizePaymentConfig(result.rows[0].setting_value),
+          updatedAt: result.rows[0].updated_at,
+          updatedByName: result.rows[0].updated_by_name,
+        };
+        await writeAdminAudit(client, user.id, 'admin.payment_config_updated', 'payment_config', 'payment_config', {
+          configurationVersion: config.configurationVersion,
+          fees: {
+            protectionFeePercent: config.protectionFeePercent,
+            sellerWithdrawalFeePercent: config.sellerWithdrawalFeePercent,
+            sellerCollectionFeePercent: config.sellerCollectionFeePercent,
+          },
+          countryCount: config.countries.length,
+          operatorCount: config.countries.reduce((sum, country) => sum + country.operators.length, 0),
+        });
+        await client.query('COMMIT');
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw error;
+      } finally {
+        client.release();
+      }
+      return sendJson(res, 200, saved);
     }
 
     if (req.method === 'GET' && route === '/v1/admin/share/config') {

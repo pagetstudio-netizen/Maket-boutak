@@ -807,6 +807,134 @@ export interface AdminShareConfigResponse {
   ready: boolean;
 }
 
+export type PaymentOperatorStatus = typeof PaymentOperatorStatus[keyof typeof PaymentOperatorStatus];
+
+
+export const PaymentOperatorStatus = {
+  active: 'active',
+  inactive: 'inactive',
+  maintenance: 'maintenance',
+  setup: 'setup',
+} as const;
+
+export interface AdminPaymentOperator {
+  /**
+     * @minLength 2
+     * @maxLength 60
+     * @pattern ^[a-z0-9][a-z0-9_-]+$
+     */
+  id: string;
+  /**
+     * @minLength 2
+     * @maxLength 100
+     */
+  name: string;
+  /** @maxLength 120 */
+  detail: string;
+  status: PaymentOperatorStatus;
+  acceptsPayment: boolean;
+  acceptsWithdrawal: boolean;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  minPaymentXof: number | null;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  maxPaymentXof: number | null;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  minWithdrawalXof: number | null;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  maxWithdrawalXof: number | null;
+}
+
+export interface AdminPaymentCountry {
+  /** @pattern ^[A-Z]{2}$ */
+  code: string;
+  /**
+     * @minLength 2
+     * @maxLength 80
+     */
+  name: string;
+  /** @pattern ^[A-Z]{3}$ */
+  currency: string;
+  status: PaymentOperatorStatus;
+  cashOnDeliveryEnabled: boolean;
+  /** @maxItems 30 */
+  operators: AdminPaymentOperator[];
+}
+
+export interface AdminPaymentConfig {
+  /** @minimum 1 */
+  configurationVersion: number;
+  /**
+     * @minimum 0
+     * @maximum 100
+     */
+  protectionFeePercent: number;
+  /**
+     * @minimum 0
+     * @maximum 100
+     */
+  sellerWithdrawalFeePercent: number;
+  /**
+     * @minimum 0
+     * @maximum 100
+     */
+  sellerCollectionFeePercent: number;
+  /** @maxItems 100 */
+  countries: AdminPaymentCountry[];
+}
+
+export interface AdminPaymentConfigInput {
+  config: AdminPaymentConfig;
+}
+
+export interface AdminPaymentConfigResponse {
+  config: AdminPaymentConfig;
+  /** @nullable */
+  updatedAt: string | null;
+  /** @nullable */
+  updatedByName: string | null;
+}
+
+export interface AdminPlatformServiceControl {
+  enabled: boolean;
+  /** @maxLength 500 */
+  reason: string;
+}
+
+export interface AdminPlatformServices {
+  registrations: AdminPlatformServiceControl;
+  logins: AdminPlatformServiceControl;
+  purchases: AdminPlatformServiceControl;
+  payments: AdminPlatformServiceControl;
+  sellerWithdrawals: AdminPlatformServiceControl;
+  referrals: AdminPlatformServiceControl;
+}
+
+export interface AdminPlatformControls {
+  /** @minimum 1 */
+  configurationVersion: number;
+  services: AdminPlatformServices;
+  /** @nullable */
+  updatedAt: string | null;
+  /** @nullable */
+  updatedByName: string | null;
+}
+
+export interface AdminPlatformControlsInput {
+  services: AdminPlatformServices;
+}
+
 export type AdminAppUpdatePlatformMode = typeof AdminAppUpdatePlatformMode[keyof typeof AdminAppUpdatePlatformMode];
 
 
@@ -949,6 +1077,231 @@ export interface AdminAppUpdateStats {
   versions: AdminAppUpdateVersionStats[];
 }
 
+export type AdminVisualIdentityThemeColors = {
+  /** @pattern ^#[0-9A-Fa-f]{6}$ */
+  green: string;
+  /** @pattern ^#[0-9A-Fa-f]{6}$ */
+  black: string;
+  /** @pattern ^#[0-9A-Fa-f]{6}$ */
+  white: string;
+  /** @pattern ^#[0-9A-Fa-f]{6}$ */
+  surface: string;
+  /** @pattern ^#[0-9A-Fa-f]{6}$ */
+  muted: string;
+  /** @pattern ^#[0-9A-Fa-f]{6}$ */
+  canvas: string;
+  /** @pattern ^#[0-9A-Fa-f]{6}$ */
+  line: string;
+  /** @pattern ^#[0-9A-Fa-f]{6}$ */
+  forest: string;
+  /** @pattern ^#[0-9A-Fa-f]{6}$ */
+  softGreen: string;
+};
+
+export type AdminVisualIdentityThemeTexts = {
+  /** @maxLength 180 */
+  homeTagline: string;
+};
+
+export type AdminVisualIdentityThemeImages = {
+  /** @nullable */
+  homeHeroUrl: string | null;
+  /** @nullable */
+  notificationImageUrl: string | null;
+};
+
+export interface AdminVisualIdentityTheme {
+  enabled: boolean;
+  colors: AdminVisualIdentityThemeColors;
+  texts: AdminVisualIdentityThemeTexts;
+  images: AdminVisualIdentityThemeImages;
+}
+
+export type AdminVisualIdentityConfigCurrentIconId = typeof AdminVisualIdentityConfigCurrentIconId[keyof typeof AdminVisualIdentityConfigCurrentIconId];
+
+
+export const AdminVisualIdentityConfigCurrentIconId = {
+  'classic-green': 'classic-green',
+  black: 'black',
+  white: 'white',
+  special: 'special',
+  promotional: 'promotional',
+} as const;
+
+/**
+ * @nullable
+ */
+export type AdminVisualIdentityConfigPreviousIconId = typeof AdminVisualIdentityConfigPreviousIconId[keyof typeof AdminVisualIdentityConfigPreviousIconId] | null;
+
+
+export const AdminVisualIdentityConfigPreviousIconId = {
+  'classic-green': 'classic-green',
+  black: 'black',
+  white: 'white',
+  special: 'special',
+  promotional: 'promotional',
+} as const;
+
+export type AdminVisualIdentityConfigScheduledActivationIconId = typeof AdminVisualIdentityConfigScheduledActivationIconId[keyof typeof AdminVisualIdentityConfigScheduledActivationIconId];
+
+
+export const AdminVisualIdentityConfigScheduledActivationIconId = {
+  'classic-green': 'classic-green',
+  black: 'black',
+  white: 'white',
+  special: 'special',
+  promotional: 'promotional',
+} as const;
+
+export type AdminVisualIdentityConfigScheduledActivation = {
+  iconId: AdminVisualIdentityConfigScheduledActivationIconId;
+  at: string;
+} | null;
+
+export interface AdminVisualIdentityConfig {
+  currentIconId: AdminVisualIdentityConfigCurrentIconId;
+  /** @nullable */
+  previousIconId: AdminVisualIdentityConfigPreviousIconId;
+  /** @nullable */
+  activationDate: string | null;
+  scheduledActivation: AdminVisualIdentityConfigScheduledActivation;
+  enabled: boolean;
+  platformAndroid: boolean;
+  platformIos: boolean;
+  configurationVersion: number;
+  theme: AdminVisualIdentityTheme;
+  /** @nullable */
+  updatedAt: string | null;
+}
+
+export type AdminVisualIdentityIconId = typeof AdminVisualIdentityIconId[keyof typeof AdminVisualIdentityIconId];
+
+
+export const AdminVisualIdentityIconId = {
+  'classic-green': 'classic-green',
+  black: 'black',
+  white: 'white',
+  special: 'special',
+  promotional: 'promotional',
+} as const;
+
+export type AdminVisualIdentityIconStatus = typeof AdminVisualIdentityIconStatus[keyof typeof AdminVisualIdentityIconStatus];
+
+
+export const AdminVisualIdentityIconStatus = {
+  native_ready: 'native_ready',
+  awaiting_build: 'awaiting_build',
+  awaiting_image: 'awaiting_image',
+} as const;
+
+export interface AdminVisualIdentityIcon {
+  id: AdminVisualIdentityIconId;
+  label: string;
+  /** @nullable */
+  previewAssetId: string | null;
+  /** @nullable */
+  previewUrl: string | null;
+  /** @nullable */
+  mimeType: string | null;
+  /** @nullable */
+  byteSize: number | null;
+  isDefault: boolean;
+  supportedAndroid: number;
+  supportedIos: number;
+  appliedAndroid: number;
+  appliedIos: number;
+  nativeReadyAndroid: boolean;
+  nativeReadyIos: boolean;
+  status: AdminVisualIdentityIconStatus;
+  updatedAt: string;
+}
+
+export interface AdminVisualIdentityPlatformStats {
+  installations: number;
+  applied: number;
+  unsupported: number;
+  /** @nullable */
+  lastCheckedAt: string | null;
+}
+
+export type AdminVisualIdentityHistoryEventEventType = typeof AdminVisualIdentityHistoryEventEventType[keyof typeof AdminVisualIdentityHistoryEventEventType];
+
+
+export const AdminVisualIdentityHistoryEventEventType = {
+  applied: 'applied',
+  scheduled: 'scheduled',
+  schedule_activated: 'schedule_activated',
+  restored: 'restored',
+  settings_updated: 'settings_updated',
+  asset_uploaded: 'asset_uploaded',
+} as const;
+
+export type AdminVisualIdentityHistoryEventData = { [key: string]: unknown };
+
+export interface AdminVisualIdentityHistoryEvent {
+  id: string;
+  eventType: AdminVisualIdentityHistoryEventEventType;
+  /** @nullable */
+  previousIconId: string | null;
+  /** @nullable */
+  currentIconId: string | null;
+  configurationVersion: number;
+  /** @nullable */
+  actorName: string | null;
+  data: AdminVisualIdentityHistoryEventData;
+  createdAt: string;
+}
+
+export type AdminVisualIdentityResponsePlatforms = {
+  android: AdminVisualIdentityPlatformStats;
+  ios: AdminVisualIdentityPlatformStats;
+};
+
+export interface AdminVisualIdentityResponse {
+  config: AdminVisualIdentityConfig;
+  icons: AdminVisualIdentityIcon[];
+  platforms: AdminVisualIdentityResponsePlatforms;
+  history: AdminVisualIdentityHistoryEvent[];
+}
+
+export type AdminVisualIdentityInputAction = typeof AdminVisualIdentityInputAction[keyof typeof AdminVisualIdentityInputAction];
+
+
+export const AdminVisualIdentityInputAction = {
+  apply: 'apply',
+  schedule: 'schedule',
+  restore: 'restore',
+  settings: 'settings',
+} as const;
+
+export type AdminVisualIdentityInputIconId = typeof AdminVisualIdentityInputIconId[keyof typeof AdminVisualIdentityInputIconId];
+
+
+export const AdminVisualIdentityInputIconId = {
+  'classic-green': 'classic-green',
+  black: 'black',
+  white: 'white',
+  special: 'special',
+  promotional: 'promotional',
+} as const;
+
+/**
+ * @nullable
+ */
+export type AdminVisualIdentityInputScheduledActivation = { [key: string]: unknown } | null;
+
+export interface AdminVisualIdentityInput {
+  action: AdminVisualIdentityInputAction;
+  iconId?: AdminVisualIdentityInputIconId;
+  activateAt?: string;
+  enabled?: boolean;
+  platformAndroid?: boolean;
+  platformIos?: boolean;
+  /** @nullable */
+  scheduledActivation?: AdminVisualIdentityInputScheduledActivation;
+  theme?: AdminVisualIdentityTheme;
+}
+
 export type AdminAppUpdateBannerResponseAssetMimeType = typeof AdminAppUpdateBannerResponseAssetMimeType[keyof typeof AdminAppUpdateBannerResponseAssetMimeType];
 
 
@@ -967,6 +1320,123 @@ export type AdminAppUpdateBannerResponseAsset = {
 
 export interface AdminAppUpdateBannerResponse {
   asset: AdminAppUpdateBannerResponseAsset;
+}
+
+export type AdminHomeBannerActionType = typeof AdminHomeBannerActionType[keyof typeof AdminHomeBannerActionType];
+
+
+export const AdminHomeBannerActionType = {
+  none: 'none',
+  product: 'product',
+  shop: 'shop',
+  category: 'category',
+  promotion: 'promotion',
+  page: 'page',
+  external: 'external',
+  internal: 'internal',
+} as const;
+
+export type AdminHomeBannerStatus = typeof AdminHomeBannerStatus[keyof typeof AdminHomeBannerStatus];
+
+
+export const AdminHomeBannerStatus = {
+  active: 'active',
+  disabled: 'disabled',
+  scheduled: 'scheduled',
+  expired: 'expired',
+} as const;
+
+export interface AdminHomeBanner {
+  id: string;
+  title: string;
+  description: string;
+  imageAssetId: string;
+  imageUrl: string;
+  sortOrder: number;
+  isActive: boolean;
+  /** @nullable */
+  startsAt: string | null;
+  /** @nullable */
+  endsAt: string | null;
+  clickable: boolean;
+  actionType: AdminHomeBannerActionType;
+  actionTarget: string;
+  status: AdminHomeBannerStatus;
+  impressions: number;
+  clicks: number;
+  ctr: number;
+  /** @nullable */
+  publishedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type AdminHomeBannerInputActionType = typeof AdminHomeBannerInputActionType[keyof typeof AdminHomeBannerInputActionType];
+
+
+export const AdminHomeBannerInputActionType = {
+  none: 'none',
+  product: 'product',
+  shop: 'shop',
+  category: 'category',
+  promotion: 'promotion',
+  page: 'page',
+  external: 'external',
+  internal: 'internal',
+} as const;
+
+export interface AdminHomeBannerInput {
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  title: string;
+  /** @maxLength 500 */
+  description: string;
+  /**
+     * @minLength 16
+     * @maxLength 100
+     */
+  imageAssetId: string;
+  /**
+     * @minimum 0
+     * @maximum 10000
+     */
+  sortOrder: number;
+  isActive: boolean;
+  /** @nullable */
+  startsAt: string | null;
+  /** @nullable */
+  endsAt: string | null;
+  clickable: boolean;
+  actionType: AdminHomeBannerInputActionType;
+  /** @maxLength 2048 */
+  actionTarget: string;
+}
+
+export interface AdminHomeBannerOrderInput {
+  /**
+     * @minItems 1
+     * @maxItems 200
+     * @items.minLength 16
+     * @items.maxLength 100
+     */
+  ids: string[];
+}
+
+export type AdminHomeBannerListTotals = {
+  impressions: number;
+  clicks: number;
+  ctr: number;
+};
+
+export interface AdminHomeBannerList {
+  items: AdminHomeBanner[];
+  totals: AdminHomeBannerListTotals;
+}
+
+export interface AdminHomeBannerMutationResponse {
+  item: AdminHomeBanner;
 }
 
 export interface AdminShareShopStat {

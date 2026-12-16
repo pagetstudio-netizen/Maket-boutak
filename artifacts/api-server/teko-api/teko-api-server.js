@@ -51,10 +51,26 @@ const {
   purgeExpiredStagedMedia,
   removeProductMediaFiles,
   uploadAppUpdateBanner,
+  uploadAppIconAsset,
+  uploadHomeBannerImage,
   uploadKycImage,
   uploadProductImage,
   validateProductMediaIds,
 } = require('./teko-media');
+const { listHomeBanners } = require('./teko-home-banners');
+const {
+  publicPlatformControls,
+  readPlatformControls,
+  serviceUnavailableError,
+} = require('./teko-platform-controls');
+const {
+  assertAmountLimits,
+  findPaymentCountry,
+  findUsablePaymentOperator,
+  normalizePaymentConfig,
+  publicPaymentConfig,
+  readPaymentConfig,
+} = require('./teko-payment-config');
 const { sendPushToUser } = require('./teko-api-push');
 const { findActiveIpBlock, getClientContext, recordSecurityEvent } = require('./teko-security');
 const {
@@ -62,6 +78,11 @@ const {
   recordOrderRiskAssessment,
   touchSessionDevice,
 } = require('./teko-device-security');
+const {
+  activateDueIdentitySchedule,
+  normalizeClientVisualReport,
+  recordIdentityDeviceReport,
+} = require('./teko-visual-identity');
 const {
   decideUpdate,
   getPublicUpdatePolicy,
@@ -72,7 +93,6 @@ const {
 } = require('./teko-app-updates');
 const {
   dispatchTelegramOutbox,
-  getWithdrawalsEnabled,
   handleTelegramWebhook,
   hasTelegramDeliveryConfig,
   enqueueTelegramMessage,
@@ -514,6 +534,8 @@ const handleAdminRoute = createAdminRouteHandler({
   sendJson,
   dispatchPushNotification,
   uploadAppUpdateBanner,
+  uploadAppIconAsset,
+  uploadHomeBannerImage,
 });
 
 function asShop(row) {
@@ -752,6 +774,32 @@ async function handleRequest(req, res) {
     return sendJson(res, 200, policy);
   }
 
+  if (req.method === 'GET' && route === '/v1/app/visual-identity') {
+    const platform = String(url.searchParams.get('platform') || req.headers['x-teko-platform'] || '').toLowerCase();
+    if (platform !== 'android' && platform !== 'ios') {
+      throw fail(400, 'VISUAL_IDENTITY_PLATFORM_REQUIRED', 'A supported mobile platform is required.');
+    }
+    const config = await activateDueIdentitySchedule(pool);
+    return sendJson(res, 200, {
+      configurationVersion: config.configurationVersion,
+      enabled: config.enabled && (platform === 'android' ? config.platformAndroid : config.platformIos),
+      platform,
+      currentIconId: config.currentIconId,
+      previousIconId: config.previousIconId,
+      activationDate: config.activationDate,
+      scheduledActivation: config.scheduledActivation,
+      theme: config.theme,
+      updatedAt: config.updatedAt,
+    });
+  }
+
+  if (req.method === 'POST' && route === '/v1/app/visual-identity/report') {
+    const body = await readJson(req);
+    const report = normalizeClientVisualReport(body);
+    await recordIdentityDeviceReport(pool, report);
+    return sendJson(res, 202, { accepted: true, status: report.status });
+  }
+
   if (await serveAdminPanelPage(req, res, url, adminPanel)) return;
   if (
     (route === '/'
@@ -811,6 +859,58 @@ async function handleRequest(req, res) {
     });
   }
 
+  if (req.method === 'GET' && route === '/v1/home-banners') {
+    const result = await listHomeBanners(pool, { publicOnly: true });
+    return sendJson(res, 200, { items: result.items });
+  }
+
+  const homeBannerEventMatch = route.match(/^\/v1\/home-banners\/(banner-[A-Za-z0-9-]{16,100})\/events$/);
+  if (req.method === 'POST' && homeBannerEventMatch) {
+    const body = await readJson(req);
+    const eventId = String(body.eventId || '').trim();
+    const eventType = String(body.eventType || '');
+    if (!/^[A-Za-z0-9_-]{10,100}$/.test(eventId) || !['impression', 'click'].includes(eventType)) {
+      throw fail(400, 'INVALID_HOME_BANNER_EVENT', 'The banner event is invalid.');
+    }
+    const client = await pool.connect();
+    let recorded = false;
+    try {
+      await client.query('BEGIN');
+      const inserted = await client.query(
+        `INSERT INTO teko_home_banner_event_keys (event_id, banner_id)
+         SELECT $1, b.id
+           FROM teko_home_banners b
+          WHERE b.id = $2 AND b.is_active = true
+            AND (b.starts_at IS NULL OR b.starts_at <= now())
+            AND (b.ends_at IS NULL OR b.ends_at > now())
+            AND ($3::text <> 'click' OR b.clickable = true)
+         ON CONFLICT (event_id) DO NOTHING
+         RETURNING event_id`,
+        [eventId, homeBannerEventMatch[1], eventType],
+      );
+      if (inserted.rowCount) {
+        const impressions = eventType === 'impression' ? 1 : 0;
+        const clicks = eventType === 'click' ? 1 : 0;
+        await client.query(
+          `INSERT INTO teko_home_banner_daily_stats (banner_id, day, impressions, clicks)
+           VALUES ($1, CURRENT_DATE, $2, $3)
+           ON CONFLICT (banner_id, day)
+           DO UPDATE SET impressions = teko_home_banner_daily_stats.impressions + EXCLUDED.impressions,
+                         clicks = teko_home_banner_daily_stats.clicks + EXCLUDED.clicks`,
+          [homeBannerEventMatch[1], impressions, clicks],
+        );
+        recorded = true;
+      }
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw error;
+    } finally {
+      client.release();
+    }
+    return sendJson(res, 200, { ok: true, recorded });
+  }
+
   if (req.method === 'GET' && route === '/v1/share/config') {
     const config = await loadShareConfig(pool);
     return sendJson(res, 200, {
@@ -818,6 +918,10 @@ async function handleRequest(req, res) {
       shareDomain: config.shareDomain,
       defaultDestination: config.defaultDestination,
     });
+  }
+
+  if (req.method === 'GET' && route === '/v1/platform-controls') {
+    return sendJson(res, 200, publicPlatformControls(await readPlatformControls(pool)));
   }
 
   const publicShareShopMatch = route.match(/^\/v1\/share\/shops\/([A-Za-z0-9_-]{1,100})$/);
@@ -851,6 +955,9 @@ async function handleRequest(req, res) {
 
   if (req.method === 'POST' && route === '/v1/auth/register') {
     await rateLimitAuth(req);
+    const currentControls = await readPlatformControls(pool);
+    const registrationsError = serviceUnavailableError(currentControls, 'registrations');
+    if (registrationsError) throw registrationsError;
     const body = await readJson(req);
     const email = normalizedEmail(body.email);
     const fullName = String(body.fullName || body.name || '').trim().slice(0, 120);
@@ -863,11 +970,16 @@ async function handleRequest(req, res) {
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
+      const controls = await readPlatformControls(client);
+      const registrationsError = serviceUnavailableError(controls, 'registrations');
+      if (registrationsError) throw registrationsError;
       const existing = await client.query('SELECT id FROM teko_users WHERE lower(email) = $1 LIMIT 1', [email]);
       if (existing.rowCount) throw fail(409, 'EMAIL_IN_USE', 'An account already uses this email.');
       let referredBy = null;
       const referralCode = String(body.referralCode || '').trim();
       if (referralCode) {
+        const referralsError = serviceUnavailableError(controls, 'referrals');
+        if (referralsError) throw referralsError;
         const referral = await client.query('SELECT id FROM teko_users WHERE lower(invite_code) = lower($1) LIMIT 1', [referralCode]);
         if (!referral.rowCount) throw fail(400, 'INVALID_REFERRAL_CODE', 'The referral code was not found.');
         referredBy = referral.rows[0].id;
@@ -909,6 +1021,9 @@ async function handleRequest(req, res) {
 
   if (req.method === 'POST' && route === '/v1/auth/login') {
     await rateLimitAuth(req);
+    const currentControls = await readPlatformControls(pool);
+    const loginError = serviceUnavailableError(currentControls, 'logins');
+    if (loginError) throw loginError;
     const body = await readJson(req);
     const email = normalizedEmail(body.email);
     const password = String(body.password || '');
@@ -929,6 +1044,9 @@ async function handleRequest(req, res) {
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
+      const controls = await readPlatformControls(client);
+      const loginError = serviceUnavailableError(controls, 'logins');
+      if (loginError) throw loginError;
       const deviceActivity = await recordDeviceActivity(client, req, {
         user: account,
         device: body.device,
@@ -1186,6 +1304,12 @@ async function handleRequest(req, res) {
     await pool.query('UPDATE teko_users SET password_hash = $2, updated_at = now() WHERE id = $1', [user.id, passwordHash]);
     await pool.query('DELETE FROM teko_sessions WHERE user_id = $1 AND token_hash <> $2', [user.id, currentTokenHash]);
     return sendJson(res, 200, { ok: true });
+  }
+
+  if (req.method === 'GET' && route === '/v1/payment-config') {
+    const { config } = await readPaymentConfig(pool);
+    res.setHeader('Cache-Control', 'no-store');
+    return sendJson(res, 200, publicPaymentConfig(config));
   }
 
   if (req.method === 'GET' && route === '/v1/bootstrap') {
@@ -1759,6 +1883,9 @@ async function handleRequest(req, res) {
   if (route === '/v1/orders' && req.method === 'POST') {
     ensureAuth(user);
     const body = await readJson(req);
+    const requestControls = await readPlatformControls(pool);
+    const purchasesError = serviceUnavailableError(requestControls, 'purchases');
+    if (purchasesError) throw purchasesError;
     const rawItems = Array.isArray(body.items) ? body.items : [];
     const quantities = new Map();
     for (const item of rawItems) {
@@ -1827,11 +1954,38 @@ async function handleRequest(req, res) {
       discount = Math.min(eligibleSubtotal, amount);
     }
     const paymentMethod = String(body.pay || body.paymentMethod || 'mixx').toLowerCase();
+    if (paymentMethod !== 'cash') {
+      const paymentsError = serviceUnavailableError(requestControls, 'payments');
+      if (paymentsError) throw paymentsError;
+    }
+    const paymentCountryCode = String(body.paymentCountryCode || 'TG').trim().toUpperCase();
+    const paymentSettings = await readPaymentConfig(pool);
+    const paymentCountry = findPaymentCountry(paymentSettings.config, paymentCountryCode);
+    if (!paymentCountry || paymentCountry.status !== 'active') {
+      throw fail(400, 'PAYMENT_COUNTRY_UNAVAILABLE', 'Les paiements ne sont pas disponibles dans ce pays.');
+    }
+    if (paymentCountry.currency !== 'XOF') {
+      throw fail(400, 'PAYMENT_CURRENCY_UNSUPPORTED', 'Cette devise n’est pas encore prise en charge pour les paiements et retraits TEKO.');
+    }
+    let selectedPaymentOperator = null;
+    if (paymentMethod === 'cash') {
+      if (!paymentCountry.cashOnDeliveryEnabled) {
+        throw fail(400, 'CASH_ON_DELIVERY_UNAVAILABLE', 'Le paiement à la livraison n’est pas disponible dans ce pays.');
+      }
+    } else {
+      selectedPaymentOperator = findUsablePaymentOperator(
+        paymentSettings.config,
+        paymentCountryCode,
+        paymentMethod,
+        'payment',
+      ).operator;
+    }
     const hasDigital = itemRows.some((product) => product.product_type === 'digital');
     if (hasDigital && paymentMethod === 'cash') throw fail(400, 'DIGITAL_CASH_NOT_ALLOWED', 'Digital products require an electronic payment method.');
     const protectionBase = paymentMethod === 'cash' ? 0 : subtotal - discount + deliveryFee;
-    const protectionFee = Math.round(protectionBase * 0.03);
+    const protectionFee = Math.round(protectionBase * paymentSettings.config.protectionFeePercent / 100);
     const total = subtotal - discount + deliveryFee + protectionFee;
+    if (selectedPaymentOperator) assertAmountLimits(total, selectedPaymentOperator, 'payment');
     const id = `TK${Date.now().toString(36).toUpperCase()}${randomBytes(3).toString('hex').toUpperCase()}`;
     const paymentPhone = paymentMethod === 'cash' ? null : String(body.paymentPhone || '').trim().slice(0, 40);
     const coordinates = body.deliveryCoordinates || null;
@@ -1847,6 +2001,13 @@ async function handleRequest(req, res) {
     let paymentReference;
     try {
       await client.query('BEGIN');
+      const currentControls = await readPlatformControls(client);
+      const purchaseError = serviceUnavailableError(currentControls, 'purchases');
+      if (purchaseError) throw purchaseError;
+      if (paymentMethod !== 'cash') {
+        const paymentError = serviceUnavailableError(currentControls, 'payments');
+        if (paymentError) throw paymentError;
+      }
       orderReference = await nextTekoReference(client, 'CMD');
       transactionReference = await nextTekoReference(client, 'TXN');
       paymentReference = await nextTekoReference(client, 'PAY');
@@ -1860,7 +2021,14 @@ async function handleRequest(req, res) {
           id, user.id, paymentMethod, paymentReference, orderReference, transactionReference, paymentPhone,
           subtotal, deliveryFee, protectionFee, discount, total, address,
           coordinates ? latitude : null, coordinates ? longitude : null,
-          JSON.stringify({ deliveryRequired: !hasDigital || itemRows.some((product) => product.product_type !== 'digital'), promoCode: promoCode || null }),
+          JSON.stringify({
+            deliveryRequired: !hasDigital || itemRows.some((product) => product.product_type !== 'digital'),
+            promoCode: promoCode || null,
+            paymentCountryCode,
+            paymentConfigVersion: paymentSettings.config.configurationVersion,
+            protectionFeePercent: paymentSettings.config.protectionFeePercent,
+            sellerCollectionFeePercent: paymentSettings.config.sellerCollectionFeePercent,
+          }),
         ],
       );
       await client.query(
@@ -2114,7 +2282,7 @@ async function handleRequest(req, res) {
         `UPDATE teko_orders
             SET received_confirmed_at = now(), updated_at = now(), data = jsonb_set(data, '{sellerFundsStatus}', '"available_for_manual_payout"', true)
           WHERE id = $1 AND buyer_id = $2 AND status = 'Livrée' AND payment_status = 'paid' AND received_confirmed_at IS NULL
-          RETURNING id, buyer_id, received_confirmed_at`,
+          RETURNING id, buyer_id, received_confirmed_at, data`,
         [receiptMatch[1], user.id],
       );
       if (!result.rowCount) throw fail(409, 'RECEIPT_NOT_ALLOWED', 'Only the buyer can confirm receipt after delivery and verified payment.');
@@ -2141,18 +2309,23 @@ async function handleRequest(req, res) {
           ),
         ]);
         const balanceBefore = Number(balance.rows[0].balance);
-        const credit = Number(amount.rows[0].amount);
+        const grossCredit = Number(amount.rows[0].amount);
+        const collectionFeePercent = Math.min(100, Math.max(0, Number(result.rows[0].data?.sellerCollectionFeePercent) || 0));
+        const collectionFeeAmount = Math.round(grossCredit * collectionFeePercent / 100);
+        const credit = grossCredit - collectionFeeAmount;
+        const creditReason = collectionFeePercent > 0
+          ? `Réception confirmée · frais d’encaissement ${collectionFeePercent}% (${collectionFeeAmount.toLocaleString('fr-FR')} FCFA)`
+          : 'Réception de commande confirmée par le client';
         const ledgerCredit = await client.query(
           `INSERT INTO teko_seller_balance_ledger
              (id, seller_id, shop_id, source_type, source_id, amount_xof,
               balance_before_xof, balance_after_xof, reason, actor_user_id,
               actor_name, ip_address, city, country, user_agent, created_at)
-           VALUES ($1, $2, $3, 'order_credit', $4, $5, $6, $7,
-                   'Réception de commande confirmée par le client', $8, $9, $10, $11, $12, $13, $14)
+           VALUES ($1, $2, $3, 'order_credit', $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
            ON CONFLICT (source_type, source_id, seller_id, shop_id) DO NOTHING`,
           [
             `ledger-${randomUUID()}`, seller.seller_id, seller.shop_id, result.rows[0].id,
-            credit, balanceBefore, balanceBefore + credit, user.id, user.full_name,
+            credit, balanceBefore, balanceBefore + credit, creditReason, user.id, user.full_name,
             requestContext.ipAddress, requestContext.city, requestContext.country,
             requestContext.userAgent, result.rows[0].received_confirmed_at,
           ],
@@ -2165,7 +2338,9 @@ async function handleRequest(req, res) {
               '[TEKO] Solde vendeur crédité après réception confirmée',
               `Vendeur : ${seller.seller_id}`,
               `Commande : ${result.rows[0].order_reference || result.rows[0].id}`,
-              `Montant : ${credit.toLocaleString('fr-FR')} F CFA`,
+              `Vente : ${grossCredit.toLocaleString('fr-FR')} F CFA`,
+              `Frais d’encaissement : ${collectionFeeAmount.toLocaleString('fr-FR')} F CFA (${collectionFeePercent} %)`,
+              `Montant crédité : ${credit.toLocaleString('fr-FR')} F CFA`,
               `Solde : ${balanceBefore.toLocaleString('fr-FR')} → ${(balanceBefore + credit).toLocaleString('fr-FR')} F CFA`,
               `IP client : ${requestContext.ipAddress || 'indisponible'}${requestContext.city ? ` · ${requestContext.city}` : ''}`,
             ].join('\n'),
@@ -2193,7 +2368,8 @@ async function handleRequest(req, res) {
         [user.id],
       );
       const referrerId = referral.rows[0]?.referred_by;
-      if (referrerId) {
+      const referralControls = await readPlatformControls(client);
+      if (referrerId && referralControls.services.referrals.enabled) {
         const reward = await client.query(
           `INSERT INTO teko_referral_transactions (id, user_id, type, coins_delta, amount_xof, status, data)
            VALUES ($1, $2, 'reward', 75, 0, 'available', $3::jsonb)
@@ -2854,6 +3030,8 @@ async function handleRequest(req, res) {
   }
   if (route === '/v1/referrals/code' && req.method === 'PATCH') {
     ensureAuth(user);
+    const referralError = serviceUnavailableError(await readPlatformControls(pool), 'referrals');
+    if (referralError) throw referralError;
     const body = await readJson(req);
     const code = String(body.code || '').trim().toUpperCase().replace(/\s+/g, '');
     if (!/^[A-Z0-9]{4,12}$/.test(code)) throw fail(400, 'INVALID_REFERRAL_CODE', 'Referral codes must contain 4 to 12 letters or numbers.');
@@ -2873,6 +3051,8 @@ async function handleRequest(req, res) {
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
+      const referralError = serviceUnavailableError(await readPlatformControls(client), 'referrals');
+      if (referralError) throw referralError;
       await client.query('SELECT id FROM teko_users WHERE id = $1 FOR UPDATE', [user.id]);
       const balance = await client.query(
         `SELECT COALESCE(SUM(coins_delta), 0)::int AS coins FROM teko_referral_transactions WHERE user_id = $1`,
@@ -2917,6 +3097,8 @@ async function handleRequest(req, res) {
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
+      const referralError = serviceUnavailableError(await readPlatformControls(client), 'referrals');
+      if (referralError) throw referralError;
       await client.query('SELECT id FROM teko_users WHERE id = $1 FOR UPDATE', [user.id]);
       const balance = await client.query(
         `SELECT COALESCE(SUM(amount_xof), 0)::numeric AS xof FROM teko_referral_transactions WHERE user_id = $1`,
@@ -3198,28 +3380,33 @@ async function handleRequest(req, res) {
     const body = await readJson(req);
     const shopId = String(body.shopId || '').trim();
     const operatorId = String(body.operatorId || '');
+    const countryCode = String(body.countryCode || 'TG').trim().toUpperCase();
     const ownerName = String(body.ownerName || '').trim().slice(0, 120);
     const phone = String(body.phone || '').trim().slice(0, 40);
     const phoneDigits = phone.replace(/\D/g, '');
-    if (!['mixx', 'moov'].includes(operatorId)) throw fail(400, 'INVALID_OPERATOR', 'Choose Mixx by Yas or Moov Money.');
+    const { config } = await readPaymentConfig(pool);
+    findUsablePaymentOperator(config, countryCode, operatorId, 'withdrawal');
     if (ownerName.length < 2 || phoneDigits.length < 8 || phoneDigits.length > 15) throw fail(400, 'INVALID_WITHDRAWAL_ACCOUNT', 'A holder name and valid mobile money number are required.');
     const shop = await pool.query('SELECT id FROM teko_shops WHERE id = $1 AND owner_id = $2', [shopId, user.id]);
     if (!shop.rowCount) throw fail(404, 'SHOP_NOT_FOUND', 'Shop not found.');
     const id = `withdrawal-account-${randomUUID()}`;
     const result = await pool.query(
-      `INSERT INTO teko_withdrawal_accounts (id, owner_id, shop_id, operator_id, owner_name, phone)
-       VALUES ($1, $2, $3, $4, $5, $6)
+      `INSERT INTO teko_withdrawal_accounts (id, owner_id, shop_id, operator_id, owner_name, phone, data)
+       VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb)
        ON CONFLICT (shop_id, operator_id)
-       DO UPDATE SET owner_name = EXCLUDED.owner_name, phone = EXCLUDED.phone, updated_at = now()
-       RETURNING id, owner_id, shop_id, operator_id, owner_name, phone, created_at, updated_at`,
-      [id, user.id, shopId, operatorId, ownerName, phone],
+       DO UPDATE SET owner_name = EXCLUDED.owner_name, phone = EXCLUDED.phone,
+                     data = EXCLUDED.data, updated_at = now()
+       RETURNING id, owner_id, shop_id, operator_id, owner_name, phone, data, created_at, updated_at`,
+      [id, user.id, shopId, operatorId, ownerName, phone, JSON.stringify({ countryCode })],
     );
-    return sendJson(res, 200, { account: result.rows[0] });
+    return sendJson(res, 200, { account: { ...result.rows[0], countryCode } });
   }
   if (route === '/v1/seller/withdrawals' && req.method === 'GET') {
     ensureSeller(user);
     const shopId = String(url.searchParams.get('shopId') || '');
-    const withdrawalsEnabled = await getWithdrawalsEnabled(pool);
+    const platformControls = await readPlatformControls(pool);
+    const withdrawalControl = platformControls.services.sellerWithdrawals;
+    const withdrawalsEnabled = withdrawalControl.enabled;
     const [shopResult, withdrawals] = await Promise.all([
       pool.query(
         `SELECT id, data FROM teko_shops WHERE owner_id = $1 AND ($2 = '' OR id = $2)
@@ -3256,20 +3443,18 @@ async function handleRequest(req, res) {
       reserved,
       available: Math.max(0, Number(ledgerBalance.rows[0].balance) || 0),
       withdrawalsEnabled,
+      withdrawalsReason: withdrawalsEnabled ? '' : withdrawalControl.reason,
       withdrawals: withdrawals.rows,
     });
   }
   if (route === '/v1/seller/withdrawals' && req.method === 'POST') {
     ensureSeller(user);
-    if (!(await getWithdrawalsEnabled(pool))) {
-      throw fail(503, 'WITHDRAWALS_DISABLED', 'Les retraits sont temporairement suspendus. Pour toute question, contactez le support.');
-    }
     const body = await readJson(req);
     const shopId = String(body.shopId || '').trim();
     const accountId = String(body.accountId || '').trim();
     const amount = Number(body.amount);
-    if (!Number.isSafeInteger(amount) || amount < 500 || amount > 1_000_000) {
-      throw fail(400, 'INVALID_WITHDRAWAL_AMOUNT', 'Withdrawal amount must be between 500 and 1,000,000 FCFA.');
+    if (!Number.isSafeInteger(amount) || amount <= 0) {
+      throw fail(400, 'INVALID_WITHDRAWAL_AMOUNT', 'Withdrawal amount must be a positive whole number of FCFA.');
     }
     const client = await pool.connect();
     try {
@@ -3280,18 +3465,25 @@ async function handleRequest(req, res) {
       );
       if (!shop.rowCount) throw fail(404, 'SHOP_NOT_FOUND', 'Shop not found.');
       if (shop.rows[0].data?.kycStatus !== 'approved') throw fail(403, 'KYC_REQUIRED', 'Approved seller verification is required before withdrawals.');
-      const withdrawalSetting = await client.query(
-        `SELECT setting_value FROM teko_runtime_settings
-          WHERE setting_key = 'withdrawals_enabled' FOR SHARE`,
+      const withdrawalError = serviceUnavailableError(
+        await readPlatformControls(client),
+        'sellerWithdrawals',
       );
-      if (withdrawalSetting.rowCount && withdrawalSetting.rows[0].setting_value === false) {
-        throw fail(503, 'WITHDRAWALS_DISABLED', 'Les retraits sont temporairement suspendus. Pour toute question, contactez le support.');
-      }
+      if (withdrawalError) throw withdrawalError;
       const account = await client.query(
-        'SELECT id, operator_id, owner_name, phone FROM teko_withdrawal_accounts WHERE id = $1 AND owner_id = $2 AND shop_id = $3',
+        'SELECT id, operator_id, owner_name, phone, data FROM teko_withdrawal_accounts WHERE id = $1 AND owner_id = $2 AND shop_id = $3',
         [accountId, user.id, shopId],
       );
       if (!account.rowCount) throw fail(400, 'WITHDRAWAL_ACCOUNT_REQUIRED', 'Choose a saved withdrawal account for this shop.');
+      const paymentSettings = await readPaymentConfig(client);
+      const countryCode = String(account.rows[0].data?.countryCode || 'TG').toUpperCase();
+      const { operator } = findUsablePaymentOperator(
+        paymentSettings.config,
+        countryCode,
+        account.rows[0].operator_id,
+        'withdrawal',
+      );
+      assertAmountLimits(amount, operator, 'withdrawal');
       const currentBalance = await client.query(
         `SELECT COALESCE(sum(amount_xof), 0)::numeric AS balance
            FROM teko_seller_balance_ledger WHERE seller_id = $1 AND shop_id = $2`,
@@ -3299,7 +3491,7 @@ async function handleRequest(req, res) {
       );
       const available = Number(currentBalance.rows[0].balance);
       if (amount > available) throw fail(409, 'INSUFFICIENT_BALANCE', 'Withdrawal amount exceeds the available balance.');
-      const feeAmount = Math.round(amount * 0.04);
+      const feeAmount = Math.round(amount * paymentSettings.config.sellerWithdrawalFeePercent / 100);
       const payoutAmount = amount - feeAmount;
       const id = `withdrawal-${randomUUID()}`;
       await client.query(
@@ -3309,7 +3501,12 @@ async function handleRequest(req, res) {
          VALUES ($1, $2, $3, $4, $5, $6, $7, 'requested', $8::jsonb, $9, $10, $11)`,
         [
           id, user.id, shopId, accountId, amount, feeAmount, payoutAmount,
-          JSON.stringify({ operatorId: account.rows[0].operator_id }),
+          JSON.stringify({
+            operatorId: account.rows[0].operator_id,
+            countryCode,
+            feePercent: paymentSettings.config.sellerWithdrawalFeePercent,
+            paymentConfigVersion: paymentSettings.config.configurationVersion,
+          }),
           account.rows[0].operator_id, account.rows[0].owner_name, account.rows[0].phone,
         ],
       );
@@ -3340,7 +3537,13 @@ async function handleRequest(req, res) {
         },
       });
       await client.query('COMMIT');
-      return sendJson(res, 201, { withdrawal: { id, amount, feeAmount, payoutAmount, status: 'requested', payoutMethod: 'manual' } });
+      return sendJson(res, 201, {
+        withdrawal: {
+          id, amount, feeAmount, feePercent: paymentSettings.config.sellerWithdrawalFeePercent,
+          payoutAmount, countryCode, operatorId: account.rows[0].operator_id,
+          status: 'requested', payoutMethod: 'manual',
+        },
+      });
     } catch (error) {
       await client.query('ROLLBACK').catch(() => {});
       throw error;

@@ -50,16 +50,38 @@ import {
   ListAdminIpBlocksQueryParams,
   ListAdminIpBlocksResponse,
   GetAdminShareConfigResponse,
+  GetAdminPaymentConfigResponse,
+  GetAdminPlatformControlsResponse,
   GetAdminShareStatsQueryParams,
   GetAdminShareStatsResponse,
   UpdateAdminShareConfigBody,
   UpdateAdminShareConfigResponse,
+  UpdateAdminPaymentConfigBody,
+  UpdateAdminPaymentConfigResponse,
+  UpdateAdminPlatformControlsBody,
+  UpdateAdminPlatformControlsResponse,
   GetAdminAppUpdatePolicyResponse,
   UpdateAdminAppUpdatePolicyBody,
   UpdateAdminAppUpdatePolicyResponse,
   GetAdminAppUpdateStatsQueryParams,
   GetAdminAppUpdateStatsResponse,
   UploadAdminAppUpdateBannerResponse,
+  GetAdminVisualIdentityResponse,
+  UpdateAdminVisualIdentityBody,
+  UpdateAdminVisualIdentityResponse,
+  UploadAdminVisualIdentityIconImageParams,
+  UploadAdminVisualIdentityIconImageResponse,
+  ListAdminHomeBannersResponse,
+  CreateAdminHomeBannerBody,
+  CreateAdminHomeBannerResponse,
+  UploadAdminHomeBannerImageResponse,
+  ReorderAdminHomeBannersBody,
+  ReorderAdminHomeBannersResponse,
+  UpdateAdminHomeBannerParams,
+  UpdateAdminHomeBannerBody,
+  UpdateAdminHomeBannerResponse,
+  DeleteAdminHomeBannerParams,
+  DeleteAdminHomeBannerResponse,
   CreateAdminIpBlockBody,
   CreateAdminIpBlockResponse,
   UnblockAdminIpParams,
@@ -313,7 +335,7 @@ async function proxyRequest(
   req: Request,
   res: Response,
   options: {
-    method: "GET" | "POST" | "PUT";
+    method: "GET" | "POST" | "PUT" | "DELETE";
     upstreamPath: string;
     query?: string;
     bodySchema?: Schema<unknown>;
@@ -876,6 +898,107 @@ router.post(
   },
 );
 router.get(
+  "/admin-proxy/visual-identity",
+  handle({
+    method: "GET",
+    upstreamPath: "/v1/admin/visual-identity",
+    responseSchema: GetAdminVisualIdentityResponse,
+  }),
+);
+router.put(
+  "/admin-proxy/visual-identity",
+  handle({
+    method: "PUT",
+    upstreamPath: "/v1/admin/visual-identity",
+    bodySchema: UpdateAdminVisualIdentityBody,
+    responseSchema: UpdateAdminVisualIdentityResponse,
+  }),
+);
+router.post(
+  "/admin-proxy/visual-identity/icons/:id/image",
+  (req, res, next) => {
+    try {
+      const { id } = UploadAdminVisualIdentityIconImageParams.parse(req.params);
+      void proxyRequest(req, res, {
+        method: "POST",
+        upstreamPath: `/v1/admin/visual-identity/icons/${id}/image`,
+        responseSchema: UploadAdminVisualIdentityIconImageResponse,
+        streamBody: true,
+      }).catch(next);
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+router.get(
+  "/admin-proxy/home-banners",
+  handle({
+    method: "GET",
+    upstreamPath: "/v1/admin/home-banners",
+    responseSchema: ListAdminHomeBannersResponse,
+  }),
+);
+router.post(
+  "/admin-proxy/home-banners",
+  handle({
+    method: "POST",
+    upstreamPath: "/v1/admin/home-banners",
+    bodySchema: CreateAdminHomeBannerBody,
+    responseSchema: CreateAdminHomeBannerResponse,
+  }),
+);
+router.post(
+  "/admin-proxy/home-banners/image",
+  (req, res, next) => {
+    void proxyRequest(req, res, {
+      method: "POST",
+      upstreamPath: "/v1/admin/home-banners/image",
+      responseSchema: UploadAdminHomeBannerImageResponse,
+      streamBody: true,
+    }).catch(next);
+  },
+);
+router.put(
+  "/admin-proxy/home-banners/order",
+  handle({
+    method: "PUT",
+    upstreamPath: "/v1/admin/home-banners/order",
+    bodySchema: ReorderAdminHomeBannersBody,
+    responseSchema: ReorderAdminHomeBannersResponse,
+  }),
+);
+router.put(
+  "/admin-proxy/home-banners/:id",
+  (req, res, next) => {
+    try {
+      const params = UpdateAdminHomeBannerParams.parse(req.params);
+      void proxyRequest(req, res, {
+        method: "PUT",
+        upstreamPath: `/v1/admin/home-banners/${validatedId(params.id)}`,
+        bodySchema: UpdateAdminHomeBannerBody,
+        responseSchema: UpdateAdminHomeBannerResponse,
+      }).catch(next);
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+router.delete(
+  "/admin-proxy/home-banners/:id",
+  (req, res, next) => {
+    try {
+      const params = DeleteAdminHomeBannerParams.parse(req.params);
+      void proxyRequest(req, res, {
+        method: "DELETE",
+        upstreamPath: `/v1/admin/home-banners/${validatedId(params.id)}`,
+        responseSchema: DeleteAdminHomeBannerResponse,
+      }).catch(next);
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+router.get(
   "/admin-proxy/share/config",
   handle({
     method: "GET",
@@ -890,6 +1013,40 @@ router.put(
     upstreamPath: "/v1/admin/share/config",
     bodySchema: UpdateAdminShareConfigBody,
     responseSchema: UpdateAdminShareConfigResponse,
+  }),
+);
+router.get(
+  "/admin-proxy/payments/config",
+  handle({
+    method: "GET",
+    upstreamPath: "/v1/admin/payments/config",
+    responseSchema: GetAdminPaymentConfigResponse,
+  }),
+);
+router.put(
+  "/admin-proxy/payments/config",
+  handle({
+    method: "PUT",
+    upstreamPath: "/v1/admin/payments/config",
+    bodySchema: UpdateAdminPaymentConfigBody,
+    responseSchema: UpdateAdminPaymentConfigResponse,
+  }),
+);
+router.get(
+  "/admin-proxy/platform-controls",
+  handle({
+    method: "GET",
+    upstreamPath: "/v1/admin/platform-controls",
+    responseSchema: GetAdminPlatformControlsResponse,
+  }),
+);
+router.put(
+  "/admin-proxy/platform-controls",
+  handle({
+    method: "PUT",
+    upstreamPath: "/v1/admin/platform-controls",
+    bodySchema: UpdateAdminPlatformControlsBody,
+    responseSchema: UpdateAdminPlatformControlsResponse,
   }),
 );
 router.get(

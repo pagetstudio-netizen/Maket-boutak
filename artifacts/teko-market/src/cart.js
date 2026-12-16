@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { Platform, View } from 'react-native';
+import { AppState, Platform, View } from 'react-native';
 import { ACTION_TOAST_DURATION_MS, isRepeatedActionResult, registerActionFeedbackHandler } from './actionFeedback';
 import ActionFeedbackModal from './ActionFeedbackModal';
 import ActionFeedbackToast from './ActionFeedbackToast';
@@ -67,6 +67,10 @@ export function CartProvider({ children }) {
   const [user, setUser] = useState(null);
   const [apiStatus, setApiStatus] = useState('checking');
   const [catalog, setCatalog] = useState({ shops: [], products: [], ads: [] });
+  const [paymentConfig, setPaymentConfig] = useState(null);
+  const [paymentConfigLoading, setPaymentConfigLoading] = useState(true);
+  const [paymentConfigError, setPaymentConfigError] = useState(false);
+  const paymentConfigFetchedAt = useRef(0);
   const [settings, setSettings] = useState({ notifications: true, promotions: true });
   const [actionDialog, setActionDialog] = useState(null);
   const [actionToast, setActionToast] = useState(null);
@@ -90,6 +94,31 @@ export function CartProvider({ children }) {
   // Seul le statut confirmé par l’administrateur et renvoyé par l’API peut valider le KYC.
   const hasVerifiedKyc = user?.kycStatus === 'approved' || sv.shop?.kycStatus === 'approved';
   const updSv = (p) => setSv((s) => ({ ...s, ...p }));
+  const refreshPaymentConfig = useCallback(async () => {
+    setPaymentConfigLoading(true);
+    try {
+      const config = await tekoApi('/v1/payment-config');
+      if (!config || !Array.isArray(config.countries)) throw new Error('INVALID_PAYMENT_CONFIG');
+      setPaymentConfig(config);
+      setPaymentConfigError(false);
+      paymentConfigFetchedAt.current = Date.now();
+      return config;
+    } catch {
+      setPaymentConfigError(true);
+      return null;
+    } finally {
+      setPaymentConfigLoading(false);
+    }
+  }, []);
+  useEffect(() => {
+    void refreshPaymentConfig();
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active' && Date.now() - paymentConfigFetchedAt.current > 30_000) {
+        void refreshPaymentConfig();
+      }
+    });
+    return () => subscription.remove();
+  }, [refreshPaymentConfig]);
   const hydrateFromBackend = (data) => {
     const shops = Array.isArray(data.shops) ? data.shops.map((shop) => hideExpiredCertification(shop)) : [];
     const accountId = String(data.user?.id || '');
@@ -889,7 +918,14 @@ export function CartProvider({ children }) {
     }
   };
   const saveWithdrawalAccount = async (input) => {
-    const result = prepareWithdrawalAccount(input, sv.withdrawalAccounts);
+    const availableOperators = (paymentConfig?.countries || []).flatMap((country) => (
+      country.status === 'active'
+        ? (country.operators || [])
+          .filter((operator) => operator.status === 'active' && operator.acceptsWithdrawal)
+          .map((operator) => ({ ...operator, countryCode: country.code }))
+        : []
+    ));
+    const result = prepareWithdrawalAccount({ ...input, shopId: sv.shop?.id }, sv.withdrawalAccounts, availableOperators);
     if (!result.ok) {
       showActionFeedback('Compte non enregistré', result.error, 'alert-circle-outline', 'error');
       return result;
@@ -910,7 +946,10 @@ export function CartProvider({ children }) {
       setSv((current) => ({
         ...current,
         withdrawalAccounts: [
-          ...(current.withdrawalAccounts || []).filter((item) => item.operatorId !== account.operatorId),
+          ...(current.withdrawalAccounts || []).filter((item) => !(
+            item.operatorId === account.operatorId
+            && String(item.shopId || '') === String(account.shopId || sv.shop.id)
+          )),
           account,
         ],
       }));
@@ -943,12 +982,31 @@ export function CartProvider({ children }) {
       item.shopId === sv.shop?.id || (shopCount === 1 && !item.shopId)
     ));
     const available = getSellerWalletSummary(sellerOrders, currentWithdrawals).available;
-    const validation = validateSellerWithdrawal({ hasVerifiedKyc, amount, available, account });
+    const withdrawalOperators = (paymentConfig?.countries || []).flatMap((country) => (
+      country.status === 'active'
+        ? (country.operators || [])
+          .filter((operator) => operator.status === 'active' && operator.acceptsWithdrawal)
+          .map((operator) => ({ ...operator, countryCode: country.code }))
+        : []
+    ));
+    const selectedOperator = withdrawalOperators.find((operator) => (
+      operator.id === account?.operatorId && operator.countryCode === (account?.countryCode || 'TG')
+    ));
+    const validation = validateSellerWithdrawal({
+      hasVerifiedKyc,
+      amount,
+      available,
+      account,
+      operator: selectedOperator,
+    });
     if (!validation.ok) {
       if (!suppressFeedback) showActionFeedback('Demande de retrait impossible', validation.error, 'alert-circle-outline', 'error');
       return validation;
     }
-    const withdrawalAmounts = calculateSellerWithdrawalAmounts(validation.amount);
+    const withdrawalAmounts = calculateSellerWithdrawalAmounts(
+      validation.amount,
+      Number(paymentConfig?.sellerWithdrawalFeePercent ?? 0) / 100,
+    );
     let withdrawal;
     try {
       const response = await tekoApi('/v1/seller/withdrawals', {
@@ -1199,6 +1257,7 @@ export function CartProvider({ children }) {
         deliveryArea: String(info.deliveryArea || info.address || '').trim(),
         deliveryCoordinates: info.deliveryCoordinates || null,
         pay: info.pay || 'mixx',
+        paymentCountryCode: info.paymentCountryCode || 'TG',
         paymentPhone: info.pay === 'cash' ? '' : String(info.paymentPhone || '').trim(),
         promoCode: String(info.promoCode || '').trim(),
         promoShopId: String(info.promoShopId || '').trim(),
@@ -1349,7 +1408,7 @@ export function CartProvider({ children }) {
       return false;
     }
   };
-  const value = { items, favs, followedShops, orders, productReviews, referralTransactions, orderReports, submitOrderReport, confirmReceipt, addProductReview, user, catalog, apiStatus, add, setQty, remove, toggleFav, toggleFollowShop, total, count, login, loginGoogle, register, resetPass, changePassword, logout, updateProfile, getSellerKyc, submitSellerKyc, uploadSellerKycImage, uploadSellerProductImage, getSellerCertificationSubscriptions, prepareSellerCertificationSubscription, getSellerReviews, setSellerReviewVisibility, enableCertificationPushReminders, registerPushDevice, registeredPushToken, checkReferralCode, ensureReferralCode, updateReferralCode, convertReferralCoins, requestReferralWithdrawal, settings, updateSettings, placeOrder, updateOrder, transitionSellerOrder, cancelSellerOrder, sv, hasVerifiedKyc, notifs, notify, refreshNotifications, markNotificationRead, showActionFeedback, showActionModal, saveShop, updateShop, publishShop, publishProduct, unpublishProduct, selectShop, saveWithdrawalAccount, addWithdrawal, addProduct, updateProduct, deleteProduct, promote, stopAd, addCode, updateCode, removeCode };
+  const value = { items, favs, followedShops, orders, productReviews, referralTransactions, orderReports, submitOrderReport, confirmReceipt, addProductReview, user, catalog, apiStatus, paymentConfig, paymentConfigLoading, paymentConfigError, refreshPaymentConfig, add, setQty, remove, toggleFav, toggleFollowShop, total, count, login, loginGoogle, register, resetPass, changePassword, logout, updateProfile, getSellerKyc, submitSellerKyc, uploadSellerKycImage, uploadSellerProductImage, getSellerCertificationSubscriptions, prepareSellerCertificationSubscription, getSellerReviews, setSellerReviewVisibility, enableCertificationPushReminders, registerPushDevice, registeredPushToken, checkReferralCode, ensureReferralCode, updateReferralCode, convertReferralCoins, requestReferralWithdrawal, settings, updateSettings, placeOrder, updateOrder, transitionSellerOrder, cancelSellerOrder, sv, hasVerifiedKyc, notifs, notify, refreshNotifications, markNotificationRead, showActionFeedback, showActionModal, saveShop, updateShop, publishShop, publishProduct, unpublishProduct, selectShop, saveWithdrawalAccount, addWithdrawal, addProduct, updateProduct, deleteProduct, promote, stopAd, addCode, updateCode, removeCode };
   return (
     <Ctx.Provider value={value}>
       <View style={{ flex: 1 }}>

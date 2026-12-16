@@ -1,34 +1,60 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Image, Modal, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Pressable } from '../TekoPressable';
 import { useCart } from '../cart';
 import { colors } from '../theme';
-import { SELLER_WITHDRAWAL_MAX_AMOUNT, SELLER_WITHDRAWAL_MIN_AMOUNT, SELLER_WITHDRAWAL_OPERATORS } from '../sellerWithdrawal.mjs';
+import { calculateSellerWithdrawalAmounts } from '../sellerWithdrawal.mjs';
+import { getShopRecords } from '../sellerShops.mjs';
 import { SellerSectionTitle } from './SellerShared';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import ActionFeedbackToast from '../ActionFeedbackToast';
 import { ACTION_TOAST_DURATION_MS } from '../actionFeedback';
 
-const operators = [
-  { id: 'mixx', name: 'Mixx by Yas', logo: require('../../assets/payments/mixx-tg.png') },
-  { id: 'moov', name: 'Moov Money', logo: require('../../assets/payments/moov-money-flooz.png') },
-].filter((operator) => SELLER_WITHDRAWAL_OPERATORS.includes(operator.id));
+const operatorLogos = {
+  mixx: require('../../assets/payments/mixx-tg.png'),
+  moov: require('../../assets/payments/moov-money-flooz.png'),
+};
 
 function OperatorLogo({ operatorId, style = styles.operatorLogo }) {
-  const operator = operators.find((item) => item.id === operatorId);
+  const operator = operatorLogos[operatorId];
   if (!operator) return <View style={[style, styles.operatorFallback]}><Ionicons name="phone-portrait-outline" size={22} color={colors.forest} /></View>;
-  return <Image source={operator.logo} resizeMode="contain" style={style} accessibilityLabel={`Logo ${operator.name}`} />;
+  return <Image source={operator} resizeMode="contain" style={style} accessibilityLabel="Logo de l’opérateur" />;
 }
 
 export function SellerWithdrawalModal({ navigation, visible, onClose }) {
-  const { sv, addWithdrawal, showActionFeedback } = useCart();
+  const { sv, addWithdrawal, showActionFeedback, paymentConfig, refreshPaymentConfig } = useCart();
   const insets = useSafeAreaInsets();
-  const accounts = sv.withdrawalAccounts || [];
+  const shopCount = Math.max(sv.shops?.length || 0, 1);
+  const accounts = getShopRecords(sv.withdrawalAccounts, sv.shop?.id, shopCount);
   const [selectedAccountId, setSelectedAccountId] = useState(accounts[0]?.id || null);
   const [amount, setAmount] = useState('');
   const [modalToast, setModalToast] = useState(null);
   const toastId = useRef(0);
+  const operators = useMemo(() => (paymentConfig?.countries || []).flatMap((country) => (
+    country.status === 'active'
+      ? (country.operators || [])
+        .filter((operator) => operator.status === 'active' && operator.acceptsWithdrawal)
+        .map((operator) => ({ ...operator, countryCode: country.code, countryName: country.name }))
+      : []
+  )), [paymentConfig]);
+  const maintenanceLabels = useMemo(() => (paymentConfig?.countries || []).flatMap((country) => (
+    country.status === 'maintenance'
+      ? [`${country.name} · pays en maintenance`]
+      : country.status === 'active'
+        ? (country.operators || [])
+          .filter((operator) => operator.status === 'maintenance' && operator.acceptsWithdrawal)
+          .map((operator) => `${operator.name} · ${country.name}`)
+        : []
+  )), [paymentConfig]);
+  const withdrawalFeePercent = Number(paymentConfig?.sellerWithdrawalFeePercent) || 0;
+  const withdrawalAmounts = calculateSellerWithdrawalAmounts(Number(amount), withdrawalFeePercent / 100);
+  const selectedAccount = accounts.find((account) => account.id === selectedAccountId);
+  const selectedOperator = operators.find((operator) => (
+    operator.id === selectedAccount?.operatorId && operator.countryCode === (selectedAccount?.countryCode || 'TG')
+  ));
+  const minimumAmount = selectedOperator?.minWithdrawalXof;
+  const maximumAmount = selectedOperator?.maxWithdrawalXof;
 
   useEffect(() => {
     if (!accounts.some((account) => account.id === selectedAccountId)) {
@@ -40,8 +66,9 @@ export function SellerWithdrawalModal({ navigation, visible, onClose }) {
     if (visible) {
       setAmount('');
       setModalToast(null);
+      void refreshPaymentConfig();
     }
-  }, [visible]);
+  }, [visible, refreshPaymentConfig]);
 
   useEffect(() => {
     if (!modalToast) return undefined;
@@ -49,7 +76,6 @@ export function SellerWithdrawalModal({ navigation, visible, onClose }) {
     return () => clearTimeout(timeout);
   }, [modalToast?.id]);
 
-  const selectedAccount = accounts.find((account) => account.id === selectedAccountId);
   const close = () => {
     setModalToast(null);
     onClose?.();
@@ -146,7 +172,7 @@ export function SellerWithdrawalModal({ navigation, visible, onClose }) {
               <View style={styles.accountList}>
                 {accounts.map((account) => {
                   const selected = account.id === selectedAccountId;
-                  const operator = operators.find((item) => item.id === account.operatorId);
+                  const operator = operators.find((item) => item.id === account.operatorId && item.countryCode === (account.countryCode || 'TG'));
                   return (
                     <Pressable
                       key={account.id}
@@ -157,7 +183,7 @@ export function SellerWithdrawalModal({ navigation, visible, onClose }) {
                     >
                       <OperatorLogo operatorId={account.operatorId} />
                       <View style={styles.accountCopy}>
-                        <Text style={styles.accountName}>{operator?.name || 'Compte mobile money'}</Text>
+                        <Text style={styles.accountName}>{operator?.name || 'Opérateur indisponible'}</Text>
                         <Text style={styles.accountDetail}>{account.ownerName} · {account.phone}</Text>
                       </View>
                       <Ionicons name={selected ? 'radio-button-on' : 'radio-button-off'} size={21} color={selected ? colors.forest : colors.muted} />
@@ -165,31 +191,36 @@ export function SellerWithdrawalModal({ navigation, visible, onClose }) {
                   );
                 })}
               </View>
+              {maintenanceLabels.length > 0 && <Text style={styles.maintenanceMessage}>Retraits temporairement en maintenance : {maintenanceLabels.join(' · ')}</Text>}
 
               <View style={styles.amountSection}>
                 <View style={styles.amountRow}>
                   <Text style={styles.fieldLabel}>
-                    Montant{"\n"}(Min {SELLER_WITHDRAWAL_MIN_AMOUNT.toLocaleString('fr-FR')} FCFA / Max {SELLER_WITHDRAWAL_MAX_AMOUNT.toLocaleString('fr-FR')} FCFA)
+                    Montant{"\n"}({minimumAmount == null ? 'sans minimum' : `Min ${minimumAmount.toLocaleString('fr-FR')} FCFA`} / {maximumAmount == null ? 'sans maximum' : `Max ${maximumAmount.toLocaleString('fr-FR')} FCFA`})
                   </Text>
                   <View style={styles.amountInputWrap}>
                     <TextInput
                       value={amount}
-                      onChangeText={(value) => setAmount(value.replace(/\D/g, '').slice(0, 7))}
+                      onChangeText={(value) => setAmount(value.replace(/\D/g, ''))}
                       keyboardType="number-pad"
-                      placeholder={String(SELLER_WITHDRAWAL_MIN_AMOUNT)}
+                      placeholder={minimumAmount == null ? 'Montant' : String(minimumAmount)}
                       placeholderTextColor="#9AA69F"
                       style={styles.amountInput}
-                      accessibilityLabel={`Montant, minimum ${SELLER_WITHDRAWAL_MIN_AMOUNT}, maximum ${SELLER_WITHDRAWAL_MAX_AMOUNT} FCFA`}
+                      accessibilityLabel="Montant du retrait en francs CFA"
                     />
                     <Text style={styles.currency}>FCFA</Text>
                   </View>
                 </View>
+                {!!amount && Number(amount) > 0 && <View style={styles.feeSummary}>
+                  <Text style={styles.feeText}>Frais de retrait ({withdrawalFeePercent} %) : {new Intl.NumberFormat('fr-FR').format(withdrawalAmounts.feeAmount)} FCFA</Text>
+                  <Text style={styles.netText}>Net à recevoir : {new Intl.NumberFormat('fr-FR').format(withdrawalAmounts.payoutAmount)} FCFA</Text>
+                </View>}
               </View>
 
               <Pressable
                 onPress={requestWithdrawal}
-                disabled={!selectedAccount}
-                style={[styles.submitButton, !selectedAccount && styles.submitButtonDisabled]}
+                disabled={!selectedAccount || !selectedOperator}
+                style={[styles.submitButton, (!selectedAccount || !selectedOperator) && styles.submitButtonDisabled]}
                 accessibilityRole="button"
               >
                 <Text style={styles.submitButtonText}>CONFIRMER</Text>
@@ -238,7 +269,11 @@ const styles = StyleSheet.create({
   accountCopy: { flex: 1, gap: 3 },
   accountName: { color: colors.forest, fontSize: 12, fontWeight: '900' },
   accountDetail: { color: colors.muted, fontSize: 10 },
+  maintenanceMessage: { padding: 9, borderRadius: 8, color: '#775915', backgroundColor: '#FFF7E8', fontSize: 10, lineHeight: 15, fontWeight: '700' },
   amountSection: { gap: 8 },
+  feeSummary: { gap: 5, padding: 10, borderRadius: 9, backgroundColor: '#F3F7F4' },
+  feeText: { color: colors.muted, fontSize: 10, fontWeight: '700' },
+  netText: { color: colors.forest, fontSize: 11, fontWeight: '900' },
   amountRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   fieldLabel: { flex: 1, color: colors.forest, fontSize: 11, lineHeight: 16, fontWeight: '800' },
   amountInputWrap: { width: '48%', minHeight: 48, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, borderWidth: 1, borderColor: '#DDE4DF', borderRadius: 8, backgroundColor: colors.white },

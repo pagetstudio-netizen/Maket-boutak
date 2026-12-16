@@ -2,6 +2,7 @@
 
 const { randomBytes, randomUUID, timingSafeEqual } = require('node:crypto');
 const net = require('node:net');
+const { persistPlatformControls, readPlatformControls } = require('./teko-platform-controls');
 
 const TELEGRAM_API = 'https://api.telegram.org';
 const TELEGRAM_WEBHOOK_PATH = '/v1/telegram/webhook';
@@ -439,17 +440,24 @@ async function confirmTelegramAction(pool, { token, chatId, telegramUserId, upda
 
     if (item.action === 'withdrawals_toggle') {
       const enabled = Boolean(payload.enabled);
-      const previous = await getWithdrawalsEnabled(client);
-      await client.query(
-        `INSERT INTO teko_runtime_settings
-          (setting_key, setting_value, updated_at, updated_by_name, updated_by_telegram_user_id, updated_by_telegram_chat_id)
-         VALUES ('withdrawals_enabled', $1::jsonb, now(), $2, $3, $4)
-         ON CONFLICT (setting_key) DO UPDATE SET setting_value = EXCLUDED.setting_value,
-           updated_at = now(), updated_by_user_id = NULL, updated_by_name = EXCLUDED.updated_by_name,
-           updated_by_telegram_user_id = EXCLUDED.updated_by_telegram_user_id,
-           updated_by_telegram_chat_id = EXCLUDED.updated_by_telegram_chat_id`,
-        [JSON.stringify(enabled), item.actor_name, String(telegramUserId), String(chatId)],
-      );
+      const currentControls = await readPlatformControls(client, { forUpdate: true });
+      const previous = currentControls.services.sellerWithdrawals.enabled;
+      const nextControls = {
+        ...currentControls,
+        configurationVersion: currentControls.configurationVersion + 1,
+        services: {
+          ...currentControls.services,
+          sellerWithdrawals: {
+            enabled,
+            reason: enabled ? '' : String(payload.reason || '').trim(),
+          },
+        },
+      };
+      await persistPlatformControls(client, nextControls, {
+        updatedByName: item.actor_name,
+        updatedByTelegramUserId: String(telegramUserId),
+        updatedByTelegramChatId: String(chatId),
+      });
       eventType = enabled ? 'telegram_withdrawals_enabled' : 'telegram_withdrawals_disabled';
       entityType = 'runtime_setting';
       entityId = 'withdrawals_enabled';

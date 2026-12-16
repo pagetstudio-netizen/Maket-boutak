@@ -1,4 +1,4 @@
--- TEKO API schema v12. Additive only; existing records and internal IDs are preserved.
+-- TEKO API schema v16. Additive only; existing records and internal IDs are preserved.
 
 CREATE TABLE IF NOT EXISTS teko_schema_migrations (
   version integer PRIMARY KEY,
@@ -46,6 +46,17 @@ CREATE TABLE IF NOT EXISTS teko_device_installations (
 );
 CREATE INDEX IF NOT EXISTS teko_device_installations_last_seen_idx
   ON teko_device_installations (last_seen_at DESC);
+ALTER TABLE teko_device_installations
+  ADD COLUMN IF NOT EXISTS supported_app_icon_ids text[] NOT NULL DEFAULT ARRAY[]::text[];
+ALTER TABLE teko_device_installations
+  ADD COLUMN IF NOT EXISTS applied_app_icon_id text;
+ALTER TABLE teko_device_installations
+  ADD COLUMN IF NOT EXISTS visual_identity_config_version integer NOT NULL DEFAULT 0;
+ALTER TABLE teko_device_installations
+  ADD COLUMN IF NOT EXISTS visual_identity_status text NOT NULL DEFAULT 'unreported'
+    CHECK (visual_identity_status IN ('unreported', 'applied', 'unsupported', 'disabled', 'unavailable', 'failed'));
+ALTER TABLE teko_device_installations
+  ADD COLUMN IF NOT EXISTS visual_identity_checked_at timestamptz;
 
 CREATE TABLE IF NOT EXISTS teko_device_user_links (
   device_id text NOT NULL REFERENCES teko_device_installations(id) ON DELETE CASCADE,
@@ -703,6 +714,20 @@ ON CONFLICT (setting_key) DO NOTHING;
 
 INSERT INTO teko_runtime_settings (setting_key, setting_value)
 VALUES (
+  'platform_controls',
+  '{"configurationVersion":1,"services":{"registrations":{"enabled":true,"reason":""},"logins":{"enabled":true,"reason":""},"purchases":{"enabled":true,"reason":""},"payments":{"enabled":true,"reason":""},"sellerWithdrawals":{"enabled":true,"reason":""},"referrals":{"enabled":true,"reason":""}}}'::jsonb
+)
+ON CONFLICT (setting_key) DO NOTHING;
+
+INSERT INTO teko_runtime_settings (setting_key, setting_value)
+VALUES (
+  'payment_config',
+  '{"configurationVersion":1,"protectionFeePercent":3,"sellerWithdrawalFeePercent":4,"sellerCollectionFeePercent":0,"countries":[{"code":"TG","name":"Togo","currency":"XOF","status":"active","cashOnDeliveryEnabled":true,"operators":[{"id":"mixx","name":"Mixx by Yas","detail":"Mobile Money","status":"active","acceptsPayment":true,"acceptsWithdrawal":true,"minPaymentXof":null,"maxPaymentXof":null,"minWithdrawalXof":500,"maxWithdrawalXof":1000000},{"id":"moov","name":"Moov Money","detail":"Flooz","status":"active","acceptsPayment":true,"acceptsWithdrawal":true,"minPaymentXof":null,"maxPaymentXof":null,"minWithdrawalXof":500,"maxWithdrawalXof":1000000}]}]}'::jsonb
+)
+ON CONFLICT (setting_key) DO NOTHING;
+
+INSERT INTO teko_runtime_settings (setting_key, setting_value)
+VALUES (
   'app_update_policy',
   '{"android":{"mode":"disabled","currentVersion":"","currentBuild":"","minimumVersion":"","minimumBuild":"","title":"Nouvelle version disponible","message":"Installez la dernière version de TEKO pour continuer à profiter de la plateforme.","bannerAssetId":null},"ios":{"mode":"disabled","currentVersion":"","currentBuild":"","minimumVersion":"","minimumBuild":"","title":"Nouvelle version disponible","message":"Installez la dernière version de TEKO pour continuer à profiter de la plateforme.","bannerAssetId":null}}'::jsonb
 )
@@ -896,6 +921,92 @@ CREATE UNIQUE INDEX IF NOT EXISTS teko_orders_payment_reference_uq
 CREATE UNIQUE INDEX IF NOT EXISTS teko_orders_refund_reference_uq
   ON teko_orders (refund_reference) WHERE refund_reference IS NOT NULL;
 
+CREATE TABLE IF NOT EXISTS teko_home_banners (
+  id text PRIMARY KEY,
+  title text NOT NULL CHECK (char_length(title) BETWEEN 1 AND 120),
+  description text NOT NULL DEFAULT '' CHECK (char_length(description) <= 500),
+  image_asset_id text NOT NULL REFERENCES teko_media_assets(id) ON DELETE RESTRICT,
+  sort_order integer NOT NULL DEFAULT 0 CHECK (sort_order BETWEEN 0 AND 10000),
+  is_active boolean NOT NULL DEFAULT false,
+  starts_at timestamptz,
+  ends_at timestamptz,
+  clickable boolean NOT NULL DEFAULT false,
+  action_type text NOT NULL DEFAULT 'none'
+    CHECK (action_type IN ('none', 'product', 'shop', 'category', 'promotion', 'page', 'external', 'internal')),
+  action_target text NOT NULL DEFAULT '',
+  created_by text REFERENCES teko_users(id) ON DELETE SET NULL,
+  published_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  CHECK (ends_at IS NULL OR starts_at IS NULL OR ends_at > starts_at),
+  CHECK (
+    (clickable = false AND action_type = 'none' AND action_target = '')
+    OR (clickable = true AND action_type = 'promotion' AND action_target = '')
+    OR (clickable = true AND action_type NOT IN ('none', 'promotion') AND char_length(action_target) BETWEEN 1 AND 2048)
+  )
+);
+CREATE INDEX IF NOT EXISTS teko_home_banners_active_schedule_idx
+  ON teko_home_banners (sort_order, starts_at, ends_at)
+  WHERE is_active = true;
+CREATE INDEX IF NOT EXISTS teko_home_banners_image_asset_idx
+  ON teko_home_banners (image_asset_id);
+
+CREATE TABLE IF NOT EXISTS teko_home_banner_daily_stats (
+  banner_id text NOT NULL REFERENCES teko_home_banners(id) ON DELETE CASCADE,
+  day date NOT NULL DEFAULT CURRENT_DATE,
+  impressions bigint NOT NULL DEFAULT 0 CHECK (impressions >= 0),
+  clicks bigint NOT NULL DEFAULT 0 CHECK (clicks >= 0),
+  PRIMARY KEY (banner_id, day)
+);
+CREATE INDEX IF NOT EXISTS teko_home_banner_daily_stats_day_idx
+  ON teko_home_banner_daily_stats (day DESC);
+
+CREATE TABLE IF NOT EXISTS teko_home_banner_event_keys (
+  event_id text PRIMARY KEY,
+  banner_id text NOT NULL REFERENCES teko_home_banners(id) ON DELETE CASCADE,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS teko_home_banner_event_keys_created_idx
+  ON teko_home_banner_event_keys (created_at);
+
+CREATE TABLE IF NOT EXISTS teko_app_icon_catalog (
+  id text PRIMARY KEY CHECK (id IN ('classic-green', 'black', 'white', 'special', 'promotional')),
+  label text NOT NULL,
+  preview_asset_id text REFERENCES teko_media_assets(id) ON DELETE SET NULL,
+  uploaded_by_user_id text REFERENCES teko_users(id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+INSERT INTO teko_app_icon_catalog (id, label)
+VALUES
+  ('classic-green', 'Classique verte'),
+  ('black', 'Noire'),
+  ('white', 'Blanche'),
+  ('special', 'Spéciale'),
+  ('promotional', 'Promotionnelle')
+ON CONFLICT (id) DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS teko_app_visual_identity_history (
+  id text PRIMARY KEY,
+  event_type text NOT NULL CHECK (event_type IN ('applied', 'scheduled', 'schedule_activated', 'restored', 'settings_updated', 'asset_uploaded')),
+  previous_icon_id text REFERENCES teko_app_icon_catalog(id) ON DELETE SET NULL,
+  current_icon_id text REFERENCES teko_app_icon_catalog(id) ON DELETE SET NULL,
+  configuration_version integer NOT NULL,
+  actor_user_id text REFERENCES teko_users(id) ON DELETE SET NULL,
+  actor_name_snapshot text,
+  data jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS teko_app_visual_identity_history_created_idx
+  ON teko_app_visual_identity_history (created_at DESC);
+
+INSERT INTO teko_runtime_settings (setting_key, setting_value)
+VALUES (
+  'visual_identity_config',
+  '{"currentIconId":"classic-green","previousIconId":null,"activationDate":null,"scheduledActivation":null,"enabled":true,"platformAndroid":true,"platformIos":true,"configurationVersion":1,"theme":{"enabled":false,"colors":{"green":"#B9F36A","black":"#19352B","white":"#FFFFFF","surface":"#F4F5F7","muted":"#718078","canvas":"#F7F9FB","line":"#E6E2D7","forest":"#19352B","softGreen":"#EAF4D9"},"texts":{"homeTagline":""},"images":{"homeHeroUrl":null,"notificationImageUrl":null}}}'::jsonb
+)
+ON CONFLICT (setting_key) DO NOTHING;
+
 -- TEKO traffic goes through the Plesk API. Keep the Supabase REST surface closed.
 ALTER TABLE teko_schema_migrations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE teko_users ENABLE ROW LEVEL SECURITY;
@@ -943,3 +1054,8 @@ ALTER TABLE teko_telegram_outbox ENABLE ROW LEVEL SECURITY;
 ALTER TABLE teko_telegram_pending_actions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE teko_telegram_updates ENABLE ROW LEVEL SECURITY;
 ALTER TABLE teko_reference_counters ENABLE ROW LEVEL SECURITY;
+ALTER TABLE teko_home_banners ENABLE ROW LEVEL SECURITY;
+ALTER TABLE teko_home_banner_daily_stats ENABLE ROW LEVEL SECURITY;
+ALTER TABLE teko_home_banner_event_keys ENABLE ROW LEVEL SECURITY;
+ALTER TABLE teko_app_icon_catalog ENABLE ROW LEVEL SECURITY;
+ALTER TABLE teko_app_visual_identity_history ENABLE ROW LEVEL SECURITY;

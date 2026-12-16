@@ -19,7 +19,9 @@ import { StatusBar } from 'expo-status-bar';
 import { colors } from '../theme';
 import { useCart } from '../cart';
 import { BackButton } from '../components/BackButton';
+import { CountryFlag, WestAfricaCountryPickerModal } from '../components/WestAfricaCountryPicker';
 import { goBackOrNavigate } from '../navigation.mjs';
+import { DEFAULT_PHONE_COUNTRY, formatRegistrationPhone } from '../phoneCountry.mjs';
 
 const authBlack = '#000000';
 const authGreen = '#13E875';
@@ -212,7 +214,8 @@ const g = StyleSheet.create({
 
 export function LoginScreen({ navigation, route }) {
   const { login, showActionFeedback } = useCart();
-  const { width, height } = useWindowDimensions();
+  const { width } = useWindowDimensions();
+  const height = Math.max(Dimensions.get('screen').height, authWindowHeight);
   const scale = Math.min(width / 512, height / 1024);
   const [email, setEmail] = useState('');
   const [pass, setPass] = useState('');
@@ -228,7 +231,15 @@ export function LoginScreen({ navigation, route }) {
     } catch {}
   };
   return (
-    <View style={s.loginScreen}>
+    <ScrollView
+      style={s.loginViewport}
+      contentContainerStyle={{ minHeight: height }}
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'none'}
+      showsVerticalScrollIndicator={false}
+      bounces={false}
+    >
+    <View style={[s.loginScreen, { height }]}>
       <StatusBar hidden />
       <View style={s.loginHeader} />
       <View style={[s.loginSheet, { borderTopLeftRadius: 36 * scale, borderTopRightRadius: 36 * scale }]} />
@@ -357,6 +368,7 @@ export function LoginScreen({ navigation, route }) {
         </Text>
       </Pressable>
     </View>
+    </ScrollView>
   );
 }
 
@@ -376,6 +388,9 @@ export function RegisterScreen({ navigation, route }) {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
+  const [phoneCountry, setPhoneCountry] = useState(DEFAULT_PHONE_COUNTRY);
+  const [countryPickerVisible, setCountryPickerVisible] = useState(false);
+  const [phoneFocused, setPhoneFocused] = useState(false);
   const [referralCode, setReferralCode] = useState('');
   const [pass, setPass] = useState('');
   const [pass2, setPass2] = useState('');
@@ -396,8 +411,9 @@ export function RegisterScreen({ navigation, route }) {
       showActionFeedback('Adresse e-mail invalide', 'Saisissez une adresse e-mail valide.', 'alert-circle-outline', 'warning');
       return;
     }
-    if (step === 0 && phone.trim().length < 8) {
-      showActionFeedback('Téléphone invalide', 'Saisissez un numéro de téléphone valide d’au moins 8 chiffres.', 'alert-circle-outline', 'warning');
+    const internationalPhone = formatRegistrationPhone(phoneCountry, phone);
+    if (step === 0 && !internationalPhone) {
+      showActionFeedback('Téléphone invalide', 'Saisissez au moins 7 chiffres pour le pays choisi.', 'alert-circle-outline', 'warning');
       return;
     }
     if (step === 1) {
@@ -418,7 +434,7 @@ export function RegisterScreen({ navigation, route }) {
         await register({
           name: name.trim(),
           email: email.trim().toLowerCase(),
-          phone: phone.trim(),
+          phone: internationalPhone,
           pass,
           role,
           referralCode: referralCode.trim(),
@@ -463,14 +479,52 @@ export function RegisterScreen({ navigation, route }) {
             value={email}
             onChangeText={setEmail}
           />
-          <Field
-            icon="call-outline"
-            placeholder="Numéro de téléphone"
-            keyboardType="phone-pad"
-            autoComplete="tel"
-            textContentType="telephoneNumber"
-            value={phone}
-            onChangeText={setPhone}
+          <View style={[s.f, compact && s.fCompact, phoneFocused && s.fFocused, s.phoneField]}>
+            <Ionicons name="call-outline" size={19} color={colors.muted} />
+            <Pressable
+              onPress={() => setCountryPickerVisible(true)}
+              style={s.phoneCountryButton}
+              accessibilityRole="button"
+              accessibilityLabel={`Choisir le pays. ${phoneCountry.name}, indicatif ${phoneCountry.dialCode}`}
+              testID="phone-country-selector"
+            >
+              <CountryFlag iso2={phoneCountry.iso2} size={27} />
+              <Text style={s.phoneDialCode}>{phoneCountry.dialCode}</Text>
+              <Ionicons name="chevron-down" size={15} color={colors.muted} />
+            </Pressable>
+            <View style={s.phoneFieldDivider} />
+            <TextInput
+              style={[s.input, compact && s.inputCompact, s.phoneInput]}
+              placeholder="Numéro local"
+              placeholderTextColor={colors.muted}
+              selectionColor={authGreen}
+              cursorColor={authGreen}
+              underlineColorAndroid="transparent"
+              textAlignVertical="center"
+              showSoftInputOnFocus
+              autoCapitalize="none"
+              autoCorrect={false}
+              keyboardType="phone-pad"
+              autoComplete="tel-national"
+              textContentType="telephoneNumber"
+              maxLength={15 - phoneCountry.dialCode.replace(/\D/g, '').length}
+              value={phone}
+              onChangeText={(value) => setPhone(value.replace(/\D/g, ''))}
+              onFocus={() => setPhoneFocused(true)}
+              onBlur={() => setPhoneFocused(false)}
+              accessibilityLabel="Numéro local sans indicatif"
+              testID="registration-phone"
+            />
+          </View>
+          <WestAfricaCountryPickerModal
+            visible={countryPickerVisible}
+            selectedCountry={phoneCountry}
+            onSelect={(country) => {
+              if (country.iso2 !== phoneCountry.iso2) setPhone('');
+              setPhoneCountry(country);
+              setCountryPickerVisible(false);
+            }}
+            onClose={() => setCountryPickerVisible(false)}
           />
           <View style={s.securityNotice}>
             <Ionicons name="shield-checkmark-outline" size={18} color={colors.forest} />
@@ -587,6 +641,7 @@ const h = StyleSheet.create({
 });
 
 const s = StyleSheet.create({
+  loginViewport: { flex: 1, backgroundColor: authBlack },
   loginScreen: { flex: 1, overflow: 'hidden', backgroundColor: authBlack },
   loginHeader: { position: 'absolute', top: 0, left: 0, right: 0, height: '23.2%', backgroundColor: authBlack },
   loginSheet: { position: 'absolute', top: '23.2%', left: 0, right: 0, bottom: 0, backgroundColor: colors.white },
@@ -611,6 +666,11 @@ const s = StyleSheet.create({
   fFocused: { borderColor: authGreen, shadowColor: authBlack, shadowOpacity: 0.05, shadowRadius: 4, shadowOffset: { width: 0, height: 2 } },
   input: { flex: 1, minWidth: 0, height: 58, padding: 0, color: authBlack, fontSize: 16 },
   inputCompact: { height: 52, fontSize: 15 },
+  phoneField: { gap: 9 },
+  phoneCountryButton: { minHeight: 42, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 2 },
+  phoneDialCode: { color: authBlack, fontSize: 14, fontWeight: '800' },
+  phoneFieldDivider: { width: 1, height: 26, backgroundColor: '#D7DCDA' },
+  phoneInput: { fontVariant: ['tabular-nums'] },
   authButton: { minHeight: 66, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 16, borderRadius: 16, backgroundColor: authBlack },
   authButtonCompact: { minHeight: 58 },
   authButtonLight: { backgroundColor: authGreen },

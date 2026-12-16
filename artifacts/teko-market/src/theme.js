@@ -9,6 +9,31 @@ export const colors = {
   forest: '#19352B',
   softGreen: '#EAF4D9',
 };
+const defaultColors = { ...colors };
+export const remoteVisual = {
+  homeTagline: '',
+  homeHeroUrl: null,
+  notificationImageUrl: null,
+};
+export function applyRemoteTheme(theme) {
+  const sourceColors = theme?.enabled === true ? theme.colors : defaultColors;
+  let changed = false;
+  for (const key of Object.keys(defaultColors)) {
+    const next = typeof sourceColors?.[key] === 'string' ? sourceColors[key] : defaultColors[key];
+    if (colors[key] !== next) changed = true;
+    colors[key] = next;
+  }
+  const nextVisual = {
+    homeTagline: theme?.enabled === true ? String(theme.texts?.homeTagline || '') : '',
+    homeHeroUrl: theme?.enabled === true ? theme.images?.homeHeroUrl || null : null,
+    notificationImageUrl: theme?.enabled === true ? theme.images?.notificationImageUrl || null : null,
+  };
+  for (const key of Object.keys(nextVisual)) {
+    if (remoteVisual[key] !== nextVisual[key]) changed = true;
+    remoteVisual[key] = nextVisual[key];
+  }
+  return changed;
+}
 export const shadowless = { borderRadius: 18 };
 
 // Couleurs d'accent (en plus du vert, noir et blanc) : badges, promotions, fonds pastel.

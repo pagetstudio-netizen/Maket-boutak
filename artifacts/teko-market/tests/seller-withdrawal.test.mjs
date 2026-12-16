@@ -34,20 +34,34 @@ test('withdrawal accounts are limited to one Mixx and one Moov account', () => {
   ).ok, true);
 });
 
+test('the same operator can be saved independently for different seller shops', () => {
+  const existing = [{ id: 'mixx', operatorId: 'mixx', countryCode: 'TG', shopId: 'shop-1', ownerName: 'Awa Doe', phone: '90000000' }];
+  const result = prepareWithdrawalAccount(
+    { operatorId: 'mixx', countryCode: 'TG', shopId: 'shop-2', ownerName: 'Awa Doe', phone: '91000000' },
+    existing,
+    [{ id: 'mixx', countryCode: 'TG', status: 'active', acceptsWithdrawal: true }],
+  );
+  assert.equal(result.ok, true);
+  assert.equal(result.account.shopId, 'shop-2');
+});
+
 test('withdrawal requests require approved KYC, a saved account, and an available balance', () => {
   const account = { id: 'mixx', operatorId: 'mixx', phone: '90000000' };
+  const operator = { id: 'mixx', minWithdrawalXof: 500, maxWithdrawalXof: 1000000 };
   assert.equal(validateSellerWithdrawal({ hasVerifiedKyc: false, amount: 1000, available: 5000, account }).ok, false);
   assert.equal(validateSellerWithdrawal({ hasVerifiedKyc: true, amount: 1000, available: 5000 }).ok, false);
   assert.equal(validateSellerWithdrawal({ hasVerifiedKyc: true, amount: 6000, available: 5000, account }).ok, false);
-  assert.equal(validateSellerWithdrawal({ hasVerifiedKyc: true, amount: 499, available: 5000, account }).ok, false);
-  assert.deepEqual(validateSellerWithdrawal({ hasVerifiedKyc: true, amount: 500, available: 5000, account }), { ok: true, amount: 500 });
-  assert.equal(validateSellerWithdrawal({ hasVerifiedKyc: true, amount: SELLER_WITHDRAWAL_MIN_AMOUNT - 1, available: 5000, account }).ok, false);
+  assert.equal(validateSellerWithdrawal({ hasVerifiedKyc: true, amount: 499, available: 5000, account, operator }).ok, false);
+  assert.deepEqual(validateSellerWithdrawal({ hasVerifiedKyc: true, amount: 500, available: 5000, account, operator }), { ok: true, amount: 500 });
   assert.equal(SELLER_WITHDRAWAL_MIN_AMOUNT, 500);
   assert.equal(SELLER_WITHDRAWAL_MAX_AMOUNT, 1000000);
-  assert.equal(validateSellerWithdrawal({ hasVerifiedKyc: true, amount: SELLER_WITHDRAWAL_MAX_AMOUNT + 1, available: 2000000, account }).ok, false);
-  assert.deepEqual(validateSellerWithdrawal({ hasVerifiedKyc: true, amount: SELLER_WITHDRAWAL_MIN_AMOUNT, available: 5000, account }), { ok: true, amount: SELLER_WITHDRAWAL_MIN_AMOUNT });
-  assert.deepEqual(validateSellerWithdrawal({ hasVerifiedKyc: true, amount: SELLER_WITHDRAWAL_MAX_AMOUNT, available: 2000000, account }), { ok: true, amount: SELLER_WITHDRAWAL_MAX_AMOUNT });
-  assert.deepEqual(validateSellerWithdrawal({ hasVerifiedKyc: true, amount: 1000, available: 5000, account }), { ok: true, amount: 1000 });
+  assert.equal(validateSellerWithdrawal({ hasVerifiedKyc: true, amount: SELLER_WITHDRAWAL_MAX_AMOUNT + 1, available: 2000000, account, operator }).ok, false);
+  assert.deepEqual(validateSellerWithdrawal({ hasVerifiedKyc: true, amount: SELLER_WITHDRAWAL_MIN_AMOUNT, available: 5000, account, operator }), { ok: true, amount: SELLER_WITHDRAWAL_MIN_AMOUNT });
+  assert.deepEqual(validateSellerWithdrawal({ hasVerifiedKyc: true, amount: SELLER_WITHDRAWAL_MAX_AMOUNT, available: 2000000, account, operator }), { ok: true, amount: SELLER_WITHDRAWAL_MAX_AMOUNT });
+  assert.deepEqual(validateSellerWithdrawal({ hasVerifiedKyc: true, amount: 1000, available: 5000, account, operator }), { ok: true, amount: 1000 });
+  assert.deepEqual(validateSellerWithdrawal({
+    hasVerifiedKyc: true, amount: 1, available: 5000, account, operator: { id: 'mixx', minWithdrawalXof: null, maxWithdrawalXof: null },
+  }), { ok: true, amount: 1 });
 });
 
 test('withdrawal fee is deducted from the gross request before calculating the payout', () => {
@@ -76,9 +90,12 @@ test('withdrawal requests store and display the gross balance debit, fee, and ne
     readFile(new URL('../../api-server/teko-api/teko-api-server.js', import.meta.url), 'utf8'),
   ]);
   assert.match(cart, /body: \{ shopId: sv\.shop\.id, accountId: account\.id, amount: validation\.amount \}/);
-  assert.match(api, /const feeAmount = Math\.round\(amount \* 0\.04\)/);
+  assert.match(api, /Math\.round\(amount \* paymentSettings\.config\.sellerWithdrawalFeePercent \/ 100\)/);
+  assert.match(api, /assertAmountLimits\(amount, operator, 'withdrawal'\)/);
+  assert.match(api, /feePercent: paymentSettings\.config\.sellerWithdrawalFeePercent/);
   assert.match(api, /payoutAmount = amount - feeAmount/);
-  assert.doesNotMatch(modal, /Frais de retrait|Montant net à recevoir/);
+  assert.match(modal, /Frais de retrait \(\{withdrawalFeePercent\} %\)/);
+  assert.match(modal, /Net à recevoir/);
   assert.match(screens, /withdrawal\.payoutAmount != null \? `Net à recevoir : \$\{fcfa\(withdrawal\.payoutAmount\)\}`/);
   assert.match(screens, /Demandé : \{fcfa\(withdrawal\.amount\)\} · Frais/);
 });
@@ -122,13 +139,13 @@ test('withdrawal modal selects a saved account and requests only the amount', as
   assert.match(modal, /navigation\.navigate\('SellerWithdrawalAccount'/);
   assert.match(modal, /dialogLogo/);
   assert.match(modal, /if \(visible\) \{\s*setAmount\(''\);/);
-  assert.match(modal, /placeholder=\{String\(SELLER_WITHDRAWAL_MIN_AMOUNT\)\}/);
+  assert.match(modal, /placeholder=\{minimumAmount == null \? 'Montant' : String\(minimumAmount\)\}/);
   assert.doesNotMatch(modal, /setAmount\(String\(SELLER_WITHDRAWAL_MIN_AMOUNT\)\)/);
   assert.match(modal, /<ActionFeedbackToast[\s\S]*?style=\{\{ top: Math\.max\(insets\.top \+ 12, 24\)/);
   assert.match(cart, /const addWithdrawal = async \(\{ amount, accountId \}, \{ suppressFeedback = false \} = \{\}\) =>/);
   assert.match(cart, /if \(!suppressFeedback\) showActionFeedback\('Demande de retrait impossible'/);
-  assert.match(modal, /Min \{SELLER_WITHDRAWAL_MIN_AMOUNT\.toLocaleString\('fr-FR'\)\} FCFA \/ Max \{SELLER_WITHDRAWAL_MAX_AMOUNT\.toLocaleString\('fr-FR'\)\} FCFA/);
-  assert.doesNotMatch(modal, /Retirer des fonds|Disponible :|Vérification KYC|Frais de retrait|Montant net à recevoir|aucun transfert réel/i);
+  assert.match(modal, /minimumAmount == null \? 'sans minimum'/);
+  assert.doesNotMatch(modal, /Retirer des fonds|Disponible :|Vérification KYC|aucun transfert réel/i);
   assert.doesNotMatch(modal, /MTN Mobile Money/);
   assert.doesNotMatch(modal, /Nom du titulaire du compte|Numéro de retrait/);
 });
@@ -139,14 +156,14 @@ test('withdrawal and account pages show both operators with their bundled logos'
     readFile(new URL('../App.js', import.meta.url), 'utf8'),
     readFile(new URL('../src/cart.js', import.meta.url), 'utf8'),
   ]);
-  assert.match(screens, /name: 'Mixx by Yas'/);
-  assert.match(screens, /name: 'Moov Money'/);
+  assert.match(screens, /function getWithdrawalOperators\(paymentConfig\)/);
+  assert.match(screens, /operator\.acceptsWithdrawal/);
   assert.match(screens, /payments\/mixx-tg\.png/);
   assert.match(screens, /payments\/moov-money-flooz\.png/);
   assert.match(screens, /Choisir un opérateur/);
   assert.match(screens, /Modifier le compte/);
   assert.match(app, /name="SellerWithdrawalAccount" component=\{SellerWithdrawalAccount\}/);
-  assert.match(cart, /validateSellerWithdrawal\(\{ hasVerifiedKyc, amount, available, account \}\)/);
+  assert.match(cart, /operator: selectedOperator,/);
   assert.match(cart, /withdrawalAccounts:/);
 });
 

@@ -69,7 +69,8 @@
           "style": "light"
         }
       ],
-      "./plugins/withTransparentNavigationBarDivider"
+      "./plugins/withTransparentNavigationBarDivider",
+      "./plugins/withTekoAlternateIcons"
     ],
     "extra": {
       "eas": {

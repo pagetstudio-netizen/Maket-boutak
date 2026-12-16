@@ -1,8 +1,9 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { View, Text, TextInput, ScrollView, Modal, StyleSheet, Share } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Pressable } from '../TekoPressable';
 import { Ionicons } from '@expo/vector-icons';
+import { useFocusEffect } from '@react-navigation/native';
 import * as Location from 'expo-location';
 import { colors } from '../theme';
 import { fcfa } from '../demo';
@@ -14,18 +15,19 @@ import { formatReverseGeocodeAddress } from '../locationDisplay.mjs';
 import { couponLabel, discountForCoupon, eligibleCouponsForItems } from '../coupons';
 import { calculatePaymentProtectionFee } from '../paymentProtection.mjs';
 
-// PARCOURS FICTIF : aucun paiement réel, aucun débit Mobile Money.
-const pays = [
-  { key: 'mixx', name: 'Mixx by Yas', subtitle: 'Mobile Money', logo: require('../../assets/payments/mixx-tg.png'), icon: 'phone-portrait-outline' },
-  { key: 'moov', name: 'Moov Money', subtitle: 'Mobile Money · Flooz', logo: require('../../assets/payments/moov-money-flooz.png'), icon: 'phone-portrait-outline' },
-  { key: 'cash', name: 'Paiement à la livraison', subtitle: 'Selon les modalités du vendeur', mark: null, icon: 'cash-outline' },
-];
+const paymentLogos = {
+  mixx: require('../../assets/payments/mixx-tg.png'),
+  moov: require('../../assets/payments/moov-money-flooz.png'),
+};
 
 export default function CheckoutScreen({ navigation, route }) {
   const insets = useSafeAreaInsets();
-  const { items, total, placeOrder, updateOrder, sv, showActionFeedback } = useCart();
+  const {
+    items, total, placeOrder, updateOrder, sv, showActionFeedback,
+    paymentConfig, paymentConfigLoading, paymentConfigError, refreshPaymentConfig,
+  } = useCart();
   const availableCodes = useMemo(() => eligibleCouponsForItems(sv.sellerCodes, items), [sv.sellerCodes, items]);
-  const [addr, setAddr] = useState(''); const [pay, setPay] = useState('mixx'); const [num, setNum] = useState(''); const [err, setErr] = useState(''); const [done, setDone] = useState(null);
+  const [addr, setAddr] = useState(''); const [pay, setPay] = useState(''); const [paymentCountryCode, setPaymentCountryCode] = useState('TG'); const [num, setNum] = useState(''); const [err, setErr] = useState(''); const [done, setDone] = useState(null);
   const [deliveryCoordinates, setDeliveryCoordinates] = useState(null); const [locating, setLocating] = useState(false); const [locationMessage, setLocationMessage] = useState('');
   const [submitting, setSubmitting] = useState(false); const [trackingError, setTrackingError] = useState('');
   const [confirmVisible, setConfirmVisible] = useState(false);
@@ -33,7 +35,24 @@ export default function CheckoutScreen({ navigation, route }) {
   const locationReady = Boolean(addr.trim());
   const digitalItems = items.filter(({ p }) => p.productType === 'digital');
   const deliveryItems = items.filter(({ p }) => p.productType !== 'digital' && (p.deliveryTime || p.deliveryInstructions || p.deliveryFee != null));
-  const paymentOptions = deliveryItems.length && digitalItems.length === 0 ? pays : pays.filter(({ key }) => key !== 'cash');
+  const availableCountries = (paymentConfig?.countries || []).filter((country) => country.status === 'active');
+  const paymentCountry = availableCountries.find((country) => country.code === paymentCountryCode) || null;
+  const activeOperators = (paymentCountry?.operators || [])
+    .filter((operator) => operator.status === 'active' && operator.acceptsPayment);
+  const maintenanceOperators = (paymentCountry?.operators || [])
+    .filter((operator) => operator.status === 'maintenance' && operator.acceptsPayment);
+  const paymentOptions = [
+    ...activeOperators.map((operator) => ({
+      key: operator.id,
+      name: operator.name,
+      subtitle: [paymentCountry?.name, operator.detail].filter(Boolean).join(' · '),
+      logo: paymentLogos[operator.id],
+      icon: 'phone-portrait-outline',
+    })),
+    ...(paymentCountry?.cashOnDeliveryEnabled && deliveryItems.length && digitalItems.length === 0
+      ? [{ key: 'cash', name: 'Paiement à la livraison', subtitle: 'Selon les modalités du vendeur', icon: 'cash-outline' }]
+      : []),
+  ];
   const deliveryFee = items.reduce((sum, item) => {
     const unitFee = Number(item.p.deliveryFee);
     return sum + (item.p.productType !== 'digital' && item.p.deliveryFee != null && Number.isFinite(unitFee) && unitFee >= 0 ? unitFee * item.q : 0);
@@ -42,11 +61,27 @@ export default function CheckoutScreen({ navigation, route }) {
   const appliedCode = availableCodes.find((item) => item.code === code?.code) || null;
   const discount = discountForCoupon(appliedCode, items);
   const amountBeforeProtection = Math.max(0, total - discount + deliveryFee);
-  const protectionFee = pay === 'cash' ? 0 : calculatePaymentProtectionFee(amountBeforeProtection);
+  const protectionFee = pay === 'cash' ? 0 : calculatePaymentProtectionFee(
+    amountBeforeProtection,
+    paymentConfig?.protectionFeePercent ?? 0,
+  );
   const payableTotal = amountBeforeProtection + protectionFee;
   useEffect(() => {
     if (items.length > 0 && !done && !locationReady) setLocationModalVisible(true);
   }, [items.length, done, locationReady]);
+  useFocusEffect(useCallback(() => {
+    void refreshPaymentConfig();
+  }, [refreshPaymentConfig]));
+  useEffect(() => {
+    if (!availableCountries.some((country) => country.code === paymentCountryCode)) {
+      setPaymentCountryCode(availableCountries[0]?.code || '');
+    }
+  }, [availableCountries, paymentCountryCode]);
+  useEffect(() => {
+    if (!paymentOptions.some((option) => option.key === pay)) {
+      setPay(paymentOptions[0]?.key || '');
+    }
+  }, [paymentOptions, pay]);
   useEffect(() => {
     const requestedCode = route?.params?.promoCode;
     if (!requestedCode) return;
@@ -185,6 +220,8 @@ export default function CheckoutScreen({ navigation, route }) {
   const submit = async () => {
     if (submitting) return;
     if (!locationReady) return setErr('Ajoutez votre localisation pour continuer votre achat.');
+    if (!paymentConfig || paymentConfigLoading) return setErr('Les moyens de paiement ne sont pas encore chargés. Réessayez.');
+    if (!paymentOptions.some((option) => option.key === pay)) return setErr('Aucun moyen de paiement actif n’est disponible pour ce pays.');
     if (digitalItems.length > 0 && pay === 'cash') return setErr('Un paiement électronique est nécessaire pour une commande numérique.');
     if (pay !== 'cash' && num.trim().length < 8) return setErr('Indiquez un numéro Mobile Money valide.');
     setErr('');
@@ -200,6 +237,7 @@ export default function CheckoutScreen({ navigation, route }) {
         deliveryCoordinates,
         deliveryRequired: deliveryItems.length > 0,
         pay,
+        paymentCountryCode,
         paymentPhone: pay === 'cash' ? '' : num.trim(),
         deliveryFee,
         discount,
@@ -330,6 +368,26 @@ export default function CheckoutScreen({ navigation, route }) {
           <Ionicons name="chevron-forward" size={18} color={colors.forest} />
         </Pressable>
       )}
+      {paymentConfigError && <View style={s.paymentConfigNotice}>
+        <Text style={s.paymentConfigNoticeText}>La configuration des moyens de paiement n’a pas pu être chargée.</Text>
+        <Pressable onPress={() => { void refreshPaymentConfig(); }} accessibilityRole="button">
+          <Text style={s.paymentConfigRetry}>Réessayer</Text>
+        </Pressable>
+      </View>}
+      {availableCountries.length > 1 && (
+        <SelectField
+          label="Pays du moyen de paiement"
+          value={paymentCountryCode}
+          options={availableCountries.map((country) => ({
+            value: country.code,
+            label: `${country.name} · ${country.currency}`,
+            description: country.status === 'maintenance' ? 'En maintenance' : '',
+          }))}
+          onChange={setPaymentCountryCode}
+          placeholder="Choisir un pays"
+          disabled={paymentConfigLoading || !availableCountries.length}
+        />
+      )}
       <SelectField
         label="Moyen de paiement"
         value={pay}
@@ -342,13 +400,21 @@ export default function CheckoutScreen({ navigation, route }) {
         }))}
         onChange={setPay}
         placeholder="Choisir un opérateur"
+        disabled={paymentConfigLoading || paymentOptions.length === 0}
       />
-      {pay !== 'cash' && <View style={s.f}><Ionicons name="call-outline" size={20} color={colors.muted} /><TextInput style={{ flex: 1 }} placeholder={`Numéro ${pay === 'mixx' ? 'Mixx by Yas' : 'Moov Money'}`} keyboardType="phone-pad" value={num} onChangeText={setNum} /></View>}
+      {maintenanceOperators.length > 0 && <Text style={s.paymentMaintenanceText}>
+        {maintenanceOperators.map((operator) => `${operator.name} · maintenance`).join('  |  ')}
+      </Text>}
+      {paymentConfigLoading && <Text style={s.paymentMaintenanceText}>Chargement des moyens de paiement…</Text>}
+      {!paymentConfigLoading && paymentConfig && !paymentOptions.length && !paymentConfigError && (
+        <Text style={s.paymentMaintenanceText}>Aucun moyen de paiement actif n’est disponible dans ce pays pour cette commande.</Text>
+      )}
+      {pay && pay !== 'cash' && <View style={s.f}><Ionicons name="call-outline" size={20} color={colors.muted} /><TextInput style={{ flex: 1 }} placeholder={`Numéro ${paymentOptions.find((option) => option.key === pay)?.name || 'Mobile Money'}`} keyboardType="phone-pad" value={num} onChangeText={setNum} /></View>}
       <View style={s.sum}>
         <View style={s.r}><Text>Articles</Text><Text>{fcfa(total)}</Text></View>
         {deliveryFee > 0 && <View style={s.r}><Text>Frais indiqués par la boutique</Text><Text>{fcfa(deliveryFee)}</Text></View>}
         {discount > 0 && <View style={s.r}><Text style={{ color: '#0BBE55', fontWeight: '700' }}>Réduction {appliedCode.code}</Text><Text style={{ color: '#0BBE55', fontWeight: '700' }}>-{fcfa(discount)}</Text></View>}
-        {protectionFee > 0 && <View style={s.r}><Text>Frais de protection du paiement</Text><Text>{fcfa(protectionFee)}</Text></View>}
+        {protectionFee > 0 && <View style={s.r}><Text>Frais de protection ({paymentConfig?.protectionFeePercent ?? 0} %)</Text><Text>{fcfa(protectionFee)}</Text></View>}
         <View style={s.r}><Text style={{ fontWeight: '800' }}>Total</Text><Text style={{ fontWeight: '900', fontSize: 18 }}>{fcfa(payableTotal)}</Text></View>
       </View>
       {!!err && <Text style={{ color: '#E11D48' }}>{err}</Text>}
@@ -450,7 +516,7 @@ export default function CheckoutScreen({ navigation, route }) {
               <View style={s.confirmRow}><Text>Articles</Text><Text>{fcfa(total)}</Text></View>
               {deliveryFee > 0 && <View style={s.confirmRow}><Text>Frais indiqués par la boutique</Text><Text>{fcfa(deliveryFee)}</Text></View>}
               {discount > 0 && <View style={s.confirmRow}><Text>Réduction</Text><Text>-{fcfa(discount)}</Text></View>}
-              {protectionFee > 0 && <View style={s.confirmRow}><Text>Frais de protection du paiement</Text><Text>{fcfa(protectionFee)}</Text></View>}
+              {protectionFee > 0 && <View style={s.confirmRow}><Text>Frais de protection ({paymentConfig?.protectionFeePercent ?? 0} %)</Text><Text>{fcfa(protectionFee)}</Text></View>}
               <View style={s.confirmRow}><Text style={s.confirmTotalLabel}>Total</Text><Text style={s.confirmTotal}>{fcfa(payableTotal)}</Text></View>
               <Text style={s.confirmMethod}>Moyen choisi : {paymentOptions.find((option) => option.key === pay)?.name}</Text>
             </View>
@@ -492,6 +558,10 @@ export default function CheckoutScreen({ navigation, route }) {
   );
 }
 const s = StyleSheet.create({
+  paymentConfigNotice: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: 12, borderRadius: 12, backgroundColor: '#FFF7E8', borderWidth: 1, borderColor: '#E8D7B4' },
+  paymentConfigNoticeText: { flex: 1, color: '#634B20', fontSize: 11, lineHeight: 16, fontWeight: '600' },
+  paymentConfigRetry: { color: colors.forest, fontSize: 11, fontWeight: '900' },
+  paymentMaintenanceText: { color: '#856522', fontSize: 10, lineHeight: 15, fontWeight: '700' },
   pageIntro: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, borderRadius: 20, backgroundColor: colors.forest },
   pageIntroIcon: { width: 45, height: 45, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: '#294B3D' },
   eyebrow: { color: '#A5D6B6', fontSize: 9, fontWeight: '900', letterSpacing: 1.2 },

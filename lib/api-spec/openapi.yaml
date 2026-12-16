@@ -665,6 +665,76 @@ paths:
               schema:
                 $ref: "#/components/schemas/AdminShareConfigResponse"
 
+  /admin-proxy/payments/config:
+    get:
+      operationId: getAdminPaymentConfig
+      tags: [admin]
+      summary: Read country, operator, fee, and limit settings
+      responses:
+        "200":
+          description: Current payment configuration and last administrator update
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminPaymentConfigResponse"
+    put:
+      operationId: updateAdminPaymentConfig
+      tags: [admin]
+      summary: Update supported countries, payment operators, limits, and fees
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminPaymentConfigInput"
+      responses:
+        "200":
+          description: Saved payment configuration
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminPaymentConfigResponse"
+        "400":
+          $ref: "#/components/responses/ApiError"
+        "403":
+          $ref: "#/components/responses/ApiError"
+
+  /admin-proxy/platform-controls:
+    get:
+      operationId: getAdminPlatformControls
+      tags: [admin]
+      summary: Read platform service availability controls
+      responses:
+        "200":
+          description: Current service availability, maintenance reasons, and audit metadata
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminPlatformControls"
+        "403":
+          $ref: "#/components/responses/ApiError"
+    put:
+      operationId: updateAdminPlatformControls
+      tags: [admin]
+      summary: Enable or disable user-facing platform services
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminPlatformControlsInput"
+      responses:
+        "200":
+          description: Updated platform service controls
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminPlatformControls"
+        "400":
+          $ref: "#/components/responses/ApiError"
+        "403":
+          $ref: "#/components/responses/ApiError"
+
   /admin-proxy/app-updates/policy:
     get:
       operationId: getAdminAppUpdatePolicy
@@ -733,8 +803,180 @@ paths:
                 $ref: "#/components/schemas/AdminAppUpdateBannerResponse"
         "400":
           $ref: "#/components/responses/ApiError"
+
+  /admin-proxy/visual-identity:
+    get:
+      operationId: getAdminVisualIdentity
+      tags: [admin]
+      summary: Read native icon availability, remote visual settings, and application history
+      responses:
+        "200":
+          description: Global visual identity settings and device application counts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminVisualIdentityResponse"
+        "503":
+          $ref: "#/components/responses/ApiError"
+    put:
+      operationId: updateAdminVisualIdentity
+      tags: [admin]
+      summary: Apply, schedule, restore, or configure TEKO visual identity
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminVisualIdentityInput"
+      responses:
+        "200":
+          description: Updated visual identity configuration
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminVisualIdentityResponse"
+        "409":
+          $ref: "#/components/responses/ApiError"
+  /admin-proxy/visual-identity/icons/{id}/image:
+    post:
+      operationId: uploadAdminVisualIdentityIconImage
+      tags: [admin]
+      summary: Upload a preview asset for an approved native icon variant
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [classic-green, black, white, special, promotional]
+      requestBody:
+        required: true
+        content:
+          image/png:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "201":
+          description: Icon preview stored in Plesk media; native availability remains build-dependent
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminVisualIdentityResponse"
+        "400":
+          $ref: "#/components/responses/ApiError"
+        "503":
+          $ref: "#/components/responses/ApiError"
         "413":
           $ref: "#/components/responses/ApiError"
+
+  /admin-proxy/home-banners:
+    get:
+      operationId: listAdminHomeBanners
+      tags: [admin]
+      summary: List homepage banners and all-time analytics
+      responses:
+        "200":
+          description: Banners and aggregate impressions/clicks
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminHomeBannerList"
+    post:
+      operationId: createAdminHomeBanner
+      tags: [admin]
+      summary: Create a homepage banner
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminHomeBannerInput"
+      responses:
+        "201":
+          description: Banner created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminHomeBannerMutationResponse"
+        "400":
+          $ref: "#/components/responses/ApiError"
+  /admin-proxy/home-banners/image:
+    post:
+      operationId: uploadAdminHomeBannerImage
+      tags: [admin]
+      summary: Upload a public homepage promotion image
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "201":
+          description: Banner image stored by the Plesk API
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminAppUpdateBannerResponse"
+        "400":
+          $ref: "#/components/responses/ApiError"
+        "413":
+          $ref: "#/components/responses/ApiError"
+  /admin-proxy/home-banners/order:
+    put:
+      operationId: reorderAdminHomeBanners
+      tags: [admin]
+      summary: Save the complete homepage banner order
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminHomeBannerOrderInput"
+      responses:
+        "200":
+          description: Updated ordered banner list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminHomeBannerList"
+  /admin-proxy/home-banners/{id}:
+    put:
+      operationId: updateAdminHomeBanner
+      tags: [admin]
+      summary: Update a homepage banner
+      parameters:
+        - $ref: "#/components/parameters/EntityId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminHomeBannerInput"
+      responses:
+        "200":
+          description: Updated banner
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminHomeBannerMutationResponse"
+        "404":
+          $ref: "#/components/responses/ApiError"
+    delete:
+      operationId: deleteAdminHomeBanner
+      tags: [admin]
+      summary: Delete a homepage banner
+      parameters:
+        - $ref: "#/components/parameters/EntityId"
+      responses:
+        "200":
+          description: Banner deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResponse"
 
   /admin-proxy/share/stats:
     get:
@@ -1820,6 +2062,96 @@ components:
           required: [domainMatchesApp, androidAppIdMatches, iosAppIdMatches, android, ios, googlePlay, appStore]
         ready: { type: boolean }
       required: [config, associations, ready]
+    PaymentOperatorStatus:
+      type: string
+      enum: [active, inactive, maintenance, setup]
+    AdminPaymentOperator:
+      type: object
+      additionalProperties: false
+      properties:
+        id: { type: string, minLength: 2, maxLength: 60, pattern: "^[a-z0-9][a-z0-9_-]+$" }
+        name: { type: string, minLength: 2, maxLength: 100 }
+        detail: { type: string, maxLength: 120 }
+        status: { $ref: "#/components/schemas/PaymentOperatorStatus" }
+        acceptsPayment: { type: boolean }
+        acceptsWithdrawal: { type: boolean }
+        minPaymentXof: { type: ["integer", "null"], minimum: 0 }
+        maxPaymentXof: { type: ["integer", "null"], minimum: 0 }
+        minWithdrawalXof: { type: ["integer", "null"], minimum: 0 }
+        maxWithdrawalXof: { type: ["integer", "null"], minimum: 0 }
+      required: [id, name, detail, status, acceptsPayment, acceptsWithdrawal, minPaymentXof, maxPaymentXof, minWithdrawalXof, maxWithdrawalXof]
+    AdminPaymentCountry:
+      type: object
+      additionalProperties: false
+      properties:
+        code: { type: string, pattern: "^[A-Z]{2}$" }
+        name: { type: string, minLength: 2, maxLength: 80 }
+        currency: { type: string, pattern: "^[A-Z]{3}$" }
+        status: { $ref: "#/components/schemas/PaymentOperatorStatus" }
+        cashOnDeliveryEnabled: { type: boolean }
+        operators:
+          type: array
+          maxItems: 30
+          items: { $ref: "#/components/schemas/AdminPaymentOperator" }
+      required: [code, name, currency, status, cashOnDeliveryEnabled, operators]
+    AdminPaymentConfig:
+      type: object
+      additionalProperties: false
+      properties:
+        configurationVersion: { type: integer, minimum: 1 }
+        protectionFeePercent: { type: number, minimum: 0, maximum: 100 }
+        sellerWithdrawalFeePercent: { type: number, minimum: 0, maximum: 100 }
+        sellerCollectionFeePercent: { type: number, minimum: 0, maximum: 100 }
+        countries:
+          type: array
+          maxItems: 100
+          items: { $ref: "#/components/schemas/AdminPaymentCountry" }
+      required: [configurationVersion, protectionFeePercent, sellerWithdrawalFeePercent, sellerCollectionFeePercent, countries]
+    AdminPaymentConfigInput:
+      type: object
+      additionalProperties: false
+      properties:
+        config: { $ref: "#/components/schemas/AdminPaymentConfig" }
+      required: [config]
+    AdminPaymentConfigResponse:
+      type: object
+      properties:
+        config: { $ref: "#/components/schemas/AdminPaymentConfig" }
+        updatedAt: { type: ["string", "null"], format: date-time }
+        updatedByName: { type: ["string", "null"] }
+      required: [config, updatedAt, updatedByName]
+    AdminPlatformServiceControl:
+      type: object
+      additionalProperties: false
+      properties:
+        enabled: { type: boolean }
+        reason: { type: string, maxLength: 500 }
+      required: [enabled, reason]
+    AdminPlatformServices:
+      type: object
+      additionalProperties: false
+      properties:
+        registrations: { $ref: "#/components/schemas/AdminPlatformServiceControl" }
+        logins: { $ref: "#/components/schemas/AdminPlatformServiceControl" }
+        purchases: { $ref: "#/components/schemas/AdminPlatformServiceControl" }
+        payments: { $ref: "#/components/schemas/AdminPlatformServiceControl" }
+        sellerWithdrawals: { $ref: "#/components/schemas/AdminPlatformServiceControl" }
+        referrals: { $ref: "#/components/schemas/AdminPlatformServiceControl" }
+      required: [registrations, logins, purchases, payments, sellerWithdrawals, referrals]
+    AdminPlatformControls:
+      type: object
+      properties:
+        configurationVersion: { type: integer, minimum: 1 }
+        services: { $ref: "#/components/schemas/AdminPlatformServices" }
+        updatedAt: { type: ["string", "null"], format: date-time }
+        updatedByName: { type: ["string", "null"] }
+      required: [configurationVersion, services, updatedAt, updatedByName]
+    AdminPlatformControlsInput:
+      type: object
+      additionalProperties: false
+      properties:
+        services: { $ref: "#/components/schemas/AdminPlatformServices" }
+      required: [services]
     AdminAppUpdatePlatform:
       type: object
       properties:
@@ -1909,6 +2241,126 @@ components:
           type: array
           items: { $ref: "#/components/schemas/AdminAppUpdateVersionStats" }
       required: [period, platforms, versions]
+    AdminVisualIdentityTheme:
+      type: object
+      properties:
+        enabled: { type: boolean }
+        colors:
+          type: object
+          additionalProperties: false
+          properties:
+            green: { type: string, pattern: "^#[0-9A-Fa-f]{6}$" }
+            black: { type: string, pattern: "^#[0-9A-Fa-f]{6}$" }
+            white: { type: string, pattern: "^#[0-9A-Fa-f]{6}$" }
+            surface: { type: string, pattern: "^#[0-9A-Fa-f]{6}$" }
+            muted: { type: string, pattern: "^#[0-9A-Fa-f]{6}$" }
+            canvas: { type: string, pattern: "^#[0-9A-Fa-f]{6}$" }
+            line: { type: string, pattern: "^#[0-9A-Fa-f]{6}$" }
+            forest: { type: string, pattern: "^#[0-9A-Fa-f]{6}$" }
+            softGreen: { type: string, pattern: "^#[0-9A-Fa-f]{6}$" }
+          required: [green, black, white, surface, muted, canvas, line, forest, softGreen]
+        texts:
+          type: object
+          properties:
+            homeTagline: { type: string, maxLength: 180 }
+          required: [homeTagline]
+        images:
+          type: object
+          properties:
+            homeHeroUrl: { type: ["string", "null"], format: uri }
+            notificationImageUrl: { type: ["string", "null"], format: uri }
+          required: [homeHeroUrl, notificationImageUrl]
+      required: [enabled, colors, texts, images]
+    AdminVisualIdentityConfig:
+      type: object
+      properties:
+        currentIconId: { type: string, enum: [classic-green, black, white, special, promotional] }
+        previousIconId: { type: ["string", "null"], enum: [classic-green, black, white, special, promotional, null] }
+        activationDate: { type: ["string", "null"], format: date-time }
+        scheduledActivation:
+          oneOf:
+            - type: "null"
+            - type: object
+              properties:
+                iconId: { type: string, enum: [classic-green, black, white, special, promotional] }
+                at: { type: string, format: date-time }
+              required: [iconId, at]
+        enabled: { type: boolean }
+        platformAndroid: { type: boolean }
+        platformIos: { type: boolean }
+        configurationVersion: { type: integer }
+        theme: { $ref: "#/components/schemas/AdminVisualIdentityTheme" }
+        updatedAt: { type: ["string", "null"], format: date-time }
+      required: [currentIconId, previousIconId, activationDate, scheduledActivation, enabled, platformAndroid, platformIos, configurationVersion, theme, updatedAt]
+    AdminVisualIdentityIcon:
+      type: object
+      properties:
+        id: { type: string, enum: [classic-green, black, white, special, promotional] }
+        label: { type: string }
+        previewAssetId: { type: ["string", "null"] }
+        previewUrl: { type: ["string", "null"], format: uri }
+        mimeType: { type: ["string", "null"] }
+        byteSize: { type: ["integer", "null"] }
+        isDefault: { type: boolean }
+        supportedAndroid: { type: integer }
+        supportedIos: { type: integer }
+        appliedAndroid: { type: integer }
+        appliedIos: { type: integer }
+        nativeReadyAndroid: { type: boolean }
+        nativeReadyIos: { type: boolean }
+        status: { type: string, enum: [native_ready, awaiting_build, awaiting_image] }
+        updatedAt: { type: string, format: date-time }
+      required: [id, label, previewAssetId, previewUrl, mimeType, byteSize, isDefault, supportedAndroid, supportedIos, appliedAndroid, appliedIos, nativeReadyAndroid, nativeReadyIos, status, updatedAt]
+    AdminVisualIdentityPlatformStats:
+      type: object
+      properties:
+        installations: { type: integer }
+        applied: { type: integer }
+        unsupported: { type: integer }
+        lastCheckedAt: { type: ["string", "null"], format: date-time }
+      required: [installations, applied, unsupported, lastCheckedAt]
+    AdminVisualIdentityHistoryEvent:
+      type: object
+      properties:
+        id: { type: string }
+        eventType: { type: string, enum: [applied, scheduled, schedule_activated, restored, settings_updated, asset_uploaded] }
+        previousIconId: { type: ["string", "null"] }
+        currentIconId: { type: ["string", "null"] }
+        configurationVersion: { type: integer }
+        actorName: { type: ["string", "null"] }
+        data: { type: object, additionalProperties: true }
+        createdAt: { type: string, format: date-time }
+      required: [id, eventType, previousIconId, currentIconId, configurationVersion, actorName, data, createdAt]
+    AdminVisualIdentityResponse:
+      type: object
+      properties:
+        config: { $ref: "#/components/schemas/AdminVisualIdentityConfig" }
+        icons:
+          type: array
+          items: { $ref: "#/components/schemas/AdminVisualIdentityIcon" }
+        platforms:
+          type: object
+          properties:
+            android: { $ref: "#/components/schemas/AdminVisualIdentityPlatformStats" }
+            ios: { $ref: "#/components/schemas/AdminVisualIdentityPlatformStats" }
+          required: [android, ios]
+        history:
+          type: array
+          items: { $ref: "#/components/schemas/AdminVisualIdentityHistoryEvent" }
+      required: [config, icons, platforms, history]
+    AdminVisualIdentityInput:
+      type: object
+      additionalProperties: false
+      properties:
+        action: { type: string, enum: [apply, schedule, restore, settings] }
+        iconId: { type: string, enum: [classic-green, black, white, special, promotional] }
+        activateAt: { type: string, format: date-time }
+        enabled: { type: boolean }
+        platformAndroid: { type: boolean }
+        platformIos: { type: boolean }
+        scheduledActivation: { type: ["object", "null"] }
+        theme: { $ref: "#/components/schemas/AdminVisualIdentityTheme" }
+      required: [action]
     AdminAppUpdateBannerResponse:
       type: object
       properties:
@@ -1921,6 +2373,74 @@ components:
             byteSize: { type: integer }
           required: [id, url, mimeType, byteSize]
       required: [asset]
+    AdminHomeBanner:
+      type: object
+      properties:
+        id: { type: string }
+        title: { type: string }
+        description: { type: string }
+        imageAssetId: { type: string }
+        imageUrl: { type: string, format: uri }
+        sortOrder: { type: integer }
+        isActive: { type: boolean }
+        startsAt: { type: ["string", "null"], format: date-time }
+        endsAt: { type: ["string", "null"], format: date-time }
+        clickable: { type: boolean }
+        actionType: { type: string, enum: [none, product, shop, category, promotion, page, external, internal] }
+        actionTarget: { type: string }
+        status: { type: string, enum: [active, disabled, scheduled, expired] }
+        impressions: { type: integer }
+        clicks: { type: integer }
+        ctr: { type: number }
+        publishedAt: { type: ["string", "null"], format: date-time }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+      required: [id, title, description, imageAssetId, imageUrl, sortOrder, isActive, startsAt, endsAt, clickable, actionType, actionTarget, status, impressions, clicks, ctr, publishedAt, createdAt, updatedAt]
+    AdminHomeBannerInput:
+      type: object
+      additionalProperties: false
+      properties:
+        title: { type: string, minLength: 1, maxLength: 120 }
+        description: { type: string, maxLength: 500 }
+        imageAssetId: { type: string, minLength: 16, maxLength: 100 }
+        sortOrder: { type: integer, minimum: 0, maximum: 10000 }
+        isActive: { type: boolean }
+        startsAt: { type: ["string", "null"], format: date-time }
+        endsAt: { type: ["string", "null"], format: date-time }
+        clickable: { type: boolean }
+        actionType: { type: string, enum: [none, product, shop, category, promotion, page, external, internal] }
+        actionTarget: { type: string, maxLength: 2048 }
+      required: [title, description, imageAssetId, sortOrder, isActive, startsAt, endsAt, clickable, actionType, actionTarget]
+    AdminHomeBannerOrderInput:
+      type: object
+      additionalProperties: false
+      properties:
+        ids:
+          type: array
+          minItems: 1
+          maxItems: 200
+          uniqueItems: true
+          items: { type: string, minLength: 16, maxLength: 100 }
+      required: [ids]
+    AdminHomeBannerList:
+      type: object
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/AdminHomeBanner" }
+        totals:
+          type: object
+          properties:
+            impressions: { type: integer }
+            clicks: { type: integer }
+            ctr: { type: number }
+          required: [impressions, clicks, ctr]
+      required: [items, totals]
+    AdminHomeBannerMutationResponse:
+      type: object
+      properties:
+        item: { $ref: "#/components/schemas/AdminHomeBanner" }
+      required: [item]
     AdminShareShopStat:
       type: object
       properties:

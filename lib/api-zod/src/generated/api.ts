@@ -1336,6 +1336,369 @@ export const UpdateAdminShareConfigResponse = zod.object({
 
 
 /**
+ * @summary Read country, operator, fee, and limit settings
+ */
+export const getAdminPaymentConfigResponseConfigConfigurationVersionMin = 1;
+
+export const getAdminPaymentConfigResponseConfigProtectionFeePercentMin = 0;
+export const getAdminPaymentConfigResponseConfigProtectionFeePercentMax = 100;
+
+export const getAdminPaymentConfigResponseConfigSellerWithdrawalFeePercentMin = 0;
+export const getAdminPaymentConfigResponseConfigSellerWithdrawalFeePercentMax = 100;
+
+export const getAdminPaymentConfigResponseConfigSellerCollectionFeePercentMin = 0;
+export const getAdminPaymentConfigResponseConfigSellerCollectionFeePercentMax = 100;
+
+export const getAdminPaymentConfigResponseConfigCountriesItemCodeRegExp = new RegExp('^[A-Z]{2}$');
+export const getAdminPaymentConfigResponseConfigCountriesItemNameMin = 2;
+export const getAdminPaymentConfigResponseConfigCountriesItemNameMax = 80;
+
+export const getAdminPaymentConfigResponseConfigCountriesItemCurrencyRegExp = new RegExp('^[A-Z]{3}$');
+export const getAdminPaymentConfigResponseConfigCountriesItemOperatorsItemIdMin = 2;
+export const getAdminPaymentConfigResponseConfigCountriesItemOperatorsItemIdMax = 60;
+
+
+export const getAdminPaymentConfigResponseConfigCountriesItemOperatorsItemIdRegExp = new RegExp('^[a-z0-9][a-z0-9_-]+$');
+export const getAdminPaymentConfigResponseConfigCountriesItemOperatorsItemNameMin = 2;
+export const getAdminPaymentConfigResponseConfigCountriesItemOperatorsItemNameMax = 100;
+
+export const getAdminPaymentConfigResponseConfigCountriesItemOperatorsItemDetailMax = 120;
+
+export const getAdminPaymentConfigResponseConfigCountriesItemOperatorsItemMinPaymentXofMin = 0;
+
+export const getAdminPaymentConfigResponseConfigCountriesItemOperatorsItemMaxPaymentXofMin = 0;
+
+export const getAdminPaymentConfigResponseConfigCountriesItemOperatorsItemMinWithdrawalXofMin = 0;
+
+export const getAdminPaymentConfigResponseConfigCountriesItemOperatorsItemMaxWithdrawalXofMin = 0;
+
+export const getAdminPaymentConfigResponseConfigCountriesItemOperatorsMax = 30;
+
+export const getAdminPaymentConfigResponseConfigCountriesMax = 100;
+
+
+
+export const GetAdminPaymentConfigResponse = zod.object({
+  "config": zod.object({
+  "configurationVersion": zod.int().min(getAdminPaymentConfigResponseConfigConfigurationVersionMin),
+  "protectionFeePercent": zod.number().min(getAdminPaymentConfigResponseConfigProtectionFeePercentMin).max(getAdminPaymentConfigResponseConfigProtectionFeePercentMax),
+  "sellerWithdrawalFeePercent": zod.number().min(getAdminPaymentConfigResponseConfigSellerWithdrawalFeePercentMin).max(getAdminPaymentConfigResponseConfigSellerWithdrawalFeePercentMax),
+  "sellerCollectionFeePercent": zod.number().min(getAdminPaymentConfigResponseConfigSellerCollectionFeePercentMin).max(getAdminPaymentConfigResponseConfigSellerCollectionFeePercentMax),
+  "countries": zod.array(zod.object({
+  "code": zod.string().regex(getAdminPaymentConfigResponseConfigCountriesItemCodeRegExp),
+  "name": zod.string().min(getAdminPaymentConfigResponseConfigCountriesItemNameMin).max(getAdminPaymentConfigResponseConfigCountriesItemNameMax),
+  "currency": zod.string().regex(getAdminPaymentConfigResponseConfigCountriesItemCurrencyRegExp),
+  "status": zod.enum(['active', 'inactive', 'maintenance', 'setup']),
+  "cashOnDeliveryEnabled": zod.boolean(),
+  "operators": zod.array(zod.object({
+  "id": zod.string().min(getAdminPaymentConfigResponseConfigCountriesItemOperatorsItemIdMin).max(getAdminPaymentConfigResponseConfigCountriesItemOperatorsItemIdMax).regex(getAdminPaymentConfigResponseConfigCountriesItemOperatorsItemIdRegExp),
+  "name": zod.string().min(getAdminPaymentConfigResponseConfigCountriesItemOperatorsItemNameMin).max(getAdminPaymentConfigResponseConfigCountriesItemOperatorsItemNameMax),
+  "detail": zod.string().max(getAdminPaymentConfigResponseConfigCountriesItemOperatorsItemDetailMax),
+  "status": zod.enum(['active', 'inactive', 'maintenance', 'setup']),
+  "acceptsPayment": zod.boolean(),
+  "acceptsWithdrawal": zod.boolean(),
+  "minPaymentXof": zod.int().min(getAdminPaymentConfigResponseConfigCountriesItemOperatorsItemMinPaymentXofMin).nullable(),
+  "maxPaymentXof": zod.int().min(getAdminPaymentConfigResponseConfigCountriesItemOperatorsItemMaxPaymentXofMin).nullable(),
+  "minWithdrawalXof": zod.int().min(getAdminPaymentConfigResponseConfigCountriesItemOperatorsItemMinWithdrawalXofMin).nullable(),
+  "maxWithdrawalXof": zod.int().min(getAdminPaymentConfigResponseConfigCountriesItemOperatorsItemMaxWithdrawalXofMin).nullable()
+})).max(getAdminPaymentConfigResponseConfigCountriesItemOperatorsMax)
+})).max(getAdminPaymentConfigResponseConfigCountriesMax)
+}),
+  "updatedAt": zod.coerce.date().nullable(),
+  "updatedByName": zod.string().nullable()
+})
+
+
+/**
+ * @summary Update supported countries, payment operators, limits, and fees
+ */
+export const updateAdminPaymentConfigBodyConfigConfigurationVersionMin = 1;
+
+export const updateAdminPaymentConfigBodyConfigProtectionFeePercentMin = 0;
+export const updateAdminPaymentConfigBodyConfigProtectionFeePercentMax = 100;
+
+export const updateAdminPaymentConfigBodyConfigSellerWithdrawalFeePercentMin = 0;
+export const updateAdminPaymentConfigBodyConfigSellerWithdrawalFeePercentMax = 100;
+
+export const updateAdminPaymentConfigBodyConfigSellerCollectionFeePercentMin = 0;
+export const updateAdminPaymentConfigBodyConfigSellerCollectionFeePercentMax = 100;
+
+export const updateAdminPaymentConfigBodyConfigCountriesItemCodeRegExp = new RegExp('^[A-Z]{2}$');
+export const updateAdminPaymentConfigBodyConfigCountriesItemNameMin = 2;
+export const updateAdminPaymentConfigBodyConfigCountriesItemNameMax = 80;
+
+export const updateAdminPaymentConfigBodyConfigCountriesItemCurrencyRegExp = new RegExp('^[A-Z]{3}$');
+export const updateAdminPaymentConfigBodyConfigCountriesItemOperatorsItemIdMin = 2;
+export const updateAdminPaymentConfigBodyConfigCountriesItemOperatorsItemIdMax = 60;
+
+
+export const updateAdminPaymentConfigBodyConfigCountriesItemOperatorsItemIdRegExp = new RegExp('^[a-z0-9][a-z0-9_-]+$');
+export const updateAdminPaymentConfigBodyConfigCountriesItemOperatorsItemNameMin = 2;
+export const updateAdminPaymentConfigBodyConfigCountriesItemOperatorsItemNameMax = 100;
+
+export const updateAdminPaymentConfigBodyConfigCountriesItemOperatorsItemDetailMax = 120;
+
+export const updateAdminPaymentConfigBodyConfigCountriesItemOperatorsItemMinPaymentXofMin = 0;
+
+export const updateAdminPaymentConfigBodyConfigCountriesItemOperatorsItemMaxPaymentXofMin = 0;
+
+export const updateAdminPaymentConfigBodyConfigCountriesItemOperatorsItemMinWithdrawalXofMin = 0;
+
+export const updateAdminPaymentConfigBodyConfigCountriesItemOperatorsItemMaxWithdrawalXofMin = 0;
+
+export const updateAdminPaymentConfigBodyConfigCountriesItemOperatorsMax = 30;
+
+export const updateAdminPaymentConfigBodyConfigCountriesMax = 100;
+
+
+
+export const UpdateAdminPaymentConfigBody = zod.object({
+  "config": zod.object({
+  "configurationVersion": zod.int().min(updateAdminPaymentConfigBodyConfigConfigurationVersionMin),
+  "protectionFeePercent": zod.number().min(updateAdminPaymentConfigBodyConfigProtectionFeePercentMin).max(updateAdminPaymentConfigBodyConfigProtectionFeePercentMax),
+  "sellerWithdrawalFeePercent": zod.number().min(updateAdminPaymentConfigBodyConfigSellerWithdrawalFeePercentMin).max(updateAdminPaymentConfigBodyConfigSellerWithdrawalFeePercentMax),
+  "sellerCollectionFeePercent": zod.number().min(updateAdminPaymentConfigBodyConfigSellerCollectionFeePercentMin).max(updateAdminPaymentConfigBodyConfigSellerCollectionFeePercentMax),
+  "countries": zod.array(zod.object({
+  "code": zod.string().regex(updateAdminPaymentConfigBodyConfigCountriesItemCodeRegExp),
+  "name": zod.string().min(updateAdminPaymentConfigBodyConfigCountriesItemNameMin).max(updateAdminPaymentConfigBodyConfigCountriesItemNameMax),
+  "currency": zod.string().regex(updateAdminPaymentConfigBodyConfigCountriesItemCurrencyRegExp),
+  "status": zod.enum(['active', 'inactive', 'maintenance', 'setup']),
+  "cashOnDeliveryEnabled": zod.boolean(),
+  "operators": zod.array(zod.object({
+  "id": zod.string().min(updateAdminPaymentConfigBodyConfigCountriesItemOperatorsItemIdMin).max(updateAdminPaymentConfigBodyConfigCountriesItemOperatorsItemIdMax).regex(updateAdminPaymentConfigBodyConfigCountriesItemOperatorsItemIdRegExp),
+  "name": zod.string().min(updateAdminPaymentConfigBodyConfigCountriesItemOperatorsItemNameMin).max(updateAdminPaymentConfigBodyConfigCountriesItemOperatorsItemNameMax),
+  "detail": zod.string().max(updateAdminPaymentConfigBodyConfigCountriesItemOperatorsItemDetailMax),
+  "status": zod.enum(['active', 'inactive', 'maintenance', 'setup']),
+  "acceptsPayment": zod.boolean(),
+  "acceptsWithdrawal": zod.boolean(),
+  "minPaymentXof": zod.int().min(updateAdminPaymentConfigBodyConfigCountriesItemOperatorsItemMinPaymentXofMin).nullable(),
+  "maxPaymentXof": zod.int().min(updateAdminPaymentConfigBodyConfigCountriesItemOperatorsItemMaxPaymentXofMin).nullable(),
+  "minWithdrawalXof": zod.int().min(updateAdminPaymentConfigBodyConfigCountriesItemOperatorsItemMinWithdrawalXofMin).nullable(),
+  "maxWithdrawalXof": zod.int().min(updateAdminPaymentConfigBodyConfigCountriesItemOperatorsItemMaxWithdrawalXofMin).nullable()
+})).max(updateAdminPaymentConfigBodyConfigCountriesItemOperatorsMax)
+})).max(updateAdminPaymentConfigBodyConfigCountriesMax)
+})
+})
+
+export const updateAdminPaymentConfigResponseConfigConfigurationVersionMin = 1;
+
+export const updateAdminPaymentConfigResponseConfigProtectionFeePercentMin = 0;
+export const updateAdminPaymentConfigResponseConfigProtectionFeePercentMax = 100;
+
+export const updateAdminPaymentConfigResponseConfigSellerWithdrawalFeePercentMin = 0;
+export const updateAdminPaymentConfigResponseConfigSellerWithdrawalFeePercentMax = 100;
+
+export const updateAdminPaymentConfigResponseConfigSellerCollectionFeePercentMin = 0;
+export const updateAdminPaymentConfigResponseConfigSellerCollectionFeePercentMax = 100;
+
+export const updateAdminPaymentConfigResponseConfigCountriesItemCodeRegExp = new RegExp('^[A-Z]{2}$');
+export const updateAdminPaymentConfigResponseConfigCountriesItemNameMin = 2;
+export const updateAdminPaymentConfigResponseConfigCountriesItemNameMax = 80;
+
+export const updateAdminPaymentConfigResponseConfigCountriesItemCurrencyRegExp = new RegExp('^[A-Z]{3}$');
+export const updateAdminPaymentConfigResponseConfigCountriesItemOperatorsItemIdMin = 2;
+export const updateAdminPaymentConfigResponseConfigCountriesItemOperatorsItemIdMax = 60;
+
+
+export const updateAdminPaymentConfigResponseConfigCountriesItemOperatorsItemIdRegExp = new RegExp('^[a-z0-9][a-z0-9_-]+$');
+export const updateAdminPaymentConfigResponseConfigCountriesItemOperatorsItemNameMin = 2;
+export const updateAdminPaymentConfigResponseConfigCountriesItemOperatorsItemNameMax = 100;
+
+export const updateAdminPaymentConfigResponseConfigCountriesItemOperatorsItemDetailMax = 120;
+
+export const updateAdminPaymentConfigResponseConfigCountriesItemOperatorsItemMinPaymentXofMin = 0;
+
+export const updateAdminPaymentConfigResponseConfigCountriesItemOperatorsItemMaxPaymentXofMin = 0;
+
+export const updateAdminPaymentConfigResponseConfigCountriesItemOperatorsItemMinWithdrawalXofMin = 0;
+
+export const updateAdminPaymentConfigResponseConfigCountriesItemOperatorsItemMaxWithdrawalXofMin = 0;
+
+export const updateAdminPaymentConfigResponseConfigCountriesItemOperatorsMax = 30;
+
+export const updateAdminPaymentConfigResponseConfigCountriesMax = 100;
+
+
+
+export const UpdateAdminPaymentConfigResponse = zod.object({
+  "config": zod.object({
+  "configurationVersion": zod.int().min(updateAdminPaymentConfigResponseConfigConfigurationVersionMin),
+  "protectionFeePercent": zod.number().min(updateAdminPaymentConfigResponseConfigProtectionFeePercentMin).max(updateAdminPaymentConfigResponseConfigProtectionFeePercentMax),
+  "sellerWithdrawalFeePercent": zod.number().min(updateAdminPaymentConfigResponseConfigSellerWithdrawalFeePercentMin).max(updateAdminPaymentConfigResponseConfigSellerWithdrawalFeePercentMax),
+  "sellerCollectionFeePercent": zod.number().min(updateAdminPaymentConfigResponseConfigSellerCollectionFeePercentMin).max(updateAdminPaymentConfigResponseConfigSellerCollectionFeePercentMax),
+  "countries": zod.array(zod.object({
+  "code": zod.string().regex(updateAdminPaymentConfigResponseConfigCountriesItemCodeRegExp),
+  "name": zod.string().min(updateAdminPaymentConfigResponseConfigCountriesItemNameMin).max(updateAdminPaymentConfigResponseConfigCountriesItemNameMax),
+  "currency": zod.string().regex(updateAdminPaymentConfigResponseConfigCountriesItemCurrencyRegExp),
+  "status": zod.enum(['active', 'inactive', 'maintenance', 'setup']),
+  "cashOnDeliveryEnabled": zod.boolean(),
+  "operators": zod.array(zod.object({
+  "id": zod.string().min(updateAdminPaymentConfigResponseConfigCountriesItemOperatorsItemIdMin).max(updateAdminPaymentConfigResponseConfigCountriesItemOperatorsItemIdMax).regex(updateAdminPaymentConfigResponseConfigCountriesItemOperatorsItemIdRegExp),
+  "name": zod.string().min(updateAdminPaymentConfigResponseConfigCountriesItemOperatorsItemNameMin).max(updateAdminPaymentConfigResponseConfigCountriesItemOperatorsItemNameMax),
+  "detail": zod.string().max(updateAdminPaymentConfigResponseConfigCountriesItemOperatorsItemDetailMax),
+  "status": zod.enum(['active', 'inactive', 'maintenance', 'setup']),
+  "acceptsPayment": zod.boolean(),
+  "acceptsWithdrawal": zod.boolean(),
+  "minPaymentXof": zod.int().min(updateAdminPaymentConfigResponseConfigCountriesItemOperatorsItemMinPaymentXofMin).nullable(),
+  "maxPaymentXof": zod.int().min(updateAdminPaymentConfigResponseConfigCountriesItemOperatorsItemMaxPaymentXofMin).nullable(),
+  "minWithdrawalXof": zod.int().min(updateAdminPaymentConfigResponseConfigCountriesItemOperatorsItemMinWithdrawalXofMin).nullable(),
+  "maxWithdrawalXof": zod.int().min(updateAdminPaymentConfigResponseConfigCountriesItemOperatorsItemMaxWithdrawalXofMin).nullable()
+})).max(updateAdminPaymentConfigResponseConfigCountriesItemOperatorsMax)
+})).max(updateAdminPaymentConfigResponseConfigCountriesMax)
+}),
+  "updatedAt": zod.coerce.date().nullable(),
+  "updatedByName": zod.string().nullable()
+})
+
+
+/**
+ * @summary Read platform service availability controls
+ */
+export const getAdminPlatformControlsResponseConfigurationVersionMin = 1;
+
+export const getAdminPlatformControlsResponseServicesRegistrationsReasonMax = 500;
+
+export const getAdminPlatformControlsResponseServicesLoginsReasonMax = 500;
+
+export const getAdminPlatformControlsResponseServicesPurchasesReasonMax = 500;
+
+export const getAdminPlatformControlsResponseServicesPaymentsReasonMax = 500;
+
+export const getAdminPlatformControlsResponseServicesSellerWithdrawalsReasonMax = 500;
+
+export const getAdminPlatformControlsResponseServicesReferralsReasonMax = 500;
+
+
+
+export const GetAdminPlatformControlsResponse = zod.object({
+  "configurationVersion": zod.int().min(getAdminPlatformControlsResponseConfigurationVersionMin),
+  "services": zod.object({
+  "registrations": zod.object({
+  "enabled": zod.boolean(),
+  "reason": zod.string().max(getAdminPlatformControlsResponseServicesRegistrationsReasonMax)
+}),
+  "logins": zod.object({
+  "enabled": zod.boolean(),
+  "reason": zod.string().max(getAdminPlatformControlsResponseServicesLoginsReasonMax)
+}),
+  "purchases": zod.object({
+  "enabled": zod.boolean(),
+  "reason": zod.string().max(getAdminPlatformControlsResponseServicesPurchasesReasonMax)
+}),
+  "payments": zod.object({
+  "enabled": zod.boolean(),
+  "reason": zod.string().max(getAdminPlatformControlsResponseServicesPaymentsReasonMax)
+}),
+  "sellerWithdrawals": zod.object({
+  "enabled": zod.boolean(),
+  "reason": zod.string().max(getAdminPlatformControlsResponseServicesSellerWithdrawalsReasonMax)
+}),
+  "referrals": zod.object({
+  "enabled": zod.boolean(),
+  "reason": zod.string().max(getAdminPlatformControlsResponseServicesReferralsReasonMax)
+})
+}),
+  "updatedAt": zod.coerce.date().nullable(),
+  "updatedByName": zod.string().nullable()
+})
+
+
+/**
+ * @summary Enable or disable user-facing platform services
+ */
+export const updateAdminPlatformControlsBodyServicesRegistrationsReasonMax = 500;
+
+export const updateAdminPlatformControlsBodyServicesLoginsReasonMax = 500;
+
+export const updateAdminPlatformControlsBodyServicesPurchasesReasonMax = 500;
+
+export const updateAdminPlatformControlsBodyServicesPaymentsReasonMax = 500;
+
+export const updateAdminPlatformControlsBodyServicesSellerWithdrawalsReasonMax = 500;
+
+export const updateAdminPlatformControlsBodyServicesReferralsReasonMax = 500;
+
+
+
+export const UpdateAdminPlatformControlsBody = zod.object({
+  "services": zod.object({
+  "registrations": zod.object({
+  "enabled": zod.boolean(),
+  "reason": zod.string().max(updateAdminPlatformControlsBodyServicesRegistrationsReasonMax)
+}),
+  "logins": zod.object({
+  "enabled": zod.boolean(),
+  "reason": zod.string().max(updateAdminPlatformControlsBodyServicesLoginsReasonMax)
+}),
+  "purchases": zod.object({
+  "enabled": zod.boolean(),
+  "reason": zod.string().max(updateAdminPlatformControlsBodyServicesPurchasesReasonMax)
+}),
+  "payments": zod.object({
+  "enabled": zod.boolean(),
+  "reason": zod.string().max(updateAdminPlatformControlsBodyServicesPaymentsReasonMax)
+}),
+  "sellerWithdrawals": zod.object({
+  "enabled": zod.boolean(),
+  "reason": zod.string().max(updateAdminPlatformControlsBodyServicesSellerWithdrawalsReasonMax)
+}),
+  "referrals": zod.object({
+  "enabled": zod.boolean(),
+  "reason": zod.string().max(updateAdminPlatformControlsBodyServicesReferralsReasonMax)
+})
+})
+})
+
+export const updateAdminPlatformControlsResponseConfigurationVersionMin = 1;
+
+export const updateAdminPlatformControlsResponseServicesRegistrationsReasonMax = 500;
+
+export const updateAdminPlatformControlsResponseServicesLoginsReasonMax = 500;
+
+export const updateAdminPlatformControlsResponseServicesPurchasesReasonMax = 500;
+
+export const updateAdminPlatformControlsResponseServicesPaymentsReasonMax = 500;
+
+export const updateAdminPlatformControlsResponseServicesSellerWithdrawalsReasonMax = 500;
+
+export const updateAdminPlatformControlsResponseServicesReferralsReasonMax = 500;
+
+
+
+export const UpdateAdminPlatformControlsResponse = zod.object({
+  "configurationVersion": zod.int().min(updateAdminPlatformControlsResponseConfigurationVersionMin),
+  "services": zod.object({
+  "registrations": zod.object({
+  "enabled": zod.boolean(),
+  "reason": zod.string().max(updateAdminPlatformControlsResponseServicesRegistrationsReasonMax)
+}),
+  "logins": zod.object({
+  "enabled": zod.boolean(),
+  "reason": zod.string().max(updateAdminPlatformControlsResponseServicesLoginsReasonMax)
+}),
+  "purchases": zod.object({
+  "enabled": zod.boolean(),
+  "reason": zod.string().max(updateAdminPlatformControlsResponseServicesPurchasesReasonMax)
+}),
+  "payments": zod.object({
+  "enabled": zod.boolean(),
+  "reason": zod.string().max(updateAdminPlatformControlsResponseServicesPaymentsReasonMax)
+}),
+  "sellerWithdrawals": zod.object({
+  "enabled": zod.boolean(),
+  "reason": zod.string().max(updateAdminPlatformControlsResponseServicesSellerWithdrawalsReasonMax)
+}),
+  "referrals": zod.object({
+  "enabled": zod.boolean(),
+  "reason": zod.string().max(updateAdminPlatformControlsResponseServicesReferralsReasonMax)
+})
+}),
+  "updatedAt": zod.coerce.date().nullable(),
+  "updatedByName": zod.string().nullable()
+})
+
+
+/**
  * @summary Read Android and iOS update rules
  */
 export const GetAdminAppUpdatePolicyResponse = zod.object({
@@ -1514,6 +1877,577 @@ export const UploadAdminAppUpdateBannerResponse = zod.object({
   "mimeType": zod.enum(['image/jpeg', 'image/png', 'image/webp']),
   "byteSize": zod.int()
 })
+})
+
+
+/**
+ * @summary Read native icon availability, remote visual settings, and application history
+ */
+export const getAdminVisualIdentityResponseConfigThemeColorsGreenRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const getAdminVisualIdentityResponseConfigThemeColorsBlackRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const getAdminVisualIdentityResponseConfigThemeColorsWhiteRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const getAdminVisualIdentityResponseConfigThemeColorsSurfaceRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const getAdminVisualIdentityResponseConfigThemeColorsMutedRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const getAdminVisualIdentityResponseConfigThemeColorsCanvasRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const getAdminVisualIdentityResponseConfigThemeColorsLineRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const getAdminVisualIdentityResponseConfigThemeColorsForestRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const getAdminVisualIdentityResponseConfigThemeColorsSoftGreenRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const getAdminVisualIdentityResponseConfigThemeTextsHomeTaglineMax = 180;
+
+
+
+export const GetAdminVisualIdentityResponse = zod.object({
+  "config": zod.object({
+  "currentIconId": zod.enum(['classic-green', 'black', 'white', 'special', 'promotional']),
+  "previousIconId": zod.union([zod.literal('classic-green'),zod.literal('black'),zod.literal('white'),zod.literal('special'),zod.literal('promotional'),zod.literal(null)]).nullable(),
+  "activationDate": zod.coerce.date().nullable(),
+  "scheduledActivation": zod.union([zod.null(),zod.object({
+  "iconId": zod.enum(['classic-green', 'black', 'white', 'special', 'promotional']),
+  "at": zod.coerce.date()
+})]),
+  "enabled": zod.boolean(),
+  "platformAndroid": zod.boolean(),
+  "platformIos": zod.boolean(),
+  "configurationVersion": zod.int(),
+  "theme": zod.object({
+  "enabled": zod.boolean(),
+  "colors": zod.object({
+  "green": zod.string().regex(getAdminVisualIdentityResponseConfigThemeColorsGreenRegExp),
+  "black": zod.string().regex(getAdminVisualIdentityResponseConfigThemeColorsBlackRegExp),
+  "white": zod.string().regex(getAdminVisualIdentityResponseConfigThemeColorsWhiteRegExp),
+  "surface": zod.string().regex(getAdminVisualIdentityResponseConfigThemeColorsSurfaceRegExp),
+  "muted": zod.string().regex(getAdminVisualIdentityResponseConfigThemeColorsMutedRegExp),
+  "canvas": zod.string().regex(getAdminVisualIdentityResponseConfigThemeColorsCanvasRegExp),
+  "line": zod.string().regex(getAdminVisualIdentityResponseConfigThemeColorsLineRegExp),
+  "forest": zod.string().regex(getAdminVisualIdentityResponseConfigThemeColorsForestRegExp),
+  "softGreen": zod.string().regex(getAdminVisualIdentityResponseConfigThemeColorsSoftGreenRegExp)
+}),
+  "texts": zod.object({
+  "homeTagline": zod.string().max(getAdminVisualIdentityResponseConfigThemeTextsHomeTaglineMax)
+}),
+  "images": zod.object({
+  "homeHeroUrl": zod.url().nullable(),
+  "notificationImageUrl": zod.url().nullable()
+})
+}),
+  "updatedAt": zod.coerce.date().nullable()
+}),
+  "icons": zod.array(zod.object({
+  "id": zod.enum(['classic-green', 'black', 'white', 'special', 'promotional']),
+  "label": zod.string(),
+  "previewAssetId": zod.string().nullable(),
+  "previewUrl": zod.url().nullable(),
+  "mimeType": zod.string().nullable(),
+  "byteSize": zod.int().nullable(),
+  "isDefault": zod.boolean(),
+  "supportedAndroid": zod.int(),
+  "supportedIos": zod.int(),
+  "appliedAndroid": zod.int(),
+  "appliedIos": zod.int(),
+  "nativeReadyAndroid": zod.boolean(),
+  "nativeReadyIos": zod.boolean(),
+  "status": zod.enum(['native_ready', 'awaiting_build', 'awaiting_image']),
+  "updatedAt": zod.coerce.date()
+})),
+  "platforms": zod.object({
+  "android": zod.object({
+  "installations": zod.int(),
+  "applied": zod.int(),
+  "unsupported": zod.int(),
+  "lastCheckedAt": zod.coerce.date().nullable()
+}),
+  "ios": zod.object({
+  "installations": zod.int(),
+  "applied": zod.int(),
+  "unsupported": zod.int(),
+  "lastCheckedAt": zod.coerce.date().nullable()
+})
+}),
+  "history": zod.array(zod.object({
+  "id": zod.string(),
+  "eventType": zod.enum(['applied', 'scheduled', 'schedule_activated', 'restored', 'settings_updated', 'asset_uploaded']),
+  "previousIconId": zod.string().nullable(),
+  "currentIconId": zod.string().nullable(),
+  "configurationVersion": zod.int(),
+  "actorName": zod.string().nullable(),
+  "data": zod.record(zod.string(), zod.unknown()),
+  "createdAt": zod.coerce.date()
+}))
+})
+
+
+/**
+ * @summary Apply, schedule, restore, or configure TEKO visual identity
+ */
+export const updateAdminVisualIdentityBodyThemeColorsGreenRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateAdminVisualIdentityBodyThemeColorsBlackRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateAdminVisualIdentityBodyThemeColorsWhiteRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateAdminVisualIdentityBodyThemeColorsSurfaceRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateAdminVisualIdentityBodyThemeColorsMutedRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateAdminVisualIdentityBodyThemeColorsCanvasRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateAdminVisualIdentityBodyThemeColorsLineRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateAdminVisualIdentityBodyThemeColorsForestRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateAdminVisualIdentityBodyThemeColorsSoftGreenRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateAdminVisualIdentityBodyThemeTextsHomeTaglineMax = 180;
+
+
+
+export const UpdateAdminVisualIdentityBody = zod.object({
+  "action": zod.enum(['apply', 'schedule', 'restore', 'settings']),
+  "iconId": zod.enum(['classic-green', 'black', 'white', 'special', 'promotional']).optional(),
+  "activateAt": zod.coerce.date().optional(),
+  "enabled": zod.boolean().optional(),
+  "platformAndroid": zod.boolean().optional(),
+  "platformIos": zod.boolean().optional(),
+  "scheduledActivation": zod.looseObject({
+
+}).nullish(),
+  "theme": zod.object({
+  "enabled": zod.boolean(),
+  "colors": zod.object({
+  "green": zod.string().regex(updateAdminVisualIdentityBodyThemeColorsGreenRegExp),
+  "black": zod.string().regex(updateAdminVisualIdentityBodyThemeColorsBlackRegExp),
+  "white": zod.string().regex(updateAdminVisualIdentityBodyThemeColorsWhiteRegExp),
+  "surface": zod.string().regex(updateAdminVisualIdentityBodyThemeColorsSurfaceRegExp),
+  "muted": zod.string().regex(updateAdminVisualIdentityBodyThemeColorsMutedRegExp),
+  "canvas": zod.string().regex(updateAdminVisualIdentityBodyThemeColorsCanvasRegExp),
+  "line": zod.string().regex(updateAdminVisualIdentityBodyThemeColorsLineRegExp),
+  "forest": zod.string().regex(updateAdminVisualIdentityBodyThemeColorsForestRegExp),
+  "softGreen": zod.string().regex(updateAdminVisualIdentityBodyThemeColorsSoftGreenRegExp)
+}),
+  "texts": zod.object({
+  "homeTagline": zod.string().max(updateAdminVisualIdentityBodyThemeTextsHomeTaglineMax)
+}),
+  "images": zod.object({
+  "homeHeroUrl": zod.url().nullable(),
+  "notificationImageUrl": zod.url().nullable()
+})
+}).optional()
+})
+
+export const updateAdminVisualIdentityResponseConfigThemeColorsGreenRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateAdminVisualIdentityResponseConfigThemeColorsBlackRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateAdminVisualIdentityResponseConfigThemeColorsWhiteRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateAdminVisualIdentityResponseConfigThemeColorsSurfaceRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateAdminVisualIdentityResponseConfigThemeColorsMutedRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateAdminVisualIdentityResponseConfigThemeColorsCanvasRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateAdminVisualIdentityResponseConfigThemeColorsLineRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateAdminVisualIdentityResponseConfigThemeColorsForestRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateAdminVisualIdentityResponseConfigThemeColorsSoftGreenRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateAdminVisualIdentityResponseConfigThemeTextsHomeTaglineMax = 180;
+
+
+
+export const UpdateAdminVisualIdentityResponse = zod.object({
+  "config": zod.object({
+  "currentIconId": zod.enum(['classic-green', 'black', 'white', 'special', 'promotional']),
+  "previousIconId": zod.union([zod.literal('classic-green'),zod.literal('black'),zod.literal('white'),zod.literal('special'),zod.literal('promotional'),zod.literal(null)]).nullable(),
+  "activationDate": zod.coerce.date().nullable(),
+  "scheduledActivation": zod.union([zod.null(),zod.object({
+  "iconId": zod.enum(['classic-green', 'black', 'white', 'special', 'promotional']),
+  "at": zod.coerce.date()
+})]),
+  "enabled": zod.boolean(),
+  "platformAndroid": zod.boolean(),
+  "platformIos": zod.boolean(),
+  "configurationVersion": zod.int(),
+  "theme": zod.object({
+  "enabled": zod.boolean(),
+  "colors": zod.object({
+  "green": zod.string().regex(updateAdminVisualIdentityResponseConfigThemeColorsGreenRegExp),
+  "black": zod.string().regex(updateAdminVisualIdentityResponseConfigThemeColorsBlackRegExp),
+  "white": zod.string().regex(updateAdminVisualIdentityResponseConfigThemeColorsWhiteRegExp),
+  "surface": zod.string().regex(updateAdminVisualIdentityResponseConfigThemeColorsSurfaceRegExp),
+  "muted": zod.string().regex(updateAdminVisualIdentityResponseConfigThemeColorsMutedRegExp),
+  "canvas": zod.string().regex(updateAdminVisualIdentityResponseConfigThemeColorsCanvasRegExp),
+  "line": zod.string().regex(updateAdminVisualIdentityResponseConfigThemeColorsLineRegExp),
+  "forest": zod.string().regex(updateAdminVisualIdentityResponseConfigThemeColorsForestRegExp),
+  "softGreen": zod.string().regex(updateAdminVisualIdentityResponseConfigThemeColorsSoftGreenRegExp)
+}),
+  "texts": zod.object({
+  "homeTagline": zod.string().max(updateAdminVisualIdentityResponseConfigThemeTextsHomeTaglineMax)
+}),
+  "images": zod.object({
+  "homeHeroUrl": zod.url().nullable(),
+  "notificationImageUrl": zod.url().nullable()
+})
+}),
+  "updatedAt": zod.coerce.date().nullable()
+}),
+  "icons": zod.array(zod.object({
+  "id": zod.enum(['classic-green', 'black', 'white', 'special', 'promotional']),
+  "label": zod.string(),
+  "previewAssetId": zod.string().nullable(),
+  "previewUrl": zod.url().nullable(),
+  "mimeType": zod.string().nullable(),
+  "byteSize": zod.int().nullable(),
+  "isDefault": zod.boolean(),
+  "supportedAndroid": zod.int(),
+  "supportedIos": zod.int(),
+  "appliedAndroid": zod.int(),
+  "appliedIos": zod.int(),
+  "nativeReadyAndroid": zod.boolean(),
+  "nativeReadyIos": zod.boolean(),
+  "status": zod.enum(['native_ready', 'awaiting_build', 'awaiting_image']),
+  "updatedAt": zod.coerce.date()
+})),
+  "platforms": zod.object({
+  "android": zod.object({
+  "installations": zod.int(),
+  "applied": zod.int(),
+  "unsupported": zod.int(),
+  "lastCheckedAt": zod.coerce.date().nullable()
+}),
+  "ios": zod.object({
+  "installations": zod.int(),
+  "applied": zod.int(),
+  "unsupported": zod.int(),
+  "lastCheckedAt": zod.coerce.date().nullable()
+})
+}),
+  "history": zod.array(zod.object({
+  "id": zod.string(),
+  "eventType": zod.enum(['applied', 'scheduled', 'schedule_activated', 'restored', 'settings_updated', 'asset_uploaded']),
+  "previousIconId": zod.string().nullable(),
+  "currentIconId": zod.string().nullable(),
+  "configurationVersion": zod.int(),
+  "actorName": zod.string().nullable(),
+  "data": zod.record(zod.string(), zod.unknown()),
+  "createdAt": zod.coerce.date()
+}))
+})
+
+
+/**
+ * @summary Upload a preview asset for an approved native icon variant
+ */
+export const UploadAdminVisualIdentityIconImageParams = zod.object({
+  "id": zod.enum(['classic-green', 'black', 'white', 'special', 'promotional'])
+})
+
+export const uploadAdminVisualIdentityIconImageResponseConfigThemeColorsGreenRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const uploadAdminVisualIdentityIconImageResponseConfigThemeColorsBlackRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const uploadAdminVisualIdentityIconImageResponseConfigThemeColorsWhiteRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const uploadAdminVisualIdentityIconImageResponseConfigThemeColorsSurfaceRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const uploadAdminVisualIdentityIconImageResponseConfigThemeColorsMutedRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const uploadAdminVisualIdentityIconImageResponseConfigThemeColorsCanvasRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const uploadAdminVisualIdentityIconImageResponseConfigThemeColorsLineRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const uploadAdminVisualIdentityIconImageResponseConfigThemeColorsForestRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const uploadAdminVisualIdentityIconImageResponseConfigThemeColorsSoftGreenRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const uploadAdminVisualIdentityIconImageResponseConfigThemeTextsHomeTaglineMax = 180;
+
+
+
+export const UploadAdminVisualIdentityIconImageResponse = zod.object({
+  "config": zod.object({
+  "currentIconId": zod.enum(['classic-green', 'black', 'white', 'special', 'promotional']),
+  "previousIconId": zod.union([zod.literal('classic-green'),zod.literal('black'),zod.literal('white'),zod.literal('special'),zod.literal('promotional'),zod.literal(null)]).nullable(),
+  "activationDate": zod.coerce.date().nullable(),
+  "scheduledActivation": zod.union([zod.null(),zod.object({
+  "iconId": zod.enum(['classic-green', 'black', 'white', 'special', 'promotional']),
+  "at": zod.coerce.date()
+})]),
+  "enabled": zod.boolean(),
+  "platformAndroid": zod.boolean(),
+  "platformIos": zod.boolean(),
+  "configurationVersion": zod.int(),
+  "theme": zod.object({
+  "enabled": zod.boolean(),
+  "colors": zod.object({
+  "green": zod.string().regex(uploadAdminVisualIdentityIconImageResponseConfigThemeColorsGreenRegExp),
+  "black": zod.string().regex(uploadAdminVisualIdentityIconImageResponseConfigThemeColorsBlackRegExp),
+  "white": zod.string().regex(uploadAdminVisualIdentityIconImageResponseConfigThemeColorsWhiteRegExp),
+  "surface": zod.string().regex(uploadAdminVisualIdentityIconImageResponseConfigThemeColorsSurfaceRegExp),
+  "muted": zod.string().regex(uploadAdminVisualIdentityIconImageResponseConfigThemeColorsMutedRegExp),
+  "canvas": zod.string().regex(uploadAdminVisualIdentityIconImageResponseConfigThemeColorsCanvasRegExp),
+  "line": zod.string().regex(uploadAdminVisualIdentityIconImageResponseConfigThemeColorsLineRegExp),
+  "forest": zod.string().regex(uploadAdminVisualIdentityIconImageResponseConfigThemeColorsForestRegExp),
+  "softGreen": zod.string().regex(uploadAdminVisualIdentityIconImageResponseConfigThemeColorsSoftGreenRegExp)
+}),
+  "texts": zod.object({
+  "homeTagline": zod.string().max(uploadAdminVisualIdentityIconImageResponseConfigThemeTextsHomeTaglineMax)
+}),
+  "images": zod.object({
+  "homeHeroUrl": zod.url().nullable(),
+  "notificationImageUrl": zod.url().nullable()
+})
+}),
+  "updatedAt": zod.coerce.date().nullable()
+}),
+  "icons": zod.array(zod.object({
+  "id": zod.enum(['classic-green', 'black', 'white', 'special', 'promotional']),
+  "label": zod.string(),
+  "previewAssetId": zod.string().nullable(),
+  "previewUrl": zod.url().nullable(),
+  "mimeType": zod.string().nullable(),
+  "byteSize": zod.int().nullable(),
+  "isDefault": zod.boolean(),
+  "supportedAndroid": zod.int(),
+  "supportedIos": zod.int(),
+  "appliedAndroid": zod.int(),
+  "appliedIos": zod.int(),
+  "nativeReadyAndroid": zod.boolean(),
+  "nativeReadyIos": zod.boolean(),
+  "status": zod.enum(['native_ready', 'awaiting_build', 'awaiting_image']),
+  "updatedAt": zod.coerce.date()
+})),
+  "platforms": zod.object({
+  "android": zod.object({
+  "installations": zod.int(),
+  "applied": zod.int(),
+  "unsupported": zod.int(),
+  "lastCheckedAt": zod.coerce.date().nullable()
+}),
+  "ios": zod.object({
+  "installations": zod.int(),
+  "applied": zod.int(),
+  "unsupported": zod.int(),
+  "lastCheckedAt": zod.coerce.date().nullable()
+})
+}),
+  "history": zod.array(zod.object({
+  "id": zod.string(),
+  "eventType": zod.enum(['applied', 'scheduled', 'schedule_activated', 'restored', 'settings_updated', 'asset_uploaded']),
+  "previousIconId": zod.string().nullable(),
+  "currentIconId": zod.string().nullable(),
+  "configurationVersion": zod.int(),
+  "actorName": zod.string().nullable(),
+  "data": zod.record(zod.string(), zod.unknown()),
+  "createdAt": zod.coerce.date()
+}))
+})
+
+
+/**
+ * @summary List homepage banners and all-time analytics
+ */
+export const ListAdminHomeBannersResponse = zod.object({
+  "items": zod.array(zod.object({
+  "id": zod.string(),
+  "title": zod.string(),
+  "description": zod.string(),
+  "imageAssetId": zod.string(),
+  "imageUrl": zod.url(),
+  "sortOrder": zod.int(),
+  "isActive": zod.boolean(),
+  "startsAt": zod.coerce.date().nullable(),
+  "endsAt": zod.coerce.date().nullable(),
+  "clickable": zod.boolean(),
+  "actionType": zod.enum(['none', 'product', 'shop', 'category', 'promotion', 'page', 'external', 'internal']),
+  "actionTarget": zod.string(),
+  "status": zod.enum(['active', 'disabled', 'scheduled', 'expired']),
+  "impressions": zod.int(),
+  "clicks": zod.int(),
+  "ctr": zod.number(),
+  "publishedAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})),
+  "totals": zod.object({
+  "impressions": zod.int(),
+  "clicks": zod.int(),
+  "ctr": zod.number()
+})
+})
+
+
+/**
+ * @summary Create a homepage banner
+ */
+export const createAdminHomeBannerBodyTitleMin = 1;
+export const createAdminHomeBannerBodyTitleMax = 120;
+
+export const createAdminHomeBannerBodyDescriptionMax = 500;
+
+export const createAdminHomeBannerBodyImageAssetIdMin = 16;
+export const createAdminHomeBannerBodyImageAssetIdMax = 100;
+
+export const createAdminHomeBannerBodySortOrderMin = 0;
+export const createAdminHomeBannerBodySortOrderMax = 10000;
+
+export const createAdminHomeBannerBodyActionTargetMax = 2048;
+
+
+
+export const CreateAdminHomeBannerBody = zod.object({
+  "title": zod.string().min(createAdminHomeBannerBodyTitleMin).max(createAdminHomeBannerBodyTitleMax),
+  "description": zod.string().max(createAdminHomeBannerBodyDescriptionMax),
+  "imageAssetId": zod.string().min(createAdminHomeBannerBodyImageAssetIdMin).max(createAdminHomeBannerBodyImageAssetIdMax),
+  "sortOrder": zod.int().min(createAdminHomeBannerBodySortOrderMin).max(createAdminHomeBannerBodySortOrderMax),
+  "isActive": zod.boolean(),
+  "startsAt": zod.coerce.date().nullable(),
+  "endsAt": zod.coerce.date().nullable(),
+  "clickable": zod.boolean(),
+  "actionType": zod.enum(['none', 'product', 'shop', 'category', 'promotion', 'page', 'external', 'internal']),
+  "actionTarget": zod.string().max(createAdminHomeBannerBodyActionTargetMax)
+})
+
+export const CreateAdminHomeBannerResponse = zod.object({
+  "item": zod.object({
+  "id": zod.string(),
+  "title": zod.string(),
+  "description": zod.string(),
+  "imageAssetId": zod.string(),
+  "imageUrl": zod.url(),
+  "sortOrder": zod.int(),
+  "isActive": zod.boolean(),
+  "startsAt": zod.coerce.date().nullable(),
+  "endsAt": zod.coerce.date().nullable(),
+  "clickable": zod.boolean(),
+  "actionType": zod.enum(['none', 'product', 'shop', 'category', 'promotion', 'page', 'external', 'internal']),
+  "actionTarget": zod.string(),
+  "status": zod.enum(['active', 'disabled', 'scheduled', 'expired']),
+  "impressions": zod.int(),
+  "clicks": zod.int(),
+  "ctr": zod.number(),
+  "publishedAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})
+})
+
+
+/**
+ * @summary Upload a public homepage promotion image
+ */
+export const UploadAdminHomeBannerImageResponse = zod.object({
+  "asset": zod.object({
+  "id": zod.string(),
+  "url": zod.url(),
+  "mimeType": zod.enum(['image/jpeg', 'image/png', 'image/webp']),
+  "byteSize": zod.int()
+})
+})
+
+
+/**
+ * @summary Save the complete homepage banner order
+ */
+export const reorderAdminHomeBannersBodyIdsItemMin = 16;
+export const reorderAdminHomeBannersBodyIdsItemMax = 100;
+
+export const reorderAdminHomeBannersBodyIdsMin = 1;
+export const reorderAdminHomeBannersBodyIdsMax = 200;
+
+
+
+export const ReorderAdminHomeBannersBody = zod.object({
+  "ids": zod.array(zod.string().min(reorderAdminHomeBannersBodyIdsItemMin).max(reorderAdminHomeBannersBodyIdsItemMax)).min(reorderAdminHomeBannersBodyIdsMin).max(reorderAdminHomeBannersBodyIdsMax)
+})
+
+export const ReorderAdminHomeBannersResponse = zod.object({
+  "items": zod.array(zod.object({
+  "id": zod.string(),
+  "title": zod.string(),
+  "description": zod.string(),
+  "imageAssetId": zod.string(),
+  "imageUrl": zod.url(),
+  "sortOrder": zod.int(),
+  "isActive": zod.boolean(),
+  "startsAt": zod.coerce.date().nullable(),
+  "endsAt": zod.coerce.date().nullable(),
+  "clickable": zod.boolean(),
+  "actionType": zod.enum(['none', 'product', 'shop', 'category', 'promotion', 'page', 'external', 'internal']),
+  "actionTarget": zod.string(),
+  "status": zod.enum(['active', 'disabled', 'scheduled', 'expired']),
+  "impressions": zod.int(),
+  "clicks": zod.int(),
+  "ctr": zod.number(),
+  "publishedAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})),
+  "totals": zod.object({
+  "impressions": zod.int(),
+  "clicks": zod.int(),
+  "ctr": zod.number()
+})
+})
+
+
+/**
+ * @summary Update a homepage banner
+ */
+export const updateAdminHomeBannerPathIdMin = 1;
+export const updateAdminHomeBannerPathIdMax = 100;
+
+
+
+export const UpdateAdminHomeBannerParams = zod.object({
+  "id": zod.coerce.string().min(updateAdminHomeBannerPathIdMin).max(updateAdminHomeBannerPathIdMax)
+})
+
+export const updateAdminHomeBannerBodyTitleMin = 1;
+export const updateAdminHomeBannerBodyTitleMax = 120;
+
+export const updateAdminHomeBannerBodyDescriptionMax = 500;
+
+export const updateAdminHomeBannerBodyImageAssetIdMin = 16;
+export const updateAdminHomeBannerBodyImageAssetIdMax = 100;
+
+export const updateAdminHomeBannerBodySortOrderMin = 0;
+export const updateAdminHomeBannerBodySortOrderMax = 10000;
+
+export const updateAdminHomeBannerBodyActionTargetMax = 2048;
+
+
+
+export const UpdateAdminHomeBannerBody = zod.object({
+  "title": zod.string().min(updateAdminHomeBannerBodyTitleMin).max(updateAdminHomeBannerBodyTitleMax),
+  "description": zod.string().max(updateAdminHomeBannerBodyDescriptionMax),
+  "imageAssetId": zod.string().min(updateAdminHomeBannerBodyImageAssetIdMin).max(updateAdminHomeBannerBodyImageAssetIdMax),
+  "sortOrder": zod.int().min(updateAdminHomeBannerBodySortOrderMin).max(updateAdminHomeBannerBodySortOrderMax),
+  "isActive": zod.boolean(),
+  "startsAt": zod.coerce.date().nullable(),
+  "endsAt": zod.coerce.date().nullable(),
+  "clickable": zod.boolean(),
+  "actionType": zod.enum(['none', 'product', 'shop', 'category', 'promotion', 'page', 'external', 'internal']),
+  "actionTarget": zod.string().max(updateAdminHomeBannerBodyActionTargetMax)
+})
+
+export const UpdateAdminHomeBannerResponse = zod.object({
+  "item": zod.object({
+  "id": zod.string(),
+  "title": zod.string(),
+  "description": zod.string(),
+  "imageAssetId": zod.string(),
+  "imageUrl": zod.url(),
+  "sortOrder": zod.int(),
+  "isActive": zod.boolean(),
+  "startsAt": zod.coerce.date().nullable(),
+  "endsAt": zod.coerce.date().nullable(),
+  "clickable": zod.boolean(),
+  "actionType": zod.enum(['none', 'product', 'shop', 'category', 'promotion', 'page', 'external', 'internal']),
+  "actionTarget": zod.string(),
+  "status": zod.enum(['active', 'disabled', 'scheduled', 'expired']),
+  "impressions": zod.int(),
+  "clicks": zod.int(),
+  "ctr": zod.number(),
+  "publishedAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})
+})
+
+
+/**
+ * @summary Delete a homepage banner
+ */
+export const deleteAdminHomeBannerPathIdMin = 1;
+export const deleteAdminHomeBannerPathIdMax = 100;
+
+
+
+export const DeleteAdminHomeBannerParams = zod.object({
+  "id": zod.coerce.string().min(deleteAdminHomeBannerPathIdMin).max(deleteAdminHomeBannerPathIdMax)
+})
+
+export const DeleteAdminHomeBannerResponse = zod.object({
+  "ok": zod.boolean(),
+  "id": zod.string().nullish(),
+  "status": zod.string().nullish(),
+  "paymentStatus": zod.string().nullish(),
+  "reference": zod.string().nullish()
 })
 
 

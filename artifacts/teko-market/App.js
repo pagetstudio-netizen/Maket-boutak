@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { View, Text, Image, Animated } from 'react-native';
+import { AppState, View, Text, Image, Animated } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { Asset } from 'expo-asset';
 import { createNavigationContainerRef, NavigationContainer } from '@react-navigation/native';
@@ -23,6 +23,7 @@ import {
   getLastRemotePushResponse,
 } from './src/remotePushNotifications';
 import { getNotificationDestination } from './src/notificationNavigation.mjs';
+import { syncAppVisualIdentity } from './src/appVisualIdentity.mjs';
 import HomeScreen from './src/screens/HomeScreen';
 import MarketScreen from './src/screens/MarketScreen';
 import CartScreen from './src/screens/CartScreen';
@@ -332,6 +333,17 @@ function AppNavigation() {
 
 export default function App() {
   const [ready, setReady] = useState(false);
+  useEffect(() => {
+    void syncAppVisualIdentity();
+    const interval = setInterval(() => void syncAppVisualIdentity(), 30 * 60 * 1000);
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void syncAppVisualIdentity();
+    });
+    return () => {
+      clearInterval(interval);
+      subscription.remove();
+    };
+  }, []);
   if (!ready) return <><StatusBar style="light" /><Splash onDone={() => setReady(true)} /></>;
   return (
     <SafeAreaProvider initialMetrics={initialWindowMetrics}>

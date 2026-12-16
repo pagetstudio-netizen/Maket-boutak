@@ -9,6 +9,8 @@ const { resolveKycFilePath } = require('./teko-kyc');
 const MAX_PRODUCT_IMAGE_BYTES = 5 * 1024 * 1024;
 const MAX_KYC_UPLOAD_BYTES = 3 * 1024 * 1024;
 const MAX_APP_UPDATE_BANNER_BYTES = 2 * 1024 * 1024;
+const MAX_HOME_BANNER_BYTES = 5 * 1024 * 1024;
+const MAX_APP_ICON_BYTES = 5 * 1024 * 1024;
 const MAX_PRODUCT_UPLOADS = 8;
 const MAX_KYC_UPLOADS = 4;
 const MAX_APP_UPDATE_BANNER_UPLOADS = 2;
@@ -21,6 +23,8 @@ const MIME_EXTENSIONS = Object.freeze({
 let activeProductUploads = 0;
 let activeKycUploads = 0;
 let activeAppUpdateBannerUploads = 0;
+let activeHomeBannerUploads = 0;
+let activeAppIconUploads = 0;
 
 function mediaError(status, code, message) {
   const error = new Error(message);
@@ -258,6 +262,75 @@ async function uploadAppUpdateBanner(req, pool, { ownerId }) {
   }
 }
 
+async function uploadHomeBannerImage(req, pool, { ownerId }) {
+  if (activeHomeBannerUploads >= 3) {
+    throw mediaError(429, 'UPLOAD_BUSY', 'Too many promotion images are uploading. Try again shortly.');
+  }
+  activeHomeBannerUploads += 1;
+  let targetPath;
+  try {
+    const mimeType = assertImageMimeType(req);
+    const extension = MIME_EXTENSIONS[mimeType];
+    const now = new Date();
+    const year = String(now.getUTCFullYear());
+    const month = String(now.getUTCMonth() + 1).padStart(2, '0');
+    const storageKey = `${year}/${month}/${randomUUID()}.${extension}`;
+    targetPath = path.join(publicStorageRoot(), ...storageKey.split('/'));
+    const stored = await streamImageToFile(req, targetPath, mimeType, MAX_HOME_BANNER_BYTES, 0o644, 0o755);
+    const id = `media-${randomUUID()}`;
+    const url = publicMediaUrl(storageKey);
+    await pool.query(
+      `INSERT INTO teko_media_assets
+         (id, owner_id, storage_key, public_url, mime_type, byte_size, is_private, data)
+       VALUES ($1, $2, $3, $4, $5, $6, false, $7::jsonb)`,
+      [id, ownerId, storageKey, url, mimeType, stored.byteSize,
+        JSON.stringify({ purpose: 'home_promotion_banner', checksumSha256: stored.checksumSha256 })],
+    );
+    return { id, url, mimeType, byteSize: stored.byteSize };
+  } catch (error) {
+    if (targetPath) await fs.unlink(targetPath).catch(() => {});
+    throw error;
+  } finally {
+    activeHomeBannerUploads -= 1;
+  }
+}
+
+async function uploadAppIconAsset(req, pool, { ownerId, iconId }) {
+  if (activeAppIconUploads >= 3) {
+    throw mediaError(429, 'UPLOAD_BUSY', 'Too many icon images are uploading. Try again shortly.');
+  }
+  if (!['classic-green', 'black', 'white', 'special', 'promotional'].includes(iconId)) {
+    throw mediaError(400, 'INVALID_ICON_ID', 'Choose a supported TEKO icon variant.');
+  }
+  activeAppIconUploads += 1;
+  let targetPath;
+  try {
+    const mimeType = assertImageMimeType(req);
+    const extension = MIME_EXTENSIONS[mimeType];
+    const now = new Date();
+    const year = String(now.getUTCFullYear());
+    const month = String(now.getUTCMonth() + 1).padStart(2, '0');
+    const storageKey = `${year}/${month}/${randomUUID()}.${extension}`;
+    targetPath = path.join(publicStorageRoot(), ...storageKey.split('/'));
+    const stored = await streamImageToFile(req, targetPath, mimeType, MAX_APP_ICON_BYTES, 0o644, 0o755);
+    const id = `media-${randomUUID()}`;
+    const url = publicMediaUrl(storageKey);
+    await pool.query(
+      `INSERT INTO teko_media_assets
+         (id, owner_id, storage_key, public_url, mime_type, byte_size, is_private, data)
+       VALUES ($1, $2, $3, $4, $5, $6, false, $7::jsonb)`,
+      [id, ownerId, storageKey, url, mimeType, stored.byteSize,
+        JSON.stringify({ purpose: 'app_icon_library', iconId, checksumSha256: stored.checksumSha256 })],
+    );
+    return { id, url, mimeType, byteSize: stored.byteSize };
+  } catch (error) {
+    if (targetPath) await fs.unlink(targetPath).catch(() => {});
+    throw error;
+  } finally {
+    activeAppIconUploads -= 1;
+  }
+}
+
 async function uploadKycImage(req, pool, { ownerId, fileKind }) {
   const releaseSlot = acquireUploadSlot('kyc');
   let targetPath;
@@ -361,11 +434,32 @@ async function purgeExpiredStagedMedia(pool) {
   const removed = [];
   try {
     await client.query('BEGIN');
+    const mediaSchema = await client.query(
+      `SELECT to_regclass('public.teko_home_banners') IS NOT NULL AS banners_available,
+              to_regclass('public.teko_app_icon_catalog') IS NOT NULL AS icons_available`,
+    );
+    const allowedMediaPurposes = ['product_image', 'seller_kyc_upload'];
+    const mediaReferenceFilters = [];
+    if (mediaSchema.rows[0]?.banners_available) {
+      allowedMediaPurposes.push('home_promotion_banner');
+      mediaReferenceFilters.push(`(data->>'purpose' <> 'home_promotion_banner' OR NOT EXISTS (
+        SELECT 1 FROM teko_home_banners b WHERE b.image_asset_id = teko_media_assets.id
+      ))`);
+    }
+    if (mediaSchema.rows[0]?.icons_available) {
+      allowedMediaPurposes.push('app_icon_library');
+      mediaReferenceFilters.push(`(data->>'purpose' <> 'app_icon_library' OR NOT EXISTS (
+        SELECT 1 FROM teko_app_icon_catalog icon WHERE icon.preview_asset_id = teko_media_assets.id
+      ))`);
+    }
+    const purposeList = allowedMediaPurposes.map((purpose) => `'${purpose}'`).join(', ');
+    const bannerCleanupFilter = `data->>'purpose' IN (${purposeList})
+      AND ${mediaReferenceFilters.length ? mediaReferenceFilters.join(' AND ') : 'true'}`;
     const expired = await client.query(
       `SELECT id, storage_key, is_private, data->>'purpose' AS purpose
          FROM teko_media_assets
         WHERE product_id IS NULL
-          AND data->>'purpose' IN ('product_image', 'seller_kyc_upload')
+          AND ${bannerCleanupFilter}
           AND created_at < now() - interval '24 hours'
         ORDER BY created_at ASC
         LIMIT 100
@@ -386,6 +480,10 @@ async function purgeExpiredStagedMedia(pool) {
       }
     }
     await client.query('COMMIT');
+    await client.query(
+      `DELETE FROM teko_home_banner_event_keys
+        WHERE created_at < now() - interval '30 days'`,
+    ).catch(() => {});
     return removed.length;
   } catch (error) {
     await client.query('ROLLBACK').catch(() => {});
@@ -397,6 +495,8 @@ async function purgeExpiredStagedMedia(pool) {
 
 module.exports = {
   MAX_APP_UPDATE_BANNER_BYTES,
+  MAX_APP_ICON_BYTES,
+  MAX_HOME_BANNER_BYTES,
   MAX_KYC_UPLOAD_BYTES,
   MAX_PRODUCT_IMAGE_BYTES,
   attachProductMedia,
@@ -407,6 +507,8 @@ module.exports = {
   purgeExpiredStagedMedia,
   removeProductMediaFiles,
   uploadAppUpdateBanner,
+  uploadAppIconAsset,
+  uploadHomeBannerImage,
   uploadKycImage,
   uploadProductImage,
   validateProductMediaIds,
