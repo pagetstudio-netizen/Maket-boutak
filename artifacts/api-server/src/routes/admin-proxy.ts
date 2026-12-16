@@ -94,6 +94,10 @@ import {
   MarkAdminNotificationReadParams,
   MarkAdminNotificationReadResponse,
   SetAdminUserStatusBody,
+  SetAdminUserReferralCodeBody,
+  SetAdminUserReferralCodeResponse,
+  GetAdminUserReferralsQueryParams,
+  GetAdminUserReferralsResponse,
   SetAdminShopStatusBody,
   SetAdminProductStatusBody,
   SetAdminOrderPaymentBody,
@@ -114,6 +118,7 @@ import {
   ListAdminAuditEventsQueryParams,
   GetAdminKycFileParams,
   SetAdminUserStatusParams,
+  SetAdminUserReferralCodeParams,
   SetAdminShopStatusParams,
   SetAdminProductStatusParams,
   SetAdminOrderPaymentParams,
@@ -132,6 +137,7 @@ let cachedPleskHealth: { expiresAt: number; status: "ok" | "unavailable"; error?
 const queryAllowlist = new Set([
   "period",
   "search",
+  "userId",
   "role",
   "status",
   "paymentStatus",
@@ -339,7 +345,7 @@ async function proxyRequest(
   req: Request,
   res: Response,
   options: {
-    method: "GET" | "POST" | "PUT" | "DELETE";
+    method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
     upstreamPath: string;
     query?: string;
     bodySchema?: Schema<unknown>;
@@ -574,6 +580,22 @@ router.get(
     }
   },
 );
+router.get(
+  "/admin-proxy/user-referrals",
+  (req, res, next) => {
+    try {
+      const query = queryString(req.query, GetAdminUserReferralsQueryParams);
+      void proxyRequest(req, res, {
+        method: "GET",
+        upstreamPath: "/v1/admin/user-referrals",
+        query,
+        responseSchema: GetAdminUserReferralsResponse,
+      }).catch(next);
+    } catch (error) {
+      next(error);
+    }
+  },
+);
 router.post(
   "/admin-proxy/users/:id/status",
   (req, res, next) => {
@@ -583,6 +605,22 @@ router.post(
         method: "POST",
         upstreamPath: `/v1/admin/users/${validatedId(id)}/status`,
         bodySchema: SetAdminUserStatusBody,
+      }).catch(next);
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+router.patch(
+  "/admin-proxy/users/:id/referral-code",
+  (req, res, next) => {
+    try {
+      const { id } = SetAdminUserReferralCodeParams.parse(req.params);
+      void proxyRequest(req, res, {
+        method: "PATCH",
+        upstreamPath: `/v1/admin/users/${validatedId(id)}/referral-code`,
+        bodySchema: SetAdminUserReferralCodeBody,
+        responseSchema: SetAdminUserReferralCodeResponse,
       }).catch(next);
     } catch (error) {
       next(error);

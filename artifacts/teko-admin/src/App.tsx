@@ -14,7 +14,8 @@ import PlatformControlsPage from './components/PlatformControlsPage';
 import SupportContactSettingsPage from './components/SupportContactSettingsPage';
 import {
   useAdminLogin, useGetAdminSession, useAdminLogout, useGetAdminDashboard,
-  useListAdminUsers, useSetAdminUserStatus, useListAdminShops, useSetAdminShopStatus,
+  useListAdminUsers, useSetAdminUserStatus, useSetAdminUserReferralCode, useListAdminShops, useSetAdminShopStatus,
+  useGetAdminUserReferrals,
   useListAdminProducts, useSetAdminProductStatus, useListAdminOrders, useSetAdminOrderPayment,
   useGetAdminFinance, useListAdminWithdrawals, useSetAdminWithdrawalStatus,
   useListAdminReports, useSetAdminReportStatus, useListAdminKyc, useReviewAdminKyc,
@@ -34,6 +35,7 @@ import {
   getGetAdminShareConfigQueryKey, getGetAdminShareStatsQueryKey,
   getGetAdminAppUpdatePolicyQueryKey, getGetAdminAppUpdateStatsQueryKey,
   getListAdminUsersQueryKey, getListAdminShopsQueryKey, getListAdminProductsQueryKey,
+  getGetAdminUserReferralsQueryKey,
   getListAdminOrdersQueryKey, getGetAdminFinanceQueryKey, getListAdminWithdrawalsQueryKey,
   getListAdminReportsQueryKey, getListAdminKycQueryKey, getListAdminCertificationsQueryKey,
   getListAdminAuditEventsQueryKey, getGetAdminKycFileQueryKey,
@@ -219,6 +221,7 @@ function Login({ onLoggedIn, sessionLoading }: { onLoggedIn: (session: { token: 
 }
 
 type ActionDraft = { id: string; entity: string; title: string; status: string; current?: string; requiresReference?: boolean };
+type ReferralCodeEditTarget = { id: string; name: string; inviteCode: string | null };
 
 function PrivateFileDialog({ submissionId, kind, onClose }: { submissionId: string; kind: 'documentFront' | 'documentBack' | 'selfieWithDocument'; onClose: () => void }) {
   const file = useGetAdminKycFile(submissionId, kind, { query: { queryKey: getGetAdminKycFileQueryKey(submissionId, kind) } });
@@ -276,7 +279,12 @@ function Dashboard({ onNavigate }: { onNavigate: (href: string) => void }) {
 function AuditRow({ event }: { event: AdminAuditEvent }) {
   const location = [event.city, event.country].filter(Boolean).join(', ');
   const trace = [event.ipAddress, location].filter(Boolean).join(' · ');
-  return <div className="event-row"><span className="event-dot" /><div className="event-copy"><strong>{titleCase(event.eventType)} · {titleCase(event.entityType)}</strong><span>{event.actorName ?? event.actorEmail ?? 'Opérateur'} · référence {event.entityId}{trace ? ` · ${trace}` : ''}</span></div><time className="event-date">{date(event.createdAt)}</time></div>;
+  const isReferralCodeChange = event.eventType === 'user_referral_code_updated';
+  const eventTitle = isReferralCodeChange ? 'Code de parrainage modifié' : titleCase(event.eventType);
+  const codeChange = isReferralCodeChange
+    ? ` · ${String(event.data?.previousCode || 'aucun')} → ${String(event.data?.inviteCode || '—')} · Motif : ${String(event.data?.note || '—')}`
+    : '';
+  return <div className="event-row"><span className="event-dot" /><div className="event-copy"><strong>{eventTitle} · {titleCase(event.entityType)}</strong><span>{event.actorName ?? event.actorEmail ?? 'Opérateur'} · référence {event.entityId}{trace ? ` · ${trace}` : ''}{codeChange}</span></div><time className="event-date">{date(event.createdAt)}</time></div>;
 }
 
 function Console() {
@@ -308,6 +316,10 @@ function Console() {
   const [readFilter, setReadFilter] = useState<'all' | 'unread' | 'read'>('unread');
   const [financePeriod, setFinancePeriod] = useState<'7d' | '30d' | '90d'>('30d');
   const [draft, setDraft] = useState<ActionDraft | null>(null);
+  const [referralCodeDraft, setReferralCodeDraft] = useState<ReferralCodeEditTarget | null>(null);
+  const [referralTeamTarget, setReferralTeamTarget] = useState<ReferralCodeEditTarget | null>(null);
+  const [referralCodeError, setReferralCodeError] = useState('');
+  const [referralCodeResult, setReferralCodeResult] = useState('');
   const [reason, setReason] = useState('');
   const [reference, setReference] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<'mixx' | 'moov' | 'wallet'>('mixx');
@@ -344,6 +356,7 @@ function Console() {
   const admins = useListAdminAccounts(adminParams, { query: { enabled: authenticated && location === '/admins', queryKey: getListAdminAccountsQueryKey(adminParams) } });
 
   const setUserStatus = useSetAdminUserStatus();
+  const setUserReferralCode = useSetAdminUserReferralCode();
   const setShopStatus = useSetAdminShopStatus();
   const setProductStatus = useSetAdminProductStatus();
   const setOrderPayment = useSetAdminOrderPayment();
@@ -353,9 +366,9 @@ function Console() {
   const confirmCertification = useConfirmAdminCertificationPayment();
   const markNotificationRead = useMarkAdminNotificationRead();
   const updateAdminRole = useUpdateAdminAccountRole();
-  const busy = [setUserStatus, setShopStatus, setProductStatus, setOrderPayment, setWithdrawalStatus, setReportStatus, reviewKyc, confirmCertification, updateAdminRole].some((mutation) => mutation.isPending);
+  const busy = [setUserStatus, setUserReferralCode, setShopStatus, setProductStatus, setOrderPayment, setWithdrawalStatus, setReportStatus, reviewKyc, confirmCertification, updateAdminRole].some((mutation) => mutation.isPending);
 
-  useEffect(() => { setSearch(''); setNotice(''); setDraft(null); setPage(1); setStatusFilter(location === '/refunds' ? 'manual_pending' : 'all'); setRoleFilter('all'); setPaymentFilter('all'); }, [location]);
+  useEffect(() => { setSearch(''); setNotice(''); setDraft(null); setReferralCodeDraft(null); setReferralTeamTarget(null); setReferralCodeError(''); setReferralCodeResult(''); setPage(1); setStatusFilter(location === '/refunds' ? 'manual_pending' : 'all'); setRoleFilter('all'); setPaymentFilter('all'); }, [location]);
   useEffect(() => { setPage(1); }, [search, statusFilter, roleFilter, paymentFilter, readFilter]);
   useEffect(() => {
     if (authenticated && location !== '/' && location !== '/login' && !canReadPage(adminRole, location)) setLocation('/');
@@ -393,6 +406,28 @@ function Console() {
     if (entity === 'certification') status = 'payment_verified';
     if (entity === 'admin') status = current.split('|')[0] || 'operations';
     startAction({ entity, id, title, status, current, requiresReference: entity === 'order' || entity === 'withdrawal' || entity === 'certification' });
+  };
+  const openReferralCodeEditor = (target: ReferralCodeEditTarget) => {
+    setNotice('');
+    setReferralCodeError('');
+    setReferralCodeResult('');
+    setReferralCodeDraft(target);
+  };
+  const openReferralTeam = (target: ReferralCodeEditTarget) => {
+    setReferralTeamTarget(target);
+  };
+  const saveReferralCode = (code: string, note: string) => {
+    if (!referralCodeDraft) return;
+    const target = referralCodeDraft;
+    setReferralCodeError('');
+    setUserReferralCode.mutate({ id: target.id, data: { code, note } }, {
+      onSuccess: () => {
+        invalidateFor('user');
+        setReferralCodeDraft(null);
+        setReferralCodeResult(`Le code de parrainage de ${target.name} a été mis à jour.`);
+      },
+      onError: (error) => setReferralCodeError(friendlyError(error)),
+    });
   };
   const confirmAction = (selectedStatus: string, selectedActive = true) => {
     if (!draft) return;
@@ -453,6 +488,7 @@ function Console() {
       <main className="content">
          {location === '/' ? <Dashboard onNavigate={(href) => { if (canReadPage(adminRole, href)) setLocation(href); }} /> : <><div className="page-head"><div><span className="eyebrow">{pageMetaEntry.kicker}</span><h1>{pageMetaEntry.title}</h1><p>{pageMetaEntry.subtitle}</p></div>{location === '/activity' && <span className="status-pill status-neutral"><LockKeyhole size={10} /> Traçabilité activée</span>}</div>
           {pageError && <div className="page-error" role="alert">{pageError}{dataError && <button className="btn btn-small" style={{ marginLeft: 9 }} onClick={onRetry}>Réessayer</button>}</div>}
+          {location === '/users' && referralCodeResult && <div className="form-success" role="status" style={{ marginBottom: 14 }}>{referralCodeResult}</div>}
           {location === '/finance' && finance.data && <FinanceTotals totals={finance.data.totals} />}
            {location === '/admins' && <CreateAdminAccountForm />}
              {location === '/payments' ? <PaymentSettingsPage canManage={canManagePage(adminRole, '/payments')} /> : location === '/promotions' ? <PromotionsPage canManage={canManagePage(adminRole, '/promotions')} /> : location === '/visual-identity' ? <VisualIdentityPage /> : location === '/platform-controls' ? <PlatformControlsPage canManage={canManagePage(adminRole, '/platform-controls')} /> : location === '/support-settings' ? <SupportContactSettingsPage canManage={canManagePage(adminRole, '/support-settings')} /> : location === '/versions' ? <AppUpdatesSettingsPage /> : location === '/sharing' ? <ShareSettingsPage /> : location === '/security' ? <SecurityCenter search={pageSearch} page={page} setPage={setPage} canManage={canManagePage(adminRole, '/security')} /> : <>
@@ -467,7 +503,7 @@ function Console() {
              {location === '/kyc' && <span className="status-pill status-warn"><LockKeyhole size={10} /> Informations confidentielles</span>}
              <button className="btn" onClick={onRetry}><RefreshCw size={12} /> Actualiser</button>
            </div>
-           {currentQuery?.isLoading ? <StatePanel mode="loading" /> : currentQuery?.isError ? <StatePanel mode="error" onRetry={onRetry} /> : currentItems.length === 0 ? <StatePanel mode="empty" /> : location === '/activity' ? <AuditList events={audit.data?.items ?? []} /> : location === '/notifications' ? <AdminNotificationsList items={notifications.data?.items ?? []} busy={markNotificationRead.isPending} onMarkRead={(id) => markNotificationRead.mutate({ id }, { onSuccess: () => { invalidateFor('notifications'); setNotice('Notification marquée comme lue.'); }, onError: (error) => setNotice(friendlyError(error)) })} /> : <RecordsTable route={location} items={currentItems} adminRole={adminRole} onAction={openReview} onViewFile={setPrivateFile} />}
+            {currentQuery?.isLoading ? <StatePanel mode="loading" /> : currentQuery?.isError ? <StatePanel mode="error" onRetry={onRetry} /> : currentItems.length === 0 ? <StatePanel mode="empty" /> : location === '/activity' ? <AuditList events={audit.data?.items ?? []} /> : location === '/notifications' ? <AdminNotificationsList items={notifications.data?.items ?? []} busy={markNotificationRead.isPending} onMarkRead={(id) => markNotificationRead.mutate({ id }, { onSuccess: () => { invalidateFor('notifications'); setNotice('Notification marquée comme lue.'); }, onError: (error) => setNotice(friendlyError(error)) })} /> : <RecordsTable route={location} items={currentItems} adminRole={adminRole} canViewReferralDetails={canReadPage(adminRole, '/finance')} onAction={openReview} onEditReferralCode={openReferralCodeEditor} onViewReferrals={openReferralTeam} onViewFile={setPrivateFile} />}
            {!currentQuery?.isLoading && currentItems.length > 0 && <div className="pagination"><span>{currentItems.length} élément{currentItems.length > 1 ? 's' : ''} affiché{currentItems.length > 1 ? 's' : ''} · total API {pageTotal(location, { users, shops, products, orders, refunds, withdrawals, reports, kyc, certifications, audit, finance, notifications, admins })}</span><span>Page {page} / {Math.max(1, Math.ceil(Number(pageTotal(location, { users, shops, products, orders, refunds, withdrawals, reports, kyc, certifications, audit, finance, notifications, admins }) || 0) / 25))}</span><div className="action-row"><button className="btn btn-small" onClick={() => setPage(Math.max(1, page - 1))} disabled={page <= 1}>Précédent</button><button className="btn btn-small" onClick={() => setPage(page + 1)} disabled={page >= Math.max(1, Math.ceil(Number(pageTotal(location, { users, shops, products, orders, refunds, withdrawals, reports, kyc, certifications, audit, finance, notifications, admins }) || 0) / 25))}>Suivant</button></div></div>}
           {location === '/finance' && finance.data?.events?.length ? <section className="surface section-card" style={{ marginTop: 16 }}><div className="section-title"><div><h2>Événements financiers</h2><p>Historique renvoyé par le service financier.</p></div></div><AuditList events={finance.data.events.map((item) => ({ id: item.id, actorName: item.actorName, actorEmail: undefined, eventType: item.type, entityType: 'paiement', entityId: item.orderReference, data: { note: item.note, previousStatus: item.previousStatus, nextStatus: item.nextStatus }, createdAt: item.createdAt }))} /></section> : null}
           {location === '/finance' && <FinanceInvestigation search={pageSearch} page={page} setPage={setPage} canManage={canManagePage(adminRole, '/finance')} />}
@@ -476,6 +512,8 @@ function Console() {
       </main>
     </div>
     {draft && <ActionDialog draft={draft} reason={reason} setReason={setReason} reference={reference} setReference={setReference} paymentMethod={paymentMethod} setPaymentMethod={setPaymentMethod} amount={amount} setAmount={setAmount} busy={busy} error={notice} onClose={() => setDraft(null)} onConfirm={confirmAction} />}
+    {referralCodeDraft && <EditUserReferralCodeDialog user={referralCodeDraft} busy={setUserReferralCode.isPending} error={referralCodeError} onClose={() => setReferralCodeDraft(null)} onSave={saveReferralCode} />}
+    {referralTeamTarget && <AdminUserReferralsDialog user={referralTeamTarget} onClose={() => setReferralTeamTarget(null)} />}
     {privateFile && <PrivateFileDialog submissionId={privateFile.id} kind={privateFile.kind} onClose={() => setPrivateFile(null)} />}
   </div>;
 }
@@ -932,7 +970,7 @@ function FinanceTotals({ totals }: { totals: { grossOrdersXof: number; platformF
 }
 
 const routeFields: Record<string, { key: string; label: string }[]> = {
-  '/users': [{ key: 'name', label: 'Compte' }, { key: 'role', label: 'Rôle' }, { key: 'status', label: 'Accès' }, { key: 'kycStatus', label: 'KYC' }, { key: 'createdAt', label: 'Créé le' }, { key: 'orderCount', label: 'Commandes' }],
+  '/users': [{ key: 'name', label: 'Compte' }, { key: 'role', label: 'Rôle' }, { key: 'inviteCode', label: 'Code promo / parrainage' }, { key: 'status', label: 'Accès' }, { key: 'kycStatus', label: 'KYC' }, { key: 'createdAt', label: 'Créé le' }, { key: 'orderCount', label: 'Commandes' }],
   '/shops': [{ key: 'name', label: 'Boutique' }, { key: 'ownerName', label: 'Responsable' }, { key: 'city', label: 'Ville' }, { key: 'status', label: 'Statut' }, { key: 'kycStatus', label: 'KYC' }, { key: 'productCount', label: 'Produits' }],
   '/products': [{ key: 'name', label: 'Produit' }, { key: 'shopName', label: 'Boutique' }, { key: 'sellerName', label: 'Vendeur' }, { key: 'category', label: 'Catégorie' }, { key: 'priceXof', label: 'Prix' }, { key: 'status', label: 'Statut' }],
   '/orders': [{ key: 'orderReference', label: 'Commande / transaction' }, { key: 'buyerName', label: 'Acheteur' }, { key: 'itemSummary', label: 'Articles' }, { key: 'totalXof', label: 'Montant' }, { key: 'paymentStatus', label: 'Paiement' }, { key: 'createdAt', label: 'Date' }],
@@ -945,7 +983,7 @@ const routeFields: Record<string, { key: string; label: string }[]> = {
   '/admins': [{ key: 'name', label: 'Administrateur' }, { key: 'email', label: 'E-mail' }, { key: 'adminRole', label: 'Rôle' }, { key: 'active', label: 'Accès' }, { key: 'createdAt', label: 'Ajouté le' }],
 };
 
-function RecordsTable({ route, items, adminRole, onAction, onViewFile }: { route: string; items: Record<string, unknown>[]; adminRole: string; onAction: (entity: string, id: string, title: string, current?: string) => void; onViewFile: (value: { id: string; kind: 'documentFront' | 'documentBack' | 'selfieWithDocument' }) => void }) {
+function RecordsTable({ route, items, adminRole, canViewReferralDetails, onAction, onEditReferralCode, onViewReferrals, onViewFile }: { route: string; items: Record<string, unknown>[]; adminRole: string; canViewReferralDetails: boolean; onAction: (entity: string, id: string, title: string, current?: string) => void; onEditReferralCode: (target: ReferralCodeEditTarget) => void; onViewReferrals: (target: ReferralCodeEditTarget) => void; onViewFile: (value: { id: string; kind: 'documentFront' | 'documentBack' | 'selfieWithDocument' }) => void }) {
   const fields = routeFields[route] ?? [];
   const canManage = canManagePage(adminRole, route);
   const canViewKycFiles = route === '/kyc' && hasPermission(adminRole, 'kyc.manage');
@@ -960,7 +998,7 @@ function RecordsTable({ route, items, adminRole, onAction, onViewFile }: { route
     return value === null || value === undefined || value === '' ? '—' : String(value);
   };
   const actionLabel: Record<string, string> = { '/users': 'Changer accès', '/shops': 'Modérer', '/products': 'Modérer', '/orders': 'Revoir paiement', '/refunds': 'Traiter remboursement', '/finance': 'Revoir paiement', '/withdrawals': 'Traiter', '/reports': 'Examiner', '/kyc': 'Examiner', '/certifications': 'Confirmer paiement', '/admins': 'Modifier accès' };
-  return <div className="surface" style={{ padding: 14 }}><div className="table-wrap"><table><thead><tr>{fields.map((field) => <th key={field.key}>{field.label}</th>)}{canViewKycFiles && <th>Pièces privées</th>}{canManage && <th>Action</th>}</tr></thead><tbody>{items.map((item, index) => {
+   return <div className="surface" style={{ padding: 14 }}><div className="table-wrap"><table><thead><tr>{fields.map((field) => <th key={field.key}>{field.label}</th>)}{canViewKycFiles && <th>Pièces privées</th>}{(canManage || (route === '/users' && canViewReferralDetails)) && <th>Action</th>}</tr></thead><tbody>{items.map((item, index) => {
      const id = String(item.id ?? item.userId ?? item.orderId ?? index);
      const title = String(item.name ?? item.accountName ?? item.orderReference ?? item.sellerName ?? item.id ?? 'Enregistrement');
      const current = route === '/admins'
@@ -972,9 +1010,9 @@ function RecordsTable({ route, items, adminRole, onAction, onViewFile }: { route
       const value = item[field.key];
        const isStatus = ['status', 'paymentStatus', 'refundStatus', 'kycStatus', 'adminRole', 'active'].includes(field.key);
        const displayStatus = field.key === 'active' ? (value === true ? 'active' : 'disabled') : value;
-       return <td key={field.key} data-testid={`cell-${field.key}-${id}`}>{isStatus ? <span className={`status-pill ${statusClass(displayStatus)}`}>{statusLabel(displayStatus)}</span> : field.key === 'orderReference' ? <div><div className="cell-title mono">{String(value ?? '—')}</div><div className="cell-sub">Transaction · {String(item.transactionReference ?? '—')}</div><div className="cell-sub">Paiement · {String(item.paymentReference ?? '—')}</div>{item.refundReference ? <div className="cell-sub">Remboursement · {String(item.refundReference)}</div> : null}</div> : field.key === 'name' || field.key === 'accountName' || field.key === 'sellerName' ? <div><div className="cell-title">{format(field.key, value)}</div><div className="cell-sub">{String(item.email ?? item.ownerEmail ?? item.sellerEmail ?? '')}</div></div> : <span>{format(field.key, value)}</span>}</td>;
+        return <td key={field.key} data-testid={`cell-${field.key}-${id}`}>{isStatus ? <span className={`status-pill ${statusClass(displayStatus)}`}>{statusLabel(displayStatus)}</span> : field.key === 'orderReference' ? <div><div className="cell-title mono">{String(value ?? '—')}</div><div className="cell-sub">Transaction · {String(item.transactionReference ?? '—')}</div><div className="cell-sub">Paiement · {String(item.paymentReference ?? '—')}</div>{item.refundReference ? <div className="cell-sub">Remboursement · {String(item.refundReference)}</div> : null}</div> : field.key === 'name' || field.key === 'accountName' || field.key === 'sellerName' ? <div><div className="cell-title">{format(field.key, value)}</div><div className="cell-sub">{String(item.email ?? item.ownerEmail ?? item.sellerEmail ?? '')}</div></div> : field.key === 'inviteCode' ? <span className="mono">{format(field.key, value)}</span> : <span>{format(field.key, value)}</span>}</td>;
      })}{canViewKycFiles && <td><KycFileButtons submission={item as unknown as AdminKycSubmission} onView={onViewFile} /></td>}
-       {canManage && <td><div className="action-row"><button className="btn btn-small" onClick={() => onAction(actionEntity[route], id, title, current)} data-testid={`button-review-${id}`}>{actionLabel[route] ?? 'Examiner'} <ArrowRight size={11} /></button></div></td>}
+        {(canManage || (route === '/users' && canViewReferralDetails)) && <td><div className="action-row">{route === '/users' && ['Client', 'Vendeur'].includes(String(item.role)) && canViewReferralDetails && <button className="btn btn-small" onClick={() => onViewReferrals({ id, name: title, inviteCode: typeof item.inviteCode === 'string' ? item.inviteCode : null })} data-testid={`button-view-referral-team-${id}`}>Équipe & gains <ArrowRight size={11} /></button>}{route === '/users' && String(item.role) !== 'Admin' && canManage && <button className="btn btn-small" onClick={() => onEditReferralCode({ id, name: title, inviteCode: typeof item.inviteCode === 'string' ? item.inviteCode : null })} data-testid={`button-edit-referral-code-${id}`}>Modifier le code <ArrowRight size={11} /></button>}{canManage && <button className="btn btn-small" onClick={() => onAction(actionEntity[route], id, title, current)} data-testid={`button-review-${id}`}>{actionLabel[route] ?? 'Examiner'} <ArrowRight size={11} /></button>}</div></td>}
     </tr>;
   })}</tbody></table></div></div>;
 }
@@ -1246,6 +1284,105 @@ function financeTypeLabel(value: string) {
     certifications: 'Certification', withdrawal_accounts: 'Compte de retrait',
   };
   return names[value] ?? titleCase(value);
+}
+
+function EditUserReferralCodeDialog({ user, busy, error, onClose, onSave }: { user: ReferralCodeEditTarget; busy: boolean; error: string; onClose: () => void; onSave: (code: string, note: string) => void }) {
+  const [code, setCode] = useState((user.inviteCode ?? '').toUpperCase());
+  const [note, setNote] = useState('');
+  const normalizedCode = code.trim().toUpperCase().replace(/\s+/g, '');
+  const validCode = /^[A-Z0-9]{4,12}$/.test(normalizedCode);
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (validCode && note.trim().length >= 5) onSave(normalizedCode, note.trim());
+  };
+
+  return <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}>
+    <section className="modal" role="dialog" aria-modal="true" aria-labelledby="referral-code-title" data-testid="dialog-edit-referral-code">
+      <span className="eyebrow">Compte utilisateur</span>
+      <h2 id="referral-code-title">Personnaliser le code</h2>
+      <p><strong>{user.name}</strong> <span className="mono">{user.id}</span></p>
+      <form onSubmit={submit}>
+        <div className="cell-sub">Ce code sert aux invitations et au parrainage TEKO ; il ne crée pas de remise sur un achat.</div>
+        <label className="form-label" htmlFor="user-referral-code">Nouveau code promo / parrainage</label>
+        <input id="user-referral-code" className="field" required minLength={4} maxLength={12} autoComplete="off" autoCapitalize="characters" value={code} onChange={(event) => setCode(event.target.value.toUpperCase().replace(/\s+/g, '').replace(/[^A-Z0-9]/g, '').slice(0, 12))} placeholder="Ex. TEKO2026" data-testid="input-user-referral-code" />
+        <div className="cell-sub">4 à 12 lettres ou chiffres, sans espace. Code actuel : <span className="mono">{user.inviteCode || 'aucun'}</span></div>
+        <label className="form-label" htmlFor="user-referral-code-note">Motif de la modification</label>
+        <textarea id="user-referral-code-note" className="textarea" rows={3} required minLength={5} maxLength={500} value={note} onChange={(event) => setNote(event.target.value)} placeholder="Indiquez pourquoi ce code est modifié." data-testid="input-user-referral-code-note" />
+        <div className="confidential-note"><ShieldCheck size={15} /><span>L’ancien code ne pourra plus être utilisé pour de nouveaux parrainages. Les parrainages déjà enregistrés restent associés au compte.</span></div>
+        {error && <div className="form-error" role="alert" data-testid="status-referral-code-error">{error}</div>}
+        <div className="modal-actions">
+          <button type="button" className="btn" onClick={onClose} disabled={busy}>Annuler</button>
+          <button type="submit" className="btn btn-primary" disabled={busy || !validCode || note.trim().length < 5} data-testid="button-save-referral-code">{busy ? 'Enregistrement…' : 'Enregistrer le code'} <Check size={13} /></button>
+        </div>
+      </form>
+    </section>
+  </div>;
+}
+
+function AdminUserReferralsDialog({ user, onClose }: { user: ReferralCodeEditTarget; onClose: () => void }) {
+  const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const params = { userId: user.id, search: search.trim() || undefined, page, pageSize: 25 };
+  const referrals = useGetAdminUserReferrals(params, {
+    query: {
+      queryKey: getGetAdminUserReferralsQueryKey(params),
+      refetchOnMount: 'always',
+      refetchOnWindowFocus: true,
+    },
+  });
+  const summary = referrals.data?.summary;
+  const team = referrals.data?.team;
+  const items = team?.items ?? [];
+  const totalPages = Math.max(1, team?.totalPages ?? 1);
+  const metrics = summary ? [
+    ['Membres directs', String(summary.invitedUsers), 'Clients et vendeurs'],
+    ['Membres récompensés', String(summary.rewardedUsers), 'Première commande confirmée'],
+    ['Récompenses gagnées', `${summary.earnedRewardCoins} coins`, 'Total attribué'],
+    ['Coins disponibles', `${summary.availableCoins} coins`, 'Après conversions'],
+    ['Converti en commission', money(summary.convertedXof), 'Conversions enregistrées'],
+    ['Commission disponible', money(summary.availableXof), 'Solde actuel'],
+    ['Retraits en attente', money(summary.pendingWithdrawalXof), 'Demandes non finalisées'],
+    ['Retraits terminés', money(summary.completedWithdrawalXof), 'Montants marqués payés'],
+  ] : [];
+  const retry = () => { void referrals.refetch(); };
+
+  useEffect(() => { setPage(1); }, [search]);
+
+  return <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+    <section className="modal" style={{ width: 'min(100%, 820px)', maxHeight: '90dvh', overflow: 'auto' }} role="dialog" aria-modal="true" aria-labelledby="referral-team-title" data-testid="dialog-referral-team">
+      <span className="eyebrow">Parrainage · accès financier</span>
+      <h2 id="referral-team-title">Équipe et récompenses</h2>
+      <p>Compte sélectionné : <strong>{referrals.data?.account.name ?? user.name}</strong> · {referrals.data?.account.role ?? '—'} · code <span className="mono">{referrals.data?.account.inviteCode || user.inviteCode || 'aucun'}</span></p>
+
+      {referrals.isError && <div className="page-error" role="alert" data-testid="status-referral-team-error">{friendlyError(referrals.error)} <button className="btn btn-small" onClick={retry}>Réessayer</button></div>}
+      {referrals.isLoading && !referrals.data ? <div className="skeleton" style={{ height: 180, marginTop: 16 }} /> : null}
+      {summary && <div className="metric-grid" style={{ marginTop: 14 }} data-testid="referral-team-summary">
+        {metrics.map(([label, value, foot]) => <article className="surface metric" key={label}>
+          <span className="metric-label">{label}</span>
+          <strong className="metric-value" style={{ fontSize: 19 }}>{value}</strong>
+          <span className="metric-foot">{foot}</span>
+        </article>)}
+      </div>}
+
+      <section className="surface section-card" style={{ marginTop: 14 }}>
+        <div className="section-title">
+          <div><h2>Membres de l’équipe</h2><p>Chaque ligne indique le type de compte et la récompense déjà attribuée à ce membre.</p></div>
+          <button className="btn btn-small" onClick={retry} disabled={referrals.isFetching}><RefreshCw size={12} /> Actualiser</button>
+        </div>
+        <div className="search-field" style={{ maxWidth: 360, marginBottom: 12 }}><Search size={14} /><input className="field" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Nom, e-mail ou type de compte…" aria-label="Rechercher dans l’équipe de parrainage" data-testid="input-referral-team-search" /></div>
+        {referrals.isLoading && !referrals.data ? null : items.length === 0 ? <div className="empty-state"><p>{search ? 'Aucun membre ne correspond à la recherche.' : 'Aucun client ou vendeur n’est associé à ce code.'}</p></div> : <div className="table-wrap"><table><thead><tr><th>Membre</th><th>Type</th><th>Inscrit le</th><th>Récompense reçue</th></tr></thead><tbody>
+          {items.map((member) => <tr key={member.id} data-testid={`row-referral-member-${member.id}`}>
+            <td><div className="cell-title">{member.name}</div><div className="cell-sub">{member.email || member.id}</div>{member.orderId && <div className="cell-sub mono">Commande · {member.orderId}</div>}</td>
+            <td><span className="status-pill status-neutral">{member.role === 'Vendeur' ? 'Vendeur' : 'Client'}</span><div className="cell-sub">{member.status === 'disabled' ? 'Compte désactivé' : 'Compte actif'}</div></td>
+            <td>{date(member.createdAt)}</td>
+            <td>{member.rewardCoins > 0 ? <><span className="status-pill status-good">{member.rewardCoins} coins · {member.rewardStatus === 'available' ? 'Disponible' : titleCase(member.rewardStatus)}</span><div className="cell-sub">{date(member.rewardedAt)}</div></> : <span className="status-pill status-neutral">Aucune récompense attribuée</span>}</td>
+          </tr>)}
+        </tbody></table></div>}
+        {team && team.total > 0 && <div className="pagination"><span>{team.total} membre{team.total === 1 ? '' : 's'} · page {team.page} sur {totalPages}</span><div className="action-row"><button className="btn btn-small" onClick={() => setPage(Math.max(1, page - 1))} disabled={page <= 1 || referrals.isFetching}>Précédent</button><button className="btn btn-small" onClick={() => setPage(Math.min(totalPages, page + 1))} disabled={page >= totalPages || referrals.isFetching}>Suivant</button></div></div>}
+      </section>
+      <div className="modal-actions"><button className="btn" onClick={onClose}>Fermer</button></div>
+    </section>
+  </div>;
 }
 
 function ActionDialog({ draft, reason, setReason, reference, setReference, paymentMethod, setPaymentMethod, amount, setAmount, busy, error, onClose, onConfirm }: { draft: ActionDraft; reason: string; setReason: (value: string) => void; reference: string; setReference: (value: string) => void; paymentMethod: 'mixx' | 'moov' | 'wallet'; setPaymentMethod: (value: 'mixx' | 'moov' | 'wallet') => void; amount: string; setAmount: (value: string) => void; busy: boolean; error: string; onClose: () => void; onConfirm: (status: string, active?: boolean) => void }) {

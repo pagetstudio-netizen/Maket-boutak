@@ -333,6 +333,7 @@ export const ListAdminUsersResponse = zod.object({
   "phone": zod.string().nullish(),
   "role": zod.string(),
   "status": zod.string(),
+  "inviteCode": zod.string().nullable(),
   "kycStatus": zod.string(),
   "createdAt": zod.coerce.date(),
   "shopCount": zod.int(),
@@ -369,6 +370,106 @@ export const SetAdminUserStatusResponse = zod.object({
   "status": zod.string().nullish(),
   "paymentStatus": zod.string().nullish(),
   "reference": zod.string().nullish()
+})
+
+
+/**
+ * @summary Set a user's referral code
+ */
+export const setAdminUserReferralCodePathIdMin = 1;
+export const setAdminUserReferralCodePathIdMax = 100;
+
+
+
+export const SetAdminUserReferralCodeParams = zod.object({
+  "id": zod.coerce.string().min(setAdminUserReferralCodePathIdMin).max(setAdminUserReferralCodePathIdMax)
+})
+
+export const setAdminUserReferralCodeBodyCodeMin = 4;
+export const setAdminUserReferralCodeBodyCodeMax = 12;
+
+
+export const setAdminUserReferralCodeBodyCodeRegExp = new RegExp('^[A-Za-z0-9]+$');
+export const setAdminUserReferralCodeBodyNoteMin = 5;
+export const setAdminUserReferralCodeBodyNoteMax = 500;
+
+
+
+export const SetAdminUserReferralCodeBody = zod.object({
+  "code": zod.string().min(setAdminUserReferralCodeBodyCodeMin).max(setAdminUserReferralCodeBodyCodeMax).regex(setAdminUserReferralCodeBodyCodeRegExp),
+  "note": zod.string().min(setAdminUserReferralCodeBodyNoteMin).max(setAdminUserReferralCodeBodyNoteMax)
+})
+
+export const SetAdminUserReferralCodeResponse = zod.object({
+  "id": zod.string(),
+  "inviteCode": zod.string(),
+  "updatedAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary View a user's referral team and rewards
+ */
+export const getAdminUserReferralsQueryUserIdMin = 1;
+export const getAdminUserReferralsQueryUserIdMax = 100;
+
+
+export const getAdminUserReferralsQueryUserIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const getAdminUserReferralsQuerySearchMax = 120;
+
+export const getAdminUserReferralsQueryPageDefault = 1;
+export const getAdminUserReferralsQueryPageMin = 1;
+
+export const getAdminUserReferralsQueryPageSizeDefault = 25;
+export const getAdminUserReferralsQueryPageSizeMin = 10;
+export const getAdminUserReferralsQueryPageSizeMax = 100;
+
+
+
+export const GetAdminUserReferralsQueryParams = zod.object({
+  "userId": zod.coerce.string().min(getAdminUserReferralsQueryUserIdMin).max(getAdminUserReferralsQueryUserIdMax).regex(getAdminUserReferralsQueryUserIdRegExp),
+  "search": zod.coerce.string().max(getAdminUserReferralsQuerySearchMax).optional(),
+  "page": zod.coerce.number().int().min(getAdminUserReferralsQueryPageMin).default(getAdminUserReferralsQueryPageDefault),
+  "pageSize": zod.coerce.number().int().min(getAdminUserReferralsQueryPageSizeMin).max(getAdminUserReferralsQueryPageSizeMax).default(getAdminUserReferralsQueryPageSizeDefault)
+})
+
+export const GetAdminUserReferralsResponse = zod.object({
+  "account": zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "email": zod.string(),
+  "role": zod.string(),
+  "inviteCode": zod.string().nullable()
+}),
+  "summary": zod.object({
+  "invitedUsers": zod.int(),
+  "rewardedUsers": zod.int(),
+  "earnedRewardCoins": zod.int(),
+  "availableCoins": zod.int(),
+  "convertedXof": zod.number(),
+  "availableXof": zod.number(),
+  "pendingWithdrawalXof": zod.number(),
+  "completedWithdrawalXof": zod.number()
+}),
+  "team": zod.object({
+  "page": zod.int(),
+  "pageSize": zod.int(),
+  "total": zod.int()
+}).and(zod.object({
+  "totalPages": zod.int(),
+  "items": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "email": zod.string(),
+  "role": zod.string(),
+  "status": zod.string(),
+  "createdAt": zod.coerce.date(),
+  "rewardCoins": zod.int(),
+  "rewardStatus": zod.string().nullable(),
+  "rewardedAt": zod.coerce.date().nullable(),
+  "orderId": zod.string().nullable()
+}))
+}))
 })
 
 

@@ -2049,6 +2049,101 @@ function createAdminRouteHandler({
       }
     }
 
+    if (req.method === 'GET' && route === '/v1/admin/user-referrals') {
+      ensureAdmin(user, 'finance.read');
+      const referrerId = String(url.searchParams.get('userId') || '').trim();
+      if (!/^[A-Za-z0-9_-]{1,100}$/.test(referrerId)) {
+        throw fail(400, 'INVALID_REFERRAL_ACCOUNT', 'Choose a valid account to inspect.');
+      }
+      const options = adminListOptions(url);
+      const accountResult = await pool.query(
+        'SELECT id, full_name, email, role, invite_code FROM teko_users WHERE id = $1',
+        [referrerId],
+      );
+      if (!accountResult.rowCount) throw fail(404, 'USER_NOT_FOUND', 'Account not found.');
+
+      const search = options.search ? `%${options.search}%` : null;
+      const memberWhere = `u.referred_by = $1
+        AND ($2::text IS NULL OR concat_ws(' ', u.full_name, u.email, u.phone, u.role) ILIKE $2)`;
+      const [summaryResult, countResult, memberResult] = await Promise.all([
+        pool.query(
+          `SELECT
+             (SELECT count(*)::int FROM teko_users WHERE referred_by = $1) AS invited_users,
+             (SELECT count(*)::int FROM teko_referral_transactions
+               WHERE user_id = $1 AND type = 'reward' AND coins_delta > 0) AS rewarded_users,
+             (SELECT COALESCE(sum(coins_delta), 0)::int FROM teko_referral_transactions
+               WHERE user_id = $1 AND type = 'reward' AND coins_delta > 0) AS earned_reward_coins,
+             GREATEST(0, (SELECT COALESCE(sum(coins_delta), 0)::int FROM teko_referral_transactions
+               WHERE user_id = $1)) AS available_coins,
+             (SELECT COALESCE(sum(amount_xof), 0)::numeric FROM teko_referral_transactions
+               WHERE user_id = $1 AND type = 'conversion' AND amount_xof > 0) AS converted_xof,
+             GREATEST(0, (SELECT COALESCE(sum(amount_xof), 0)::numeric FROM teko_referral_transactions
+               WHERE user_id = $1)) AS available_xof,
+             (SELECT COALESCE(sum(-amount_xof), 0)::numeric FROM teko_referral_transactions
+               WHERE user_id = $1 AND type = 'withdrawal' AND status = 'pending' AND amount_xof < 0) AS pending_withdrawal_xof,
+             (SELECT COALESCE(sum(-amount_xof), 0)::numeric FROM teko_referral_transactions
+               WHERE user_id = $1 AND type = 'withdrawal' AND status IN ('completed', 'paid') AND amount_xof < 0) AS completed_withdrawal_xof`,
+          [referrerId],
+        ),
+        pool.query(
+          `SELECT count(*)::int AS total FROM teko_users u WHERE ${memberWhere}`,
+          [referrerId, search],
+        ),
+        pool.query(
+          `SELECT u.id, u.full_name, u.email, u.role, u.disabled_at, u.created_at,
+                  COALESCE(reward.coins_delta, 0)::int AS reward_coins,
+                  reward.status AS reward_status, reward.created_at AS rewarded_at,
+                  reward.data->>'orderId' AS order_id
+             FROM teko_users u
+             LEFT JOIN LATERAL (
+               SELECT t.coins_delta, t.status, t.created_at, t.data
+                 FROM teko_referral_transactions t
+                WHERE t.user_id = $1 AND t.type = 'reward'
+                  AND t.data->>'referredUserId' = u.id
+                ORDER BY t.created_at DESC LIMIT 1
+             ) reward ON true
+            WHERE ${memberWhere}
+            ORDER BY u.created_at DESC, u.id
+            LIMIT $3 OFFSET $4`,
+          [referrerId, search, options.pageSize, (options.page - 1) * options.pageSize],
+        ),
+      ]);
+
+      const summaryRow = summaryResult.rows[0] || {};
+      const members = memberResult.rows.map((row) => ({
+        id: row.id,
+        name: row.full_name,
+        email: row.email,
+        role: row.role,
+        status: row.disabled_at ? 'disabled' : 'active',
+        createdAt: row.created_at,
+        rewardCoins: Math.max(0, Number(row.reward_coins) || 0),
+        rewardStatus: row.reward_status || null,
+        rewardedAt: row.rewarded_at || null,
+        orderId: row.order_id || null,
+      }));
+      return sendJson(res, 200, {
+        account: {
+          id: accountResult.rows[0].id,
+          name: accountResult.rows[0].full_name,
+          email: accountResult.rows[0].email,
+          role: accountResult.rows[0].role,
+          inviteCode: accountResult.rows[0].invite_code,
+        },
+        summary: {
+          invitedUsers: Number(summaryRow.invited_users) || 0,
+          rewardedUsers: Number(summaryRow.rewarded_users) || 0,
+          earnedRewardCoins: Number(summaryRow.earned_reward_coins) || 0,
+          availableCoins: Number(summaryRow.available_coins) || 0,
+          convertedXof: Number(summaryRow.converted_xof) || 0,
+          availableXof: Number(summaryRow.available_xof) || 0,
+          pendingWithdrawalXof: Number(summaryRow.pending_withdrawal_xof) || 0,
+          completedWithdrawalXof: Number(summaryRow.completed_withdrawal_xof) || 0,
+        },
+        team: pagedResponse(members, countResult.rows[0]?.total, options),
+      });
+    }
+
     if (req.method === 'GET' && route === '/v1/admin/users') {
       ensureAdmin(user, 'users.read');
       const options = adminListOptions(url);
@@ -2066,7 +2161,7 @@ function createAdminRouteHandler({
       if (options.status === 'disabled') where += ' AND u.disabled_at IS NOT NULL';
       const count = await pool.query(`SELECT count(*)::int AS total FROM teko_users u ${where}`, params);
       const rows = await pool.query(
-        `SELECT u.id, u.full_name, u.email, u.phone, u.role, u.disabled_at, u.created_at,
+      `SELECT u.id, u.full_name, u.email, u.phone, u.role, u.invite_code, u.disabled_at, u.created_at,
                 COALESCE((SELECT k.status FROM teko_seller_kyc_submissions k WHERE k.owner_id = u.id ORDER BY k.created_at DESC LIMIT 1),
                          u.profile->>'kycStatus', 'unverified') AS kyc_status,
                 (SELECT count(*)::int FROM teko_shops s WHERE s.owner_id = u.id) AS shop_count,
@@ -2077,7 +2172,7 @@ function createAdminRouteHandler({
       );
       const items = rows.rows.map((row) => ({
         id: row.id, name: row.full_name, email: row.email, phone: row.phone,
-        role: row.role, status: row.disabled_at ? 'disabled' : 'active',
+        role: row.role, status: row.disabled_at ? 'disabled' : 'active', inviteCode: row.invite_code,
         kycStatus: row.kyc_status || 'unverified', createdAt: row.created_at,
         shopCount: Number(row.shop_count) || 0, orderCount: Number(row.order_count) || 0,
       }));
@@ -2108,6 +2203,60 @@ function createAdminRouteHandler({
         return sendJson(res, 200, { id: userStatusMatch[1], status, updatedAt: new Date().toISOString() });
       } catch (error) {
         await client.query('ROLLBACK').catch(() => {});
+        throw error;
+      } finally {
+        client.release();
+      }
+    }
+
+    const userReferralCodeMatch = route.match(/^\/v1\/admin\/users\/([A-Za-z0-9_-]{1,100})\/referral-code$/);
+    if (req.method === 'PATCH' && userReferralCodeMatch) {
+      ensureAdmin(user, 'users.manage');
+      const body = await readJson(req);
+      const code = String(body.code || '').trim().toUpperCase().replace(/\s+/g, '');
+      const note = String(body.note || '').trim().slice(0, 500);
+      if (!/^[A-Z0-9]{4,12}$/.test(code)) {
+        throw fail(400, 'INVALID_REFERRAL_CODE', 'Referral codes must contain 4 to 12 letters or numbers.');
+      }
+      if (note.length < 5) {
+        throw fail(400, 'INVALID_REFERRAL_CODE_NOTE', 'Provide a reason of at least five characters.');
+      }
+
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const current = await client.query(
+          'SELECT id, role, invite_code FROM teko_users WHERE id = $1 FOR UPDATE',
+          [userReferralCodeMatch[1]],
+        );
+        if (!current.rowCount) throw fail(404, 'USER_NOT_FOUND', 'Account not found.');
+        if (current.rows[0].role === 'Admin') {
+          throw fail(403, 'ADMIN_ACCOUNT_PROTECTED', 'Administrator referral codes are managed separately.');
+        }
+
+        const result = await client.query(
+          'UPDATE teko_users SET invite_code = $2, updated_at = now() WHERE id = $1 RETURNING id, invite_code, updated_at',
+          [userReferralCodeMatch[1], code],
+        );
+        await writeAdminAudit(
+          client,
+          user.id,
+          'user_referral_code_updated',
+          'user',
+          result.rows[0].id,
+          { previousCode: current.rows[0].invite_code || null, inviteCode: result.rows[0].invite_code, note },
+        );
+        await client.query('COMMIT');
+        return sendJson(res, 200, {
+          id: result.rows[0].id,
+          inviteCode: result.rows[0].invite_code,
+          updatedAt: result.rows[0].updated_at,
+        });
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => {});
+        if (error.code === '23505') {
+          throw fail(409, 'REFERRAL_CODE_IN_USE', 'This referral code is already assigned to another account.');
+        }
         throw error;
       } finally {
         client.release();

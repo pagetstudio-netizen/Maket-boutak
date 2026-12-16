@@ -14,6 +14,8 @@ export interface AdminUser {
   phone?: string | null;
   role: string;
   status: string;
+  /** @nullable */
+  inviteCode: string | null;
   kycStatus: string;
   createdAt: Date;
   shopCount: number;

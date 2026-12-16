@@ -131,6 +131,8 @@ export interface AdminUser {
   phone?: string | null;
   role: string;
   status: string;
+  /** @nullable */
+  inviteCode: string | null;
   kycStatus: string;
   createdAt: string;
   shopCount: number;
@@ -1792,6 +1794,73 @@ export interface AdminUserStatusInput {
   note: string;
 }
 
+export interface AdminUserReferralCodeInput {
+  /**
+     * @minLength 4
+     * @maxLength 12
+     * @pattern ^[A-Za-z0-9]+$
+     */
+  code: string;
+  /**
+     * @minLength 5
+     * @maxLength 500
+     */
+  note: string;
+}
+
+export interface AdminUserReferralCodeResponse {
+  id: string;
+  inviteCode: string;
+  updatedAt: string;
+}
+
+export interface AdminReferralAccount {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  /** @nullable */
+  inviteCode: string | null;
+}
+
+export interface AdminReferralSummary {
+  invitedUsers: number;
+  rewardedUsers: number;
+  earnedRewardCoins: number;
+  availableCoins: number;
+  convertedXof: number;
+  availableXof: number;
+  pendingWithdrawalXof: number;
+  completedWithdrawalXof: number;
+}
+
+export interface AdminReferralTeamMember {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  status: string;
+  createdAt: string;
+  rewardCoins: number;
+  /** @nullable */
+  rewardStatus: string | null;
+  /** @nullable */
+  rewardedAt: string | null;
+  /** @nullable */
+  orderId: string | null;
+}
+
+export type AdminReferralTeamPage = AdminPageInfo & {
+  totalPages: number;
+  items: AdminReferralTeamMember[];
+};
+
+export interface AdminUserReferralsResponse {
+  account: AdminReferralAccount;
+  summary: AdminReferralSummary;
+  team: AdminReferralTeamPage;
+}
+
 export type AdminCertificationPaymentInputPaymentMethod = typeof AdminCertificationPaymentInputPaymentMethod[keyof typeof AdminCertificationPaymentInputPaymentMethod];
 
 
@@ -2038,6 +2107,24 @@ export type ListAdminUsersParams = {
   search?: SearchParameter;
   role?: RoleParameter;
   status?: AccountStatusParameter;
+  /** @minimum 1 */
+  page?: PageParameter;
+  /**
+   * @minimum 10
+   * @maximum 100
+   */
+  pageSize?: PageSizeParameter;
+};
+
+export type GetAdminUserReferralsParams = {
+  /**
+   * @minLength 1
+   * @maxLength 100
+   * @pattern ^[A-Za-z0-9_-]+$
+   */
+  userId: string;
+  /** @maxLength 120 */
+  search?: SearchParameter;
   /** @minimum 1 */
   page?: PageParameter;
   /**

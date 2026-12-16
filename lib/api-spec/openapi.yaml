@@ -263,6 +263,60 @@ paths:
         "404":
           $ref: "#/components/responses/ApiError"
 
+  /admin-proxy/users/{id}/referral-code:
+    patch:
+      operationId: setAdminUserReferralCode
+      tags: [admin]
+      summary: Set a user's referral code
+      parameters:
+        - $ref: "#/components/parameters/EntityId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminUserReferralCodeInput"
+      responses:
+        "200":
+          description: Referral code updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminUserReferralCodeResponse"
+        "400":
+          $ref: "#/components/responses/ApiError"
+        "403":
+          $ref: "#/components/responses/ApiError"
+        "404":
+          $ref: "#/components/responses/ApiError"
+        "409":
+          $ref: "#/components/responses/ApiError"
+
+  /admin-proxy/user-referrals:
+    get:
+      operationId: getAdminUserReferrals
+      tags: [admin]
+      summary: View a user's referral team and rewards
+      parameters:
+        - name: userId
+          in: query
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 100, pattern: "^[A-Za-z0-9_-]+$" }
+        - $ref: "#/components/parameters/Search"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: Referral team, reward totals, and paginated members
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminUserReferralsResponse"
+        "403":
+          $ref: "#/components/responses/ApiError"
+        "404":
+          $ref: "#/components/responses/ApiError"
+
   /admin-proxy/shops:
     get:
       operationId: listAdminShops
@@ -1548,11 +1602,12 @@ components:
         phone: { type: ["string", "null"] }
         role: { type: string }
         status: { type: string }
+        inviteCode: { type: ["string", "null"] }
         kycStatus: { type: string }
         createdAt: { type: string, format: date-time }
         shopCount: { type: integer }
         orderCount: { type: integer }
-      required: [id, name, email, role, status, kycStatus, createdAt, shopCount, orderCount]
+      required: [id, name, email, role, status, inviteCode, kycStatus, createdAt, shopCount, orderCount]
     AdminShop:
       type: object
       properties:
@@ -2740,6 +2795,72 @@ components:
           enum: [active, disabled]
         note: { type: string, minLength: 5, maxLength: 500 }
       required: [status, note]
+    AdminUserReferralCodeInput:
+      type: object
+      additionalProperties: false
+      properties:
+        code: { type: string, minLength: 4, maxLength: 12, pattern: "^[A-Za-z0-9]+$" }
+        note: { type: string, minLength: 5, maxLength: 500 }
+      required: [code, note]
+    AdminUserReferralCodeResponse:
+      type: object
+      properties:
+        id: { type: string }
+        inviteCode: { type: string }
+        updatedAt: { type: string, format: date-time }
+      required: [id, inviteCode, updatedAt]
+    AdminReferralAccount:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        email: { type: string }
+        role: { type: string }
+        inviteCode: { type: ["string", "null"] }
+      required: [id, name, email, role, inviteCode]
+    AdminReferralSummary:
+      type: object
+      properties:
+        invitedUsers: { type: integer }
+        rewardedUsers: { type: integer }
+        earnedRewardCoins: { type: integer }
+        availableCoins: { type: integer }
+        convertedXof: { type: number }
+        availableXof: { type: number }
+        pendingWithdrawalXof: { type: number }
+        completedWithdrawalXof: { type: number }
+      required: [invitedUsers, rewardedUsers, earnedRewardCoins, availableCoins, convertedXof, availableXof, pendingWithdrawalXof, completedWithdrawalXof]
+    AdminReferralTeamMember:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        email: { type: string }
+        role: { type: string }
+        status: { type: string }
+        createdAt: { type: string, format: date-time }
+        rewardCoins: { type: integer }
+        rewardStatus: { type: ["string", "null"] }
+        rewardedAt: { type: ["string", "null"], format: date-time }
+        orderId: { type: ["string", "null"] }
+      required: [id, name, email, role, status, createdAt, rewardCoins, rewardStatus, rewardedAt, orderId]
+    AdminReferralTeamPage:
+      allOf:
+        - $ref: "#/components/schemas/AdminPageInfo"
+        - type: object
+          properties:
+            totalPages: { type: integer }
+            items:
+              type: array
+              items: { $ref: "#/components/schemas/AdminReferralTeamMember" }
+          required: [items, totalPages]
+    AdminUserReferralsResponse:
+      type: object
+      properties:
+        account: { $ref: "#/components/schemas/AdminReferralAccount" }
+        summary: { $ref: "#/components/schemas/AdminReferralSummary" }
+        team: { $ref: "#/components/schemas/AdminReferralTeamPage" }
+      required: [account, summary, team]
     AdminCertificationPaymentInput:
       type: object
       additionalProperties: false

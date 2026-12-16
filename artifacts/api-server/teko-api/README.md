@@ -193,7 +193,8 @@ Payment and withdrawal review remain manual. Confirm an external payment or tran
 - `POST /v1/admin/auth/login`; `GET /v1/admin/auth/me`; `POST /v1/admin/auth/logout`
 - `GET /v1/admin/dashboard`
 - `GET /v1/admin/notifications`; `POST /v1/admin/notifications/:id/read`
-- `GET /v1/admin/users`; `POST /v1/admin/users/:id/status`
+- `GET /v1/admin/users`; `POST /v1/admin/users/:id/status`; `PATCH /v1/admin/users/:id/referral-code`
+- `GET /v1/admin/user-referrals?userId=...` — finance-authorized referral team, role, and reward totals
 - `GET /v1/admin/shops`; `POST /v1/admin/shops/:id/status`
 - `GET /v1/admin/products`; `POST /v1/admin/products/:id/status`
 - `GET /v1/admin/orders`
