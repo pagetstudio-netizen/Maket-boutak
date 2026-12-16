@@ -4,6 +4,7 @@ import test from 'node:test';
 
 const auth = readFileSync(new URL('../src/screens/AuthScreens.js', import.meta.url), 'utf8');
 const cart = readFileSync(new URL('../src/cart.js', import.meta.url), 'utf8');
+const loginErrors = readFileSync(new URL('../src/authErrorMessages.mjs', import.meta.url), 'utf8');
 const googleButton = new URL('../assets/google-sign-in-button.png', import.meta.url);
 const googleGIcon = new URL('../assets/google-g-icon.png', import.meta.url);
 
@@ -32,11 +33,21 @@ test('email is the credential for login, registration, and password reset', () =
   assert.match(cart, /const login = async \(email, pass\)/);
   assert.match(cart, /tekoApi\('\/v1\/auth\/login'/);
   assert.match(cart, /setApiSessionToken\(response\.token\)/);
+  assert.match(cart, /apiLoginSucceeded = true/);
+  assert.match(cart, /getLoginErrorMessage\(error, \{ apiLoginSucceeded \}\)/);
   assert.match(cart, /const email = String\(account\.email \|\| ''\)\.trim\(\)\.toLowerCase\(\)/);
   assert.match(cart, /tekoApi\('\/v1\/auth\/register'/);
   assert.match(cart, /const resetPass = \(email, pass\)/);
   assert.match(auth, /keyboardType="email-address"/);
   assert.match(auth, /placeholder="Adresse e-mail"/);
+});
+
+test('login errors distinguish API outages, rate limits, rejected requests, and profile loading', () => {
+  assert.match(loginErrors, /error\?\.code === 'API_TIMEOUT'/);
+  assert.match(loginErrors, /error\?\.status === 429/);
+  assert.match(loginErrors, /status >= 500/);
+  assert.match(loginErrors, /status >= 400/);
+  assert.match(loginErrors, /apiLoginSucceeded/);
 });
 
 test('login and registration show errors through toast feedback, not inline text', () => {

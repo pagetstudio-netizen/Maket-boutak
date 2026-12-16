@@ -23,6 +23,7 @@ import {
 } from './referrals.mjs';
 import { clearApiSessionToken, setApiSessionToken, tekoApi, tekoApiUpload } from './tekoApi';
 import { getDeviceRegistrationPayload } from './deviceSecurity.mjs';
+import { getLoginErrorMessage } from './authErrorMessages.mjs';
 const Ctx = createContext(null);
 const DEFAULT_PLATFORM_CONTROLS = {
   services: {
@@ -1156,12 +1157,14 @@ export function CartProvider({ children }) {
   const count = items.reduce((s, i) => s + i.q, 0);
   const login = async (email, pass) => {
     const normalizedEmail = String(email || '').trim().toLowerCase();
+    let apiLoginSucceeded = false;
     try {
       const device = await getDeviceRegistrationPayload();
       const response = await tekoApi('/v1/auth/login', {
         method: 'POST',
         body: { email: normalizedEmail, password: String(pass || ''), device },
       });
+      apiLoginSucceeded = true;
       await setApiSessionToken(response.token);
       const bootstrap = await tekoApi('/v1/bootstrap');
       hydrateFromBackend(bootstrap);
@@ -1169,12 +1172,8 @@ export function CartProvider({ children }) {
       return bootstrap.user;
     } catch (error) {
       showActionFeedback(
-        'Connexion impossible',
-        error.code === 'LOGIN_DISABLED'
-          ? error.message
-          : error.code === 'INVALID_CREDENTIALS'
-          ? 'Vérifiez votre adresse e-mail et votre mot de passe.'
-          : 'Le service de connexion est indisponible. Réessayez.',
+        apiLoginSucceeded ? 'Compte non chargé' : 'Connexion impossible',
+        getLoginErrorMessage(error, { apiLoginSucceeded }),
         'alert-circle-outline',
         'error',
       );
