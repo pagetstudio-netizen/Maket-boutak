@@ -18,6 +18,7 @@ const ADMIN_ROUTE_SUFFIXES = new Set([
   '/visual-identity',
   '/platform-controls',
   '/support-settings',
+  '/referral-settings',
   '/versions',
   '/reports',
   '/kyc',

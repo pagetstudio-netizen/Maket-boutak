@@ -194,11 +194,23 @@ async function listHomeBanners(pool, { publicOnly = false, now = new Date() } = 
   };
 }
 
+async function hasConfiguredHomeBanners(pool) {
+  const result = await pool.query(
+    `SELECT EXISTS (SELECT 1 FROM teko_home_banners) AS has_rows,
+            EXISTS (
+              SELECT 1 FROM teko_audit_events WHERE entity_type = 'home_banner'
+            ) AS has_admin_history`,
+  );
+  const row = result.rows[0] || {};
+  return row.has_rows === true || row.has_admin_history === true;
+}
+
 module.exports = {
   HOME_BANNER_ACTION_TYPES,
   INTERNAL_DESTINATIONS,
   MAX_BANNER_IMAGE_BYTES,
   bannerError,
+  hasConfiguredHomeBanners,
   homeBannerFromRow,
   listHomeBanners,
   normalizeHomeBannerInput,

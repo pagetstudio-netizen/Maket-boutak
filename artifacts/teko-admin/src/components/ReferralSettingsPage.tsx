@@ -1,0 +1,142 @@
+import { useEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { AlertTriangle, Check, Gift, RefreshCw, Save, ShieldCheck } from 'lucide-react';
+import {
+  getGetAdminReferralConfigQueryKey,
+  useGetAdminReferralConfig,
+  useUpdateAdminReferralConfig,
+} from '@workspace/api-client-react';
+import type { ReferralProgramConfigInput } from '@workspace/api-client-react';
+
+type ReferralDraft = Record<keyof ReferralProgramConfigInput, string>;
+
+function errorMessage(error: unknown) {
+  const value = error as { message?: string; data?: { message?: string; error?: string } };
+  return value?.data?.message || value?.data?.error || value?.message || 'Les paramètres du parrainage n’ont pas pu être enregistrés.';
+}
+
+const formatNumber = (value: number) => new Intl.NumberFormat('fr-FR').format(value);
+
+export default function ReferralSettingsPage({ canManage }: { canManage: boolean }) {
+  const queryClient = useQueryClient();
+  const query = useGetAdminReferralConfig({
+    query: { refetchInterval: 30_000, refetchOnWindowFocus: true },
+  });
+  const mutation = useUpdateAdminReferralConfig();
+  const [draft, setDraft] = useState<ReferralDraft | null>(null);
+  const [notice, setNotice] = useState('');
+  const [error, setError] = useState('');
+  const dirty = useRef(false);
+
+  useEffect(() => {
+    if (!query.data || dirty.current) return;
+    setDraft({
+      rewardCoins: String(query.data.config.rewardCoins),
+      conversionCoins: String(query.data.config.conversionCoins),
+      conversionXof: String(query.data.config.conversionXof),
+    });
+  }, [query.data]);
+
+  const setField = (field: keyof ReferralProgramConfigInput, value: string) => {
+    dirty.current = true;
+    setNotice('');
+    setError('');
+    setDraft((current) => current ? { ...current, [field]: value } : current);
+  };
+
+  const parsed = draft && {
+    rewardCoins: Number(draft.rewardCoins),
+    conversionCoins: Number(draft.conversionCoins),
+    conversionXof: Number(draft.conversionXof),
+  };
+  const invalid = !parsed || Object.values(parsed).some((value) => !Number.isSafeInteger(value) || value < 1)
+    || parsed.rewardCoins > 1_000_000
+    || parsed.conversionCoins > 1_000_000
+    || parsed.conversionXof > 1_000_000_000;
+
+  const save = () => {
+    if (!parsed || !canManage || invalid || mutation.isPending) return;
+    setError('');
+    setNotice('');
+    mutation.mutate(
+      { data: { config: parsed } },
+      {
+        onSuccess: (saved) => {
+          dirty.current = false;
+          setDraft({
+            rewardCoins: String(saved.config.rewardCoins),
+            conversionCoins: String(saved.config.conversionCoins),
+            conversionXof: String(saved.config.conversionXof),
+          });
+          setNotice('Les montants sont enregistrés et seront appliqués aux prochaines opérations.');
+          queryClient.setQueryData(getGetAdminReferralConfigQueryKey(), saved);
+          void queryClient.invalidateQueries({ queryKey: getGetAdminReferralConfigQueryKey() });
+        },
+        onError: (saveError) => setError(errorMessage(saveError)),
+      },
+    );
+  };
+
+  if (query.isLoading && !query.data) {
+    return <div className="surface section-card" role="status">Chargement des paramètres de parrainage…</div>;
+  }
+  if (query.isError && !query.data) {
+    return <div className="surface section-card support-settings-state" role="alert">
+      <AlertTriangle size={18} />
+      <span>Les paramètres ne sont pas accessibles. Vérifiez la connexion à l’API TEKO.</span>
+      <button className="btn btn-small" onClick={() => void query.refetch()}><RefreshCw size={12} /> Réessayer</button>
+    </div>;
+  }
+  if (!draft || !parsed) return null;
+
+  return (
+    <div className="support-settings-page" data-testid="referral-settings-page">
+      <section className="surface support-settings-summary">
+        <div className="support-settings-summary-icon"><Gift size={19} /></div>
+        <div>
+          <strong>Récompenses et conversion des Teko coins</strong>
+          <p>Ces paramètres sont lus par l’API et l’application. Leur modification ne nécessite pas de nouvelle version mobile.</p>
+        </div>
+        <span className="status-pill status-good">Synchronisé par l’API</span>
+      </section>
+
+      <section className="surface section-card">
+        <div className="section-title">
+          <div><h2>Montants du programme</h2><p>Les changements s’appliquent uniquement aux nouvelles récompenses et conversions. L’historique déjà enregistré reste inchangé.</p></div>
+          {query.data?.config.configurationVersion && <span className="status-pill status-neutral">Version {query.data.config.configurationVersion}</span>}
+        </div>
+
+        <div className="form-grid support-contact-fields">
+          <label className="form-label" htmlFor="referral-reward-coins">Prime versée au parrain
+            <span className="support-input-wrap"><Gift size={14} /><input id="referral-reward-coins" className="field" type="number" min={1} max={1_000_000} step={1} value={draft.rewardCoins} disabled={!canManage || mutation.isPending} onChange={(event) => setField('rewardCoins', event.target.value)} data-testid="input-referral-reward-coins" /></span>
+            <small>Nombre de Teko coins crédités après la première commande éligible de la personne invitée.</small>
+          </label>
+          <label className="form-label" htmlFor="referral-conversion-coins">Coins nécessaires à une conversion
+            <span className="support-input-wrap"><Gift size={14} /><input id="referral-conversion-coins" className="field" type="number" min={1} max={1_000_000} step={1} value={draft.conversionCoins} disabled={!canManage || mutation.isPending} onChange={(event) => setField('conversionCoins', event.target.value)} data-testid="input-referral-conversion-coins" /></span>
+          </label>
+          <label className="form-label" htmlFor="referral-conversion-xof">Montant reçu à la conversion
+            <span className="support-input-wrap"><span aria-hidden="true">F</span><input id="referral-conversion-xof" className="field" type="number" min={1} max={1_000_000_000} step={1} value={draft.conversionXof} disabled={!canManage || mutation.isPending} onChange={(event) => setField('conversionXof', event.target.value)} data-testid="input-referral-conversion-xof" /></span>
+            <small>Montant en FCFA crédité au wallet de parrainage à chaque conversion.</small>
+          </label>
+        </div>
+
+        <div className="setup-checks" aria-live="polite">
+          <span className="setup-check setup-check-ready"><span>✓</span>Prime actuelle : {formatNumber(parsed.rewardCoins)} coins</span>
+          <span className="setup-check setup-check-ready"><span>✓</span>{formatNumber(parsed.conversionCoins)} coins = {formatNumber(parsed.conversionXof)} FCFA</span>
+        </div>
+        {invalid && <div className="support-settings-error" role="alert">Saisissez des nombres entiers positifs dans les limites indiquées.</div>}
+        {notice && <div className="support-settings-success" role="status"><Check size={15} />{notice}</div>}
+        {error && <div className="support-settings-error" role="alert">{error}</div>}
+        {!canManage && <div className="support-settings-warning" role="note"><ShieldCheck size={15} />Votre rôle ne permet pas de modifier ces montants.</div>}
+        <footer className="support-settings-footer">
+          <div className="support-settings-audit"><ShieldCheck size={14} /><span>Chaque modification est inscrite au journal d’audit.</span>
+            {query.data?.updatedAt && <small>Dernière modification : {new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(query.data.updatedAt))}{query.data.updatedByName ? ` · ${query.data.updatedByName}` : ''}</small>}
+          </div>
+          <button type="button" className="btn btn-primary" onClick={save} disabled={!canManage || !dirty.current || invalid || mutation.isPending} data-testid="button-save-referral-config">
+            <Save size={14} />{mutation.isPending ? 'Enregistrement…' : 'Enregistrer les montants'}
+          </button>
+        </footer>
+      </section>
+    </div>
+  );
+}

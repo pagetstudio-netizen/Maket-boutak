@@ -1,4 +1,4 @@
--- TEKO API schema v16. Additive only; existing records and internal IDs are preserved.
+-- TEKO API schema v17. Additive only; existing records and internal IDs are preserved.
 
 CREATE TABLE IF NOT EXISTS teko_schema_migrations (
   version integer PRIMARY KEY,
@@ -722,7 +722,7 @@ ON CONFLICT (setting_key) DO NOTHING;
 INSERT INTO teko_runtime_settings (setting_key, setting_value)
 VALUES (
   'payment_config',
-  '{"configurationVersion":1,"protectionFeePercent":3,"sellerWithdrawalFeePercent":4,"sellerCollectionFeePercent":0,"countries":[{"code":"TG","name":"Togo","currency":"XOF","status":"active","cashOnDeliveryEnabled":true,"operators":[{"id":"mixx","name":"Mixx by Yas","detail":"Mobile Money","status":"active","acceptsPayment":true,"acceptsWithdrawal":true,"minPaymentXof":null,"maxPaymentXof":null,"minWithdrawalXof":500,"maxWithdrawalXof":1000000},{"id":"moov","name":"Moov Money","detail":"Flooz","status":"active","acceptsPayment":true,"acceptsWithdrawal":true,"minPaymentXof":null,"maxPaymentXof":null,"minWithdrawalXof":500,"maxWithdrawalXof":1000000}]}]}'::jsonb
+  '{"configurationVersion":1,"protectionFeePercent":3,"sellerWithdrawalFeePercent":4,"sellerCollectionFeePercent":0,"countries":[{"code":"TG","name":"Togo","currency":"XOF","status":"active","cashOnDeliveryEnabled":true,"operators":[{"id":"mixx","name":"Mixx by Yas","detail":"Mobile Money","status":"active","acceptsPayment":true,"acceptsWithdrawal":true,"minPaymentXof":null,"maxPaymentXof":1000000,"minWithdrawalXof":500,"maxWithdrawalXof":1000000},{"id":"moov","name":"Moov Money","detail":"Flooz","status":"active","acceptsPayment":true,"acceptsWithdrawal":true,"minPaymentXof":null,"maxPaymentXof":1000000,"minWithdrawalXof":500,"maxWithdrawalXof":1000000}]}]}'::jsonb
 )
 ON CONFLICT (setting_key) DO NOTHING;
 
@@ -1059,3 +1059,79 @@ ALTER TABLE teko_home_banner_daily_stats ENABLE ROW LEVEL SECURITY;
 ALTER TABLE teko_home_banner_event_keys ENABLE ROW LEVEL SECURITY;
 ALTER TABLE teko_app_icon_catalog ENABLE ROW LEVEL SECURITY;
 ALTER TABLE teko_app_visual_identity_history ENABLE ROW LEVEL SECURITY;
+
+-- Migration 17: establish the requested default payment cap once, while leaving
+-- every configured minimum and withdrawal limit under administrator control.
+DO $payment_limit_defaults$
+DECLARE
+  payment_config jsonb;
+  updated_countries jsonb;
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM teko_schema_migrations WHERE version = 17) THEN
+    SELECT setting_value INTO payment_config
+      FROM teko_runtime_settings
+     WHERE setting_key = 'payment_config';
+
+    IF payment_config IS NOT NULL AND EXISTS (
+      SELECT 1
+        FROM jsonb_array_elements(COALESCE(payment_config->'countries', '[]'::jsonb)) AS country(value)
+        CROSS JOIN LATERAL jsonb_array_elements(COALESCE(country.value->'operators', '[]'::jsonb)) AS op(value)
+       WHERE op.value->>'acceptsPayment' = 'true'
+         AND country.value->>'currency' = 'XOF'
+         AND (op.value->'maxPaymentXof' IS NULL OR op.value->'maxPaymentXof' = 'null'::jsonb)
+    ) THEN
+      SELECT jsonb_agg(
+        CASE
+          WHEN jsonb_typeof(country.value->'operators') = 'array'
+            AND country.value->>'currency' = 'XOF'
+            AND EXISTS (
+              SELECT 1
+                FROM jsonb_array_elements(COALESCE(country.value->'operators', '[]'::jsonb)) AS op(value)
+               WHERE op.value->>'acceptsPayment' = 'true'
+                 AND country.value->>'currency' = 'XOF'
+                 AND (op.value->'maxPaymentXof' IS NULL OR op.value->'maxPaymentXof' = 'null'::jsonb)
+            )
+          THEN jsonb_set(
+            country.value,
+            '{operators}',
+            (
+              SELECT jsonb_agg(
+                CASE
+                  WHEN op.value->>'acceptsPayment' = 'true'
+                    AND country.value->>'currency' = 'XOF'
+                    AND (op.value->'maxPaymentXof' IS NULL OR op.value->'maxPaymentXof' = 'null'::jsonb)
+                  THEN jsonb_set(op.value, '{maxPaymentXof}', '1000000'::jsonb, true)
+                  ELSE op.value
+                END
+                ORDER BY op.ordinality
+              )
+                FROM jsonb_array_elements(COALESCE(country.value->'operators', '[]'::jsonb))
+                     WITH ORDINALITY AS op(value, ordinality)
+            ),
+            true
+          )
+          ELSE country.value
+        END
+        ORDER BY country.ordinality
+      )
+        INTO updated_countries
+        FROM jsonb_array_elements(COALESCE(payment_config->'countries', '[]'::jsonb))
+             WITH ORDINALITY AS country(value, ordinality);
+
+      UPDATE teko_runtime_settings
+         SET setting_value = jsonb_set(
+               payment_config,
+               '{countries}',
+               COALESCE(updated_countries, '[]'::jsonb),
+               true
+             ) || jsonb_build_object(
+               'configurationVersion',
+               GREATEST(1, COALESCE((payment_config->>'configurationVersion')::integer, 1)) + 1
+             ),
+             updated_at = now(),
+             updated_by_name = 'Configuration initiale TEKO'
+       WHERE setting_key = 'payment_config';
+    END IF;
+  END IF;
+END
+$payment_limit_defaults$;

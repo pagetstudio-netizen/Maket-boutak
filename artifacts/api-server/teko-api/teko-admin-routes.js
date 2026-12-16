@@ -35,6 +35,11 @@ const {
   normalizeSupportContact,
   readSupportContact,
 } = require('./teko-support-contact');
+const {
+  DEFAULT_REFERRAL_CONFIG,
+  normalizeReferralConfig,
+  readReferralConfig,
+} = require('./teko-referral-config');
 
 const NATIVE_SHARE_DOMAIN = 'share.myteko.me';
 
@@ -258,6 +263,67 @@ function createAdminRouteHandler({
       return sendJson(res, 200, saved);
     }
 
+    if (req.method === 'GET' && route === '/v1/admin/referral-config') {
+      ensureAdmin(user, 'admins.manage');
+      return sendJson(res, 200, await readReferralConfig(pool));
+    }
+
+    if (req.method === 'PUT' && route === '/v1/admin/referral-config') {
+      ensureAdmin(user, 'admins.manage');
+      const body = await readJson(req);
+      const client = await pool.connect();
+      let saved;
+      try {
+        await client.query('BEGIN');
+        await client.query(
+          `INSERT INTO teko_runtime_settings (setting_key, setting_value)
+           VALUES ('referral_program', $1::jsonb)
+           ON CONFLICT (setting_key) DO NOTHING`,
+          [JSON.stringify(DEFAULT_REFERRAL_CONFIG)],
+        );
+        const previous = await readReferralConfig(client, { forUpdate: true });
+        const config = normalizeReferralConfig(body.config || body, {
+          nextVersion: previous.config.configurationVersion + 1,
+        });
+        const result = await client.query(
+          `INSERT INTO teko_runtime_settings
+             (setting_key, setting_value, updated_at, updated_by_user_id, updated_by_name)
+           VALUES ('referral_program', $1::jsonb, now(), $2, $3)
+           ON CONFLICT (setting_key)
+           DO UPDATE SET setting_value = EXCLUDED.setting_value,
+                         updated_at = now(),
+                         updated_by_user_id = EXCLUDED.updated_by_user_id,
+                         updated_by_name = EXCLUDED.updated_by_name
+           RETURNING setting_value, updated_at, updated_by_name`,
+          [JSON.stringify(config), user.id, user.full_name],
+        );
+        saved = {
+          config: normalizeReferralConfig(result.rows[0].setting_value),
+          updatedAt: result.rows[0].updated_at,
+          updatedByName: result.rows[0].updated_by_name,
+        };
+        await writeAdminAudit(
+          client,
+          user.id,
+          'admin.referral_config_updated',
+          'referral_program',
+          'referral_program',
+          {
+            configurationVersion: config.configurationVersion,
+            changedFields: ['rewardCoins', 'conversionCoins', 'conversionXof']
+              .filter((key) => config[key] !== previous.config[key]),
+          },
+        );
+        await client.query('COMMIT');
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw error;
+      } finally {
+        client.release();
+      }
+      return sendJson(res, 200, saved);
+    }
+
     if (req.method === 'GET' && route === '/v1/admin/platform-controls') {
       ensureAdmin(user, 'admins.manage');
       return sendJson(res, 200, await readPlatformControls(pool));
@@ -467,16 +533,6 @@ function createAdminRouteHandler({
       try {
         await client.query('BEGIN');
         await client.query("SELECT pg_advisory_xact_lock(hashtext('teko-home-banners-official-v1')::bigint)");
-        const priorImport = await client.query(
-          `SELECT 1 FROM teko_audit_events
-            WHERE event_type = 'admin.home_banners_official_imported'
-              AND entity_type = 'home_banner'
-              AND entity_id = 'teko-official-banners-v1'
-            LIMIT 1`,
-        );
-        if (priorImport.rowCount) {
-          throw fail(409, 'OFFICIAL_BANNERS_ALREADY_IMPORTED', 'The original TEKO banners have already been imported once.');
-        }
         const existing = await client.query('SELECT count(*)::int AS count FROM teko_home_banners');
         if (Number(existing.rows[0]?.count || 0) > 0) {
           throw fail(409, 'BANNERS_ALREADY_CONFIGURED', 'The carousel already has banners. Edit or reorder the existing items instead.');

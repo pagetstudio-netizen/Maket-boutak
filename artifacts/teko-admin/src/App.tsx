@@ -5,13 +5,14 @@ import {
   Activity, AlertCircle, ArrowRight, BadgeCheck, BarChart3, Bell, Check,
   CreditCard, Download, FileSearch, Fingerprint, LayoutDashboard, LockKeyhole, LogOut,
   Menu, PanelTop, Power, RefreshCw, Search, Shield, ShieldAlert, ShieldCheck, Ban,
-  Share2, Store, ShoppingBag, Users, Wallet, X, Smartphone, Upload, Megaphone, Palette, Headset,
+  Share2, Store, ShoppingBag, Users, Wallet, X, Smartphone, Upload, Megaphone, Palette, Headset, Gift,
 } from 'lucide-react';
 import PromotionsPage from './components/PromotionsPage';
 import VisualIdentityPage from './components/VisualIdentityPage';
 import PaymentSettingsPage from './components/PaymentSettingsPage';
 import PlatformControlsPage from './components/PlatformControlsPage';
 import SupportContactSettingsPage from './components/SupportContactSettingsPage';
+import ReferralSettingsPage from './components/ReferralSettingsPage';
 import {
   useAdminLogin, useGetAdminSession, useAdminLogout, useGetAdminDashboard,
   useListAdminUsers, useSetAdminUserStatus, useSetAdminUserReferralCode, useListAdminShops, useSetAdminShopStatus,
@@ -82,6 +83,7 @@ const navItems: NavItem[] = [
   { title: 'Identité visuelle', href: '/visual-identity', icon: Palette, group: 'Configuration' },
   { title: 'Contrôle de la plateforme', href: '/platform-controls', icon: Power, group: 'Configuration' },
   { title: 'Service client', href: '/support-settings', icon: Headset, group: 'Configuration' },
+  { title: 'Parrainage et récompenses', href: '/referral-settings', icon: Gift, group: 'Configuration' },
   { title: 'Signalements', href: '/reports', icon: AlertCircle, group: 'Confiance & conformité' },
   { title: 'Vérifications KYC', href: '/kyc', icon: Fingerprint, group: 'Confiance & conformité' },
   { title: 'Certifications', href: '/certifications', icon: BadgeCheck, group: 'Confiance & conformité' },
@@ -107,6 +109,7 @@ const pageReadPermission: Record<string, string> = {
   '/visual-identity': 'admins.manage',
   '/platform-controls': 'admins.manage',
   '/support-settings': 'admins.manage',
+  '/referral-settings': 'admins.manage',
   '/payments': 'finance.read',
 };
 const pageManagePermission: Record<string, string> = {
@@ -120,6 +123,7 @@ const pageManagePermission: Record<string, string> = {
   '/visual-identity': 'admins.manage',
   '/platform-controls': 'admins.manage',
   '/support-settings': 'admins.manage',
+  '/referral-settings': 'admins.manage',
   '/payments': 'finance.manage',
 };
 const hasPermission = (role: string, permission: string) => rolePermissions[role]?.includes('*') || rolePermissions[role]?.includes(permission) || false;
@@ -139,6 +143,7 @@ const pageMeta: Record<string, { title: string; subtitle: string; kicker: string
   '/visual-identity': { title: 'Identité visuelle', subtitle: 'Contrôler les icônes natives et les éléments visuels distribués à distance.', kicker: 'Configuration de la marque TEKO' },
   '/platform-controls': { title: 'Contrôle de la plateforme', subtitle: 'Suspendre temporairement une fonction et communiquer le motif aux utilisateurs.', kicker: 'Disponibilité des services TEKO' },
   '/support-settings': { title: 'Service client', subtitle: 'Modifier les coordonnées publiques et les moyens de contact proposés aux clients.', kicker: 'Assistance TEKO' },
+  '/referral-settings': { title: 'Parrainage et récompenses', subtitle: 'Modifier la prime en Teko coins et le montant des conversions en FCFA.', kicker: 'Programme de parrainage TEKO' },
   '/payments': { title: 'Pays, opérateurs et frais', subtitle: 'Configurer les moyens déclarés, leurs limites et les frais de la marketplace.', kicker: 'Configuration des paiements' },
   '/promotions': { title: 'Gestion des bannières et promotions', subtitle: 'Gérer les visuels, les destinations et l’ordre du carrousel d’accueil mobile.', kicker: 'Carrousel de l’accueil' },
   '/refunds': { title: 'Remboursements', subtitle: 'Traiter les demandes après vérification effective de l’opération.', kicker: 'Revue financière manuelle' },
@@ -491,7 +496,7 @@ function Console() {
           {location === '/users' && referralCodeResult && <div className="form-success" role="status" style={{ marginBottom: 14 }}>{referralCodeResult}</div>}
           {location === '/finance' && finance.data && <FinanceTotals totals={finance.data.totals} />}
            {location === '/admins' && <CreateAdminAccountForm />}
-             {location === '/payments' ? <PaymentSettingsPage canManage={canManagePage(adminRole, '/payments')} /> : location === '/promotions' ? <PromotionsPage canManage={canManagePage(adminRole, '/promotions')} /> : location === '/visual-identity' ? <VisualIdentityPage /> : location === '/platform-controls' ? <PlatformControlsPage canManage={canManagePage(adminRole, '/platform-controls')} /> : location === '/support-settings' ? <SupportContactSettingsPage canManage={canManagePage(adminRole, '/support-settings')} /> : location === '/versions' ? <AppUpdatesSettingsPage /> : location === '/sharing' ? <ShareSettingsPage /> : location === '/security' ? <SecurityCenter search={pageSearch} page={page} setPage={setPage} canManage={canManagePage(adminRole, '/security')} /> : <>
+              {location === '/payments' ? <PaymentSettingsPage canManage={canManagePage(adminRole, '/payments')} /> : location === '/promotions' ? <PromotionsPage canManage={canManagePage(adminRole, '/promotions')} /> : location === '/visual-identity' ? <VisualIdentityPage /> : location === '/platform-controls' ? <PlatformControlsPage canManage={canManagePage(adminRole, '/platform-controls')} /> : location === '/support-settings' ? <SupportContactSettingsPage canManage={canManagePage(adminRole, '/support-settings')} /> : location === '/referral-settings' ? <ReferralSettingsPage canManage={canManagePage(adminRole, '/referral-settings')} /> : location === '/versions' ? <AppUpdatesSettingsPage /> : location === '/sharing' ? <ShareSettingsPage /> : location === '/security' ? <SecurityCenter search={pageSearch} page={page} setPage={setPage} canManage={canManagePage(adminRole, '/security')} /> : <>
            <div className="toolbar">
              <div className="search-field"><Search size={14} /><input className="field" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={location === '/kyc' ? 'Nom, e-mail ou téléphone' : 'Rechercher dans les résultats…'} aria-label="Rechercher" data-testid={`input-search-${location.slice(1)}`} /></div>
              {statusFilters[location] && <select className="select" aria-label="Filtrer par statut" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option value="all">Tous les statuts</option>{statusFilters[location].map((option) => <option value={option.value} key={option.value}>{option.label}</option>)}</select>}

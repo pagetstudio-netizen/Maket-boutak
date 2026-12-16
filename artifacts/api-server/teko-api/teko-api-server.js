@@ -38,6 +38,7 @@ const {
   recordShareMetric,
 } = require('./teko-share');
 const { publicSupportContact, readSupportContact } = require('./teko-support-contact');
+const { publicReferralConfig, readReferralConfig } = require('./teko-referral-config');
 const {
   documentNumberFingerprint,
   parseKycFiles,
@@ -58,7 +59,7 @@ const {
   uploadProductImage,
   validateProductMediaIds,
 } = require('./teko-media');
-const { listHomeBanners } = require('./teko-home-banners');
+const { hasConfiguredHomeBanners, listHomeBanners } = require('./teko-home-banners');
 const {
   publicPlatformControls,
   readPlatformControls,
@@ -97,8 +98,14 @@ const {
   handleTelegramWebhook,
   hasTelegramDeliveryConfig,
   enqueueTelegramMessage,
+  sendDirectSecurityAlert,
   TELEGRAM_WEBHOOK_PATH,
 } = require('./teko-telegram');
+const {
+  clientErrorDedupeKey,
+  normalizeClientErrorReport,
+  sanitizeDiagnosticText,
+} = require('./teko-diagnostics');
 
 const PORT = Number(process.env.PORT || process.env.TEKO_API_PORT || process.env.TRACKING_API_PORT || 3000);
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -108,6 +115,7 @@ const MAX_KYC_BODY_BYTES = 14 * 1024 * 1024;
 const ORDER_STATUSES = ['Commande reçue', 'En préparation', 'En livraison', 'Livrée'];
 const scryptAsync = promisify(scrypt);
 const authAttempts = new Map();
+const clientErrorAttempts = new Map();
 const pool = createDatabasePool();
 let cachedAdminPanelHtml;
 const ADMIN_ROLE_PERMISSIONS = {
@@ -366,6 +374,29 @@ async function rateLimitAuth(req) {
       data: { attemptWindowMinutes: 15, threshold: 20 },
     });
     throw fail(429, 'TOO_MANY_ATTEMPTS', 'Too many authentication attempts. Try again later.');
+  }
+}
+
+function rateLimitClientErrorReport(req) {
+  const now = Date.now();
+  const context = getClientContext(req);
+  const installationId = String(req.headers['x-teko-installation-id'] || '')
+    .replace(/[^A-Za-z0-9_-]/g, '')
+    .slice(0, 120);
+  const key = `${context.ipAddress || 'unknown'}:${installationId || 'web'}`;
+  const attempts = (clientErrorAttempts.get(key) || []).filter((timestamp) => now - timestamp < 5 * 60_000);
+  attempts.push(now);
+  clientErrorAttempts.set(key, attempts);
+  if (clientErrorAttempts.size > 5000) {
+    for (const [savedKey, savedAttempts] of clientErrorAttempts) {
+      if (!savedAttempts.some((timestamp) => now - timestamp < 5 * 60_000)) clientErrorAttempts.delete(savedKey);
+    }
+    while (clientErrorAttempts.size > 5000) {
+      clientErrorAttempts.delete(clientErrorAttempts.keys().next().value);
+    }
+  }
+  if (attempts.length > 25) {
+    throw fail(429, 'ERROR_REPORT_RATE_LIMITED', 'Error reporting is temporarily rate limited.');
   }
 }
 
@@ -862,7 +893,8 @@ async function handleRequest(req, res) {
 
   if (req.method === 'GET' && route === '/v1/home-banners') {
     const result = await listHomeBanners(pool, { publicOnly: true });
-    return sendJson(res, 200, { items: result.items });
+    const hasConfiguredBanners = await hasConfiguredHomeBanners(pool);
+    return sendJson(res, 200, { items: result.items, hasConfiguredBanners });
   }
 
   const homeBannerEventMatch = route.match(/^\/v1\/home-banners\/(banner-[A-Za-z0-9-]{16,100})\/events$/);
@@ -923,6 +955,37 @@ async function handleRequest(req, res) {
 
   if (req.method === 'GET' && route === '/v1/platform-controls') {
     return sendJson(res, 200, publicPlatformControls(await readPlatformControls(pool)));
+  }
+
+  if (req.method === 'POST' && route === '/v1/client-errors') {
+    rateLimitClientErrorReport(req);
+    const report = normalizeClientErrorReport(await readJson(req, 12_000));
+    const data = {
+      ...report,
+      incidentId: `client-${randomUUID()}`,
+    };
+    try {
+      await recordSecurityEvent(pool, req, {
+        eventType: 'system.client_error',
+        severity: report.status >= 500 || report.status === 0 ? 'high' : 'medium',
+        data,
+        dedupeKey: clientErrorDedupeKey(report),
+      });
+    } catch (error) {
+      await sendDirectSecurityAlert({
+        eventType: 'system.client_error',
+        severity: 'high',
+        data: {
+          ...data,
+          technicalMessage: [
+            report.technicalMessage,
+            `Enregistrement de l’alerte impossible : ${sanitizeDiagnosticText(error.message, 400)}`,
+          ].filter(Boolean).join('\n'),
+        },
+        context: getClientContext(req),
+      }).catch(() => {});
+    }
+    return sendJson(res, 202, { ok: true });
   }
 
   const publicShareShopMatch = route.match(/^\/v1\/share\/shops\/([A-Za-z0-9_-]{1,100})$/);
@@ -1038,7 +1101,7 @@ async function handleRequest(req, res) {
       await recordSecurityEvent(pool, req, {
         eventType: 'user.login.failed',
         severity: 'medium',
-        data: { attemptedEmail: email },
+        data: { attemptedEmail: email, errorCode: 'INVALID_CREDENTIALS', status: 401 },
       });
       throw fail(401, 'INVALID_CREDENTIALS', 'Email or password is incorrect.');
     }
@@ -1205,7 +1268,7 @@ async function handleRequest(req, res) {
     const shopId = String(url.searchParams.get('shopId') || '').trim();
     if (!shopId) throw fail(400, 'SHOP_REQUIRED', 'Choose a shop before uploading product photos.');
     const shop = await pool.query(
-      'SELECT id FROM teko_shops WHERE id = $1 AND owner_id = $2 LIMIT 1',
+      "SELECT id FROM teko_shops WHERE id = $1 AND owner_id = $2 AND status <> 'deleted' LIMIT 1",
       [shopId, user.id],
     );
     if (!shop.rowCount) throw fail(404, 'SHOP_NOT_FOUND', 'Shop not found.');
@@ -1322,8 +1385,14 @@ async function handleRequest(req, res) {
     ensureAuth(user);
     const [settings, shops, products, orders, favorites, follows, notifications, cart, reports, referrals, codes, ads, withdrawalAccounts, withdrawals] = await Promise.all([
       pool.query('SELECT settings FROM teko_user_settings WHERE user_id = $1', [user.id]),
-      pool.query('SELECT * FROM teko_shops WHERE owner_id = $1 ORDER BY updated_at DESC', [user.id]),
-      pool.query('SELECT * FROM teko_products WHERE owner_id = $1 ORDER BY updated_at DESC', [user.id]),
+      pool.query("SELECT * FROM teko_shops WHERE owner_id = $1 AND status <> 'deleted' ORDER BY updated_at DESC", [user.id]),
+      pool.query(
+        `SELECT p.* FROM teko_products p
+          JOIN teko_shops s ON s.id = p.shop_id
+         WHERE p.owner_id = $1 AND s.status <> 'deleted'
+         ORDER BY p.updated_at DESC`,
+        [user.id],
+      ),
       listOrders(user),
       pool.query('SELECT product_id FROM teko_favorites WHERE user_id = $1 ORDER BY created_at DESC', [user.id]),
       pool.query('SELECT shop_id FROM teko_shop_follows WHERE user_id = $1 ORDER BY created_at DESC', [user.id]),
@@ -1336,9 +1405,27 @@ async function handleRequest(req, res) {
       ),
       pool.query('SELECT id, order_id, issues, details, status, created_at, updated_at FROM teko_order_reports WHERE reporter_id = $1 ORDER BY created_at DESC LIMIT 200', [user.id]),
       pool.query('SELECT id, type, coins_delta, amount_xof, status, data, created_at FROM teko_referral_transactions WHERE user_id = $1 ORDER BY created_at DESC LIMIT 500', [user.id]),
-      pool.query('SELECT id, shop_id, code, status, data, created_at, updated_at FROM teko_seller_codes WHERE owner_id = $1 ORDER BY updated_at DESC LIMIT 300', [user.id]),
-      pool.query('SELECT id, shop_id, product_id, status, starts_at, ends_at, data, created_at, updated_at FROM teko_ads WHERE owner_id = $1 ORDER BY created_at DESC LIMIT 200', [user.id]),
-      pool.query('SELECT id, shop_id, operator_id, owner_name, phone, data, created_at, updated_at FROM teko_withdrawal_accounts WHERE owner_id = $1 ORDER BY created_at DESC', [user.id]),
+      pool.query(
+        `SELECT c.id, c.shop_id, c.code, c.status, c.data, c.created_at, c.updated_at
+           FROM teko_seller_codes c JOIN teko_shops s ON s.id = c.shop_id
+          WHERE c.owner_id = $1 AND s.status <> 'deleted'
+          ORDER BY c.updated_at DESC LIMIT 300`,
+        [user.id],
+      ),
+      pool.query(
+        `SELECT a.id, a.shop_id, a.product_id, a.status, a.starts_at, a.ends_at, a.data, a.created_at, a.updated_at
+           FROM teko_ads a JOIN teko_shops s ON s.id = a.shop_id
+          WHERE a.owner_id = $1 AND s.status <> 'deleted'
+          ORDER BY a.created_at DESC LIMIT 200`,
+        [user.id],
+      ),
+      pool.query(
+        `SELECT a.id, a.shop_id, a.operator_id, a.owner_name, a.phone, a.data, a.created_at, a.updated_at
+           FROM teko_withdrawal_accounts a JOIN teko_shops s ON s.id = a.shop_id
+          WHERE a.owner_id = $1 AND s.status <> 'deleted'
+          ORDER BY a.created_at DESC`,
+        [user.id],
+      ),
       pool.query('SELECT id, shop_id, account_id, amount, fee_amount, payout_amount, status, data, created_at, updated_at FROM teko_withdrawals WHERE owner_id = $1 ORDER BY created_at DESC LIMIT 200', [user.id]),
     ]);
     return sendJson(res, 200, {
@@ -1501,7 +1588,10 @@ async function handleRequest(req, res) {
   const shopMatch = route.match(/^\/v1\/shops\/([A-Za-z0-9_-]{1,100})$/);
   if (shopCollection && req.method === 'GET') {
     ensureSeller(user);
-    const result = await pool.query('SELECT * FROM teko_shops WHERE owner_id = $1 ORDER BY updated_at DESC', [user.id]);
+    const result = await pool.query(
+      "SELECT * FROM teko_shops WHERE owner_id = $1 AND status <> 'deleted' ORDER BY updated_at DESC",
+      [user.id],
+    );
     return sendJson(res, 200, { shops: result.rows.map(asShop) });
   }
   if (shopCollection && req.method === 'POST') {
@@ -1529,6 +1619,9 @@ async function handleRequest(req, res) {
     const existing = await pool.query('SELECT * FROM teko_shops WHERE id = $1 AND owner_id = $2 LIMIT 1', [shopMatch[1], user.id]);
     if (!existing.rowCount) throw fail(404, 'SHOP_NOT_FOUND', 'Shop not found.');
     const row = existing.rows[0];
+    if (row.status === 'deleted' || row.data?.deletedAt) {
+      throw fail(410, 'SHOP_DELETED', 'This shop is no longer available.');
+    }
     const currentData = row.data || {};
     const sourcePatch = body.data && typeof body.data === 'object' ? body.data : body;
     const requestedVisibility = body.visibility ?? sourcePatch.visibility;
@@ -1567,19 +1660,96 @@ async function handleRequest(req, res) {
     );
     return sendJson(res, 200, { shop: asShop(result.rows[0]) });
   }
+  if (shopMatch && req.method === 'DELETE') {
+    ensureSeller(user);
+    const body = await readJson(req);
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const existing = await client.query(
+        'SELECT id, name, status, data FROM teko_shops WHERE id = $1 AND owner_id = $2 FOR UPDATE',
+        [shopMatch[1], user.id],
+      );
+      if (!existing.rowCount) throw fail(404, 'SHOP_NOT_FOUND', 'Shop not found.');
+      const shop = existing.rows[0];
+      if (shop.status === 'deleted' || shop.data?.deletedAt) {
+        throw fail(410, 'SHOP_DELETED', 'This shop is no longer available.');
+      }
+      const normalizeConfirmation = (value) => String(value || '').trim().normalize('NFC').toLocaleLowerCase('fr');
+      if (normalizeConfirmation(body.confirmationName) !== normalizeConfirmation(shop.name)) {
+        throw fail(400, 'SHOP_NAME_CONFIRMATION_MISMATCH', 'The confirmation name does not match this shop.');
+      }
+      const blockingOrders = await client.query(
+        `SELECT count(DISTINCT o.id)::int AS count
+           FROM teko_order_items oi
+           JOIN teko_orders o ON o.id = oi.order_id
+          WHERE oi.shop_id = $1 AND oi.seller_id = $2
+            AND (
+              o.status NOT IN ('Livrée', 'Annulée')
+              OR o.payment_status IN ('pending', 'pending_manual_review')
+              OR o.refund_status = 'manual_pending'
+              OR (o.status = 'Livrée' AND (o.payment_status <> 'paid' OR o.received_confirmed_at IS NULL))
+              OR (o.status = 'Annulée' AND o.payment_status = 'paid'
+                  AND o.refund_status IS DISTINCT FROM 'completed'
+                  AND o.refund_status IS DISTINCT FROM 'refunded')
+            )`,
+        [shop.id, user.id],
+      );
+      const blockingOrderCount = Number(blockingOrders.rows[0]?.count || 0);
+      if (blockingOrderCount > 0) {
+        throw fail(409, 'SHOP_HAS_OPEN_ORDERS', 'Resolve active orders, unpaid payments, and pending refunds before deleting this shop.');
+      }
+      const deleted = await client.query(
+        `UPDATE teko_shops
+            SET status = 'deleted',
+                visibility = 'private',
+                data = COALESCE(data, '{}'::jsonb) || jsonb_build_object('deletedAt', now()::text),
+                updated_at = now()
+          WHERE id = $1 AND owner_id = $2
+          RETURNING data->>'deletedAt' AS deleted_at`,
+        [shop.id, user.id],
+      );
+      await client.query(
+        `INSERT INTO teko_audit_events (id, actor_user_id, event_type, entity_type, entity_id, data)
+         VALUES ($1, $2, 'seller_shop_archived', 'shop', $3, $4::jsonb)`,
+        [
+          `audit-${randomUUID()}`,
+          user.id,
+          shop.id,
+          JSON.stringify({ shopName: shop.name, blockingOrderCount: 0 }),
+        ],
+      );
+      await client.query('COMMIT');
+      return sendJson(res, 200, { ok: true, shopId: shop.id, deletedAt: deleted.rows[0]?.deleted_at });
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
 
   const productCollection = route === '/v1/products';
   const productMatch = route.match(/^\/v1\/products\/([A-Za-z0-9_-]{1,100})$/);
   if (productCollection && req.method === 'GET') {
     ensureSeller(user);
-    const result = await pool.query('SELECT * FROM teko_products WHERE owner_id = $1 ORDER BY updated_at DESC', [user.id]);
+    const result = await pool.query(
+      `SELECT p.* FROM teko_products p
+        JOIN teko_shops s ON s.id = p.shop_id
+       WHERE p.owner_id = $1 AND s.status <> 'deleted'
+       ORDER BY p.updated_at DESC`,
+      [user.id],
+    );
     return sendJson(res, 200, { products: result.rows.map(asProduct) });
   }
   if (productCollection && req.method === 'POST') {
     ensureSeller(user);
     const body = await readJson(req);
     const shopId = String(body.shopId || '').trim();
-    const shop = await pool.query('SELECT id FROM teko_shops WHERE id = $1 AND owner_id = $2', [shopId, user.id]);
+    const shop = await pool.query(
+      "SELECT id FROM teko_shops WHERE id = $1 AND owner_id = $2 AND status <> 'deleted'",
+      [shopId, user.id],
+    );
     if (!shop.rowCount) throw fail(404, 'SHOP_NOT_FOUND', 'Create or select your shop first.');
     const name = String(body.name || '').trim().slice(0, 140);
     const price = Number(body.price);
@@ -1633,12 +1803,13 @@ async function handleRequest(req, res) {
         `SELECT p.*, s.status AS shop_status, s.visibility AS shop_visibility, s.data AS shop_data
            FROM teko_products p
            JOIN teko_shops s ON s.id = p.shop_id
-          WHERE p.id = $1 AND p.owner_id = $2
+           WHERE p.id = $1 AND p.owner_id = $2 AND s.status <> 'deleted'
           FOR UPDATE OF p, s`,
         [productVisibilityMatch[1], user.id],
       );
       if (!existing.rowCount) throw fail(404, 'PRODUCT_NOT_FOUND', 'Product not found.');
       const product = existing.rows[0];
+      if (product.shop_status === 'deleted') throw fail(410, 'SHOP_DELETED', 'This shop is no longer available.');
       let status = 'private';
       if (visibility === 'public') {
         if (product.shop_status !== 'published' || product.shop_visibility === 'private') {
@@ -1680,7 +1851,10 @@ async function handleRequest(req, res) {
     try {
       await client.query('BEGIN');
       const existing = await client.query(
-        'SELECT * FROM teko_products WHERE id = $1 AND owner_id = $2 FOR UPDATE',
+        `SELECT p.* FROM teko_products p
+          JOIN teko_shops s ON s.id = p.shop_id
+         WHERE p.id = $1 AND p.owner_id = $2 AND s.status <> 'deleted'
+         FOR UPDATE OF p`,
         [productMatch[1], user.id],
       );
       if (!existing.rowCount) throw fail(404, 'PRODUCT_NOT_FOUND', 'Product not found.');
@@ -1720,7 +1894,12 @@ async function handleRequest(req, res) {
     ensureSeller(user);
     const result = await pool.query(
       `UPDATE teko_products SET status = 'private', updated_at = now()
-        WHERE id = $1 AND owner_id = $2 RETURNING id`,
+        WHERE id = $1 AND owner_id = $2
+          AND EXISTS (
+            SELECT 1 FROM teko_shops s
+             WHERE s.id = teko_products.shop_id AND s.status <> 'deleted'
+          )
+        RETURNING id`,
       [productMatch[1], user.id],
     );
     if (!result.rowCount) throw fail(404, 'PRODUCT_NOT_FOUND', 'Product not found.');
@@ -1732,7 +1911,7 @@ async function handleRequest(req, res) {
     const shopId = String(url.searchParams.get('shopId') || '').trim();
     if (!shopId) throw fail(400, 'SHOP_REQUIRED', 'Choose a shop to view its reviews.');
     const shop = await pool.query(
-      'SELECT id FROM teko_shops WHERE id = $1 AND owner_id = $2 LIMIT 1',
+      "SELECT id FROM teko_shops WHERE id = $1 AND owner_id = $2 AND status <> 'deleted' LIMIT 1",
       [shopId, user.id],
     );
     if (!shop.rowCount) throw fail(404, 'SHOP_NOT_FOUND', 'Shop not found.');
@@ -2013,6 +2192,16 @@ async function handleRequest(req, res) {
       if (paymentMethod !== 'cash') {
         const paymentError = serviceUnavailableError(currentControls, 'payments');
         if (paymentError) throw paymentError;
+      }
+      const orderShopIds = [...new Set(itemRows.map((product) => String(product.shop_id)))];
+      const activeShops = await client.query(
+        `SELECT id FROM teko_shops
+          WHERE id = ANY($1::text[]) AND status = 'published' AND visibility = 'public'
+          FOR SHARE`,
+        [orderShopIds],
+      );
+      if (activeShops.rowCount !== orderShopIds.length) {
+        throw fail(409, 'PRODUCT_UNAVAILABLE', 'One or more products are no longer available.');
       }
       orderReference = await nextTekoReference(client, 'CMD');
       transactionReference = await nextTekoReference(client, 'TXN');
@@ -2376,12 +2565,23 @@ async function handleRequest(req, res) {
       const referrerId = referral.rows[0]?.referred_by;
       const referralControls = await readPlatformControls(client);
       if (referrerId && referralControls.services.referrals.enabled) {
+        const referralProgram = (await readReferralConfig(client)).config;
         const reward = await client.query(
           `INSERT INTO teko_referral_transactions (id, user_id, type, coins_delta, amount_xof, status, data)
-           VALUES ($1, $2, 'reward', 75, 0, 'available', $3::jsonb)
+           VALUES ($1, $2, 'reward', $3, 0, 'available', $4::jsonb)
            ON CONFLICT DO NOTHING
            RETURNING id`,
-          [`referral-reward-${user.id}`, referrerId, JSON.stringify({ referredUserId: user.id, referredUserName: referral.rows[0].full_name, orderId: result.rows[0].id })],
+          [
+            `referral-reward-${user.id}`,
+            referrerId,
+            referralProgram.rewardCoins,
+            JSON.stringify({
+              referredUserId: user.id,
+              referredUserName: referral.rows[0].full_name,
+              orderId: result.rows[0].id,
+              rewardCoins: referralProgram.rewardCoins,
+            }),
+          ],
         );
         if (reward.rowCount) {
           await enqueueTelegramMessage(
@@ -2390,14 +2590,19 @@ async function handleRequest(req, res) {
             [
               '[TEKO] Récompense de parrainage ajoutée',
               `Compte bénéficiaire : ${referrerId}`,
-              `Récompense : 75 coins TEKO`,
+              `Récompense : ${referralProgram.rewardCoins} coins TEKO`,
               `Commande : ${result.rows[0].order_reference || result.rows[0].id}`,
             ].join('\n'),
             `referral-reward:${reward.rows[0].id}`,
           );
           const title = 'Récompense de parrainage';
           const message = 'Votre ami a confirmé la réception de sa première commande.';
-          const data = { type: 'referral_reward', route: 'Notifications', orderId: result.rows[0].id, coins: 75 };
+          const data = {
+            type: 'referral_reward',
+            route: 'Notifications',
+            orderId: result.rows[0].id,
+            coins: referralProgram.rewardCoins,
+          };
           await client.query(
             `INSERT INTO teko_notifications (id, user_id, category, title, body, data)
              VALUES ($1, $2, 'referrals', $3, $4, $5::jsonb)`,
@@ -3034,6 +3239,10 @@ async function handleRequest(req, res) {
       transactions,
     });
   }
+  if (route === '/v1/referrals/config' && req.method === 'GET') {
+    res.setHeader('Cache-Control', 'no-store');
+    return sendJson(res, 200, publicReferralConfig(await readReferralConfig(pool)));
+  }
   if (route === '/v1/referrals/code' && req.method === 'PATCH') {
     ensureAuth(user);
     const referralError = serviceUnavailableError(await readPlatformControls(pool), 'referrals');
@@ -3059,29 +3268,41 @@ async function handleRequest(req, res) {
       await client.query('BEGIN');
       const referralError = serviceUnavailableError(await readPlatformControls(client), 'referrals');
       if (referralError) throw referralError;
+      const referralProgram = (await readReferralConfig(client)).config;
       await client.query('SELECT id FROM teko_users WHERE id = $1 FOR UPDATE', [user.id]);
       const balance = await client.query(
         `SELECT COALESCE(SUM(coins_delta), 0)::int AS coins FROM teko_referral_transactions WHERE user_id = $1`,
         [user.id],
       );
-      if (balance.rows[0].coins < 75) throw fail(409, 'INSUFFICIENT_REFERRAL_COINS', 'At least 75 Teko coins are required.');
+      if (balance.rows[0].coins < referralProgram.conversionCoins) {
+        throw fail(409, 'INSUFFICIENT_REFERRAL_COINS', `At least ${referralProgram.conversionCoins} Teko coins are required.`);
+      }
       const transaction = {
         id: `referral-conversion-${randomUUID()}`,
         type: 'conversion',
-        coinsDelta: -75,
-        xofDelta: 105,
+        coinsDelta: -referralProgram.conversionCoins,
+        xofDelta: referralProgram.conversionXof,
         status: 'available',
         createdAt: new Date().toISOString(),
       };
       await client.query(
         `INSERT INTO teko_referral_transactions (id, user_id, type, coins_delta, amount_xof, status, data)
-         VALUES ($1, $2, 'conversion', -75, 105, 'available', $3::jsonb)`,
-        [transaction.id, user.id, JSON.stringify({})],
+         VALUES ($1, $2, 'conversion', $3, $4, 'available', $5::jsonb)`,
+        [
+          transaction.id,
+          user.id,
+          transaction.coinsDelta,
+          transaction.xofDelta,
+          JSON.stringify({
+            conversionCoins: referralProgram.conversionCoins,
+            conversionXof: referralProgram.conversionXof,
+          }),
+        ],
       );
       await enqueueTelegramMessage(
         client,
         'referral.conversion',
-        `[TEKO] Conversion de parrainage\nCompte : ${user.id}\nMontant : 105 F CFA\nCoins utilisés : 75\nRéférence : ${transaction.id}`,
+        `[TEKO] Conversion de parrainage\nCompte : ${user.id}\nMontant : ${referralProgram.conversionXof.toLocaleString('fr-FR')} F CFA\nCoins utilisés : ${referralProgram.conversionCoins}\nRéférence : ${transaction.id}`,
         `referral-transaction:${transaction.id}`,
       );
       await client.query('COMMIT');
@@ -3137,9 +3358,11 @@ async function handleRequest(req, res) {
     ensureSeller(user);
     const shopId = String(url.searchParams.get('shopId') || '');
     const result = await pool.query(
-      `SELECT id, shop_id, owner_id, code, status, data, created_at, updated_at
-         FROM teko_seller_codes WHERE owner_id = $1 AND ($2 = '' OR shop_id = $2)
-        ORDER BY updated_at DESC LIMIT 300`,
+      `SELECT c.id, c.shop_id, c.owner_id, c.code, c.status, c.data, c.created_at, c.updated_at
+         FROM teko_seller_codes c
+         JOIN teko_shops s ON s.id = c.shop_id
+        WHERE c.owner_id = $1 AND s.status <> 'deleted' AND ($2 = '' OR c.shop_id = $2)
+        ORDER BY c.updated_at DESC LIMIT 300`,
       [user.id, shopId],
     );
     return sendJson(res, 200, {
@@ -3167,7 +3390,10 @@ async function handleRequest(req, res) {
     if (!/^[A-Z0-9]{3,20}$/.test(code) || !Number.isFinite(value) || value <= 0 || (type === 'percent' && value > 100)) {
       throw fail(400, 'INVALID_SELLER_CODE', 'Enter a valid code and discount value.');
     }
-    const shop = await pool.query('SELECT id FROM teko_shops WHERE id = $1 AND owner_id = $2', [shopId, user.id]);
+    const shop = await pool.query(
+      "SELECT id FROM teko_shops WHERE id = $1 AND owner_id = $2 AND status <> 'deleted'",
+      [shopId, user.id],
+    );
     if (!shop.rowCount) throw fail(404, 'SHOP_NOT_FOUND', 'Shop not found.');
     if (scope === 'products') {
       const productsInShop = await pool.query(
@@ -3269,8 +3495,10 @@ async function handleRequest(req, res) {
   if (route === '/v1/seller/ads' && req.method === 'GET') {
     ensureSeller(user);
     const result = await pool.query(
-      `SELECT id, shop_id, owner_id, product_id, status, starts_at, ends_at, data, created_at, updated_at
-         FROM teko_ads WHERE owner_id = $1 ORDER BY created_at DESC LIMIT 200`,
+      `SELECT a.id, a.shop_id, a.owner_id, a.product_id, a.status, a.starts_at, a.ends_at, a.data, a.created_at, a.updated_at
+         FROM teko_ads a JOIN teko_shops s ON s.id = a.shop_id
+        WHERE a.owner_id = $1 AND s.status <> 'deleted'
+        ORDER BY a.created_at DESC LIMIT 200`,
       [user.id],
     );
     return sendJson(res, 200, { ads: result.rows.map((row) => ({ ...(row.data || {}), id: row.id, shopId: row.shop_id, ownerId: row.owner_id, productId: row.product_id, status: row.status, startsAt: row.starts_at, endsAt: row.ends_at, createdAt: row.created_at, updatedAt: row.updated_at })) });
@@ -3361,10 +3589,11 @@ async function handleRequest(req, res) {
     ensureSeller(user);
     const shopId = String(url.searchParams.get('shopId') || '');
     const result = await pool.query(
-      `SELECT id, owner_id, shop_id, operator_id, owner_name, phone, data, created_at, updated_at
-         FROM teko_withdrawal_accounts
-        WHERE owner_id = $1 AND ($2 = '' OR shop_id = $2)
-        ORDER BY created_at DESC`,
+      `SELECT a.id, a.owner_id, a.shop_id, a.operator_id, a.owner_name, a.phone, a.data, a.created_at, a.updated_at
+         FROM teko_withdrawal_accounts a
+         JOIN teko_shops s ON s.id = a.shop_id
+        WHERE a.owner_id = $1 AND s.status <> 'deleted' AND ($2 = '' OR a.shop_id = $2)
+        ORDER BY a.created_at DESC`,
       [user.id, shopId],
     );
     return sendJson(res, 200, {
@@ -3393,7 +3622,10 @@ async function handleRequest(req, res) {
     const { config } = await readPaymentConfig(pool);
     findUsablePaymentOperator(config, countryCode, operatorId, 'withdrawal');
     if (ownerName.length < 2 || phoneDigits.length < 8 || phoneDigits.length > 15) throw fail(400, 'INVALID_WITHDRAWAL_ACCOUNT', 'A holder name and valid mobile money number are required.');
-    const shop = await pool.query('SELECT id FROM teko_shops WHERE id = $1 AND owner_id = $2', [shopId, user.id]);
+    const shop = await pool.query(
+      "SELECT id FROM teko_shops WHERE id = $1 AND owner_id = $2 AND status <> 'deleted'",
+      [shopId, user.id],
+    );
     if (!shop.rowCount) throw fail(404, 'SHOP_NOT_FOUND', 'Shop not found.');
     const id = `withdrawal-account-${randomUUID()}`;
     const result = await pool.query(
@@ -3466,10 +3698,13 @@ async function handleRequest(req, res) {
     try {
       await client.query('BEGIN');
       const shop = await client.query(
-        'SELECT id, data FROM teko_shops WHERE id = $1 AND owner_id = $2 FOR UPDATE',
+        "SELECT id, status, data FROM teko_shops WHERE id = $1 AND owner_id = $2 FOR UPDATE",
         [shopId, user.id],
       );
       if (!shop.rowCount) throw fail(404, 'SHOP_NOT_FOUND', 'Shop not found.');
+      if (shop.rows[0].status === 'deleted' || shop.rows[0].data?.deletedAt) {
+        throw fail(410, 'SHOP_DELETED', 'This shop is no longer available.');
+      }
       if (shop.rows[0].data?.kycStatus !== 'approved') throw fail(403, 'KYC_REQUIRED', 'Approved seller verification is required before withdrawals.');
       const withdrawalError = serviceUnavailableError(
         await readPlatformControls(client),
@@ -3747,7 +3982,10 @@ async function handleRequest(req, res) {
     ensureSeller(user);
     const shopId = String(url.searchParams.get('shopId') || '').trim();
     if (!shopId) throw fail(400, 'SHOP_REQUIRED', 'Choose a shop.');
-    const shop = await pool.query('SELECT id FROM teko_shops WHERE id = $1 AND owner_id = $2', [shopId, user.id]);
+    const shop = await pool.query(
+      "SELECT id FROM teko_shops WHERE id = $1 AND owner_id = $2 AND status <> 'deleted'",
+      [shopId, user.id],
+    );
     if (!shop.rowCount) throw fail(404, 'SHOP_NOT_FOUND', 'Shop not found.');
     const result = await pool.query(
       `SELECT id, owner_id, shop_id, amount_xof,
@@ -3777,7 +4015,7 @@ async function handleRequest(req, res) {
       `SELECT s.id, COUNT(p.id)::int AS product_count
          FROM teko_shops AS s
          LEFT JOIN teko_products AS p ON p.shop_id = s.id
-        WHERE s.id = $1 AND s.owner_id = $2
+         WHERE s.id = $1 AND s.owner_id = $2 AND s.status <> 'deleted'
         GROUP BY s.id`,
       [shopId, user.id],
     );
@@ -3799,7 +4037,7 @@ async function handleRequest(req, res) {
     try {
       await client.query('BEGIN');
       const lockedShop = await client.query(
-        'SELECT id FROM teko_shops WHERE id = $1 AND owner_id = $2 FOR UPDATE',
+        "SELECT id FROM teko_shops WHERE id = $1 AND owner_id = $2 AND status <> 'deleted' FOR UPDATE",
         [shopId, user.id],
       );
       if (!lockedShop.rowCount) throw fail(404, 'SHOP_NOT_FOUND', 'Shop not found.');
@@ -3958,13 +4196,48 @@ const server = http.createServer(async (req, res) => {
         }).catch(() => {});
       }
       if (status >= 500) {
-        await recordSecurityEvent(pool, req, {
-          eventType: 'system.api_error',
-          severity: 'high',
-          actorUserId: req.adminActor?.id || null,
-          actorName: req.adminActor?.full_name || null,
-          data: { errorCode: String(error.code || 'API_ERROR').slice(0, 100) },
-        }).catch(() => {});
+        const errorCode = String(error.code || 'API_ERROR').slice(0, 100);
+        const reportData = {
+          incidentId: `api-${randomUUID()}`,
+          category: /\/v1\/auth\//.test(requestContext.path)
+            ? 'authentication'
+            : /\/v1\/(orders|withdrawals|payments?)(\/|$)|\/v1\/payment-config/.test(requestContext.path)
+              ? 'payment'
+              : 'api',
+          errorCode,
+          status,
+          errorName: sanitizeDiagnosticText(error.name || 'Error', 100),
+          technicalMessage: sanitizeDiagnosticText(error.message || 'Request failed.', 1200),
+          errorStack: sanitizeDiagnosticText(error.stack || '', 1600),
+          platform: sanitizeDiagnosticText(req.headers['x-teko-platform'], 20),
+          appVersion: sanitizeDiagnosticText(req.headers['x-teko-app-version'], 40),
+          appBuild: sanitizeDiagnosticText(req.headers['x-teko-app-build'], 40),
+        };
+        const dedupeKey = `${status}:${requestContext.method}:${requestContext.path}:${errorCode}`;
+        try {
+          await recordSecurityEvent(pool, req, {
+            eventType: 'system.api_error',
+            severity: 'high',
+            actorUserId: req.adminActor?.id || null,
+            actorName: req.adminActor?.full_name || null,
+            data: reportData,
+            dedupeKey,
+          });
+        } catch (loggingError) {
+          await sendDirectSecurityAlert({
+            eventType: 'system.api_error',
+            severity: 'high',
+            actorName: req.adminActor?.full_name || null,
+            data: {
+              ...reportData,
+              technicalMessage: [
+                reportData.technicalMessage,
+                `Enregistrement de l’alerte impossible : ${sanitizeDiagnosticText(loggingError.message, 400)}`,
+              ].filter(Boolean).join('\n'),
+            },
+            context: requestContext,
+          }).catch(() => {});
+        }
       } else if ([401, 403].includes(status) && requestContext.path.startsWith('/v1/') && !requestContext.path.endsWith('/auth/login')) {
         await recordSecurityEvent(pool, req, {
           eventType: 'request.access_denied',

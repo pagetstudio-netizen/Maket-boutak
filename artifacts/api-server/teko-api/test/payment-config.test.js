@@ -1,5 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const {
   assertAmountLimits,
   findUsablePaymentOperator,
@@ -14,6 +16,9 @@ test('default configuration preserves current Togo payment methods and fees', ()
   assert.equal(config.sellerWithdrawalFeePercent, 4);
   assert.equal(config.sellerCollectionFeePercent, 0);
   assert.deepEqual(config.countries[0].operators.map(({ id }) => id), ['mixx', 'moov']);
+  assert.equal(config.countries[0].operators[0].minPaymentXof, null);
+  assert.equal(config.countries[0].operators[0].maxPaymentXof, 1000000);
+  assert.equal(config.countries[0].operators[1].maxPaymentXof, 1000000);
   assert.equal(config.countries[0].operators[0].minWithdrawalXof, 500);
   assert.equal(config.countries[0].operators[0].maxWithdrawalXof, 1000000);
 });
@@ -55,6 +60,15 @@ test('per-operator limits are enforced for configured flows only', () => {
   assert.doesNotThrow(() => assertAmountLimits(1, operator, 'withdrawal'));
 });
 
+test('the default payment maximum is enforced while the administrator can set a custom minimum', () => {
+  const operator = getDefaultPaymentConfig().countries[0].operators[0];
+  operator.minPaymentXof = 2000;
+  assert.doesNotThrow(() => assertAmountLimits(2000, operator, 'payment'));
+  assert.throws(() => assertAmountLimits(1999, operator, 'payment'), { code: 'PAYMENT_AMOUNT_BELOW_MINIMUM' });
+  assert.doesNotThrow(() => assertAmountLimits(1000000, operator, 'payment'));
+  assert.throws(() => assertAmountLimits(1000001, operator, 'payment'), { code: 'PAYMENT_AMOUNT_ABOVE_MAXIMUM' });
+});
+
 test('payment configuration rejects duplicate IDs, invalid limits, and unsupported active currencies', () => {
   const config = getDefaultPaymentConfig();
   const duplicate = structuredClone(config);
@@ -85,4 +99,22 @@ test('a country without operators can be saved in setup while preserving an acti
   assert.equal(normalized.configurationVersion, 2);
   assert.equal(normalized.countries[1].operators.length, 0);
   assert.equal(publicPaymentConfig(normalized).countries.some(({ code }) => code === 'GH'), false);
+});
+
+test('admin limits are per operator and migration 17 applies the one-time payment default', () => {
+  const adminPage = fs.readFileSync(
+    path.join(__dirname, '../../../teko-admin/src/components/PaymentSettingsPage.tsx'),
+    'utf8',
+  );
+  const schema = fs.readFileSync(path.join(__dirname, '../teko-api-schema.sql'), 'utf8');
+  const migrationRunner = fs.readFileSync(path.join(__dirname, '../teko-api-migrate.js'), 'utf8');
+  assert.match(adminPage, /operator-payment-min/);
+  assert.match(adminPage, /operator-payment-max/);
+  assert.match(adminPage, /operator-withdrawal-min/);
+  assert.match(adminPage, /operator-withdrawal-max/);
+  assert.match(adminPage, /const limitTemplate = country\.operators\.find/);
+  assert.match(adminPage, /maxPaymentXof: limitTemplate\.maxPaymentXof/);
+  assert.match(schema, /maxPaymentXof":1000000/);
+  assert.match(schema, /WHERE version = 17/);
+  assert.match(migrationRunner, /const MIGRATION_VERSION = 17/);
 });

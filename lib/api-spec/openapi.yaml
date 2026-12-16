@@ -825,6 +825,42 @@ paths:
         "403":
           $ref: "#/components/responses/ApiError"
 
+  /admin-proxy/referral-config:
+    get:
+      operationId: getAdminReferralConfig
+      tags: [admin]
+      summary: Read the referral reward and conversion settings
+      responses:
+        "200":
+          description: Current referral reward and conversion values
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminReferralConfigResponse"
+        "403":
+          $ref: "#/components/responses/ApiError"
+    put:
+      operationId: updateAdminReferralConfig
+      tags: [admin]
+      summary: Update referral reward and conversion values
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminReferralConfigInput"
+      responses:
+        "200":
+          description: Updated referral configuration
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminReferralConfigResponse"
+        "400":
+          $ref: "#/components/responses/ApiError"
+        "403":
+          $ref: "#/components/responses/ApiError"
+
   /admin-proxy/app-updates/policy:
     get:
       operationId: getAdminAppUpdatePolicy
@@ -2307,6 +2343,37 @@ components:
         updatedAt: { type: ["string", "null"], format: date-time }
         updatedByName: { type: ["string", "null"] }
       required: [contact, updatedAt, updatedByName]
+    ReferralProgramConfig:
+      type: object
+      additionalProperties: false
+      properties:
+        configurationVersion: { type: integer, minimum: 1 }
+        rewardCoins: { type: integer, minimum: 1, maximum: 1000000 }
+        conversionCoins: { type: integer, minimum: 1, maximum: 1000000 }
+        conversionXof: { type: integer, minimum: 1, maximum: 1000000000 }
+      required: [configurationVersion, rewardCoins, conversionCoins, conversionXof]
+    ReferralProgramConfigInput:
+      type: object
+      additionalProperties: false
+      properties:
+        rewardCoins: { type: integer, minimum: 1, maximum: 1000000 }
+        conversionCoins: { type: integer, minimum: 1, maximum: 1000000 }
+        conversionXof: { type: integer, minimum: 1, maximum: 1000000000 }
+      required: [rewardCoins, conversionCoins, conversionXof]
+    AdminReferralConfigInput:
+      type: object
+      additionalProperties: false
+      properties:
+        config: { $ref: "#/components/schemas/ReferralProgramConfigInput" }
+      required: [config]
+    AdminReferralConfigResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        config: { $ref: "#/components/schemas/ReferralProgramConfig" }
+        updatedAt: { type: ["string", "null"], format: date-time }
+        updatedByName: { type: ["string", "null"] }
+      required: [config, updatedAt, updatedByName]
     AdminAppUpdatePlatform:
       type: object
       properties:

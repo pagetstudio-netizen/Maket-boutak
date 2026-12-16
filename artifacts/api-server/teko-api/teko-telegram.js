@@ -3,6 +3,7 @@
 const { randomBytes, randomUUID, timingSafeEqual } = require('node:crypto');
 const net = require('node:net');
 const { persistPlatformControls, readPlatformControls } = require('./teko-platform-controls');
+const { sanitizeDiagnosticText } = require('./teko-diagnostics');
 
 const TELEGRAM_API = 'https://api.telegram.org';
 const TELEGRAM_WEBHOOK_PATH = '/v1/telegram/webhook';
@@ -152,6 +153,7 @@ function formatSecurityAlert({ eventType, severity, actorName, data = {}, contex
     'admin.login.failed': 'Tentative de connexion administrateur refusée',
     'admin.action.failed': 'Action administrateur refusée',
     'system.api_error': 'Erreur importante de l’API',
+    'system.client_error': 'Erreur signalée par l’application',
     'auth.rate_limited': 'Limitation de tentatives de connexion',
     'ip.blocked_request': 'Requête provenant d’une IP bloquée',
     'request.access_denied': 'Accès API refusé',
@@ -163,9 +165,22 @@ function formatSecurityAlert({ eventType, severity, actorName, data = {}, contex
     labels[eventType] || safeText(eventType, 100),
   ];
   if (actorName) lines.push(`Compte : ${safeText(actorName, 160)}`);
-  if (data.attemptedEmail) lines.push(`Adresse saisie : ${safeText(data.attemptedEmail, 160)}`);
   if (data.errorCode) lines.push(`Code : ${safeText(data.errorCode, 100)}`);
   if (data.status) lines.push(`Statut : ${safeText(data.status, 20)}`);
+  if (data.category) lines.push(`Catégorie : ${safeText(data.category, 60)}`);
+  if (data.failedMethod || data.failedPath) {
+    lines.push(`Action échouée : ${safeText(data.failedMethod || 'API', 12)} ${safeText(data.failedPath || '', 180)}`);
+  }
+  if (data.errorName) lines.push(`Type : ${safeText(data.errorName, 100)}`);
+  if (data.technicalMessage) {
+    lines.push(`Détail technique : ${sanitizeDiagnosticText(data.technicalMessage, 1200)}`);
+  }
+  if (data.appVersion || data.appBuild || data.platform) {
+    lines.push(`Application : ${safeText(data.platform || '—', 20)} · ${safeText(data.appVersion || 'version inconnue', 40)} · build ${safeText(data.appBuild || '—', 40)}`);
+  }
+  if (data.incidentId) lines.push(`Incident : ${safeText(data.incidentId, 80)}`);
+  const trace = data.errorStack || data.clientStack;
+  if (trace) lines.push(`Trace technique :\n${sanitizeDiagnosticText(trace, 1600)}`);
   if (context.ipAddress) lines.push(`IP : ${safeText(context.ipAddress, 80)}`);
   const location = [context.city, context.country].filter(Boolean).map((part) => safeText(part, 80)).join(', ');
   if (location) lines.push(`Lieu : ${location}`);
@@ -202,6 +217,17 @@ async function telegramApi(method, payload) {
     });
   }
   return result.result;
+}
+
+async function sendDirectSecurityAlert({ eventType = 'system.api_error', severity = 'high', actorName, data = {}, context = {} } = {}) {
+  if (!hasTelegramDeliveryConfig()) return false;
+  const { chatId } = getTelegramConfig();
+  await telegramApi('sendMessage', {
+    chat_id: chatId,
+    text: formatSecurityAlert({ eventType, severity, actorName, data, context }),
+    disable_web_page_preview: true,
+  });
+  return true;
 }
 
 async function dispatchTelegramOutbox(pool) {
@@ -888,5 +914,7 @@ module.exports = {
   commandParts,
   compareSecret,
   normalizeIp,
+  sanitizeDiagnosticText,
+  sendDirectSecurityAlert,
   setupTelegramBot,
 };

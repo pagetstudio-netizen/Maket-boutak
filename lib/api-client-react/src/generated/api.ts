@@ -59,6 +59,8 @@ import type {
   AdminPlatformControls,
   AdminPlatformControlsInput,
   AdminProductPage,
+  AdminReferralConfigInput,
+  AdminReferralConfigResponse,
   AdminReportPage,
   AdminReportReviewInput,
   AdminSecurityDeviceEventPage,
@@ -4124,6 +4126,179 @@ export const useUpdateAdminSupportContact = <TError = ErrorType<ApiErrorResponse
         TContext
       > => {
       return useMutation(getUpdateAdminSupportContactMutationOptions(options), queryClient);
+    }
+
+export const getGetAdminReferralConfigUrl = () => {
+
+
+
+
+  return `/api/admin-proxy/referral-config`
+}
+
+/**
+ * @summary Read the referral reward and conversion settings
+ */
+export const getAdminReferralConfig = async ( options?: Parameters<typeof customFetch>[1]): Promise<AdminReferralConfigResponse> => {
+
+  return customFetch<AdminReferralConfigResponse>(getGetAdminReferralConfigUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminReferralConfigQueryKey = () => {
+    return [
+    `/api/admin-proxy/referral-config`
+    ] as const;
+    }
+
+
+export const getGetAdminReferralConfigQueryOptions = <TData = Awaited<ReturnType<typeof getAdminReferralConfig>>, TError = ErrorType<ApiErrorResponse>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminReferralConfig>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminReferralConfigQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminReferralConfig>>> = ({ signal }) => getAdminReferralConfig({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminReferralConfig>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAdminReferralConfigQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminReferralConfig>>>
+export type GetAdminReferralConfigQueryError = ErrorType<ApiErrorResponse>
+
+
+/** @summary Read the referral reward and conversion settings */
+export function useGetAdminReferralConfig<TData = Awaited<ReturnType<typeof getAdminReferralConfig>>, TError = ErrorType<ApiErrorResponse>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminReferralConfig>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminReferralConfig>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminReferralConfig>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Read the referral reward and conversion settings */
+export function useGetAdminReferralConfig<TData = Awaited<ReturnType<typeof getAdminReferralConfig>>, TError = ErrorType<ApiErrorResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminReferralConfig>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminReferralConfig>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminReferralConfig>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Read the referral reward and conversion settings */
+export function useGetAdminReferralConfig<TData = Awaited<ReturnType<typeof getAdminReferralConfig>>, TError = ErrorType<ApiErrorResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminReferralConfig>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Read the referral reward and conversion settings */
+export function useGetAdminReferralConfig<TData = Awaited<ReturnType<typeof getAdminReferralConfig>>, TError = ErrorType<ApiErrorResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminReferralConfig>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetAdminReferralConfigQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUpdateAdminReferralConfigUrl = () => {
+
+
+
+
+  return `/api/admin-proxy/referral-config`
+}
+
+/**
+ * @summary Update referral reward and conversion values
+ */
+export const updateAdminReferralConfig = async (adminReferralConfigInput: AdminReferralConfigInput, options?: Parameters<typeof customFetch>[1]): Promise<AdminReferralConfigResponse> => {
+
+  return customFetch<AdminReferralConfigResponse>(getUpdateAdminReferralConfigUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(adminReferralConfigInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateAdminReferralConfigMutationKey = () => ['updateAdminReferralConfig'] as const;
+
+export const getUpdateAdminReferralConfigMutationOptions = <TError = ErrorType<ApiErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAdminReferralConfig>>, TError,UpdateAdminReferralConfigMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateAdminReferralConfig>>, TError,UpdateAdminReferralConfigMutationVariables, TContext> => {
+
+const mutationKey = getUpdateAdminReferralConfigMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateAdminReferralConfig>>, UpdateAdminReferralConfigMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  updateAdminReferralConfig(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateAdminReferralConfigMutationResult = NonNullable<Awaited<ReturnType<typeof updateAdminReferralConfig>>>
+    export type UpdateAdminReferralConfigMutationBody = BodyType<AdminReferralConfigInput>
+    export type UpdateAdminReferralConfigMutationError = ErrorType<ApiErrorResponse>
+    export type UpdateAdminReferralConfigMutationVariables = {data: BodyType<AdminReferralConfigInput>}
+
+    /** @summary Update referral reward and conversion values */
+export const useUpdateAdminReferralConfig = <TError = ErrorType<ApiErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAdminReferralConfig>>, TError,UpdateAdminReferralConfigMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateAdminReferralConfig>>,
+        TError,
+        UpdateAdminReferralConfigMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateAdminReferralConfigMutationOptions(options), queryClient);
     }
 
 export const getGetAdminAppUpdatePolicyUrl = () => {

@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
+  hasConfiguredHomeBanners,
   homeBannerFromRow,
   normalizeHomeBannerInput,
 } = require('../teko-home-banners');
@@ -83,4 +84,15 @@ test('banner analytics and schedule status are calculated from persisted values'
   });
   assert.equal(result.status, 'active');
   assert.equal(result.ctr, 6.5);
+});
+
+test('banner configuration remains explicit after all rows are deleted', async () => {
+  const queryResult = async (hasRows, hasAdminHistory) => hasConfiguredHomeBanners({
+    async query() {
+      return { rows: [{ has_rows: hasRows, has_admin_history: hasAdminHistory }] };
+    },
+  });
+  assert.equal(await queryResult(false, false), false);
+  assert.equal(await queryResult(true, false), true);
+  assert.equal(await queryResult(false, true), true);
 });

@@ -999,6 +999,56 @@ export interface AdminSupportContactResponse {
   updatedByName: string | null;
 }
 
+export interface ReferralProgramConfig {
+  /** @minimum 1 */
+  configurationVersion: number;
+  /**
+     * @minimum 1
+     * @maximum 1000000
+     */
+  rewardCoins: number;
+  /**
+     * @minimum 1
+     * @maximum 1000000
+     */
+  conversionCoins: number;
+  /**
+     * @minimum 1
+     * @maximum 1000000000
+     */
+  conversionXof: number;
+}
+
+export interface ReferralProgramConfigInput {
+  /**
+     * @minimum 1
+     * @maximum 1000000
+     */
+  rewardCoins: number;
+  /**
+     * @minimum 1
+     * @maximum 1000000
+     */
+  conversionCoins: number;
+  /**
+     * @minimum 1
+     * @maximum 1000000000
+     */
+  conversionXof: number;
+}
+
+export interface AdminReferralConfigInput {
+  config: ReferralProgramConfigInput;
+}
+
+export interface AdminReferralConfigResponse {
+  config: ReferralProgramConfig;
+  /** @nullable */
+  updatedAt: string | null;
+  /** @nullable */
+  updatedByName: string | null;
+}
+
 export type AdminAppUpdatePlatformMode = typeof AdminAppUpdatePlatformMode[keyof typeof AdminAppUpdatePlatformMode];
 
 

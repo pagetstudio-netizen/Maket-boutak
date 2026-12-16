@@ -75,6 +75,7 @@ async function recordSecurityEvent(pool, req, {
   actorName = null,
   targetUserId = null,
   data = {},
+  dedupeKey = null,
 } = {}) {
   const context = getClientContext(req);
   const normalizedSeverity = ['info', 'low', 'medium', 'high', 'critical'].includes(severity) ? severity : 'info';
@@ -88,10 +89,15 @@ async function recordSecurityEvent(pool, req, {
     'fraud.high_risk_login',
     'fraud.high_risk_transaction',
     'fraud.repeated_auth_attempts',
+    'system.api_error',
+    'system.client_error',
   ].includes(normalizedEventType)
     ? '5 minutes'
     : null;
   const eventId = `security-${randomUUID()}`;
+  const normalizedDedupeKey = dedupeKey ? String(dedupeKey).slice(0, 300) : null;
+  const eventData = data && typeof data === 'object' && !Array.isArray(data) ? { ...data } : {};
+  if (normalizedDedupeKey) eventData.dedupeKey = normalizedDedupeKey;
   const inserted = await pool.query(
     `INSERT INTO teko_security_events
        (id, event_type, severity, actor_user_id, actor_name, target_user_id,
@@ -101,7 +107,8 @@ async function recordSecurityEvent(pool, req, {
          OR NOT EXISTS (
            SELECT 1 FROM teko_security_events recent
             WHERE recent.event_type = $2 AND recent.ip_address IS NOT DISTINCT FROM $7
-               AND recent.occurred_at > now() - $14::interval
+                AND recent.occurred_at > now() - $14::interval
+                AND ($15::text IS NULL OR recent.data->>'dedupeKey' = $15)
           )
      RETURNING id`,
     [
@@ -117,8 +124,9 @@ async function recordSecurityEvent(pool, req, {
       context.method,
       context.path,
       context.userAgent,
-      JSON.stringify(data && typeof data === 'object' ? data : {}),
+      JSON.stringify(eventData),
       deduplicateWindow,
+      normalizedDedupeKey,
     ],
   );
   const duplicateAuditEvents = new Set([

@@ -194,7 +194,18 @@ export default function PaymentSettingsPage({ canManage }: PaymentSettingsPagePr
   function addOperator(countryIndex: number) {
     if (!draft || !canManage) return;
     const nextCountries = [...draft.countries];
-    nextCountries[countryIndex] = { ...nextCountries[countryIndex], operators: [...nextCountries[countryIndex].operators, emptyOperator()] };
+    const country = nextCountries[countryIndex];
+    const limitTemplate = country.operators.find((operator) => operator.status === 'active') || country.operators[0];
+    const nextOperator = {
+      ...emptyOperator(),
+      ...(limitTemplate ? {
+        minPaymentXof: limitTemplate.minPaymentXof,
+        maxPaymentXof: limitTemplate.maxPaymentXof,
+        minWithdrawalXof: limitTemplate.minWithdrawalXof,
+        maxWithdrawalXof: limitTemplate.maxWithdrawalXof,
+      } : {}),
+    };
+    nextCountries[countryIndex] = { ...country, operators: [...country.operators, nextOperator] };
     patchConfig({ countries: nextCountries });
   }
   function removeConfirmed() {
@@ -388,14 +399,14 @@ function OperatorEditor({
     <div className="payment-flow-grid">
       <div className="payment-flow"><ToggleRow label="Paiements entrants" detail="Disponibilité de paiement déclarée pour cet opérateur." checked={operator.acceptsPayment} disabled={!canManage} onChange={(checked) => onChange({ acceptsPayment: checked })} testId={`toggle-operator-payment-${countryCode}-${key}`} />
         <div className="payment-limits">
-          <NumberField id={`operator-payment-min-${countryCode}-${key}`} label="Minimum paiement" value={operator.minPaymentXof} suffix="XOF" disabled={!canManage} onChange={(value) => onChange({ minPaymentXof: value })} hint="Vide = aucune limite configurée." />
-          <NumberField id={`operator-payment-max-${countryCode}-${key}`} label="Maximum paiement" value={operator.maxPaymentXof} suffix="XOF" disabled={!canManage} onChange={(value) => onChange({ maxPaymentXof: value })} hint="Vide = aucune limite configurée." />
+          <NumberField id={`operator-payment-min-${countryCode}-${key}`} label="Minimum paiement" value={operator.minPaymentXof} suffix="XOF" disabled={!canManage} onChange={(value) => onChange({ minPaymentXof: value })} hint="Le client sera averti si le total est inférieur." />
+          <NumberField id={`operator-payment-max-${countryCode}-${key}`} label="Maximum paiement" value={operator.maxPaymentXof} suffix="XOF" disabled={!canManage} onChange={(value) => onChange({ maxPaymentXof: value })} hint="Le total de commande ne peut pas dépasser cette limite." />
         </div>
       </div>
       <div className="payment-flow"><ToggleRow label="Retraits vendeurs" detail="Disponibilité de retrait déclarée pour cet opérateur." checked={operator.acceptsWithdrawal} disabled={!canManage} onChange={(checked) => onChange({ acceptsWithdrawal: checked })} testId={`toggle-operator-withdrawal-${countryCode}-${key}`} />
         <div className="payment-limits">
-          <NumberField id={`operator-withdrawal-min-${countryCode}-${key}`} label="Minimum retrait" value={operator.minWithdrawalXof} suffix="XOF" disabled={!canManage} onChange={(value) => onChange({ minWithdrawalXof: value })} hint="Vide = aucune limite configurée." />
-          <NumberField id={`operator-withdrawal-max-${countryCode}-${key}`} label="Maximum retrait" value={operator.maxWithdrawalXof} suffix="XOF" disabled={!canManage} onChange={(value) => onChange({ maxWithdrawalXof: value })} hint="Vide = aucune limite configurée." />
+          <NumberField id={`operator-withdrawal-min-${countryCode}-${key}`} label="Minimum retrait" value={operator.minWithdrawalXof} suffix="XOF" disabled={!canManage} onChange={(value) => onChange({ minWithdrawalXof: value })} hint="Le vendeur sera averti si le montant est inférieur." />
+          <NumberField id={`operator-withdrawal-max-${countryCode}-${key}`} label="Maximum retrait" value={operator.maxWithdrawalXof} suffix="XOF" disabled={!canManage} onChange={(value) => onChange({ maxWithdrawalXof: value })} hint="Limite appliquée à chaque demande de retrait." />
         </div>
       </div>
     </div>

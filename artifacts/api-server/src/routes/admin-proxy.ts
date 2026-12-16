@@ -53,6 +53,7 @@ import {
   GetAdminPaymentConfigResponse,
   GetAdminPlatformControlsResponse,
   GetAdminSupportContactResponse,
+  GetAdminReferralConfigResponse,
   GetAdminShareStatsQueryParams,
   GetAdminShareStatsResponse,
   UpdateAdminShareConfigBody,
@@ -63,6 +64,8 @@ import {
   UpdateAdminPlatformControlsResponse,
   UpdateAdminSupportContactBody,
   UpdateAdminSupportContactResponse,
+  UpdateAdminReferralConfigBody,
+  UpdateAdminReferralConfigResponse,
   GetAdminAppUpdatePolicyResponse,
   UpdateAdminAppUpdatePolicyBody,
   UpdateAdminAppUpdatePolicyResponse,
@@ -1115,6 +1118,23 @@ router.put(
     upstreamPath: "/v1/admin/support/contact",
     bodySchema: UpdateAdminSupportContactBody,
     responseSchema: UpdateAdminSupportContactResponse,
+  }),
+);
+router.get(
+  "/admin-proxy/referral-config",
+  handle({
+    method: "GET",
+    upstreamPath: "/v1/admin/referral-config",
+    responseSchema: GetAdminReferralConfigResponse,
+  }),
+);
+router.put(
+  "/admin-proxy/referral-config",
+  handle({
+    method: "PUT",
+    upstreamPath: "/v1/admin/referral-config",
+    bodySchema: UpdateAdminReferralConfigBody,
+    responseSchema: UpdateAdminReferralConfigResponse,
   }),
 );
 router.get(

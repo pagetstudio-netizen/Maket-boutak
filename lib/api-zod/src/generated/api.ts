@@ -1923,6 +1923,81 @@ export const UpdateAdminSupportContactResponse = zod.object({
 
 
 /**
+ * @summary Read the referral reward and conversion settings
+ */
+export const getAdminReferralConfigResponseConfigConfigurationVersionMin = 1;
+
+export const getAdminReferralConfigResponseConfigRewardCoinsMin = 1;
+export const getAdminReferralConfigResponseConfigRewardCoinsMax = 1000000;
+
+export const getAdminReferralConfigResponseConfigConversionCoinsMin = 1;
+export const getAdminReferralConfigResponseConfigConversionCoinsMax = 1000000;
+
+export const getAdminReferralConfigResponseConfigConversionXofMin = 1;
+export const getAdminReferralConfigResponseConfigConversionXofMax = 1000000000;
+
+
+
+export const GetAdminReferralConfigResponse = zod.object({
+  "config": zod.object({
+  "configurationVersion": zod.int().min(getAdminReferralConfigResponseConfigConfigurationVersionMin),
+  "rewardCoins": zod.int().min(getAdminReferralConfigResponseConfigRewardCoinsMin).max(getAdminReferralConfigResponseConfigRewardCoinsMax),
+  "conversionCoins": zod.int().min(getAdminReferralConfigResponseConfigConversionCoinsMin).max(getAdminReferralConfigResponseConfigConversionCoinsMax),
+  "conversionXof": zod.int().min(getAdminReferralConfigResponseConfigConversionXofMin).max(getAdminReferralConfigResponseConfigConversionXofMax)
+}),
+  "updatedAt": zod.coerce.date().nullable(),
+  "updatedByName": zod.string().nullable()
+})
+
+
+/**
+ * @summary Update referral reward and conversion values
+ */
+export const updateAdminReferralConfigBodyConfigRewardCoinsMin = 1;
+export const updateAdminReferralConfigBodyConfigRewardCoinsMax = 1000000;
+
+export const updateAdminReferralConfigBodyConfigConversionCoinsMin = 1;
+export const updateAdminReferralConfigBodyConfigConversionCoinsMax = 1000000;
+
+export const updateAdminReferralConfigBodyConfigConversionXofMin = 1;
+export const updateAdminReferralConfigBodyConfigConversionXofMax = 1000000000;
+
+
+
+export const UpdateAdminReferralConfigBody = zod.object({
+  "config": zod.object({
+  "rewardCoins": zod.int().min(updateAdminReferralConfigBodyConfigRewardCoinsMin).max(updateAdminReferralConfigBodyConfigRewardCoinsMax),
+  "conversionCoins": zod.int().min(updateAdminReferralConfigBodyConfigConversionCoinsMin).max(updateAdminReferralConfigBodyConfigConversionCoinsMax),
+  "conversionXof": zod.int().min(updateAdminReferralConfigBodyConfigConversionXofMin).max(updateAdminReferralConfigBodyConfigConversionXofMax)
+})
+})
+
+export const updateAdminReferralConfigResponseConfigConfigurationVersionMin = 1;
+
+export const updateAdminReferralConfigResponseConfigRewardCoinsMin = 1;
+export const updateAdminReferralConfigResponseConfigRewardCoinsMax = 1000000;
+
+export const updateAdminReferralConfigResponseConfigConversionCoinsMin = 1;
+export const updateAdminReferralConfigResponseConfigConversionCoinsMax = 1000000;
+
+export const updateAdminReferralConfigResponseConfigConversionXofMin = 1;
+export const updateAdminReferralConfigResponseConfigConversionXofMax = 1000000000;
+
+
+
+export const UpdateAdminReferralConfigResponse = zod.object({
+  "config": zod.object({
+  "configurationVersion": zod.int().min(updateAdminReferralConfigResponseConfigConfigurationVersionMin),
+  "rewardCoins": zod.int().min(updateAdminReferralConfigResponseConfigRewardCoinsMin).max(updateAdminReferralConfigResponseConfigRewardCoinsMax),
+  "conversionCoins": zod.int().min(updateAdminReferralConfigResponseConfigConversionCoinsMin).max(updateAdminReferralConfigResponseConfigConversionCoinsMax),
+  "conversionXof": zod.int().min(updateAdminReferralConfigResponseConfigConversionXofMin).max(updateAdminReferralConfigResponseConfigConversionXofMax)
+}),
+  "updatedAt": zod.coerce.date().nullable(),
+  "updatedByName": zod.string().nullable()
+})
+
+
+/**
  * @summary Read Android and iOS update rules
  */
 export const GetAdminAppUpdatePolicyResponse = zod.object({
