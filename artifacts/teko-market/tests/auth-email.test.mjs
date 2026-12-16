@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync, statSync } from 'node:fs';
 import test from 'node:test';
+import { getLoginErrorMessage } from '../src/authErrorMessages.mjs';
 
 const auth = readFileSync(new URL('../src/screens/AuthScreens.js', import.meta.url), 'utf8');
 const cart = readFileSync(new URL('../src/cart.js', import.meta.url), 'utf8');
@@ -48,6 +49,11 @@ test('login errors distinguish API outages, rate limits, rejected requests, and 
   assert.match(loginErrors, /status >= 500/);
   assert.match(loginErrors, /status >= 400/);
   assert.match(loginErrors, /apiLoginSucceeded/);
+  assert.equal(getLoginErrorMessage({ code: 'API_TIMEOUT' }), 'Le serveur de connexion ne répond pas assez vite. Réessayez.');
+  assert.match(getLoginErrorMessage({ status: 503 }), /HTTP 503/);
+  assert.match(getLoginErrorMessage({ status: 401 }), /HTTP 401/);
+  assert.match(getLoginErrorMessage({ status: 429 }), /Trop de tentatives/);
+  assert.match(getLoginErrorMessage({ status: 401 }, { apiLoginSucceeded: true }), /chargement du compte a échoué \(HTTP 401\)/);
 });
 
 test('login and registration show errors through toast feedback, not inline text', () => {
