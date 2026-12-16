@@ -1,8 +1,27 @@
 const { randomUUID } = require('node:crypto');
 const { adminListOptions, pagedResponse, writeAdminAudit } = require('./teko-admin-utils');
 const { getClientContext, normalizeIp, recordSecurityEvent } = require('./teko-security');
+const { invalidateShareConfigCache, loadShareConfig, validateShareConfig } = require('./teko-share');
+const {
+  getAdminUpdatePolicy,
+  getAppUpdateStats,
+  getStoreUrls,
+  loadAppUpdateConfig,
+  invalidateAppUpdateConfigCache,
+  normalizeAppUpdateConfig,
+} = require('./teko-app-updates');
 
-function createAdminRouteHandler({ pool, ensureAdmin, readJson, fail, sendJson, dispatchPushNotification }) {
+const NATIVE_SHARE_DOMAIN = 'share.myteko.me';
+
+function createAdminRouteHandler({
+  pool,
+  ensureAdmin,
+  readJson,
+  fail,
+  sendJson,
+  dispatchPushNotification,
+  uploadAppUpdateBanner,
+}) {
   const maskPhone = (value) => {
     const phone = String(value || '');
     if (phone.length < 4) return '****';
@@ -73,6 +92,251 @@ function createAdminRouteHandler({ pool, ensureAdmin, readJson, fail, sendJson, 
   }
 
   return async function handleAdminRoute(req, res, url, route, user) {
+    if (req.method === 'GET' && route === '/v1/admin/app-updates/policy') {
+      ensureAdmin(user, 'admins.manage');
+      return sendJson(res, 200, await getAdminUpdatePolicy(pool));
+    }
+
+    if (req.method === 'PUT' && route === '/v1/admin/app-updates/policy') {
+      ensureAdmin(user, 'admins.manage');
+      const body = await readJson(req);
+      const config = normalizeAppUpdateConfig(body.config || body);
+      const storeUrls = await getStoreUrls(pool);
+      if (config.android.mode !== 'disabled' && !storeUrls.android) {
+        throw fail(400, 'ANDROID_STORE_URL_REQUIRED', 'Configure the Google Play URL in « Partage et liens » before enabling Android updates.');
+      }
+      if (config.ios.mode !== 'disabled' && !storeUrls.ios) {
+        throw fail(400, 'IOS_STORE_URL_REQUIRED', 'Configure the App Store URL in « Partage et liens » before enabling iOS updates.');
+      }
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query(
+          `INSERT INTO teko_runtime_settings
+             (setting_key, setting_value, updated_at, updated_by_user_id, updated_by_name)
+           VALUES ('app_update_policy', $1::jsonb, now(), $2, $3)
+           ON CONFLICT (setting_key)
+           DO UPDATE SET setting_value = EXCLUDED.setting_value,
+                         updated_at = now(),
+                         updated_by_user_id = EXCLUDED.updated_by_user_id,
+                         updated_by_name = EXCLUDED.updated_by_name`,
+          [JSON.stringify(config), user.id, user.full_name],
+        );
+        await writeAdminAudit(client, user.id, 'admin.app_update_policy_updated', 'app_update_policy', 'app_update_policy', {
+          android: {
+            mode: config.android.mode,
+            currentVersion: config.android.currentVersion,
+            currentBuild: config.android.currentBuild,
+            minimumVersion: config.android.minimumVersion,
+            minimumBuild: config.android.minimumBuild,
+          },
+          ios: {
+            mode: config.ios.mode,
+            currentVersion: config.ios.currentVersion,
+            currentBuild: config.ios.currentBuild,
+            minimumVersion: config.ios.minimumVersion,
+            minimumBuild: config.ios.minimumBuild,
+          },
+        });
+        await client.query('COMMIT');
+        invalidateAppUpdateConfigCache();
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw error;
+      } finally {
+        client.release();
+      }
+      return sendJson(res, 200, await getAdminUpdatePolicy(pool));
+    }
+
+    if (req.method === 'GET' && route === '/v1/admin/app-updates/stats') {
+      ensureAdmin(user, 'admins.manage');
+      const period = String(url.searchParams.get('period') || '30d');
+      try {
+        return sendJson(res, 200, await getAppUpdateStats(pool, period));
+      } catch (error) {
+        if (error?.code === '42P01') {
+          return sendJson(res, 503, {
+            error: 'APP_UPDATE_MIGRATION_REQUIRED',
+            message: 'Run the additive TEKO API schema migration before using update statistics.',
+          });
+        }
+        throw error;
+      }
+    }
+
+    if (req.method === 'POST' && route === '/v1/admin/app-updates/banner') {
+      ensureAdmin(user, 'admins.manage');
+      if (typeof uploadAppUpdateBanner !== 'function') {
+        throw fail(503, 'APP_UPDATE_BANNER_STORAGE_UNAVAILABLE', 'Update banner storage is unavailable.');
+      }
+      const asset = await uploadAppUpdateBanner(req, pool, { ownerId: user.id });
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await writeAdminAudit(client, user.id, 'admin.app_update_banner_uploaded', 'media_asset', asset.id, {
+          mimeType: asset.mimeType,
+          byteSize: asset.byteSize,
+        });
+        await client.query('COMMIT');
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw error;
+      } finally {
+        client.release();
+      }
+      return sendJson(res, 201, { asset });
+    }
+
+    if (req.method === 'GET' && route === '/v1/admin/share/config') {
+      ensureAdmin(user, 'admins.manage');
+      const config = await loadShareConfig(pool);
+      const associations = {
+        domainMatchesApp: config.shareDomain === NATIVE_SHARE_DOMAIN,
+        androidAppIdMatches: config.androidPackageName === 'tg.teko.app',
+        iosAppIdMatches: config.iosBundleId === 'tg.teko.app',
+        android: Boolean(config.androidPackageName && config.androidSha256CertFingerprint),
+        ios: Boolean(config.iosBundleId && config.iosTeamId),
+        googlePlay: Boolean(config.googlePlayUrl),
+        appStore: Boolean(config.appleAppStoreUrl),
+      };
+      return sendJson(res, 200, {
+        config,
+        associations,
+        ready: Object.values(associations).every(Boolean),
+      });
+    }
+
+    if (req.method === 'PUT' && route === '/v1/admin/share/config') {
+      ensureAdmin(user, 'admins.manage');
+      const body = await readJson(req);
+      const config = validateShareConfig(body.config || body);
+      const updatePolicy = await loadAppUpdateConfig(pool);
+      if (updatePolicy.android.mode !== 'disabled' && !config.googlePlayUrl) {
+        throw fail(409, 'ANDROID_STORE_URL_IN_USE', 'Disable the Android update rule before removing its Google Play URL.');
+      }
+      if (updatePolicy.ios.mode !== 'disabled' && !config.appleAppStoreUrl) {
+        throw fail(409, 'IOS_STORE_URL_IN_USE', 'Disable the iOS update rule before removing its App Store URL.');
+      }
+      const associations = {
+        domainMatchesApp: config.shareDomain === NATIVE_SHARE_DOMAIN,
+        androidAppIdMatches: config.androidPackageName === 'tg.teko.app',
+        iosAppIdMatches: config.iosBundleId === 'tg.teko.app',
+        android: Boolean(config.androidPackageName && config.androidSha256CertFingerprint),
+        ios: Boolean(config.iosBundleId && config.iosTeamId),
+        googlePlay: Boolean(config.googlePlayUrl),
+        appStore: Boolean(config.appleAppStoreUrl),
+      };
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query(
+          `INSERT INTO teko_runtime_settings
+             (setting_key, setting_value, updated_at, updated_by_user_id, updated_by_name)
+           VALUES ('share_config', $1::jsonb, now(), $2, $3)
+           ON CONFLICT (setting_key)
+           DO UPDATE SET setting_value = EXCLUDED.setting_value,
+                         updated_at = now(),
+                         updated_by_user_id = EXCLUDED.updated_by_user_id,
+                         updated_by_name = EXCLUDED.updated_by_name`,
+          [JSON.stringify(config), user.id, user.full_name],
+        );
+        await writeAdminAudit(client, user.id, 'admin.share_config_updated', 'share_config', 'share_config', {
+          enabled: config.enabled,
+          shareDomain: config.shareDomain,
+          associations,
+          googlePlayConfigured: Boolean(config.googlePlayUrl),
+          appStoreConfigured: Boolean(config.appleAppStoreUrl),
+        });
+        await client.query('COMMIT');
+        invalidateShareConfigCache();
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw error;
+      } finally {
+        client.release();
+      }
+      return sendJson(res, 200, { config, associations, ready: Object.values(associations).every(Boolean) });
+    }
+
+    if (req.method === 'GET' && route === '/v1/admin/share/stats') {
+      ensureAdmin(user, 'admins.manage');
+      const period = String(url.searchParams.get('period') || '30d');
+      const daysByPeriod = { '7d': 7, '30d': 30, '90d': 90 };
+      if (period !== 'all' && !daysByPeriod[period]) {
+        throw fail(400, 'INVALID_SHARE_STATS_PERIOD', 'Choose 7d, 30d, 90d, or all.');
+      }
+      const days = daysByPeriod[period] || null;
+      const dateFilter = days ? 'WHERE day >= CURRENT_DATE - ($1::int - 1)' : '';
+      const params = days ? [days] : [];
+      const totalsResult = await pool.query(
+        `SELECT COALESCE(sum(links_generated), 0)::int AS links_generated,
+                COALESCE(sum(landing_clicks), 0)::int AS landing_clicks,
+                COALESCE(sum(app_opens), 0)::int AS app_opens,
+                COALESCE(sum(google_play_redirects), 0)::int AS google_play_redirects,
+                COALESCE(sum(app_store_redirects), 0)::int AS app_store_redirects
+           FROM teko_share_stats_daily ${dateFilter}`,
+        params,
+      );
+      const shopsResult = await pool.query(
+        `SELECT stats.shop_id, shop.name AS shop_name, owner.full_name AS owner_name,
+                sum(stats.links_generated)::int AS links_generated,
+                sum(stats.landing_clicks)::int AS landing_clicks,
+                sum(stats.app_opens)::int AS app_opens,
+                sum(stats.google_play_redirects)::int AS google_play_redirects,
+                sum(stats.app_store_redirects)::int AS app_store_redirects
+           FROM teko_share_stats_daily stats
+           JOIN teko_shops shop ON shop.id = stats.shop_id
+           JOIN teko_users owner ON owner.id = shop.owner_id
+           ${days ? 'WHERE stats.day >= CURRENT_DATE - ($1::int - 1)' : ''}
+          GROUP BY stats.shop_id, shop.name, owner.full_name
+          ORDER BY sum(stats.links_generated) DESC, sum(stats.landing_clicks) DESC
+          LIMIT 20`,
+        params,
+      );
+      const seriesResult = await pool.query(
+        `SELECT day::text AS day,
+                sum(links_generated)::int AS links_generated,
+                sum(landing_clicks)::int AS landing_clicks,
+                sum(app_opens)::int AS app_opens,
+                sum(google_play_redirects)::int AS google_play_redirects,
+                sum(app_store_redirects)::int AS app_store_redirects
+           FROM teko_share_stats_daily
+          WHERE day >= CURRENT_DATE - 29
+          GROUP BY day
+          ORDER BY day`,
+      );
+      const totals = totalsResult.rows[0] || {};
+      return sendJson(res, 200, {
+        period,
+        totals: {
+          linksGenerated: Number(totals.links_generated || 0),
+          clicks: Number(totals.landing_clicks || 0),
+          appOpens: Number(totals.app_opens || 0),
+          googlePlayRedirects: Number(totals.google_play_redirects || 0),
+          appStoreRedirects: Number(totals.app_store_redirects || 0),
+        },
+        topShops: shopsResult.rows.map((row) => ({
+          shopId: row.shop_id,
+          shopName: row.shop_name,
+          ownerName: row.owner_name,
+          linksGenerated: Number(row.links_generated || 0),
+          clicks: Number(row.landing_clicks || 0),
+          appOpens: Number(row.app_opens || 0),
+          googlePlayRedirects: Number(row.google_play_redirects || 0),
+          appStoreRedirects: Number(row.app_store_redirects || 0),
+        })),
+        series: seriesResult.rows.map((row) => ({
+          day: row.day,
+          linksGenerated: Number(row.links_generated || 0),
+          clicks: Number(row.landing_clicks || 0),
+          appOpens: Number(row.app_opens || 0),
+          googlePlayRedirects: Number(row.google_play_redirects || 0),
+          appStoreRedirects: Number(row.app_store_redirects || 0),
+        })),
+      });
+    }
+
     if (req.method === 'GET' && route === '/v1/admin/security/events') {
       ensureAdmin(user, 'security.read');
       const options = adminListOptions(url);
@@ -123,6 +387,289 @@ function createAdminRouteHandler({ pool, ensureAdmin, readJson, fail, sendJson, 
         ipAddress: row.ip_address, city: row.city, country: row.country,
         method: row.method, path: row.path, userAgent: row.user_agent,
         data: row.data || {}, occurredAt: row.occurred_at,
+      })), count.rows[0]?.total, options));
+    }
+
+    if (req.method === 'GET' && route === '/v1/admin/security/devices') {
+      ensureAdmin(user, 'security.read');
+      const options = adminListOptions(url);
+      const params = [];
+      let where = 'WHERE true';
+      if (options.search) {
+        params.push(`%${options.search}%`);
+        where += ` AND (
+          d.installation_id ILIKE $${params.length}
+          OR COALESCE(d.manufacturer, '') ILIKE $${params.length}
+          OR COALESCE(d.brand, '') ILIKE $${params.length}
+          OR COALESCE(d.model_name, '') ILIKE $${params.length}
+          OR COALESCE(last_event.ip_address, '') ILIKE $${params.length}
+          OR EXISTS (
+            SELECT 1 FROM teko_device_user_links search_link
+            JOIN teko_users search_user ON search_user.id = search_link.user_id
+            WHERE search_link.device_id = d.id
+              AND (search_user.full_name ILIKE $${params.length}
+                   OR search_user.email ILIKE $${params.length})
+          )
+        )`;
+      }
+      const count = await pool.query(
+        `SELECT count(*)::int AS total
+           FROM teko_device_installations d
+           LEFT JOIN LATERAL (
+             SELECT ip_address FROM teko_device_events
+              WHERE device_id = d.id ORDER BY occurred_at DESC LIMIT 1
+           ) last_event ON true
+          ${where}`,
+        params,
+      );
+      const rows = await pool.query(
+        `SELECT d.id, right(d.installation_id, 8) AS installation_id_masked,
+                d.platform, d.manufacturer, d.brand, d.model_name, d.os_version,
+                d.app_version, d.app_build, d.is_physical_device,
+                d.integrity_provider, d.integrity_status,
+                d.first_seen_at, d.last_seen_at,
+                COALESCE(accounts.shared_account_count, 0)::int AS shared_account_count,
+                COALESCE(accounts.associated_accounts, '[]'::json) AS associated_accounts,
+                GREATEST(COALESCE(accounts.max_user_risk, 0), COALESCE(last_event.risk_score, 0))::int AS risk_score,
+                COALESCE(user_risk.risk_level, last_event.risk_level, 'low') AS risk_level,
+                last_event.ip_address, last_event.city, last_event.country
+           FROM teko_device_installations d
+           LEFT JOIN LATERAL (
+             SELECT count(DISTINCT link.user_id)::int AS shared_account_count,
+                    COALESCE(max(risk.risk_score), 0)::int AS max_user_risk,
+                    COALESCE(
+                      json_agg(json_build_object(
+                        'userId', account.id,
+                        'name', account.full_name,
+                        'email', account.email,
+                        'role', account.role
+                      ) ORDER BY link.last_seen_at DESC) FILTER (WHERE account.id IS NOT NULL),
+                      '[]'::json
+                    ) AS associated_accounts
+               FROM teko_device_user_links link
+               JOIN teko_users account ON account.id = link.user_id
+               LEFT JOIN teko_risk_assessments risk
+                 ON risk.entity_type = 'user' AND risk.entity_id = account.id
+              WHERE link.device_id = d.id
+           ) accounts ON true
+           LEFT JOIN LATERAL (
+             SELECT ip_address, city, country, risk_score,
+                    CASE WHEN risk_score >= 75 THEN 'critical'
+                         WHEN risk_score >= 50 THEN 'high'
+                         WHEN risk_score >= 25 THEN 'medium'
+                         ELSE 'low' END AS risk_level
+               FROM teko_device_events
+              WHERE device_id = d.id
+              ORDER BY occurred_at DESC LIMIT 1
+           ) last_event ON true
+           LEFT JOIN LATERAL (
+             SELECT risk_level FROM teko_risk_assessments
+              WHERE entity_type = 'user'
+                AND entity_id IN (
+                  SELECT user_id FROM teko_device_user_links WHERE device_id = d.id
+                )
+              ORDER BY risk_score DESC LIMIT 1
+           ) user_risk ON true
+           ${where}
+          ORDER BY d.last_seen_at DESC
+          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+        [...params, options.pageSize, (options.page - 1) * options.pageSize],
+      );
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await writeAdminAudit(client, user.id, 'admin.security_devices_viewed', 'security_devices', 'device_list', {
+          page: options.page, pageSize: options.pageSize, resultCount: rows.rowCount,
+        });
+        await client.query('COMMIT');
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw error;
+      } finally {
+        client.release();
+      }
+      return sendJson(res, 200, pagedResponse(rows.rows.map((row) => ({
+        id: row.id,
+        installationIdMasked: row.installation_id_masked,
+        platform: row.platform,
+        manufacturer: row.manufacturer,
+        brand: row.brand,
+        modelName: row.model_name,
+        osVersion: row.os_version,
+        appVersion: row.app_version,
+        appBuild: row.app_build,
+        isPhysicalDevice: row.is_physical_device,
+        integrityProvider: row.integrity_provider,
+        integrityStatus: row.integrity_status,
+        firstSeenAt: row.first_seen_at,
+        lastSeenAt: row.last_seen_at,
+        sharedAccountCount: Number(row.shared_account_count || 0),
+        associatedAccounts: row.associated_accounts || [],
+        riskScore: Number(row.risk_score || 0),
+        riskLevel: row.risk_level || 'low',
+        lastIpAddress: row.ip_address,
+        city: row.city,
+        country: row.country,
+      })), count.rows[0]?.total, options));
+    }
+
+    if (req.method === 'GET' && route === '/v1/admin/security/risks') {
+      ensureAdmin(user, 'security.read');
+      const options = adminListOptions(url);
+      const type = String(url.searchParams.get('type') || 'all').trim();
+      if (!['all', 'user', 'order'].includes(type)) {
+        throw fail(400, 'INVALID_RISK_ENTITY_TYPE', 'Choose all, user, or order.');
+      }
+      const params = [];
+      let where = 'WHERE true';
+      if (type !== 'all') {
+        params.push(type);
+        where += ` AND risk.entity_type = $${params.length}`;
+      }
+      if (options.search) {
+        params.push(`%${options.search}%`);
+        where += ` AND (
+          COALESCE(account.full_name, buyer.full_name, '') ILIKE $${params.length}
+          OR COALESCE(account.email, buyer.email, '') ILIKE $${params.length}
+          OR COALESCE(order_row.order_reference, '') ILIKE $${params.length}
+          OR risk.entity_id ILIKE $${params.length}
+        )`;
+      }
+      const count = await pool.query(
+        `SELECT count(*)::int AS total
+           FROM teko_risk_assessments risk
+           LEFT JOIN teko_users account
+             ON risk.entity_type = 'user' AND account.id = risk.entity_id
+           LEFT JOIN teko_orders order_row
+             ON risk.entity_type = 'order' AND order_row.id = risk.entity_id
+           LEFT JOIN teko_users buyer ON buyer.id = order_row.buyer_id
+          ${where}`,
+        params,
+      );
+      const rows = await pool.query(
+        `SELECT risk.entity_type, risk.entity_id, risk.risk_score, risk.risk_level,
+                risk.signals, risk.updated_at,
+                COALESCE(account.id, buyer.id) AS user_id,
+                COALESCE(account.full_name, buyer.full_name) AS user_name,
+                COALESCE(account.email, buyer.email) AS user_email,
+                order_row.order_reference, order_row.transaction_reference,
+                order_row.payment_status, order_row.total
+           FROM teko_risk_assessments risk
+           LEFT JOIN teko_users account
+             ON risk.entity_type = 'user' AND account.id = risk.entity_id
+           LEFT JOIN teko_orders order_row
+             ON risk.entity_type = 'order' AND order_row.id = risk.entity_id
+           LEFT JOIN teko_users buyer ON buyer.id = order_row.buyer_id
+          ${where}
+          ORDER BY risk.risk_score DESC, risk.updated_at DESC
+          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+        [...params, options.pageSize, (options.page - 1) * options.pageSize],
+      );
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await writeAdminAudit(client, user.id, 'admin.security_risks_viewed', 'risk_assessments', type, {
+          page: options.page, pageSize: options.pageSize, resultCount: rows.rowCount,
+        });
+        await client.query('COMMIT');
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw error;
+      } finally {
+        client.release();
+      }
+      return sendJson(res, 200, pagedResponse(rows.rows.map((row) => ({
+        entityType: row.entity_type,
+        entityId: row.entity_id,
+        entityReference: row.order_reference || row.entity_id,
+        userId: row.user_id,
+        userName: row.user_name,
+        userEmail: row.user_email,
+        transactionReference: row.transaction_reference,
+        paymentStatus: row.payment_status,
+        amountXof: row.total == null ? null : Number(row.total),
+        riskScore: Number(row.risk_score || 0),
+        riskLevel: row.risk_level,
+        signals: row.signals || [],
+        updatedAt: row.updated_at,
+      })), count.rows[0]?.total, options));
+    }
+
+    if (req.method === 'GET' && route === '/v1/admin/security/device-events') {
+      ensureAdmin(user, 'security.read');
+      const options = adminListOptions(url);
+      const params = [];
+      let where = 'WHERE true';
+      if (options.search) {
+        params.push(`%${options.search}%`);
+        where += ` AND (
+          event.event_type ILIKE $${params.length}
+          OR COALESCE(event.ip_address, '') ILIKE $${params.length}
+          OR COALESCE(event.city, '') ILIKE $${params.length}
+          OR COALESCE(event.country, '') ILIKE $${params.length}
+          OR COALESCE(device.model_name, '') ILIKE $${params.length}
+          OR COALESCE(account.full_name, '') ILIKE $${params.length}
+          OR COALESCE(account.email, '') ILIKE $${params.length}
+          OR COALESCE(event.installation_id, device.installation_id, '') ILIKE $${params.length}
+        )`;
+      }
+      const count = await pool.query(
+        `SELECT count(*)::int AS total
+           FROM teko_device_events event
+           LEFT JOIN teko_device_installations device ON device.id = event.device_id
+           LEFT JOIN teko_users account ON account.id = event.user_id
+          ${where}`,
+        params,
+      );
+      const rows = await pool.query(
+        `SELECT event.id, event.event_type, event.user_id, account.full_name AS user_name,
+                account.email AS user_email, event.device_id,
+                right(COALESCE(event.installation_id, device.installation_id, ''), 8) AS installation_id_masked,
+                device.platform, device.manufacturer, device.brand, device.model_name,
+                device.os_version, device.app_version, event.ip_address, event.city, event.country,
+                event.user_agent, event.risk_score, event.risk_signals, event.occurred_at
+           FROM teko_device_events event
+           LEFT JOIN teko_device_installations device ON device.id = event.device_id
+           LEFT JOIN teko_users account ON account.id = event.user_id
+          ${where}
+          ORDER BY event.occurred_at DESC
+          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+        [...params, options.pageSize, (options.page - 1) * options.pageSize],
+      );
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await writeAdminAudit(client, user.id, 'admin.security_device_history_viewed', 'security_device_events', 'device_event_list', {
+          page: options.page, pageSize: options.pageSize, resultCount: rows.rowCount,
+        });
+        await client.query('COMMIT');
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw error;
+      } finally {
+        client.release();
+      }
+      return sendJson(res, 200, pagedResponse(rows.rows.map((row) => ({
+        id: row.id,
+        eventType: row.event_type,
+        userId: row.user_id,
+        userName: row.user_name,
+        userEmail: row.user_email,
+        deviceId: row.device_id,
+        installationIdMasked: row.installation_id_masked || null,
+        platform: row.platform,
+        manufacturer: row.manufacturer,
+        brand: row.brand,
+        modelName: row.model_name,
+        osVersion: row.os_version,
+        appVersion: row.app_version,
+        ipAddress: row.ip_address,
+        city: row.city,
+        country: row.country,
+        userAgent: row.user_agent,
+        riskScore: Number(row.risk_score || 0),
+        riskSignals: row.risk_signals || [],
+        occurredAt: row.occurred_at,
       })), count.rows[0]?.total, options));
     }
 

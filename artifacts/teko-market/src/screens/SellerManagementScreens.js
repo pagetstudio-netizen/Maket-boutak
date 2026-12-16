@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Platform, Share, StyleSheet, Text, View } from 'react-native';
 import { Pressable } from '../TekoPressable';
 import { Ionicons } from '@expo/vector-icons';
@@ -8,6 +8,7 @@ import { useCart } from '../cart';
 import { Btn, confirmAction, SelectField } from '../ui';
 import { SellerField, SellerNotice, SellerPage, SellerSectionTitle } from './SellerShared';
 import { formatReverseGeocodeAddress, getReadableAddressLabel } from '../locationDisplay.mjs';
+import { getShopShareUrl, recordShopShareEvent } from '../shareLinks.mjs';
 
 const regions = ['Maritime', 'Plateaux', 'Centrale', 'Kara', 'Savanes'];
 const socialFields = [
@@ -239,6 +240,23 @@ export function SellerShopDetailsScreen({ navigation }) {
   const shareInProgress = useRef(false);
   const lastShareStartedAt = useRef(0);
   const [sharing, setSharing] = useState(false);
+  const [shopShareUrl, setShopShareUrl] = useState('');
+  const [shareUrlLoading, setShareUrlLoading] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    setShopShareUrl('');
+    if (!shop?.id) {
+      setShareUrlLoading(false);
+      return () => { active = false; };
+    }
+    setShareUrlLoading(true);
+    getShopShareUrl(shop.id)
+      .then((url) => { if (active) setShopShareUrl(url); })
+      .catch((shareError) => { if (active) setError(shareError.message || 'Le partage n’est pas encore activé.'); })
+      .finally(() => { if (active) setShareUrlLoading(false); });
+    return () => { active = false; };
+  }, [shop?.id]);
 
   const saveSocial = async () => {
     if (!shop) return;
@@ -252,30 +270,30 @@ export function SellerShopDetailsScreen({ navigation }) {
     setError('');
   };
 
-  const shopLink = () => {
-    const id = encodeURIComponent(shop?.id || 'ma-boutique');
-    if (Platform.OS === 'web' && typeof window !== 'undefined' && window.location?.origin) {
-      return `${window.location.origin}/boutique/${id}`;
-    }
-    return `teko://boutique/${id}`;
-  };
+  const shopLink = shopShareUrl || (shareUrlLoading ? 'Préparation du lien…' : 'Lien de partage indisponible');
 
   const shareLink = async () => {
     if (!shop || shareInProgress.current || Date.now() - lastShareStartedAt.current < 1000) return;
     shareInProgress.current = true;
     lastShareStartedAt.current = Date.now();
     setSharing(true);
-    const url = shopLink();
     try {
+      if (shop.status !== 'published' || shop.visibility === 'private') {
+        throw new Error('Publiez la boutique et rendez-la publique avant de partager son lien.');
+      }
+      const url = await getShopShareUrl(shop.id);
+      setShopShareUrl(url);
+      const platform = Platform.OS === 'ios' || Platform.OS === 'android' ? Platform.OS : Platform.OS === 'web' ? 'web' : 'other';
+      void recordShopShareEvent(shop.id, 'link_generated', platform).catch(() => {});
       if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(url);
-        showActionFeedback('Lien copié', 'Le lien provisoire de la boutique est prêt à être partagé.', 'copy-outline');
+        showActionFeedback('Lien copié', 'Le lien de partage de la boutique est prêt.', 'copy-outline');
         return;
       }
       const result = await Share.share({ title: shop.name, message: url });
       if (result.action === Share.sharedAction) showActionFeedback('Boutique partagée', `Le lien de ${shop.name} a été partagé.`, 'share-social-outline');
-    } catch {
-      showActionFeedback('Partage indisponible', 'Le lien n’a pas pu être copié ou partagé. Réessayez.', 'alert-circle-outline', 'error');
+    } catch (shareError) {
+      showActionFeedback('Partage indisponible', shareError.message || 'Le lien n’a pas pu être copié ou partagé. Réessayez.', 'alert-circle-outline', 'error');
     } finally {
       shareInProgress.current = false;
       setSharing(false);
@@ -350,13 +368,13 @@ export function SellerShopDetailsScreen({ navigation }) {
           <SellerSectionTitle>Lien de la boutique</SellerSectionTitle>
           <View style={s.linkCard}>
             <View style={s.linkIcon}><Ionicons name="link-outline" size={20} color={colors.forest} /></View>
-            <Text selectable style={s.linkText}>{shopLink()}</Text>
+            <Text selectable style={s.linkText}>{shopLink}</Text>
             <Pressable onPress={shareLink} disabled={sharing} style={s.copyButton} accessibilityRole="button" accessibilityLabel="Copier ou partager le lien de la boutique" accessibilityState={{ disabled: sharing }}>
               <Ionicons name="copy-outline" size={19} color={colors.forest} />
             </Pressable>
           </View>
-          <SellerNotice title="Lien provisoire">
-            Le lien utilise l’adresse actuelle de l’application. Le domaine public sera défini plus tard.
+          <SellerNotice title="Lien public TEKO">
+            Le lien ouvre directement cette boutique dans TEKO lorsqu’elle est installée. Après une installation manuelle, le client doit ouvrir de nouveau le lien.
           </SellerNotice>
           <Btn t={sharing ? 'Préparation en cours…' : 'Copier ou partager le lien'} icon="share-outline" tone="orange" onPress={shareLink} />
         </>

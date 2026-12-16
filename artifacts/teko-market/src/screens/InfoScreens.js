@@ -514,15 +514,23 @@ const aboutSections = [
   { title: 'Confiance et assistance', body: 'TEKO veut rendre les informations sur les produits, les vendeurs et les commandes faciles à comprendre. Pour une question ou un problème, ouvrez l’assistance depuis votre profil.' },
   { title: 'Informations de l’éditeur', body: 'La dénomination légale de l’entreprise, son adresse, ses coordonnées officielles et les informations relatives à la protection des données doivent être complétées avant la diffusion publique.' },
 ];
+const privacySections = [
+  { title: 'Informations collectées', body: 'Pour protéger les comptes, TEKO peut enregistrer le système et sa version, le fabricant et le modèle du téléphone, la version de l’application, ainsi qu’un identifiant aléatoire propre à cette installation. L’API enregistre aussi l’adresse IP de connexion et, si le serveur de confiance la fournit, une ville et un pays approximatifs. Le système peut recevoir l’indication de l’OS qu’un appareil est virtuel; ce signal faible n’est pas une preuve de fraude. TEKO ne collecte pas l’IMEI, le numéro de série ni la position GPS pour cette protection.' },
+  { title: 'Utilisation et décisions', body: 'Ces informations servent à rattacher les connexions aux appareils, repérer les appareils partagés entre plusieurs comptes, les inscriptions répétées et les connexions ou commandes inhabituelles. Les scores sont des indicateurs destinés à l’examen de l’administration; ils ne bloquent pas automatiquement un compte ou une commande.' },
+  { title: 'Accès aux données', body: 'Les appareils et alertes sont accessibles aux administrateurs TEKO disposant de l’autorisation de sécurité. Les alertes importantes peuvent être envoyées au groupe Telegram privé de l’administration. La localisation est approximative et dépend uniquement des informations transmises par le proxy serveur de confiance.' },
+  { title: 'Durée de conservation', body: 'Les journaux détaillés de connexion et les adresses IP sont conservés 90 jours. Les scores de risque sont conservés au maximum 180 jours sans nouvelle évaluation. Les liens entre un compte et ses appareils sont supprimés après 365 jours sans activité; les installations orphelines sont ensuite purgées.' },
+  { title: 'Attestation des applications', body: 'Google Play Integrity et Apple App Attest ne sont pas encore activés. Ils ne seront présentés comme vérifiés qu’après leur activation dans une version native signée et leur validation réelle par le serveur TEKO.' },
+];
 
 export function LegalInfoScreen({ route, navigation }) {
   const isTerms = route.params?.type === 'terms';
-  const sections = isTerms ? termsSections : aboutSections;
+  const isPrivacy = route.params?.type === 'privacy';
+  const sections = isTerms ? termsSections : isPrivacy ? privacySections : aboutSections;
   return <ScrollView style={{ flex: 1, backgroundColor: colors.canvas }} contentContainerStyle={s.legalPage}>
     <View style={s.legalIntro}>
-      <View style={s.legalIcon}><Ionicons name={isTerms ? 'document-text-outline' : 'storefront-outline'} size={25} color={colors.forest} /></View>
-      <Text style={s.legalTitle}>{isTerms ? 'Conditions d’utilisation' : 'À propos de TEKO'}</Text>
-      <Text style={s.legalLead}>{isTerms ? 'Les règles et les informations importantes pour utiliser TEKO en tant que client ou vendeur.' : 'Une marketplace togolaise pour découvrir les boutiques et préparer les commandes en ligne.'}</Text>
+      <View style={s.legalIcon}><Ionicons name={isTerms ? 'document-text-outline' : isPrivacy ? 'shield-checkmark-outline' : 'storefront-outline'} size={25} color={colors.forest} /></View>
+      <Text style={s.legalTitle}>{isTerms ? 'Conditions d’utilisation' : isPrivacy ? 'Politique de confidentialité' : 'À propos de TEKO'}</Text>
+      <Text style={s.legalLead}>{isTerms ? 'Les règles et les informations importantes pour utiliser TEKO en tant que client ou vendeur.' : isPrivacy ? 'Les données techniques utilisées pour protéger votre compte et la façon dont elles sont conservées.' : 'Une marketplace togolaise pour découvrir les boutiques et préparer les commandes en ligne.'}</Text>
     </View>
     {isTerms && <View style={s.legalNotice}><Ionicons name="alert-circle-outline" size={20} color="#8A5B00" /><Text style={s.legalNoticeText}>Ces conditions sont un projet d’information. Les coordonnées de l’éditeur et les règles définitives de paiement, retour et remboursement restent à valider avant l’activation du service.</Text></View>}
     {sections.map((section) => <View key={section.title} style={s.legalCard}>

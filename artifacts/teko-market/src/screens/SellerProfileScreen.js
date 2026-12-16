@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Image,
   Linking,
@@ -21,22 +21,56 @@ import { EmptyStateIllustration, PCard, Rating, SelectField } from '../ui';
 import { getShopProducts, isShopPublic, isSellerProductPublic } from '../sellerShops.mjs';
 import { formatShopLocations } from '../locationDisplay.mjs';
 import { getShopRatingSummary } from '../shopRating.mjs';
+import { getPublicShareShop, getShopShareUrl, recordShopShareEvent } from '../shareLinks.mjs';
 
 export default function SellerProfileScreen({ route, navigation }) {
-  const { sv, followedShops, toggleFollowShop, showActionFeedback, productReviews } = useCart();
+  const { sv, catalog, followedShops, toggleFollowShop, showActionFeedback, productReviews } = useCart();
   const requestedId = String(route.params?.id || '');
-  const sellerShop = (sv.shops || []).find((item) => String(item.id) === requestedId)
+  const ownedShop = (sv.shops || []).find((item) => String(item.id) === requestedId)
     || (sv.shop && (requestedId === String(sv.shop.id) || requestedId === 'me') ? sv.shop : null);
-  const isOwnShop = Boolean(sellerShop);
-  const x = isOwnShop
+  const catalogShop = (catalog.shops || []).find((item) => String(item.id) === requestedId);
+  const demoSeller = sellers.find((seller) => seller.id === requestedId);
+  const [sharedShop, setSharedShop] = useState(null);
+  const [loadingSharedShop, setLoadingSharedShop] = useState(false);
+  useEffect(() => {
+    let active = true;
+    setSharedShop(null);
+    if (!requestedId || ownedShop || catalogShop || demoSeller) {
+      setLoadingSharedShop(false);
+      return () => { active = false; };
+    }
+    setLoadingSharedShop(true);
+    getPublicShareShop(requestedId)
+      .then((response) => {
+        if (active) setSharedShop(response.shop || null);
+      })
+      .catch(() => {
+        if (active) setSharedShop(null);
+      })
+      .finally(() => {
+        if (active) setLoadingSharedShop(false);
+      });
+    return () => { active = false; };
+  }, [requestedId, ownedShop?.id, catalogShop?.id, demoSeller?.id]);
+
+  useEffect(() => {
+    if (route.params?.source !== 'share' || !requestedId) return;
+    const platform = Platform.OS === 'ios' || Platform.OS === 'android' ? Platform.OS : Platform.OS === 'web' ? 'web' : 'other';
+    void recordShopShareEvent(requestedId, 'app_open', platform).catch(() => {});
+  }, [requestedId, route.params?.source]);
+
+  const sellerShop = ownedShop || catalogShop || sharedShop;
+  const isOwnShop = Boolean(ownedShop);
+  const isApiShop = Boolean(sellerShop);
+  const x = sellerShop
     ? {
       ...sellerShop,
       id: sellerShop.id,
       desc: sellerShop.description || sellerShop.desc,
-      city: formatShopLocations(sellerShop.locations, sellerShop.city),
+      city: isOwnShop ? formatShopLocations(sellerShop.locations, sellerShop.city) : sellerShop.city,
     }
-    : sellers.find((seller) => seller.id === requestedId);
-  const isPrivateShop = isOwnShop && !isShopPublic(sellerShop);
+    : demoSeller;
+  const isPrivateShop = Boolean(sellerShop && !isShopPublic(sellerShop));
   const [category, setCategory] = useState('Tout');
   const [search, setSearch] = useState('');
   const [avatarFailed, setAvatarFailed] = useState(false);
@@ -45,14 +79,20 @@ export default function SellerProfileScreen({ route, navigation }) {
   const lastShareStartedAt = useRef(0);
   const [sharing, setSharing] = useState(false);
   const list = useMemo(
-    () => isOwnShop
-      ? getShopProducts(sv.products, sellerShop?.id, Math.max(sv.shops?.length || 0, 1))
-        .filter((product) => isSellerProductPublic(product, sv.shops || [], sellerShop))
-      : products.filter((product) => product.seller === x?.id),
-    [isOwnShop, sv.products, sellerShop?.id, sellerShop?.status, sellerShop?.visibility, sv.shops, x?.id],
+    () => {
+      if (!isApiShop) return products.filter((product) => product.seller === x?.id);
+      const records = isOwnShop ? sv.products : catalog.products;
+      const shops = isOwnShop ? sv.shops || [] : catalog.shops || [];
+      const count = Math.max(shops.length, 1);
+      const shopProducts = getShopProducts(records, sellerShop?.id, count);
+      return isOwnShop
+        ? shopProducts.filter((product) => isSellerProductPublic(product, shops, sellerShop))
+        : shopProducts.filter((product) => product.status === 'published');
+    },
+    [isApiShop, isOwnShop, sv.products, catalog.products, catalog.shops, sellerShop?.id, sellerShop?.status, sellerShop?.visibility, sv.shops, x?.id],
   );
-  const ratingProducts = isOwnShop
-    ? getShopProducts(sv.products, sellerShop?.id, Math.max(sv.shops?.length || 0, 1))
+  const ratingProducts = isApiShop
+    ? getShopProducts(isOwnShop ? sv.products : catalog.products, sellerShop?.id, Math.max((isOwnShop ? sv.shops : catalog.shops)?.length || 0, 1))
     : products.filter((product) => String(product.seller) === String(x?.id));
   const shopRating = getShopRatingSummary({ products: ratingProducts, productReviews });
   const categories = useMemo(
@@ -99,10 +139,9 @@ export default function SellerProfileScreen({ route, navigation }) {
     lastShareStartedAt.current = Date.now();
     setSharing(true);
     try {
-      const id = encodeURIComponent(x.id || 'ma-boutique');
-      const url = Platform.OS === 'web' && typeof window !== 'undefined'
-        ? `${window.location.origin}/boutique/${id}`
-        : `teko://boutique/${id}`;
+      const url = await getShopShareUrl(x.id);
+      const platform = Platform.OS === 'ios' || Platform.OS === 'android' ? Platform.OS : Platform.OS === 'web' ? 'web' : 'other';
+      void recordShopShareEvent(x.id, 'link_generated', platform).catch(() => {});
       const message = [
         `Découvrez la boutique ${x.name} sur TEKO.`,
         x.desc?.trim(),
@@ -130,12 +169,16 @@ export default function SellerProfileScreen({ route, navigation }) {
       const result = await Share.share({ title: x.name, message });
       if (result.action === Share.sharedAction) showActionFeedback('Boutique partagée', `Le lien de ${x.name} a été partagé.`, 'share-social-outline');
     } catch (error) {
-      if (error?.name !== 'AbortError') showActionFeedback('Partage indisponible', 'Réessayez dans quelques instants.', 'alert-circle-outline', 'error');
+      if (error?.name !== 'AbortError') showActionFeedback('Partage indisponible', error?.message || 'Réessayez dans quelques instants.', 'alert-circle-outline', 'error');
     } finally {
       shareInProgress.current = false;
       setSharing(false);
     }
   };
+
+  if (loadingSharedShop) {
+    return <View style={s.notFound}><Text style={s.notFoundText}>Ouverture de la boutique…</Text></View>;
+  }
 
   if (!x || isPrivateShop) {
     return (

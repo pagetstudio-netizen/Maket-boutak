@@ -8,8 +8,10 @@ const { resolveKycFilePath } = require('./teko-kyc');
 
 const MAX_PRODUCT_IMAGE_BYTES = 5 * 1024 * 1024;
 const MAX_KYC_UPLOAD_BYTES = 3 * 1024 * 1024;
+const MAX_APP_UPDATE_BANNER_BYTES = 2 * 1024 * 1024;
 const MAX_PRODUCT_UPLOADS = 8;
 const MAX_KYC_UPLOADS = 4;
+const MAX_APP_UPDATE_BANNER_UPLOADS = 2;
 const PUBLIC_ROOT = path.resolve(__dirname, 'public');
 const MIME_EXTENSIONS = Object.freeze({
   'image/jpeg': 'jpg',
@@ -18,6 +20,7 @@ const MIME_EXTENSIONS = Object.freeze({
 });
 let activeProductUploads = 0;
 let activeKycUploads = 0;
+let activeAppUpdateBannerUploads = 0;
 
 function mediaError(status, code, message) {
   const error = new Error(message);
@@ -222,6 +225,39 @@ async function uploadProductImage(req, pool, { ownerId, shopId }) {
   }
 }
 
+async function uploadAppUpdateBanner(req, pool, { ownerId }) {
+  if (activeAppUpdateBannerUploads >= MAX_APP_UPDATE_BANNER_UPLOADS) {
+    throw mediaError(429, 'UPLOAD_BUSY', 'Too many update banners are uploading. Try again shortly.');
+  }
+  activeAppUpdateBannerUploads += 1;
+  let targetPath;
+  try {
+    const mimeType = assertImageMimeType(req);
+    const extension = MIME_EXTENSIONS[mimeType];
+    const now = new Date();
+    const year = String(now.getUTCFullYear());
+    const month = String(now.getUTCMonth() + 1).padStart(2, '0');
+    const storageKey = `${year}/${month}/${randomUUID()}.${extension}`;
+    targetPath = path.join(publicStorageRoot(), ...storageKey.split('/'));
+    const stored = await streamImageToFile(req, targetPath, mimeType, MAX_APP_UPDATE_BANNER_BYTES, 0o644, 0o755);
+    const id = `media-${randomUUID()}`;
+    const url = publicMediaUrl(storageKey);
+    await pool.query(
+      `INSERT INTO teko_media_assets
+         (id, owner_id, storage_key, public_url, mime_type, byte_size, is_private, data)
+       VALUES ($1, $2, $3, $4, $5, $6, false, $7::jsonb)`,
+      [id, ownerId, storageKey, url, mimeType, stored.byteSize,
+        JSON.stringify({ purpose: 'app_update_banner', checksumSha256: stored.checksumSha256 })],
+    );
+    return { id, url, mimeType, byteSize: stored.byteSize };
+  } catch (error) {
+    if (targetPath) await fs.unlink(targetPath).catch(() => {});
+    throw error;
+  } finally {
+    activeAppUpdateBannerUploads -= 1;
+  }
+}
+
 async function uploadKycImage(req, pool, { ownerId, fileKind }) {
   const releaseSlot = acquireUploadSlot('kyc');
   let targetPath;
@@ -360,6 +396,7 @@ async function purgeExpiredStagedMedia(pool) {
 }
 
 module.exports = {
+  MAX_APP_UPDATE_BANNER_BYTES,
   MAX_KYC_UPLOAD_BYTES,
   MAX_PRODUCT_IMAGE_BYTES,
   attachProductMedia,
@@ -369,6 +406,7 @@ module.exports = {
   publicMediaUrl,
   purgeExpiredStagedMedia,
   removeProductMediaFiles,
+  uploadAppUpdateBanner,
   uploadKycImage,
   uploadProductImage,
   validateProductMediaIds,

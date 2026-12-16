@@ -5,7 +5,7 @@ import {
   Activity, AlertCircle, ArrowRight, BadgeCheck, BarChart3, Bell, Check,
   CreditCard, Download, FileSearch, Fingerprint, LayoutDashboard, LockKeyhole, LogOut,
   Menu, PanelTop, RefreshCw, Search, Shield, ShieldAlert, ShieldCheck, Ban,
-  Store, ShoppingBag, Users, Wallet, X,
+  Share2, Store, ShoppingBag, Users, Wallet, X, Smartphone, Upload,
 } from 'lucide-react';
 import {
   useAdminLogin, useGetAdminSession, useAdminLogout, useGetAdminDashboard,
@@ -17,11 +17,17 @@ import {
   useListAdminAuditEvents, useListAdminNotifications, useMarkAdminNotificationRead,
   useListAdminAccounts, useCreateAdminAccount, useUpdateAdminAccountRole, useListAdminRefunds,
   useListAdminSecurityEvents, useListAdminIpBlocks, useCreateAdminIpBlock, useUnblockAdminIp,
+  useListAdminSecurityDevices, useListAdminSecurityDeviceEvents, useListAdminSecurityRisks,
   useListAdminFinanceTransactions, useListAdminWithdrawalAccounts, useSaveAdminWithdrawalAccount,
   useAdjustAdminSellerBalance,
   useGetAdminPanelAccess,
+  useGetAdminShareConfig, useGetAdminShareStats, useUpdateAdminShareConfig,
+  useGetAdminAppUpdatePolicy, useUpdateAdminAppUpdatePolicy, useGetAdminAppUpdateStats,
+  useUploadAdminAppUpdateBanner,
   getGetAdminSessionQueryKey, getGetAdminDashboardQueryKey,
   getGetAdminPanelAccessQueryKey,
+  getGetAdminShareConfigQueryKey, getGetAdminShareStatsQueryKey,
+  getGetAdminAppUpdatePolicyQueryKey, getGetAdminAppUpdateStatsQueryKey,
   getListAdminUsersQueryKey, getListAdminShopsQueryKey, getListAdminProductsQueryKey,
   getListAdminOrdersQueryKey, getGetAdminFinanceQueryKey, getListAdminWithdrawalsQueryKey,
   getListAdminReportsQueryKey, getListAdminKycQueryKey, getListAdminCertificationsQueryKey,
@@ -29,13 +35,16 @@ import {
   getListAdminNotificationsQueryKey,
   getListAdminAccountsQueryKey, getListAdminRefundsQueryKey,
   getListAdminSecurityEventsQueryKey, getListAdminIpBlocksQueryKey,
+  getListAdminSecurityDevicesQueryKey, getListAdminSecurityDeviceEventsQueryKey, getListAdminSecurityRisksQueryKey,
   getListAdminFinanceTransactionsQueryKey, getListAdminWithdrawalAccountsQueryKey,
   setAuthTokenGetter,
 } from '@workspace/api-client-react';
 import type {
   AdminAccount, AdminAuditEvent, AdminCertification, AdminFinanceTransaction, AdminIpBlock,
-  AdminKycSubmission, AdminNotification, AdminReport, AdminSecurityEvent, AdminWithdrawal,
+  AdminKycSubmission, AdminNotification, AdminReport, AdminSecurityEvent, AdminSecurityDevice, AdminSecurityDeviceEvent, AdminSecurityRisk, AdminWithdrawal,
   AdminWithdrawalAccount,
+  AdminShareConfig,
+  AdminAppUpdatePolicyInput,
 } from '@workspace/api-client-react';
 import logo from '@/assets/teko-logo.png';
 
@@ -58,7 +67,9 @@ const navItems: NavItem[] = [
   { title: 'Finance', href: '/finance', icon: BarChart3, group: 'Trésorerie' },
   { title: 'Remboursements', href: '/refunds', icon: CreditCard, group: 'Trésorerie' },
   { title: 'Retraits', href: '/withdrawals', icon: Wallet, group: 'Trésorerie' },
-  { title: 'Sécurité', href: '/security', icon: ShieldAlert, group: 'Sécurité' },
+  { title: 'Sécurité et appareils', href: '/security', icon: ShieldAlert, group: 'Sécurité' },
+  { title: 'Partage et liens', href: '/sharing', icon: Share2, group: 'Configuration' },
+  { title: 'Gestion des versions', href: '/versions', icon: Smartphone, group: 'Configuration' },
   { title: 'Signalements', href: '/reports', icon: AlertCircle, group: 'Confiance & conformité' },
   { title: 'Vérifications KYC', href: '/kyc', icon: Fingerprint, group: 'Confiance & conformité' },
   { title: 'Certifications', href: '/certifications', icon: BadgeCheck, group: 'Confiance & conformité' },
@@ -78,12 +89,16 @@ const pageReadPermission: Record<string, string> = {
   '/refunds': 'finance.read', '/withdrawals': 'withdrawals.read', '/reports': 'reports.read', '/kyc': 'kyc.read',
   '/certifications': 'certifications.read', '/activity': 'audit.read', '/admins': 'admins.manage',
   '/security': 'security.read',
+  '/sharing': 'admins.manage',
+  '/versions': 'admins.manage',
 };
 const pageManagePermission: Record<string, string> = {
   '/users': 'users.manage', '/shops': 'shops.manage', '/products': 'products.manage',
   '/orders': 'finance.manage', '/finance': 'finance.manage', '/withdrawals': 'withdrawals.manage',
   '/refunds': 'finance.manage', '/reports': 'reports.manage', '/kyc': 'kyc.manage', '/certifications': 'certifications.manage', '/admins': 'admins.manage',
   '/security': 'security.manage',
+  '/sharing': 'admins.manage',
+  '/versions': 'admins.manage',
 };
 const hasPermission = (role: string, permission: string) => rolePermissions[role]?.includes('*') || rolePermissions[role]?.includes(permission) || false;
 const canReadPage = (role: string, href: string) => href === '/' || hasPermission(role, pageReadPermission[href] || 'dashboard.read');
@@ -96,7 +111,9 @@ const pageMeta: Record<string, { title: string; subtitle: string; kicker: string
   '/products': { title: 'Produits', subtitle: 'Examiner les fiches publiées et les mises en attente.', kicker: 'Catalogue' },
   '/orders': { title: 'Commandes', subtitle: 'Inspecter les commandes et leurs références de paiement.', kicker: 'Opérations de commande' },
   '/finance': { title: 'Finance', subtitle: 'Lire les flux de paiement, commissions, remboursements et soldes.', kicker: 'Contrôle financier' },
-  '/security': { title: 'Sécurité', subtitle: 'Suivre les événements de sécurité et gérer les blocages exacts d’adresses IP.', kicker: 'Surveillance & accès' },
+  '/security': { title: 'Sécurité et appareils', subtitle: 'Examiner les connexions, appareils associés et risques de comptes ou commandes.', kicker: 'Surveillance & protection' },
+  '/sharing': { title: 'Partage et liens', subtitle: 'Configurer les liens de boutique et suivre leur ouverture dans TEKO.', kicker: 'Configuration des liens publics' },
+  '/versions': { title: 'Gestion des versions', subtitle: 'Définir les versions minimales et suivre les installations Android et iOS.', kicker: 'Mises à jour de TEKO' },
   '/refunds': { title: 'Remboursements', subtitle: 'Traiter les demandes après vérification effective de l’opération.', kicker: 'Revue financière manuelle' },
   '/withdrawals': { title: 'Retraits', subtitle: 'Traiter les demandes de versement avec confirmation opérateur.', kicker: 'File de paiement manuelle' },
   '/reports': { title: 'Signalements', subtitle: 'Qualifier les problèmes remontés par les clients.', kicker: 'Assistance & litiges' },
@@ -399,7 +416,7 @@ function Console() {
   return <div className="admin-shell">
     <aside className="sidebar">
       <Link href="/" className="brand"><img src={logo} alt="TEKO" /><span className="brand-copy">Console<br />administration</span></Link>
-      {['Pilotage', 'Marketplace', 'Trésorerie', 'Confiance & conformité'].map((group) => {
+      {['Pilotage', 'Marketplace', 'Trésorerie', 'Sécurité', 'Configuration', 'Confiance & conformité'].map((group) => {
         const items = visibleNavItems.filter((item) => item.group === group);
         return items.length ? <div key={group}><div className="nav-group">{group}</div>{items.map((item) => <NavLink key={item.href} item={item} current={location} />)}</div> : null;
       })}
@@ -413,7 +430,7 @@ function Console() {
           {pageError && <div className="page-error" role="alert">{pageError}{dataError && <button className="btn btn-small" style={{ marginLeft: 9 }} onClick={onRetry}>Réessayer</button>}</div>}
           {location === '/finance' && finance.data && <FinanceTotals totals={finance.data.totals} />}
            {location === '/admins' && <CreateAdminAccountForm />}
-          {location === '/security' ? <SecurityCenter search={pageSearch} page={page} setPage={setPage} canManage={canManagePage(adminRole, '/security')} /> : <>
+          {location === '/versions' ? <AppUpdatesSettingsPage /> : location === '/sharing' ? <ShareSettingsPage /> : location === '/security' ? <SecurityCenter search={pageSearch} page={page} setPage={setPage} canManage={canManagePage(adminRole, '/security')} /> : <>
            <div className="toolbar">
              <div className="search-field"><Search size={14} /><input className="field" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={location === '/kyc' ? 'Nom, e-mail ou téléphone' : 'Rechercher dans les résultats…'} aria-label="Rechercher" data-testid={`input-search-${location.slice(1)}`} /></div>
              {statusFilters[location] && <select className="select" aria-label="Filtrer par statut" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option value="all">Tous les statuts</option>{statusFilters[location].map((option) => <option value={option.value} key={option.value}>{option.label}</option>)}</select>}
@@ -441,6 +458,357 @@ function Console() {
 function NavLink({ item, current, onClick }: { item: NavItem; current: string; onClick?: () => void }) {
   const Icon = item.icon;
   return <Link href={item.href} onClick={onClick} className={`nav-link ${current === item.href ? 'active' : ''}`} data-testid={`link-${item.href === '/' ? 'dashboard' : item.href.slice(1)}`}><Icon size={15} strokeWidth={1.8} /><span>{item.title}</span></Link>;
+}
+
+const emptyShareConfig: AdminShareConfig = {
+  enabled: false,
+  shareDomain: 'share.myteko.me',
+  googlePlayUrl: '',
+  appleAppStoreUrl: '',
+  androidPackageName: 'tg.teko.app',
+  androidSha256CertFingerprint: '',
+  iosTeamId: '',
+  iosBundleId: 'tg.teko.app',
+  defaultDestination: '',
+};
+
+function ShareSettingsPage() {
+  const queryClient = useQueryClient();
+  const [form, setForm] = useState<AdminShareConfig>(emptyShareConfig);
+  const [period, setPeriod] = useState<'7d' | '30d' | '90d' | 'all'>('30d');
+  const [notice, setNotice] = useState('');
+  const config = useGetAdminShareConfig({
+    query: { queryKey: getGetAdminShareConfigQueryKey(), refetchOnMount: 'always' },
+  });
+  const statsParams = { period };
+  const stats = useGetAdminShareStats(statsParams, {
+    query: { queryKey: getGetAdminShareStatsQueryKey(statsParams) },
+  });
+  const save = useUpdateAdminShareConfig();
+
+  useEffect(() => {
+    if (config.data?.config) setForm(config.data.config);
+  }, [config.data?.config]);
+
+  const updateField = (field: keyof AdminShareConfig, value: string | boolean) => {
+    setForm((current) => ({ ...current, [field]: value }));
+    setNotice('');
+  };
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setNotice('');
+    save.mutate({ data: { config: form } }, {
+      onSuccess: (result) => {
+        setForm(result.config);
+        queryClient.setQueryData(getGetAdminShareConfigQueryKey(), result);
+        void queryClient.invalidateQueries({ queryKey: getGetAdminShareStatsQueryKey() });
+        setNotice('La configuration du partage a été enregistrée et journalisée.');
+      },
+      onError: (error) => setNotice(friendlyError(error)),
+    });
+  };
+
+  const status = config.data?.associations;
+  const totals = stats.data?.totals;
+  const metricCards: Array<[string, number | undefined]> = [
+    ['Liens générés', totals?.linksGenerated],
+    ['Clics sur les boutiques', totals?.clicks],
+    ['Ouvertures dans TEKO', totals?.appOpens],
+    ['Redirections Google Play', totals?.googlePlayRedirects],
+    ['Redirections App Store', totals?.appStoreRedirects],
+  ];
+  const count = (value?: number) => typeof value === 'number' ? new Intl.NumberFormat('fr-FR').format(value) : '—';
+  const setupItems = [
+    ['Domaine associé à l’application', status?.domainMatchesApp],
+    ['Identifiant Android conforme', status?.androidAppIdMatches],
+    ['Identifiant iOS conforme', status?.iosAppIdMatches],
+    ['Lien Google Play configuré', status?.googlePlay],
+    ['Empreinte Android configurée', status?.android],
+    ['Lien App Store configuré', status?.appStore],
+    ['Équipe Apple configurée', status?.ios],
+  ] as const;
+
+  return <div className="share-settings">
+    <section className="surface section-card">
+      <div className="section-title">
+        <div><h2><Share2 size={16} style={{ verticalAlign: 'middle', marginRight: 8 }} />Configuration des liens</h2><p>Les réglages sont conservés dans l’API TEKO et chaque modification est inscrite au journal administrateur.</p></div>
+        <span className={`status-pill ${config.data?.ready ? 'status-good' : 'status-warn'}`}>{form.enabled ? 'Actif' : config.data?.ready ? 'Prêt à activer' : 'À configurer'}</span>
+      </div>
+      {config.isError && <div className="page-error" role="alert">{friendlyError(config.error)} <button className="btn btn-small" onClick={() => config.refetch()}>Réessayer</button></div>}
+      {config.isLoading ? <div className="skeleton" style={{ height: 180 }} /> : <>
+        <div className="setup-checks">
+          {setupItems.map(([label, ready]) => <span key={label} className={`setup-check ${ready ? 'setup-check-ready' : ''}`}><span>{ready ? '✓' : '•'}</span>{label}</span>)}
+        </div>
+        <form className="form-grid sharing-form" onSubmit={submit}>
+          <label className="form-label">Sous-domaine de partage
+            <input className="field" value={form.shareDomain} onChange={(event) => updateField('shareDomain', event.target.value)} required maxLength={253} data-testid="input-share-domain" />
+          </label>
+          <label className="form-label">Lien Google Play
+            <input className="field" type="url" value={form.googlePlayUrl} onChange={(event) => updateField('googlePlayUrl', event.target.value)} maxLength={2048} placeholder="https://play.google.com/store/apps/details?id=…" data-testid="input-share-google-play" />
+          </label>
+          <label className="form-label">Lien Apple App Store
+            <input className="field" type="url" value={form.appleAppStoreUrl} onChange={(event) => updateField('appleAppStoreUrl', event.target.value)} maxLength={2048} placeholder="https://apps.apple.com/…" data-testid="input-share-app-store" />
+          </label>
+          <label className="form-label">Identifiant Android
+            <input className="field" value={form.androidPackageName} onChange={(event) => updateField('androidPackageName', event.target.value)} required maxLength={255} data-testid="input-share-android-package" />
+          </label>
+          <label className="form-label">Empreinte SHA-256 de signature Android
+            <input className="field" value={form.androidSha256CertFingerprint} onChange={(event) => updateField('androidSha256CertFingerprint', event.target.value)} maxLength={95} placeholder="Empreinte SHA-256 de la version signée" data-testid="input-share-android-fingerprint" />
+          </label>
+          <label className="form-label">Apple Developer Team ID
+            <input className="field" value={form.iosTeamId} onChange={(event) => updateField('iosTeamId', event.target.value.toUpperCase())} maxLength={10} placeholder="10 caractères" data-testid="input-share-ios-team" />
+          </label>
+          <label className="form-label">Identifiant de l’application iOS
+            <input className="field" value={form.iosBundleId} onChange={(event) => updateField('iosBundleId', event.target.value)} required maxLength={255} data-testid="input-share-ios-bundle" />
+          </label>
+          <label className="form-label">Destination par défaut
+            <input className="field" type="url" value={form.defaultDestination} onChange={(event) => updateField('defaultDestination', event.target.value)} maxLength={2048} placeholder="URL du site TEKO si elle est définie" data-testid="input-share-default-destination" />
+          </label>
+          <label className="sharing-toggle span-2"><input type="checkbox" checked={form.enabled} onChange={(event) => updateField('enabled', event.target.checked)} data-testid="input-share-enabled" /><span><strong>Activer le partage des boutiques</strong><small>L’activation exige les deux liens des stores et les informations de signature Android et iOS.</small></span></label>
+          <div className="span-2 sharing-actions">
+            <button className="btn btn-primary" type="submit" disabled={save.isPending} data-testid="button-save-sharing">{save.isPending ? 'Enregistrement…' : 'Enregistrer la configuration'}</button>
+            {notice && <span className={save.isError ? 'form-error' : 'form-success'} role={save.isError ? 'alert' : 'status'}>{notice}</span>}
+          </div>
+        </form>
+        <div className="share-technical-note">
+          <ShieldCheck size={16} />
+          <div><strong>Fichiers de vérification</strong><p>Le serveur publie <code>/.well-known/assetlinks.json</code> et <code>/.well-known/apple-app-site-association</code> sur ce domaine. DNS, HTTPS et routage vers l’API Plesk doivent être configurés chez l’hébergeur.</p><p>Le domaine est inscrit dans le binaire mobile. Si vous le changez, il faudra aussi générer et publier une nouvelle version de TEKO.</p></div>
+        </div>
+      </>}
+    </section>
+
+    <section className="share-stats">
+      <div className="section-title"><div><h2>Statistiques de partage</h2><p>Les chiffres viennent des événements réellement reçus par l’API.</p></div><select className="select" value={period} onChange={(event) => setPeriod(event.target.value as typeof period)} aria-label="Période des statistiques de partage" data-testid="select-share-period"><option value="7d">7 derniers jours</option><option value="30d">30 derniers jours</option><option value="90d">90 derniers jours</option><option value="all">Depuis le début</option></select></div>
+      {stats.isError && <div className="page-error" role="alert">{friendlyError(stats.error)} <button className="btn btn-small" onClick={() => stats.refetch()}>Réessayer</button></div>}
+      <div className="metric-grid sharing-metrics">{metricCards.map(([label, value]) => <article className="surface metric" key={label}><span className="metric-label">{label}</span><strong className="metric-value">{count(value as number | undefined)}</strong></article>)}</div>
+      <section className="surface section-card sharing-top-shops">
+        <div className="section-title"><div><h2>Boutiques les plus partagées</h2><p>Classement par nombre de liens générés.</p></div></div>
+        {stats.isLoading ? <div className="skeleton" style={{ height: 90 }} /> : stats.data?.topShops.length ? <div className="table-wrap"><table><thead><tr><th>Boutique</th><th>Vendeur</th><th>Liens</th><th>Clics</th><th>Ouvertures</th><th>Google Play</th><th>App Store</th></tr></thead><tbody>{stats.data.topShops.map((shop) => <tr key={shop.shopId}><td><div className="cell-title">{shop.shopName}</div><div className="cell-sub">{shop.shopId}</div></td><td>{shop.ownerName || '—'}</td><td>{count(shop.linksGenerated)}</td><td>{count(shop.clicks)}</td><td>{count(shop.appOpens)}</td><td>{count(shop.googlePlayRedirects)}</td><td>{count(shop.appStoreRedirects)}</td></tr>)}</tbody></table></div> : <div className="state-panel">Aucun partage enregistré pour cette période.</div>}
+      </section>
+    </section>
+  </div>;
+}
+
+function AppUpdatesSettingsPage() {
+  const queryClient = useQueryClient();
+  const [period, setPeriod] = useState<'7d' | '30d' | '90d' | 'all'>('30d');
+  const [form, setForm] = useState<AdminAppUpdatePolicyInput['config'] | null>(null);
+  const [bannerPlatform, setBannerPlatform] = useState<'android' | 'ios'>('android');
+  const [bannerPreviews, setBannerPreviews] = useState<Partial<Record<'android' | 'ios', string>>>({});
+  const [notice, setNotice] = useState('');
+  const policy = useGetAdminAppUpdatePolicy({
+    query: {
+      queryKey: getGetAdminAppUpdatePolicyQueryKey(),
+      refetchOnMount: 'always',
+    },
+  });
+  const statsParams = { period };
+  const stats = useGetAdminAppUpdateStats(statsParams, {
+    query: {
+      queryKey: getGetAdminAppUpdateStatsQueryKey(statsParams),
+      refetchOnMount: 'always',
+    },
+  });
+  const save = useUpdateAdminAppUpdatePolicy();
+  const upload = useUploadAdminAppUpdateBanner();
+
+  useEffect(() => {
+    if (policy.data?.platforms) {
+      setForm({
+        android: {
+          mode: policy.data.platforms.android.mode,
+          currentVersion: policy.data.platforms.android.currentVersion,
+          currentBuild: policy.data.platforms.android.currentBuild,
+          minimumVersion: policy.data.platforms.android.minimumVersion,
+          minimumBuild: policy.data.platforms.android.minimumBuild,
+          title: policy.data.platforms.android.title,
+          message: policy.data.platforms.android.message,
+          bannerAssetId: policy.data.platforms.android.bannerAssetId,
+        },
+        ios: {
+          mode: policy.data.platforms.ios.mode,
+          currentVersion: policy.data.platforms.ios.currentVersion,
+          currentBuild: policy.data.platforms.ios.currentBuild,
+          minimumVersion: policy.data.platforms.ios.minimumVersion,
+          minimumBuild: policy.data.platforms.ios.minimumBuild,
+          title: policy.data.platforms.ios.title,
+          message: policy.data.platforms.ios.message,
+          bannerAssetId: policy.data.platforms.ios.bannerAssetId,
+        },
+      });
+    }
+  }, [policy.data]);
+
+  const setField = <K extends keyof AdminAppUpdatePolicyInput['config']['android'],>(
+    platform: 'android' | 'ios',
+    field: K,
+    value: AdminAppUpdatePolicyInput['config']['android'][K],
+  ) => {
+    setForm((current) => current
+      ? { ...current, [platform]: { ...current[platform], [field]: value } }
+      : current);
+    setNotice('');
+  };
+
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!form) return;
+    setNotice('');
+    save.mutate({ data: { config: form } }, {
+      onSuccess: (result) => {
+        queryClient.setQueryData(getGetAdminAppUpdatePolicyQueryKey(), result);
+        void queryClient.invalidateQueries({ queryKey: getGetAdminAppUpdateStatsQueryKey() });
+        setNotice('Les règles de version ont été enregistrées et ajoutées au journal d’audit.');
+      },
+      onError: (error) => setNotice(friendlyError(error)),
+    });
+  };
+
+  const uploadBanner = (platform: 'android' | 'ios', file?: File) => {
+    if (!file || !form) return;
+    if (file.size > 2 * 1024 * 1024) {
+      setNotice('La bannière ne peut pas dépasser 2 Mo.');
+      return;
+    }
+    setBannerPlatform(platform);
+    setNotice('');
+    upload.mutate({ data: file }, {
+      onSuccess: (result) => {
+        setForm((current) => current ? {
+          ...current,
+          [platform]: { ...current[platform], bannerAssetId: result.asset.id },
+        } : current);
+        setBannerPreviews((current) => ({ ...current, [platform]: result.asset.url }));
+        setNotice(`Bannière ${platform === 'android' ? 'Android' : 'iOS'} envoyée. Enregistrez ensuite la politique pour l’activer.`);
+      },
+      onError: (error) => setNotice(friendlyError(error)),
+    });
+  };
+
+  const formatCount = (value: number | undefined) => typeof value === 'number' ? new Intl.NumberFormat('fr-FR').format(value) : '—';
+  const policyResult = policy.data;
+  const statsErrorText = stats.error
+    ? friendlyError(stats.error)
+    : '';
+
+  if (policy.isLoading && !form) return <StatePanel mode="loading" />;
+  if (policy.isError && !policyResult) return <StatePanel mode="error" onRetry={() => void policy.refetch()} />;
+  if (!form || !policyResult) return <StatePanel mode="error" onRetry={() => void policy.refetch()} />;
+
+  const renderPlatform = (platform: 'android' | 'ios', label: string) => {
+    const current = form[platform];
+    const details = policyResult.platforms[platform];
+    const uploading = upload.isPending && bannerPlatform === platform;
+    return <section className="surface section-card update-platform" key={platform}>
+      <div className="section-title">
+        <div><h2><Smartphone size={15} style={{ verticalAlign: 'middle', marginRight: 7 }} />{label}</h2>
+          <p>Versions et règles indépendantes pour cette plateforme.</p></div>
+        <span className={`status-pill ${current.mode === 'required' ? 'status-bad' : current.mode === 'recommended' ? 'status-warn' : 'status-neutral'}`}>{current.mode === 'required' ? 'Obligatoire' : current.mode === 'recommended' ? 'Recommandée' : 'Désactivée'}</span>
+      </div>
+      <div className="form-grid">
+        <label className="form-label">Mode
+          <select className="select" value={current.mode} onChange={(event) => setField(platform, 'mode', event.target.value as typeof current.mode)} data-testid={`select-update-mode-${platform}`}>
+            <option value="disabled">Désactivée</option>
+            <option value="recommended">Recommandée</option>
+            <option value="required">Obligatoire</option>
+          </select>
+        </label>
+        <label className="form-label">Lien du store configuré
+          {details.storeUrl
+            ? <a className="update-store-link" href={details.storeUrl} target="_blank" rel="noreferrer">{details.storeUrl}</a>
+            : <span className="update-store-missing">Configurez ce lien dans « Partage et liens » avant d’activer une règle.</span>}
+        </label>
+        <label className="form-label">Version actuelle
+          <input className="field" value={current.currentVersion} onChange={(event) => setField(platform, 'currentVersion', event.target.value)} placeholder="Ex. 1.2.0" maxLength={32} data-testid={`input-update-current-version-${platform}`} />
+        </label>
+        <label className="form-label">Build actuel
+          <input className="field" inputMode="numeric" value={current.currentBuild} onChange={(event) => setField(platform, 'currentBuild', event.target.value)} placeholder="Ex. 120" maxLength={12} data-testid={`input-update-current-build-${platform}`} />
+        </label>
+        <label className="form-label">Version minimale autorisée
+          <input className="field" value={current.minimumVersion} onChange={(event) => setField(platform, 'minimumVersion', event.target.value)} placeholder="Ex. 1.1.0" maxLength={32} data-testid={`input-update-minimum-version-${platform}`} />
+        </label>
+        <label className="form-label">Build minimum autorisé
+          <input className="field" inputMode="numeric" value={current.minimumBuild} onChange={(event) => setField(platform, 'minimumBuild', event.target.value)} placeholder="Ex. 110" maxLength={12} data-testid={`input-update-minimum-build-${platform}`} />
+        </label>
+        <label className="form-label span-2">Titre affiché
+          <input className="field" value={current.title} onChange={(event) => setField(platform, 'title', event.target.value)} maxLength={120} data-testid={`input-update-title-${platform}`} />
+        </label>
+        <label className="form-label span-2">Message affiché
+          <textarea className="textarea" value={current.message} onChange={(event) => setField(platform, 'message', event.target.value)} rows={3} maxLength={1000} data-testid={`input-update-message-${platform}`} />
+        </label>
+        <div className="form-label span-2">
+          <span>Bannière d’actualisation (facultative)</span>
+          {(bannerPreviews[platform] || (current.bannerAssetId === details.bannerAssetId ? details.bannerUrl : '')) && <img className="update-banner-preview" src={bannerPreviews[platform] || details.bannerUrl} alt={`Bannière ${label}`} />}
+          <label className="btn update-upload-button">
+            <Upload size={13} />{uploading ? 'Envoi…' : 'Choisir une image (JPEG, PNG ou WebP, max. 2 Mo)'}
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              hidden
+              disabled={upload.isPending}
+              onChange={(event) => {
+                uploadBanner(platform, event.target.files?.[0]);
+                event.currentTarget.value = '';
+              }}
+              data-testid={`input-update-banner-${platform}`}
+            />
+          </label>
+          {current.bannerAssetId && <span className="cell-sub">Bannière sélectionnée · ID {current.bannerAssetId}</span>}
+        </div>
+      </div>
+      <p className="update-store-note">Le bouton « Mettre à jour » ouvre le store configuré et l’application revérifie la version à son retour.</p>
+    </section>;
+  };
+
+  const versionRows = stats.data?.versions ?? [];
+  return <div className="app-update-settings">
+    <div className="notice-card update-security-notice"><ShieldAlert size={17} /><div><strong>Limite de vérification à connaître</strong><span>Le serveur compare les numéros de version et de build transmis par l’application, mais Play Integrity et App Attest ne sont pas configurés dans les binaires actuels. Un client modifié pourrait falsifier ces valeurs. Les règles fonctionnent pour les applications TEKO officielles; l’attestation native est nécessaire pour une protection anti-falsification.</span></div></div>
+    {policyResult.enforcement !== 'client-reported-version' ? <div className="page-error">Le type de contrôle renvoyé par l’API n’est pas reconnu. Les changements restent désactivés.</div> : null}
+    {policy.isError && <div className="page-error" role="alert">{friendlyError(policy.error)} <button className="btn btn-small" onClick={() => void policy.refetch()}>Réessayer</button></div>}
+    {notice && <div className={save.isError || upload.isError ? 'page-error' : 'form-success'} role={save.isError || upload.isError ? 'alert' : 'status'}>{notice}</div>}
+    <form onSubmit={submit}>
+      <div className="update-platform-grid">
+        {renderPlatform('android', 'Android')}
+        {renderPlatform('ios', 'iOS')}
+      </div>
+      <div className="update-actions">
+        <button className="btn btn-primary" type="submit" disabled={save.isPending || upload.isPending} data-testid="button-save-app-updates">
+          {save.isPending ? 'Enregistrement…' : 'Enregistrer les règles'}
+        </button>
+        <span className="cell-sub">Les URL de store proviennent de « Partage et liens ». Le seuil minimum utilise simultanément la version et le build.</span>
+      </div>
+    </form>
+    <section className="surface section-card update-stats">
+      <div className="section-title"><div><h2>Versions observées</h2><p>Comptes connectés et installations ayant contacté l’API. La rétention des événements est limitée à 90 jours.</p></div>
+        <div className="action-row">
+          <select className="select" value={period} onChange={(event) => setPeriod(event.target.value as typeof period)} aria-label="Période des versions observées" data-testid="select-update-stats-period">
+            <option value="7d">7 derniers jours</option><option value="30d">30 derniers jours</option><option value="90d">90 derniers jours</option><option value="all">Tout l’historique conservé</option>
+          </select>
+          <button className="btn btn-small" onClick={() => void stats.refetch()}><RefreshCw size={12} /> Actualiser</button>
+        </div>
+      </div>
+      {statsErrorText && <div className="page-error" role="alert">{statsErrorText}{statsErrorText.includes('migration') ? ' La migration Plesk additive v12 doit être exécutée après déploiement.' : ''} <button className="btn btn-small" onClick={() => void stats.refetch()}>Réessayer</button></div>}
+      {stats.data && <>
+        <div className="metric-grid update-stats-grid">
+          {(['android', 'ios'] as const).map((platform) => {
+            const item = stats.data?.platforms[platform];
+            return <article className="surface metric" key={platform}>
+              <span className="metric-label">{platform === 'android' ? 'Android' : 'iOS'}</span>
+              <strong className="metric-value">{formatCount(item?.installations)}</strong>
+              <span className="metric-foot">{formatCount(item?.blocked)} installations bloquées · {formatCount(item?.blockedUsers)} comptes bloqués · {formatCount(item?.currentUsers)} comptes à jour · dernière vérification {date(item?.lastCheckedAt)}</span>
+            </article>;
+          })}
+        </div>
+        {stats.isLoading ? <div className="skeleton" style={{ height: 100, marginTop: 14 }} /> : versionRows.length ? <div className="table-wrap"><table><thead><tr><th>Plateforme</th><th>Version</th><th>Build</th><th>État récent</th><th>Installations</th><th>Comptes associés</th></tr></thead><tbody>
+          {versionRows.map((item, index) => <tr key={`${item.platform}-${item.appVersion}-${item.appBuild}-${item.state}-${index}`}>
+            <td>{item.platform === 'android' ? 'Android' : 'iOS'}</td><td>{item.appVersion || '—'}</td><td className="mono">{item.appBuild || '—'}</td>
+            <td><span className={`status-pill ${item.state === 'required' ? 'status-bad' : item.state === 'recommended' ? 'status-warn' : item.state === 'current' ? 'status-good' : 'status-neutral'}`}>{item.state === 'required' ? 'Bloquée' : item.state === 'recommended' ? 'Mise à jour proposée' : item.state === 'current' ? 'Conforme' : 'Désactivée'}</span></td>
+            <td>{formatCount(item.installations)}</td><td>{formatCount(item.users)}</td>
+          </tr>)}
+        </tbody></table></div> : <div className="state-panel">Aucune version n’a encore été rapportée pendant cette période.</div>}
+      </>}
+    </section>
+  </div>;
 }
 
 function pageTotal(location: string, pages: Record<string, any>) {
@@ -602,13 +970,27 @@ function SecurityCenter({ search, page, setPage, canManage }: { search?: string;
   const [unblockReason, setUnblockReason] = useState('');
   const [severity, setSeverity] = useState<'all' | 'info' | 'low' | 'medium' | 'high' | 'critical'>('all');
   const [blockState, setBlockState] = useState<'active' | 'all' | 'unblocked'>('active');
+  const [view, setView] = useState<'events' | 'devices' | 'device-history' | 'risks'>('events');
+  const [riskType, setRiskType] = useState<'all' | 'user' | 'order'>('all');
   const eventsParams = { search, severity, type: 'all', page, pageSize: 25 };
   const blocksParams = { search, state: blockState, page: 1, pageSize: 100 };
+  const devicesParams = { search, page, pageSize: 25 };
+  const deviceEventsParams = { search, page, pageSize: 25 };
+  const risksParams = { search, type: riskType, page, pageSize: 25 };
   const events = useListAdminSecurityEvents(eventsParams, {
     query: { queryKey: getListAdminSecurityEventsQueryKey(eventsParams) },
   });
+  const devices = useListAdminSecurityDevices(devicesParams, {
+    query: { enabled: view === 'devices', queryKey: getListAdminSecurityDevicesQueryKey(devicesParams) },
+  });
+  const deviceEvents = useListAdminSecurityDeviceEvents(deviceEventsParams, {
+    query: { enabled: view === 'device-history', queryKey: getListAdminSecurityDeviceEventsQueryKey(deviceEventsParams) },
+  });
+  const risks = useListAdminSecurityRisks(risksParams, {
+    query: { enabled: view === 'risks', queryKey: getListAdminSecurityRisksQueryKey(risksParams) },
+  });
   const blocks = useListAdminIpBlocks(blocksParams, {
-    query: { queryKey: getListAdminIpBlocksQueryKey(blocksParams) },
+    query: { enabled: view === 'events', queryKey: getListAdminIpBlocksQueryKey(blocksParams) },
   });
   const createBlock = useCreateAdminIpBlock();
   const unblock = useUnblockAdminIp();
@@ -636,10 +1018,20 @@ function SecurityCenter({ search, page, setPage, canManage }: { search?: string;
     });
   };
   const eventItems = events.data?.items ?? [];
+  const deviceItems = devices.data?.items ?? [];
+  const deviceEventItems = deviceEvents.data?.items ?? [];
+  const riskItems = risks.data?.items ?? [];
   const blockItems = blocks.data?.items ?? [];
   return <div className="security-center">
-    <div className="notice-card"><ShieldAlert size={17} /><div><strong>Événements visibles depuis l’API TEKO</strong><span>La ville et le pays ne s’affichent que si le proxy de confiance les fournit. L’adresse IP exacte est bloquée; aucune localisation GPS n’est collectée.</span></div></div>
-    <section className="surface section-card">
+    <div className="security-tabs" role="tablist" aria-label="Vues de sécurité">
+      <button className={view === 'events' ? 'security-tab active' : 'security-tab'} role="tab" aria-selected={view === 'events'} onClick={() => { setView('events'); setPage(1); }}>Journal et blocages</button>
+      <button className={view === 'devices' ? 'security-tab active' : 'security-tab'} role="tab" aria-selected={view === 'devices'} onClick={() => { setView('devices'); setPage(1); }}>Appareils</button>
+      <button className={view === 'device-history' ? 'security-tab active' : 'security-tab'} role="tab" aria-selected={view === 'device-history'} onClick={() => { setView('device-history'); setPage(1); }}>Historique appareils</button>
+      <button className={view === 'risks' ? 'security-tab active' : 'security-tab'} role="tab" aria-selected={view === 'risks'} onClick={() => { setView('risks'); setPage(1); }}>Scores de risque</button>
+    </div>
+    {view === 'events' && <>
+      <div className="notice-card"><ShieldAlert size={17} /><div><strong>Événements visibles depuis l’API TEKO</strong><span>La ville et le pays ne s’affichent que si le proxy de confiance les fournit. L’adresse IP exacte est bloquée; aucune localisation GPS n’est collectée.</span></div></div>
+      <section className="surface section-card">
       <div className="section-title"><div><h2>Adresses IP bloquées</h2><p>Bloquez une adresse IPv4 ou IPv6 exacte, puis débloquez-la avec un motif.</p></div><div className="action-row"><select className="select" aria-label="Historique des blocages IP" value={blockState} onChange={(event) => setBlockState(event.target.value as typeof blockState)}><option value="active">Actives</option><option value="all">Tout l’historique</option><option value="unblocked">Débloquées</option></select><span className="status-pill status-warn"><Ban size={10} /> {blocks.data?.total ?? blockItems.length}</span></div></div>
       {canManage && <form className="block-ip-form" onSubmit={submitBlock}>
         <div><label className="form-label" htmlFor="security-ip">Adresse IP</label><input id="security-ip" className="field" value={ipAddress} onChange={(event) => setIpAddress(event.target.value)} placeholder="Ex. 203.0.113.8 ou 2001:db8::1" maxLength={45} /></div>
@@ -650,13 +1042,52 @@ function SecurityCenter({ search, page, setPage, canManage }: { search?: string;
       {unblock.isError && <p className="form-error">{friendlyError(unblock.error)}</p>}
       <div className="toolbar"><div className="search-field"><Search size={14} /><input className="field" value={unblockReason} onChange={(event) => setUnblockReason(event.target.value)} placeholder="Motif du déblocage" aria-label="Motif du déblocage" maxLength={500} /></div></div>
       {blocks.isLoading ? <StatePanel mode="loading" /> : blocks.isError ? <StatePanel mode="error" onRetry={() => void blocks.refetch()} /> : blockItems.length === 0 ? <StatePanel mode="empty" /> : <div className="table-wrap"><table><thead><tr><th>Adresse</th><th>Motif</th><th>Bloquée par</th><th>Date</th><th>État / déblocage</th>{canManage && <th>Action</th>}</tr></thead><tbody>{blockItems.map((item: AdminIpBlock) => <tr key={item.id}><td className="mono">{item.ipAddress}</td><td>{item.reason}</td><td>{item.blockedByName}</td><td>{date(item.createdAt)}</td><td>{item.active ? <span className="status-pill status-bad">Bloquée</span> : <><span className="status-pill status-neutral">Débloquée</span><div className="cell-sub">{item.unblockedByName} · {date(item.unblockedAt)}</div><div className="cell-sub">{item.unblockReason}</div></>}</td>{canManage && <td>{item.active && <button className="btn btn-small" onClick={() => submitUnblock(item.id)} disabled={unblock.isPending || unblockReason.trim().length < 3}>Débloquer</button>}</td>}</tr>)}</tbody></table></div>}
-    </section>
-    <section className="surface section-card">
+      </section>
+      <section className="surface section-card">
       <div className="section-title"><div><h2>Journal de sécurité</h2><p>Connexions, tentatives refusées, limitation de débit, blocages et actions sensibles.</p></div><select className="select" aria-label="Filtrer par gravité" value={severity} onChange={(event) => setSeverity(event.target.value as typeof severity)}><option value="all">Toutes les gravités</option><option value="critical">Critique</option><option value="high">Élevée</option><option value="medium">Moyenne</option><option value="low">Faible</option><option value="info">Information</option></select></div>
       {events.isLoading ? <StatePanel mode="loading" /> : events.isError ? <StatePanel mode="error" onRetry={() => void events.refetch()} /> : eventItems.length === 0 ? <StatePanel mode="empty" /> : <div className="table-wrap"><table><thead><tr><th>Événement</th><th>Gravité</th><th>Compte</th><th>Adresse / lieu</th><th>Route</th><th>Date</th></tr></thead><tbody>{eventItems.map((item: AdminSecurityEvent) => <tr key={item.id}><td><strong>{securityEventLabel(item.eventType)}</strong><div className="cell-sub">{String(item.data?.reason ?? item.data?.errorCode ?? '')}</div></td><td><span className={`status-pill ${item.severity === 'critical' || item.severity === 'high' ? 'status-bad' : item.severity === 'medium' ? 'status-warn' : 'status-neutral'}`}>{titleCase(item.severity)}</span></td><td>{item.actorName ?? item.targetName ?? '—'}</td><td className="mono">{[item.ipAddress, item.city, item.country].filter(Boolean).join(' · ') || '—'}</td><td className="mono">{item.method} {item.path}</td><td>{date(item.occurredAt)}</td></tr>)}</tbody></table></div>}
       <div className="pagination"><span>{events.data?.total ?? 0} événement(s) trouvés</span><div className="action-row"><button className="btn btn-small" onClick={() => setPage(Math.max(1, page - 1))} disabled={page <= 1}>Précédent</button><button className="btn btn-small" onClick={() => setPage(page + 1)} disabled={eventItems.length < 25}>Suivant</button></div></div>
       <p className="cell-sub">Les journaux ne contiennent pas les mots de passe, jetons de session ou corps des requêtes.</p>
-    </section>
+      </section>
+    </>}
+    {view === 'devices' && <section className="surface section-card">
+      <div className="notice-card"><Shield size={17} /><div><strong>Appareils liés aux comptes TEKO</strong><span>Les identifiants d’installation ne sont pas des identifiants matériels. Les journaux d’accès détaillés et adresses IP sont purgés après 90 jours. Le statut d’attestation reste « non configurée » tant qu’une vérification native réelle n’a pas été activée.</span></div></div>
+      <div className="section-title"><div><h2>Appareils enregistrés</h2><p>Recherche par compte, modèle ou adresse IP récente.</p></div><span className="status-pill status-neutral">{devices.data?.total ?? 0} installation(s)</span></div>
+      {devices.isLoading ? <StatePanel mode="loading" /> : devices.isError ? <StatePanel mode="error" onRetry={() => void devices.refetch()} /> : deviceItems.length === 0 ? <StatePanel mode="empty" /> : <div className="table-wrap"><table><thead><tr><th>Téléphone</th><th>Application</th><th>Comptes associés</th><th>IP et région récente</th><th>Risque</th><th>Attestation</th><th>Première / dernière activité</th></tr></thead><tbody>{deviceItems.map((item: AdminSecurityDevice) => <tr key={item.id}>
+        <td><strong>{[item.manufacturer || item.brand, item.modelName].filter(Boolean).join(' ') || 'Modèle non fourni'}</strong><div className="cell-sub">{item.platform === 'ios' ? 'iOS' : 'Android'} {item.osVersion || '—'} · installation …{item.installationIdMasked}</div><div className="cell-sub">{item.isPhysicalDevice === false ? 'Simulateur déclaré' : item.isPhysicalDevice === true ? 'Appareil physique déclaré' : 'Type d’appareil inconnu'}</div></td>
+        <td>{item.appVersion || '—'} <span className="cell-sub">build {item.appBuild || '—'}</span></td>
+        <td>{item.associatedAccounts.length ? item.associatedAccounts.map((account) => <div key={account.userId}><strong>{account.name}</strong><div className="cell-sub">{account.email} · {account.role}</div></div>) : <span className="cell-sub">Aucun compte associé</span>}<div className="cell-sub">{item.sharedAccountCount > 1 ? `Partagé par ${item.sharedAccountCount} comptes` : 'Non partagé'}</div></td>
+        <td className="mono">{[item.lastIpAddress, item.city, item.country].filter(Boolean).join(' · ') || '—'}</td>
+        <td><span className={`status-pill ${item.riskLevel === 'critical' || item.riskLevel === 'high' ? 'status-bad' : item.riskLevel === 'medium' ? 'status-warn' : 'status-neutral'}`}>{item.riskScore}/100 · {titleCase(item.riskLevel)}</span></td>
+        <td><span className="status-pill status-neutral">{item.integrityStatus === 'verified' ? 'Vérifiée' : item.integrityStatus === 'failed' ? 'Échec' : 'Non configurée'}</span><div className="cell-sub">{titleCase(item.integrityProvider)}</div></td>
+        <td>{date(item.firstSeenAt)}<div className="cell-sub">{date(item.lastSeenAt)}</div></td>
+      </tr>)}</tbody></table></div>}
+      <div className="pagination"><span>{devices.data?.total ?? 0} appareil(s) trouvés</span><div className="action-row"><button className="btn btn-small" onClick={() => setPage(Math.max(1, page - 1))} disabled={page <= 1}>Précédent</button><button className="btn btn-small" onClick={() => setPage(page + 1)} disabled={deviceItems.length < 25}>Suivant</button></div></div>
+    </section>}
+    {view === 'device-history' && <section className="surface section-card">
+      <div className="section-title"><div><h2>Historique des connexions et appareils</h2><p>Inscriptions, connexions réussies ou refusées, changements d’appareil et actualisations de session.</p></div><span className="status-pill status-neutral">{deviceEvents.data?.total ?? 0} événement(s)</span></div>
+      {deviceEvents.isLoading ? <StatePanel mode="loading" /> : deviceEvents.isError ? <StatePanel mode="error" onRetry={() => void deviceEvents.refetch()} /> : deviceEventItems.length === 0 ? <StatePanel mode="empty" /> : <div className="table-wrap"><table><thead><tr><th>Activité</th><th>Compte</th><th>Appareil / application</th><th>Adresse IP / région</th><th>Signaux</th><th>Date</th></tr></thead><tbody>{deviceEventItems.map((item: AdminSecurityDeviceEvent) => <tr key={item.id}>
+        <td><strong>{securityEventLabel(item.eventType === 'login_success' ? 'user.login.success' : item.eventType === 'login_failed' ? 'user.login.failed' : item.eventType === 'registration' ? 'user.registration' : item.eventType === 'device_refresh' ? 'device.login' : item.eventType)}</strong><div className="cell-sub">{item.eventType}</div></td>
+        <td>{item.userName || 'Compte non identifié'}<div className="cell-sub">{item.userEmail || item.userId || ''}</div></td>
+        <td>{[item.manufacturer || item.brand, item.modelName].filter(Boolean).join(' ') || 'Appareil non fourni'}<div className="cell-sub">{item.platform === 'ios' ? 'iOS' : item.platform === 'android' ? 'Android' : '—'} {item.osVersion || ''} · app {item.appVersion || '—'}</div><div className="cell-sub">Installation …{item.installationIdMasked || '—'}</div><div className="cell-sub" title={item.userAgent || undefined}>{item.userAgent || 'Client mobile'}</div></td>
+        <td className="mono">{item.ipAddress || '—'}<div className="cell-sub">{[item.city, item.country].filter(Boolean).join(', ') || 'Région indisponible'}</div></td>
+        <td><span className={`status-pill ${item.riskScore >= 70 ? 'status-bad' : item.riskScore >= 30 ? 'status-warn' : 'status-neutral'}`}>{item.riskScore}/100</span>{item.riskSignals.length ? item.riskSignals.map((signal, index) => <div className="cell-sub" key={`${signal.code}-${index}`}>{signal.detail}</div>) : <div className="cell-sub">Aucun signal relevé</div>}</td>
+        <td>{date(item.occurredAt)}</td>
+      </tr>)}</tbody></table></div>}
+      <div className="pagination"><span>{deviceEvents.data?.total ?? 0} événement(s) trouvés</span><div className="action-row"><button className="btn btn-small" onClick={() => setPage(Math.max(1, page - 1))} disabled={page <= 1}>Précédent</button><button className="btn btn-small" onClick={() => setPage(page + 1)} disabled={deviceEventItems.length < 25}>Suivant</button></div></div>
+    </section>}
+    {view === 'risks' && <section className="surface section-card">
+      <div className="section-title"><div><h2>Scores de risque</h2><p>Les scores orientent la revue; ils ne bloquent pas automatiquement l’utilisateur ni la commande.</p></div><select className="select" aria-label="Filtrer les scores de risque" value={riskType} onChange={(event) => { setRiskType(event.target.value as typeof riskType); setPage(1); }}><option value="all">Comptes et commandes</option><option value="user">Comptes</option><option value="order">Commandes</option></select></div>
+      {risks.isLoading ? <StatePanel mode="loading" /> : risks.isError ? <StatePanel mode="error" onRetry={() => void risks.refetch()} /> : riskItems.length === 0 ? <StatePanel mode="empty" /> : <div className="table-wrap"><table><thead><tr><th>Type / référence</th><th>Compte</th><th>Montant / paiement</th><th>Risque</th><th>Signaux retenus</th><th>Évalué</th></tr></thead><tbody>{riskItems.map((item: AdminSecurityRisk) => <tr key={`${item.entityType}-${item.entityId}`}>
+        <td><strong>{item.entityType === 'order' ? 'Commande' : 'Compte'}</strong><div className="cell-sub mono">{item.entityReference}</div>{item.transactionReference && <div className="cell-sub mono">{item.transactionReference}</div>}</td>
+        <td>{item.userName || '—'}<div className="cell-sub">{item.userEmail || item.userId || ''}</div></td>
+        <td>{item.amountXof == null ? '—' : money(item.amountXof)}<div className="cell-sub">{item.paymentStatus ? titleCase(item.paymentStatus) : ''}</div></td>
+        <td><span className={`status-pill ${item.riskLevel === 'critical' || item.riskLevel === 'high' ? 'status-bad' : item.riskLevel === 'medium' ? 'status-warn' : 'status-neutral'}`}>{item.riskScore}/100 · {titleCase(item.riskLevel)}</span></td>
+        <td>{item.signals.length ? item.signals.map((signal, index) => <div className="cell-sub" key={`${signal.code}-${index}`}><strong>{titleCase(signal.code)}</strong> · {signal.detail}</div>) : 'Aucun signal actif'}</td>
+        <td>{date(item.updatedAt)}</td>
+      </tr>)}</tbody></table></div>}
+      <div className="pagination"><span>{risks.data?.total ?? 0} évaluation(s) trouvée(s)</span><div className="action-row"><button className="btn btn-small" onClick={() => setPage(Math.max(1, page - 1))} disabled={page <= 1}>Précédent</button><button className="btn btn-small" onClick={() => setPage(page + 1)} disabled={riskItems.length < 25}>Suivant</button></div></div>
+    </section>}
   </div>;
 }
 
@@ -664,6 +1095,13 @@ function securityEventLabel(value: string) {
   const names: Record<string, string> = {
     'user.login.success': 'Connexion utilisateur réussie',
     'user.login.failed': 'Échec de connexion utilisateur',
+    'user.registration': 'Nouvelle inscription mobile',
+    'fraud.shared_device': 'Appareil partagé entre plusieurs comptes',
+    'fraud.mass_registration': 'Plusieurs inscriptions depuis une même adresse',
+    'fraud.high_risk_login': 'Connexion avec risque élevé',
+    'fraud.repeated_auth_attempts': 'Tentatives de connexion répétées',
+    'fraud.high_risk_transaction': 'Commande présentant un risque élevé',
+    'device.login': 'Activité sur un appareil connu',
     'admin.login.success': 'Connexion administrateur réussie',
     'admin.login.failed': 'Échec de connexion administrateur',
     'auth.rate_limited': 'Trop de tentatives de connexion',
@@ -821,18 +1259,26 @@ function Router() {
 }
 
 function App() {
-  const fallbackBase = import.meta.env.BASE_URL.replace(/\/$/, '') || '/';
+  const fallbackBase = String(import.meta.env.VITE_ADMIN_ROUTE_BASE || '').replace(/\/$/, '');
   const pathname = typeof window === 'undefined' ? fallbackBase : window.location.pathname.replace(/\/+$/, '') || '/';
-  const isPublicAdminRoot = pathname === '/admin';
+  const isPublicAdminRoot = fallbackBase === '/admin' && pathname === '/admin';
   if (isPublicAdminRoot) return <NotFoundPage />;
 
   let routeBase = fallbackBase;
   if (typeof window !== 'undefined') {
     const savedBase = window.sessionStorage.getItem('teko-admin-route-base') || '';
-    if (savedBase.startsWith(`${fallbackBase}/`) && (pathname === savedBase || pathname.startsWith(`${savedBase}/`))) {
+    const routeSuffixes = ['/login', ...navItems.map((item) => item.href).filter((href) => href !== '/')];
+    const matchedSuffix = routeSuffixes.find((suffix) => pathname.endsWith(suffix));
+    const isUnderFallback = fallbackBase === ''
+      || pathname === fallbackBase
+      || pathname.startsWith(`${fallbackBase}/`);
+    if (matchedSuffix && isUnderFallback) {
+      routeBase = pathname.slice(0, -matchedSuffix.length) || '/';
+      window.sessionStorage.setItem('teko-admin-route-base', routeBase);
+    } else if (savedBase && (pathname === savedBase || pathname.startsWith(`${savedBase}/`))) {
       routeBase = savedBase;
-    } else if (pathname.startsWith(`${fallbackBase}/`) && pathname.endsWith('/login')) {
-      routeBase = pathname.slice(0, -'/login'.length);
+    } else if (fallbackBase === '' && pathname !== '/') {
+      routeBase = pathname;
       window.sessionStorage.setItem('teko-admin-route-base', routeBase);
     }
   }

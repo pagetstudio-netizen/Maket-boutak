@@ -26,7 +26,7 @@ TEKO is a marketplace with a customer mobile app, a seller workspace, a Plesk-ho
 ## Where things live
 
 - `artifacts/teko-market/` — customer and seller mobile experience.
-- `artifacts/teko-admin/` — administrator console, served at `/admin/`.
+- `artifacts/teko-admin/` — administrator console; Replit preview is mounted at `/admin/`, while production serves the built console from Plesk only at the host and private path in `RESPONSABLE_PANEL_URL`.
 - `artifacts/api-server/src/routes/admin-proxy.ts` — allowlisted server-to-server bridge to the Plesk API.
 - `artifacts/api-server/teko-api/` — Plesk API source, additive SQL schema, migration and operational notes.
 - `lib/api-spec/openapi.yaml` — source contract; regenerate shared clients after changes.
@@ -36,6 +36,8 @@ TEKO is a marketplace with a customer mobile app, a seller workspace, a Plesk-ho
 
 - The Plesk API is the source of truth for TEKO marketplace accounts and records. Do not replace it with the Replit workspace database.
 - The Replit API server proxies the admin console to Plesk; the browser must never connect to Supabase PostgreSQL.
+- Production admin hosting reads `RESPONSABLE_PANEL_URL`, `RESPONSABLE_EMAIL`, and `RESPONSABLE_PASSWORD` from the Plesk environment. Never put their values or the private panel path in source files or build output.
+- The Plesk Node server serves the admin SPA only beneath the configured secret path and provides the same-origin `/api/admin-proxy` adapter. Keep its generated bundle outside `public` and rebuild it after each Git deployment.
 - The admin console uses separate administrator sessions and roles. Provisioning the first administrator is a one-time Plesk operation; do not run it during local development.
 - Payments are reviewed manually for now. Do not mark a payment or withdrawal complete without confirming the external payment/transfer reference.
 - Order, transaction, payment, and refund references are generated and stored by the API, not reconstructed from database IDs in the apps.

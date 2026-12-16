@@ -946,6 +946,179 @@ export const ListAdminSecurityEventsResponse = zod.object({
 
 
 /**
+ * @summary Review app installations, linked accounts, and recent security signals
+ */
+export const listAdminSecurityDevicesQuerySearchMax = 120;
+
+export const listAdminSecurityDevicesQueryPageDefault = 1;
+export const listAdminSecurityDevicesQueryPageMin = 1;
+
+export const listAdminSecurityDevicesQueryPageSizeDefault = 25;
+export const listAdminSecurityDevicesQueryPageSizeMin = 10;
+export const listAdminSecurityDevicesQueryPageSizeMax = 100;
+
+
+
+export const ListAdminSecurityDevicesQueryParams = zod.object({
+  "search": zod.coerce.string().max(listAdminSecurityDevicesQuerySearchMax).optional(),
+  "page": zod.coerce.number().int().min(listAdminSecurityDevicesQueryPageMin).default(listAdminSecurityDevicesQueryPageDefault),
+  "pageSize": zod.coerce.number().int().min(listAdminSecurityDevicesQueryPageSizeMin).max(listAdminSecurityDevicesQueryPageSizeMax).default(listAdminSecurityDevicesQueryPageSizeDefault)
+})
+
+export const listAdminSecurityDevicesResponseTwoItemsItemRiskScoreMin = 0;
+export const listAdminSecurityDevicesResponseTwoItemsItemRiskScoreMax = 100;
+
+
+
+export const ListAdminSecurityDevicesResponse = zod.object({
+  "page": zod.int(),
+  "pageSize": zod.int(),
+  "total": zod.int()
+}).and(zod.object({
+  "items": zod.array(zod.object({
+  "id": zod.string(),
+  "installationIdMasked": zod.string(),
+  "platform": zod.enum(['android', 'ios']),
+  "manufacturer": zod.string().nullish(),
+  "brand": zod.string().nullish(),
+  "modelName": zod.string().nullish(),
+  "osVersion": zod.string().nullish(),
+  "appVersion": zod.string().nullish(),
+  "appBuild": zod.string().nullish(),
+  "isPhysicalDevice": zod.boolean().nullish(),
+  "integrityProvider": zod.enum(['none', 'play_integrity', 'app_attest']),
+  "integrityStatus": zod.enum(['not_configured', 'pending', 'verified', 'failed', 'unsupported']),
+  "firstSeenAt": zod.coerce.date(),
+  "lastSeenAt": zod.coerce.date(),
+  "sharedAccountCount": zod.int(),
+  "associatedAccounts": zod.array(zod.object({
+  "userId": zod.string(),
+  "name": zod.string(),
+  "email": zod.string(),
+  "role": zod.string()
+})),
+  "riskScore": zod.int().min(listAdminSecurityDevicesResponseTwoItemsItemRiskScoreMin).max(listAdminSecurityDevicesResponseTwoItemsItemRiskScoreMax),
+  "riskLevel": zod.enum(['low', 'medium', 'high', 'critical']),
+  "lastIpAddress": zod.string().nullish(),
+  "city": zod.string().nullish(),
+  "country": zod.string().nullish()
+}))
+}))
+
+
+/**
+ * @summary Review device login history and connection changes
+ */
+export const listAdminSecurityDeviceEventsQuerySearchMax = 120;
+
+export const listAdminSecurityDeviceEventsQueryPageDefault = 1;
+export const listAdminSecurityDeviceEventsQueryPageMin = 1;
+
+export const listAdminSecurityDeviceEventsQueryPageSizeDefault = 25;
+export const listAdminSecurityDeviceEventsQueryPageSizeMin = 10;
+export const listAdminSecurityDeviceEventsQueryPageSizeMax = 100;
+
+
+
+export const ListAdminSecurityDeviceEventsQueryParams = zod.object({
+  "search": zod.coerce.string().max(listAdminSecurityDeviceEventsQuerySearchMax).optional(),
+  "page": zod.coerce.number().int().min(listAdminSecurityDeviceEventsQueryPageMin).default(listAdminSecurityDeviceEventsQueryPageDefault),
+  "pageSize": zod.coerce.number().int().min(listAdminSecurityDeviceEventsQueryPageSizeMin).max(listAdminSecurityDeviceEventsQueryPageSizeMax).default(listAdminSecurityDeviceEventsQueryPageSizeDefault)
+})
+
+export const listAdminSecurityDeviceEventsResponseTwoItemsItemRiskScoreMin = 0;
+export const listAdminSecurityDeviceEventsResponseTwoItemsItemRiskScoreMax = 100;
+
+
+
+export const ListAdminSecurityDeviceEventsResponse = zod.object({
+  "page": zod.int(),
+  "pageSize": zod.int(),
+  "total": zod.int()
+}).and(zod.object({
+  "items": zod.array(zod.object({
+  "id": zod.string(),
+  "eventType": zod.string(),
+  "userId": zod.string().nullish(),
+  "userName": zod.string().nullish(),
+  "userEmail": zod.string().nullish(),
+  "deviceId": zod.string().nullish(),
+  "installationIdMasked": zod.string().nullish(),
+  "platform": zod.union([zod.literal('android'),zod.literal('ios'),zod.literal(null)]).nullish(),
+  "manufacturer": zod.string().nullish(),
+  "brand": zod.string().nullish(),
+  "modelName": zod.string().nullish(),
+  "osVersion": zod.string().nullish(),
+  "appVersion": zod.string().nullish(),
+  "ipAddress": zod.string().nullish(),
+  "city": zod.string().nullish(),
+  "country": zod.string().nullish(),
+  "userAgent": zod.string().nullish(),
+  "riskScore": zod.int().min(listAdminSecurityDeviceEventsResponseTwoItemsItemRiskScoreMin).max(listAdminSecurityDeviceEventsResponseTwoItemsItemRiskScoreMax),
+  "riskSignals": zod.array(zod.object({
+  "code": zod.string(),
+  "points": zod.int(),
+  "detail": zod.string()
+})),
+  "occurredAt": zod.coerce.date()
+}))
+}))
+
+
+/**
+ * @summary Review risk scores for accounts and orders
+ */
+export const listAdminSecurityRisksQuerySearchMax = 120;
+
+export const listAdminSecurityRisksQueryPageDefault = 1;
+export const listAdminSecurityRisksQueryPageMin = 1;
+
+export const listAdminSecurityRisksQueryPageSizeDefault = 25;
+export const listAdminSecurityRisksQueryPageSizeMin = 10;
+export const listAdminSecurityRisksQueryPageSizeMax = 100;
+
+
+
+export const ListAdminSecurityRisksQueryParams = zod.object({
+  "search": zod.coerce.string().max(listAdminSecurityRisksQuerySearchMax).optional(),
+  "type": zod.enum(['all', 'user', 'order']).optional(),
+  "page": zod.coerce.number().int().min(listAdminSecurityRisksQueryPageMin).default(listAdminSecurityRisksQueryPageDefault),
+  "pageSize": zod.coerce.number().int().min(listAdminSecurityRisksQueryPageSizeMin).max(listAdminSecurityRisksQueryPageSizeMax).default(listAdminSecurityRisksQueryPageSizeDefault)
+})
+
+export const listAdminSecurityRisksResponseTwoItemsItemRiskScoreMin = 0;
+export const listAdminSecurityRisksResponseTwoItemsItemRiskScoreMax = 100;
+
+
+
+export const ListAdminSecurityRisksResponse = zod.object({
+  "page": zod.int(),
+  "pageSize": zod.int(),
+  "total": zod.int()
+}).and(zod.object({
+  "items": zod.array(zod.object({
+  "entityType": zod.enum(['user', 'order']),
+  "entityId": zod.string(),
+  "entityReference": zod.string(),
+  "userId": zod.string().nullish(),
+  "userName": zod.string().nullish(),
+  "userEmail": zod.string().nullish(),
+  "transactionReference": zod.string().nullish(),
+  "paymentStatus": zod.string().nullish(),
+  "amountXof": zod.number().nullish(),
+  "riskScore": zod.int().min(listAdminSecurityRisksResponseTwoItemsItemRiskScoreMin).max(listAdminSecurityRisksResponseTwoItemsItemRiskScoreMax),
+  "riskLevel": zod.enum(['low', 'medium', 'high', 'critical']),
+  "signals": zod.array(zod.object({
+  "code": zod.string(),
+  "points": zod.int(),
+  "detail": zod.string()
+})),
+  "updatedAt": zod.coerce.date()
+}))
+}))
+
+
+/**
  * @summary Review active and historical exact IP blocks
  */
 export const listAdminIpBlocksQuerySearchMax = 120;
@@ -1035,6 +1208,351 @@ export const UnblockAdminIpResponse = zod.object({
   "ipAddress": zod.string(),
   "reason": zod.string().optional(),
   "active": zod.boolean()
+})
+
+
+/**
+ * @summary Read shop-sharing settings and native-link readiness
+ */
+export const getAdminShareConfigResponseConfigShareDomainMax = 253;
+
+export const getAdminShareConfigResponseConfigGooglePlayUrlMax = 2048;
+
+export const getAdminShareConfigResponseConfigAppleAppStoreUrlMax = 2048;
+
+export const getAdminShareConfigResponseConfigAndroidPackageNameMax = 255;
+
+export const getAdminShareConfigResponseConfigAndroidSha256CertFingerprintMax = 95;
+
+export const getAdminShareConfigResponseConfigIosTeamIdMax = 10;
+
+export const getAdminShareConfigResponseConfigIosBundleIdMax = 255;
+
+export const getAdminShareConfigResponseConfigDefaultDestinationMax = 2048;
+
+
+
+export const GetAdminShareConfigResponse = zod.object({
+  "config": zod.object({
+  "enabled": zod.boolean(),
+  "shareDomain": zod.string().max(getAdminShareConfigResponseConfigShareDomainMax),
+  "googlePlayUrl": zod.string().max(getAdminShareConfigResponseConfigGooglePlayUrlMax),
+  "appleAppStoreUrl": zod.string().max(getAdminShareConfigResponseConfigAppleAppStoreUrlMax),
+  "androidPackageName": zod.string().max(getAdminShareConfigResponseConfigAndroidPackageNameMax),
+  "androidSha256CertFingerprint": zod.string().max(getAdminShareConfigResponseConfigAndroidSha256CertFingerprintMax),
+  "iosTeamId": zod.string().max(getAdminShareConfigResponseConfigIosTeamIdMax),
+  "iosBundleId": zod.string().max(getAdminShareConfigResponseConfigIosBundleIdMax),
+  "defaultDestination": zod.string().max(getAdminShareConfigResponseConfigDefaultDestinationMax)
+}),
+  "associations": zod.object({
+  "domainMatchesApp": zod.boolean(),
+  "androidAppIdMatches": zod.boolean(),
+  "iosAppIdMatches": zod.boolean(),
+  "android": zod.boolean(),
+  "ios": zod.boolean(),
+  "googlePlay": zod.boolean(),
+  "appStore": zod.boolean()
+}),
+  "ready": zod.boolean()
+})
+
+
+/**
+ * @summary Update public shop-sharing configuration
+ */
+export const updateAdminShareConfigBodyConfigShareDomainMax = 253;
+
+export const updateAdminShareConfigBodyConfigGooglePlayUrlMax = 2048;
+
+export const updateAdminShareConfigBodyConfigAppleAppStoreUrlMax = 2048;
+
+export const updateAdminShareConfigBodyConfigAndroidPackageNameMax = 255;
+
+export const updateAdminShareConfigBodyConfigAndroidSha256CertFingerprintMax = 95;
+
+export const updateAdminShareConfigBodyConfigIosTeamIdMax = 10;
+
+export const updateAdminShareConfigBodyConfigIosBundleIdMax = 255;
+
+export const updateAdminShareConfigBodyConfigDefaultDestinationMax = 2048;
+
+
+
+export const UpdateAdminShareConfigBody = zod.object({
+  "config": zod.object({
+  "enabled": zod.boolean(),
+  "shareDomain": zod.string().max(updateAdminShareConfigBodyConfigShareDomainMax),
+  "googlePlayUrl": zod.string().max(updateAdminShareConfigBodyConfigGooglePlayUrlMax),
+  "appleAppStoreUrl": zod.string().max(updateAdminShareConfigBodyConfigAppleAppStoreUrlMax),
+  "androidPackageName": zod.string().max(updateAdminShareConfigBodyConfigAndroidPackageNameMax),
+  "androidSha256CertFingerprint": zod.string().max(updateAdminShareConfigBodyConfigAndroidSha256CertFingerprintMax),
+  "iosTeamId": zod.string().max(updateAdminShareConfigBodyConfigIosTeamIdMax),
+  "iosBundleId": zod.string().max(updateAdminShareConfigBodyConfigIosBundleIdMax),
+  "defaultDestination": zod.string().max(updateAdminShareConfigBodyConfigDefaultDestinationMax)
+})
+})
+
+export const updateAdminShareConfigResponseConfigShareDomainMax = 253;
+
+export const updateAdminShareConfigResponseConfigGooglePlayUrlMax = 2048;
+
+export const updateAdminShareConfigResponseConfigAppleAppStoreUrlMax = 2048;
+
+export const updateAdminShareConfigResponseConfigAndroidPackageNameMax = 255;
+
+export const updateAdminShareConfigResponseConfigAndroidSha256CertFingerprintMax = 95;
+
+export const updateAdminShareConfigResponseConfigIosTeamIdMax = 10;
+
+export const updateAdminShareConfigResponseConfigIosBundleIdMax = 255;
+
+export const updateAdminShareConfigResponseConfigDefaultDestinationMax = 2048;
+
+
+
+export const UpdateAdminShareConfigResponse = zod.object({
+  "config": zod.object({
+  "enabled": zod.boolean(),
+  "shareDomain": zod.string().max(updateAdminShareConfigResponseConfigShareDomainMax),
+  "googlePlayUrl": zod.string().max(updateAdminShareConfigResponseConfigGooglePlayUrlMax),
+  "appleAppStoreUrl": zod.string().max(updateAdminShareConfigResponseConfigAppleAppStoreUrlMax),
+  "androidPackageName": zod.string().max(updateAdminShareConfigResponseConfigAndroidPackageNameMax),
+  "androidSha256CertFingerprint": zod.string().max(updateAdminShareConfigResponseConfigAndroidSha256CertFingerprintMax),
+  "iosTeamId": zod.string().max(updateAdminShareConfigResponseConfigIosTeamIdMax),
+  "iosBundleId": zod.string().max(updateAdminShareConfigResponseConfigIosBundleIdMax),
+  "defaultDestination": zod.string().max(updateAdminShareConfigResponseConfigDefaultDestinationMax)
+}),
+  "associations": zod.object({
+  "domainMatchesApp": zod.boolean(),
+  "androidAppIdMatches": zod.boolean(),
+  "iosAppIdMatches": zod.boolean(),
+  "android": zod.boolean(),
+  "ios": zod.boolean(),
+  "googlePlay": zod.boolean(),
+  "appStore": zod.boolean()
+}),
+  "ready": zod.boolean()
+})
+
+
+/**
+ * @summary Read Android and iOS update rules
+ */
+export const GetAdminAppUpdatePolicyResponse = zod.object({
+  "platforms": zod.object({
+  "android": zod.object({
+  "mode": zod.enum(['disabled', 'recommended', 'required']),
+  "currentVersion": zod.string(),
+  "currentBuild": zod.string(),
+  "minimumVersion": zod.string(),
+  "minimumBuild": zod.string(),
+  "title": zod.string(),
+  "message": zod.string(),
+  "bannerAssetId": zod.string().nullable(),
+  "bannerUrl": zod.string(),
+  "storeUrl": zod.string()
+}),
+  "ios": zod.object({
+  "mode": zod.enum(['disabled', 'recommended', 'required']),
+  "currentVersion": zod.string(),
+  "currentBuild": zod.string(),
+  "minimumVersion": zod.string(),
+  "minimumBuild": zod.string(),
+  "title": zod.string(),
+  "message": zod.string(),
+  "bannerAssetId": zod.string().nullable(),
+  "bannerUrl": zod.string(),
+  "storeUrl": zod.string()
+})
+}),
+  "enforcement": zod.enum(['client-reported-version'])
+})
+
+
+/**
+ * @summary Update Android and iOS minimum-version rules
+ */
+export const updateAdminAppUpdatePolicyBodyConfigAndroidCurrentVersionMax = 32;
+
+export const updateAdminAppUpdatePolicyBodyConfigAndroidCurrentBuildMax = 12;
+
+export const updateAdminAppUpdatePolicyBodyConfigAndroidMinimumVersionMax = 32;
+
+export const updateAdminAppUpdatePolicyBodyConfigAndroidMinimumBuildMax = 12;
+
+export const updateAdminAppUpdatePolicyBodyConfigAndroidTitleMax = 120;
+
+export const updateAdminAppUpdatePolicyBodyConfigAndroidMessageMax = 1000;
+
+export const updateAdminAppUpdatePolicyBodyConfigAndroidBannerAssetIdMax = 120;
+
+export const updateAdminAppUpdatePolicyBodyConfigIosCurrentVersionMax = 32;
+
+export const updateAdminAppUpdatePolicyBodyConfigIosCurrentBuildMax = 12;
+
+export const updateAdminAppUpdatePolicyBodyConfigIosMinimumVersionMax = 32;
+
+export const updateAdminAppUpdatePolicyBodyConfigIosMinimumBuildMax = 12;
+
+export const updateAdminAppUpdatePolicyBodyConfigIosTitleMax = 120;
+
+export const updateAdminAppUpdatePolicyBodyConfigIosMessageMax = 1000;
+
+export const updateAdminAppUpdatePolicyBodyConfigIosBannerAssetIdMax = 120;
+
+
+
+export const UpdateAdminAppUpdatePolicyBody = zod.object({
+  "config": zod.object({
+  "android": zod.object({
+  "mode": zod.enum(['disabled', 'recommended', 'required']),
+  "currentVersion": zod.string().max(updateAdminAppUpdatePolicyBodyConfigAndroidCurrentVersionMax),
+  "currentBuild": zod.string().max(updateAdminAppUpdatePolicyBodyConfigAndroidCurrentBuildMax),
+  "minimumVersion": zod.string().max(updateAdminAppUpdatePolicyBodyConfigAndroidMinimumVersionMax),
+  "minimumBuild": zod.string().max(updateAdminAppUpdatePolicyBodyConfigAndroidMinimumBuildMax),
+  "title": zod.string().max(updateAdminAppUpdatePolicyBodyConfigAndroidTitleMax),
+  "message": zod.string().max(updateAdminAppUpdatePolicyBodyConfigAndroidMessageMax),
+  "bannerAssetId": zod.string().max(updateAdminAppUpdatePolicyBodyConfigAndroidBannerAssetIdMax).nullable()
+}),
+  "ios": zod.object({
+  "mode": zod.enum(['disabled', 'recommended', 'required']),
+  "currentVersion": zod.string().max(updateAdminAppUpdatePolicyBodyConfigIosCurrentVersionMax),
+  "currentBuild": zod.string().max(updateAdminAppUpdatePolicyBodyConfigIosCurrentBuildMax),
+  "minimumVersion": zod.string().max(updateAdminAppUpdatePolicyBodyConfigIosMinimumVersionMax),
+  "minimumBuild": zod.string().max(updateAdminAppUpdatePolicyBodyConfigIosMinimumBuildMax),
+  "title": zod.string().max(updateAdminAppUpdatePolicyBodyConfigIosTitleMax),
+  "message": zod.string().max(updateAdminAppUpdatePolicyBodyConfigIosMessageMax),
+  "bannerAssetId": zod.string().max(updateAdminAppUpdatePolicyBodyConfigIosBannerAssetIdMax).nullable()
+})
+})
+})
+
+export const UpdateAdminAppUpdatePolicyResponse = zod.object({
+  "platforms": zod.object({
+  "android": zod.object({
+  "mode": zod.enum(['disabled', 'recommended', 'required']),
+  "currentVersion": zod.string(),
+  "currentBuild": zod.string(),
+  "minimumVersion": zod.string(),
+  "minimumBuild": zod.string(),
+  "title": zod.string(),
+  "message": zod.string(),
+  "bannerAssetId": zod.string().nullable(),
+  "bannerUrl": zod.string(),
+  "storeUrl": zod.string()
+}),
+  "ios": zod.object({
+  "mode": zod.enum(['disabled', 'recommended', 'required']),
+  "currentVersion": zod.string(),
+  "currentBuild": zod.string(),
+  "minimumVersion": zod.string(),
+  "minimumBuild": zod.string(),
+  "title": zod.string(),
+  "message": zod.string(),
+  "bannerAssetId": zod.string().nullable(),
+  "bannerUrl": zod.string(),
+  "storeUrl": zod.string()
+})
+}),
+  "enforcement": zod.enum(['client-reported-version'])
+})
+
+
+/**
+ * @summary Read reported app versions and update states
+ */
+export const getAdminAppUpdateStatsQueryPeriodDefault = `30d`;
+
+export const GetAdminAppUpdateStatsQueryParams = zod.object({
+  "period": zod.enum(['7d', '30d', '90d', 'all']).default(getAdminAppUpdateStatsQueryPeriodDefault)
+})
+
+export const GetAdminAppUpdateStatsResponse = zod.object({
+  "period": zod.enum(['7d', '30d', '90d', 'all']),
+  "platforms": zod.object({
+  "android": zod.object({
+  "installations": zod.int(),
+  "blocked": zod.int(),
+  "recommended": zod.int(),
+  "current": zod.int(),
+  "users": zod.int(),
+  "blockedUsers": zod.int(),
+  "recommendedUsers": zod.int(),
+  "currentUsers": zod.int(),
+  "lastCheckedAt": zod.coerce.date().nullable()
+}),
+  "ios": zod.object({
+  "installations": zod.int(),
+  "blocked": zod.int(),
+  "recommended": zod.int(),
+  "current": zod.int(),
+  "users": zod.int(),
+  "blockedUsers": zod.int(),
+  "recommendedUsers": zod.int(),
+  "currentUsers": zod.int(),
+  "lastCheckedAt": zod.coerce.date().nullable()
+})
+}),
+  "versions": zod.array(zod.object({
+  "platform": zod.enum(['android', 'ios']),
+  "appVersion": zod.string().nullish(),
+  "appBuild": zod.string().nullish(),
+  "state": zod.enum(['disabled', 'current', 'recommended', 'required']),
+  "installations": zod.int(),
+  "users": zod.int()
+}))
+})
+
+
+/**
+ * @summary Upload a public update-banner image
+ */
+export const UploadAdminAppUpdateBannerResponse = zod.object({
+  "asset": zod.object({
+  "id": zod.string(),
+  "url": zod.url(),
+  "mimeType": zod.enum(['image/jpeg', 'image/png', 'image/webp']),
+  "byteSize": zod.int()
+})
+})
+
+
+/**
+ * @summary Read public shop-sharing statistics
+ */
+export const getAdminShareStatsQueryPeriodDefault = `30d`;
+
+export const GetAdminShareStatsQueryParams = zod.object({
+  "period": zod.enum(['7d', '30d', '90d', 'all']).default(getAdminShareStatsQueryPeriodDefault)
+})
+
+export const GetAdminShareStatsResponse = zod.object({
+  "period": zod.enum(['7d', '30d', '90d', 'all']),
+  "totals": zod.object({
+  "linksGenerated": zod.int(),
+  "clicks": zod.int(),
+  "appOpens": zod.int(),
+  "googlePlayRedirects": zod.int(),
+  "appStoreRedirects": zod.int()
+}),
+  "topShops": zod.array(zod.object({
+  "shopId": zod.string(),
+  "shopName": zod.string(),
+  "ownerName": zod.string().nullable(),
+  "linksGenerated": zod.int(),
+  "clicks": zod.int(),
+  "appOpens": zod.int(),
+  "googlePlayRedirects": zod.int(),
+  "appStoreRedirects": zod.int()
+})),
+  "series": zod.array(zod.object({
+  "day": zod.coerce.date(),
+  "linksGenerated": zod.int(),
+  "clicks": zod.int(),
+  "appOpens": zod.int(),
+  "googlePlayRedirects": zod.int(),
+  "appStoreRedirects": zod.int()
+}))
 })
 
 

@@ -12,6 +12,9 @@ Set these values in the Plesk Node.js application environment:
 - `SUPABASE_DB_CA_CERT`: optional PEM contents. If unset, the API uses `certs/supabase-root-ca-2021.crt`.
 - `MEDIA_STORAGE_DIR`: optional absolute path for public product images. It must resolve inside the API document root's `media` directory; the default is `public/media`.
 - `MEDIA_PUBLIC_BASE_URL`: optional HTTPS origin used in product image URLs; defaults to `https://api.sendavapay.com`.
+- `RESPONSABLE_PANEL_URL`: HTTPS URL for the administrator panel on its Plesk subdomain, including its private path. This value must also be added to the Plesk Node.js environment; Replit Secrets are not shared with Plesk.
+- `RESPONSABLE_EMAIL` and `RESPONSABLE_PASSWORD`: server-only credentials allowed to sign in through the private panel route. Add them to the Plesk Node.js environment without putting them in files.
+- `TEKO_BACKGROUND_JOBS_ENABLED`: leave unset or set to `1` on the main API process. Set to `0` on an additional panel-only Node.js process to prevent duplicate cleanup and Telegram dispatch workers.
 - `EXPO_ACCESS_TOKEN`: optional Expo Push service access token for server-side reminder delivery.
 - `TELEGRAM_BOT_TOKEN`: Telegram bot token; secret, kept only in Plesk.
 - `TELEGRAM_ADMIN_CHAT_ID`: the configured administrator group's chat ID.
@@ -30,6 +33,21 @@ Keep `public/media` on persistent Plesk storage and include it in backups. Do no
 
 KYC photos use a separate private directory outside the document root. The app uploads each photo as a stream to private staging, then submits only the upload IDs with the KYC form. PostgreSQL stores private storage keys and file metadata; it deliberately does not store public KYC URLs. Only the authenticated administrator file endpoint can read them. Keep `KYC_STORAGE_DIR` private and persistent.
 
+## Mobile app update policy
+
+The administrator console stores Android/iOS update rules in `teko_runtime_settings` and serves the public policy from `/v1/app/update-policy`. The mobile app checks at launch and when it returns to the foreground, sends its native version/build headers, and opens the store URL already configured in **Partage et liens**. Required rules also return HTTP `426 APP_UPDATE_REQUIRED` from authenticated mobile API calls until the reported version and build meet the configured minimum.
+
+The v12 schema adds `teko_app_update_events` for de-duplicated installation states and 90-day retention. Apply the normal additive migration before using the version statistics page; the API health check remains compatible with schema v11 while the migration is pending.
+
+Important current limits:
+
+- The version/build values are read from the installed app but are client-reported. Google Play Integrity and Apple App Attest are not configured in the current native binaries, so a modified client could falsify those headers. The admin console labels this limitation.
+- The current Expo client uses the configured Play Store/App Store links as fallback. Google Play's native Immediate/Flexible in-app update UI is not included in the Expo Go-compatible build.
+- EAS Update is not enabled. Server policy and banner changes do not need OTA; a new store binary is required for native capabilities.
+- Update banners are streamed to public `public/media` storage and referenced by asset ID. Never use this path for KYC or other private material.
+
+Before enabling a required rule, publish a TEKO binary that includes the update gate, confirm its real platform build number, configure the store links and minimum values, and run the v12 migration. Do not infer or guess production build numbers.
+
 ## Start and migrate
 
 From the API directory:
@@ -42,7 +60,21 @@ npm start
 
 For Plesk, set the Node.js application root to the `artifacts/api-server/teko-api` directory inside the checked-out repository. Set the document root to that directory's `public` subdirectory and the startup file to `teko-api-server.js` (relative to the application root). Do not point the application root at a nonexistent top-level `server` directory: this repository keeps the Plesk API under `artifacts/api-server/teko-api`. Run `npm install`, `npm run migrate`, and `npm start` from that application root. Plesk supplies the listening `PORT`. The schema migration is additive and can be re-run; it does not drop existing data.
 
-The latest additive migration is version 9. Version 8 added certification subscriptions, push reminders, administrator sessions and roles, persistent references, security and IP-block records, audit context, seller balance history, and Telegram outbox, command-confirmation, and runtime-setting tables. Version 9 adds query indexes for media storage and cleanup. Run `npm run migrate` from the Plesk API application root to apply it; the existing API routes continue to work with version 8, but the indexes should be present before handling substantial image volume. The migration is additive, idempotent, and does not drop application data.
+The latest additive migration is version 11. Version 8 added certification subscriptions, push reminders, administrator sessions and roles, persistent references, security and IP-block records, audit context, seller balance history, and Telegram outbox, command-confirmation, and runtime-setting tables. Version 9 adds query indexes for media storage and cleanup. Version 10 adds shop-sharing settings and aggregate counters. Version 11 adds device installations and account links, retained login events, risk assessments, and the session-to-device relationship. Run `npm run migrate` from the Plesk API application root before starting the new API code; the migration is additive, idempotent, and does not drop application data. Do not run the migration against production until the deployment owner approves that operation.
+
+## Shop sharing and mobile deep links
+
+The existing Expo app uses the Android package and iOS bundle ID `tg.teko.app`. It is configured to open verified HTTPS links on `share.myteko.me/boutique/<shop-id>` directly on the public shop screen. The same Node API serves the lightweight public page, `/.well-known/assetlinks.json`, and `/.well-known/apple-app-site-association`; it returns only shops with `status = 'published'` and `visibility = 'public'`.
+
+Before enabling sharing:
+
+1. Point the `share` subdomain to the existing Plesk Node.js API application and configure a valid HTTPS certificate for `share.myteko.me`. Route requests for that hostname to the same application root and startup file. DNS and the Plesk host mapping are external hosting settings; the API cannot create them.
+2. Deploy the API code and run `npm run migrate` from `artifacts/api-server/teko-api` on Plesk to apply the latest migration (currently version 11).
+3. In the administrator console, open **Partage et liens** and enter the actual Google Play and Apple App Store URLs, the Android app-signing SHA-256 fingerprint, and the Apple Developer Team ID. Use the Play App Signing certificate fingerprint, not an upload certificate. The existing package/bundle IDs should remain `tg.teko.app`.
+4. Save the settings and enable sharing after the readiness checks pass. The Android and iOS association documents are generated from these saved values. Store URLs are not compiled into the mobile app. The optional default destination remains empty until the public TEKO website URL is known.
+5. Build and publish the updated Android and iOS application. Associated-domain declarations are native build settings, so changing the share subdomain or app identifiers later requires a corresponding new mobile build. The current build is set to `share.myteko.me`.
+
+Generated share links use the shared HTTPS URL for both sellers and customers. If the app is not installed, the page offers the correct configured store. TEKO does not use an external deferred-link provider: after a manual installation, the person returns to and opens the original share link again. Share statistics are stored as daily aggregate counts per shop; raw visitor IP addresses are not stored for these counts.
 
 ## Telegram administrator bot
 
@@ -56,6 +88,18 @@ Available group commands are `/help`, `/stats`, `/withdrawals`, `/withdrawals on
 
 Security IP resolution ignores `X-Forwarded-For` unless the direct peer is listed in `TRUSTED_PROXY_IPS`. The default trusts loopback only. Configure the exact Plesk/reverse-proxy addresses in that setting before relying on IP blocks behind a proxy. City and country are recorded only from trusted proxy headers (`x-geo-city` / `x-geo-country` or Cloudflare's `cf-ipcity` / `cf-ipcountry`); the API does not request GPS or perform external geolocation. Application logs cover API-observed authentication, access-denied, rate-limit, IP-block and system events; they do not replace a Plesk/WAF or network-level DDoS/security log.
 
+## Device security and fraud signals
+
+The mobile app creates a random installation identifier and reports the supported OS, manufacturer/brand, model, OS version, app version/build, and whether the OS reports a physical device. The Plesk API associates an installation with authenticated accounts, records IP and approximate location from the trusted proxy, and updates first/last activity. The identifier is not a hardware ID or an authentication credential. Device sharing, account-creation velocity, repeated login failures, recent country changes, a low-weight client-reported simulator signal, and order velocity contribute to 0–100 account/order risk scores. High-risk events are stored in the admin security view and sent through the existing Telegram alert outbox. Scores are review signals; they do not automatically block accounts or orders.
+
+The privacy notice discloses these signals. Detailed device/login events and their IP addresses are retained 90 days, risk assessments 180 days, and inactive device-account links 365 days. Add a daily Plesk scheduled task from the API application root:
+
+```sh
+npm run device-security:cleanup
+```
+
+Device and risk records are visible only to administrators with `security.read`. `expo-device` and `expo-application` provide device facts; no IMEI, serial number, or GPS is requested. Google Play Integrity and Apple App Attest remain unverified until their native client implementations, signed store builds, and server-side provider configuration are completed. The backend never treats a client-reported attestation result as verified.
+
 Add a Plesk scheduled task that runs this command once per day from the API application root:
 
 ```sh
@@ -66,9 +110,21 @@ The task sends persisted in-app notifications and Expo push reminders five and t
 
 ## Administrator console
 
-The React console is served by the separate Replit artifact at `/admin/`. Its browser calls the Replit API proxy; the proxy calls this Plesk API over HTTPS. Set `TEKO_PLESK_API_BASE_URL` on the Replit API service to the HTTPS origin only, for example `https://api.example.com` (no path, credentials, query, or fragment). The browser never receives the database URL or connects directly to PostgreSQL.
+The production React console is served by this Plesk Node.js app only on the host and private path in `RESPONSABLE_PANEL_URL`. Use a private path segment; a bare domain root or `/login` is rejected. If the URL ends in `/login`, it is the login page; otherwise the API app adds `/login` to the configured path. All other browser page paths return a neutral 404, including `/admin`. The app bundle stays outside `public`, and the Node server serves its hashed assets only to requests referred from the configured panel path.
 
-To create the first administrator, first register a separate TEKO account for the administrator. After deploying the v8 API and applying its migration, run this one-time command from the Plesk API application root:
+The panel uses the existing `/v1/admin` API on the same Plesk server through a same-origin `/api/admin-proxy` adapter. It still checks `RESPONSABLE_EMAIL` and `RESPONSABLE_PASSWORD` server-side before administrator sign-in; the database-backed administrator roles and sessions remain authoritative. Never place any of these secret values in source code or the built frontend.
+
+Build the production panel from the Plesk API application root after each Git deployment:
+
+```sh
+npm run build:admin
+```
+
+This command installs only the React console's workspace dependencies and writes the ignored bundle to `.teko-admin-build`. Keep the Plesk document root at `public`; do not copy `index.html` into that public directory. If the panel runs as a second Plesk Node.js application, point it at the same repository/application code, set `TEKO_BACKGROUND_JOBS_ENABLED=0` on the additional process, and keep the main API process as the only cleanup/Telegram worker. Add the panel subdomain as a host routed to this Node.js app; do not run the panel as a separate static site that bypasses the secret-path check.
+
+The Replit preview console remains available for development under its artifact route. Its browser calls the Replit API proxy, which calls this Plesk API over HTTPS. Set `TEKO_PLESK_API_BASE_URL` on the Replit API service to the HTTPS origin only, for example `https://api.example.com` (no path, credentials, query, or fragment). The browser never receives the database URL or connects directly to PostgreSQL. Replit Secrets are not automatically copied to Plesk; set the corresponding Plesk environment values separately.
+
+To create the first administrator, first register a separate TEKO account for the administrator. After deploying the API and applying the current migration, run this one-time command from the Plesk API application root:
 
 ```sh
 npm run set-admin -- registered-email@example.com --confirm
@@ -84,10 +140,13 @@ Payment and withdrawal review remain manual. Confirm an external payment or tran
 
 - `GET /health`
 - `GET /v1/catalog`
+- `GET /v1/share/config`; `GET /v1/share/shops/:id`; `POST /v1/share/events`
+- On the configured share host: `GET /boutique/:id`, `GET /installer/android/:id`, `GET /installer/ios/:id`, and the Android/iOS association documents
 - `POST /v1/auth/register`
 - `POST /v1/auth/login`
 - `POST /v1/auth/logout`
 - `GET /v1/auth/me`
+- `POST /v1/me/device`
 - `POST /v1/auth/password`
 - `GET /v1/bootstrap`
 - `PATCH /v1/me`
@@ -113,7 +172,9 @@ Payment and withdrawal review remain manual. Confirm an external payment or tran
 - `GET|POST /v1/admin/finance/withdrawal-accounts`
 - `POST /v1/admin/finance/sellers/:sellerId/adjustments`
 - `GET /v1/admin/security/events`
+- `GET /v1/admin/security/devices`; `GET /v1/admin/security/device-events`; `GET /v1/admin/security/risks`
 - `GET|POST /v1/admin/security/ip-blocks`; `POST /v1/admin/security/ip-blocks/:id/unblock`
+- `GET|PUT /v1/admin/share/config`; `GET /v1/admin/share/stats`
 - `GET /v1/admin/withdrawals`; `POST /v1/admin/withdrawals/:id/status`
 - `GET /v1/admin/reports`; `POST /v1/admin/reports/:id/status`
 - `GET /v1/admin/seller-kyc`; `POST /v1/admin/seller-kyc/:id/review`; `GET /v1/admin/seller-kyc/:id/files/:kind`

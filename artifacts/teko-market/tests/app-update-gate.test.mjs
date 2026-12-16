@@ -1,0 +1,21 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import test from 'node:test';
+
+test('mobile app checks the Plesk version policy and gates its navigation', async () => {
+  const [app, gate, manager] = await Promise.all([
+    readFile(new URL('../App.js', import.meta.url), 'utf8'),
+    readFile(new URL('../src/components/AppUpdateGate.js', import.meta.url), 'utf8'),
+    readFile(new URL('../src/appUpdateManager.mjs', import.meta.url), 'utf8'),
+  ]);
+
+  assert.match(app, /<AppUpdateGate>\s*<AppNavigation \/>/);
+  assert.match(manager, /\/v1\/app\/update-policy/);
+  assert.match(manager, /\/v1\/app\/update-events/);
+  assert.match(manager, /Linking\.openURL/);
+  assert.match(gate, /AppState\.addEventListener/);
+  assert.match(gate, /Mise à jour nécessaire/);
+  assert.match(gate, /Mettre à jour maintenant/);
+  assert.match(gate, /Plus tard/);
+  assert.match(gate, /TekoPressable/);
+});

@@ -7,8 +7,10 @@
   },
   "scripts": {
     "start": "node teko-api-server.js",
+    "build:admin": "cd ../../.. && corepack pnpm install --frozen-lockfile --filter @workspace/teko-admin... && PORT=19106 BASE_PATH=/admin/ corepack pnpm --filter @workspace/teko-admin run build:plesk",
     "migrate": "node teko-api-migrate.js",
     "set-admin": "node teko-api-set-admin.js",
+    "device-security:cleanup": "node teko-device-retention.js",
     "kyc:cleanup": "node teko-api-kyc-cleanup.js",
     "certification:reminders": "node teko-api-certification-reminders.js",
     "telegram:setup": "node teko-telegram.js setup",

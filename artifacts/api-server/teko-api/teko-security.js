@@ -79,7 +79,16 @@ async function recordSecurityEvent(pool, req, {
   const context = getClientContext(req);
   const normalizedSeverity = ['info', 'low', 'medium', 'high', 'critical'].includes(severity) ? severity : 'info';
   const normalizedEventType = String(eventType || 'unknown').slice(0, 100);
-  const deduplicateWindow = ['auth.rate_limited', 'ip.blocked_request', 'request.origin_denied'].includes(normalizedEventType)
+  const deduplicateWindow = [
+    'auth.rate_limited',
+    'ip.blocked_request',
+    'request.origin_denied',
+    'fraud.shared_device',
+    'fraud.mass_registration',
+    'fraud.high_risk_login',
+    'fraud.high_risk_transaction',
+    'fraud.repeated_auth_attempts',
+  ].includes(normalizedEventType)
     ? '5 minutes'
     : null;
   const eventId = `security-${randomUUID()}`;
@@ -132,6 +141,7 @@ async function recordSecurityEvent(pool, req, {
       `security-event:${eventId}`,
     );
   }
+  return Boolean(inserted.rowCount);
 }
 
 async function findActiveIpBlock(pool, ipAddress) {

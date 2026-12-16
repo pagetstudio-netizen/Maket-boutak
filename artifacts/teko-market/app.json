@@ -8,11 +8,31 @@
     "userInterfaceStyle": "light",
     "icon": "./assets/icon.png",
     "ios": {
-      "bundleIdentifier": "tg.teko.app"
+      "bundleIdentifier": "tg.teko.app",
+      "associatedDomains": [
+        "applinks:share.myteko.me"
+      ]
     },
     "android": {
       "package": "tg.teko.app",
       "softwareKeyboardLayoutMode": "resize",
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            {
+              "scheme": "https",
+              "host": "share.myteko.me",
+              "pathPrefix": "/boutique"
+            }
+          ],
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
+        }
+      ],
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#FFFFFF"

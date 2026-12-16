@@ -350,6 +350,192 @@ export interface AdminSecurityEvent {
   occurredAt: string;
 }
 
+export type AdminSecurityDevicePlatform = typeof AdminSecurityDevicePlatform[keyof typeof AdminSecurityDevicePlatform];
+
+
+export const AdminSecurityDevicePlatform = {
+  android: 'android',
+  ios: 'ios',
+} as const;
+
+export type AdminSecurityDeviceIntegrityProvider = typeof AdminSecurityDeviceIntegrityProvider[keyof typeof AdminSecurityDeviceIntegrityProvider];
+
+
+export const AdminSecurityDeviceIntegrityProvider = {
+  none: 'none',
+  play_integrity: 'play_integrity',
+  app_attest: 'app_attest',
+} as const;
+
+export type AdminSecurityDeviceIntegrityStatus = typeof AdminSecurityDeviceIntegrityStatus[keyof typeof AdminSecurityDeviceIntegrityStatus];
+
+
+export const AdminSecurityDeviceIntegrityStatus = {
+  not_configured: 'not_configured',
+  pending: 'pending',
+  verified: 'verified',
+  failed: 'failed',
+  unsupported: 'unsupported',
+} as const;
+
+export type AdminSecurityDeviceAssociatedAccountsItem = {
+  userId: string;
+  name: string;
+  email: string;
+  role: string;
+};
+
+export type AdminSecurityDeviceRiskLevel = typeof AdminSecurityDeviceRiskLevel[keyof typeof AdminSecurityDeviceRiskLevel];
+
+
+export const AdminSecurityDeviceRiskLevel = {
+  low: 'low',
+  medium: 'medium',
+  high: 'high',
+  critical: 'critical',
+} as const;
+
+export interface AdminSecurityDevice {
+  id: string;
+  installationIdMasked: string;
+  platform: AdminSecurityDevicePlatform;
+  /** @nullable */
+  manufacturer?: string | null;
+  /** @nullable */
+  brand?: string | null;
+  /** @nullable */
+  modelName?: string | null;
+  /** @nullable */
+  osVersion?: string | null;
+  /** @nullable */
+  appVersion?: string | null;
+  /** @nullable */
+  appBuild?: string | null;
+  /** @nullable */
+  isPhysicalDevice?: boolean | null;
+  integrityProvider: AdminSecurityDeviceIntegrityProvider;
+  integrityStatus: AdminSecurityDeviceIntegrityStatus;
+  firstSeenAt: string;
+  lastSeenAt: string;
+  sharedAccountCount: number;
+  associatedAccounts: AdminSecurityDeviceAssociatedAccountsItem[];
+  /**
+     * @minimum 0
+     * @maximum 100
+     */
+  riskScore: number;
+  riskLevel: AdminSecurityDeviceRiskLevel;
+  /** @nullable */
+  lastIpAddress?: string | null;
+  /** @nullable */
+  city?: string | null;
+  /** @nullable */
+  country?: string | null;
+}
+
+/**
+ * @nullable
+ */
+export type AdminSecurityDeviceEventPlatform = typeof AdminSecurityDeviceEventPlatform[keyof typeof AdminSecurityDeviceEventPlatform] | null;
+
+
+export const AdminSecurityDeviceEventPlatform = {
+  android: 'android',
+  ios: 'ios',
+} as const;
+
+export interface AdminRiskSignal {
+  code: string;
+  points: number;
+  detail: string;
+}
+
+export interface AdminSecurityDeviceEvent {
+  id: string;
+  eventType: string;
+  /** @nullable */
+  userId?: string | null;
+  /** @nullable */
+  userName?: string | null;
+  /** @nullable */
+  userEmail?: string | null;
+  /** @nullable */
+  deviceId?: string | null;
+  /** @nullable */
+  installationIdMasked?: string | null;
+  /** @nullable */
+  platform?: AdminSecurityDeviceEventPlatform;
+  /** @nullable */
+  manufacturer?: string | null;
+  /** @nullable */
+  brand?: string | null;
+  /** @nullable */
+  modelName?: string | null;
+  /** @nullable */
+  osVersion?: string | null;
+  /** @nullable */
+  appVersion?: string | null;
+  /** @nullable */
+  ipAddress?: string | null;
+  /** @nullable */
+  city?: string | null;
+  /** @nullable */
+  country?: string | null;
+  /** @nullable */
+  userAgent?: string | null;
+  /**
+     * @minimum 0
+     * @maximum 100
+     */
+  riskScore: number;
+  riskSignals: AdminRiskSignal[];
+  occurredAt: string;
+}
+
+export type AdminSecurityRiskEntityType = typeof AdminSecurityRiskEntityType[keyof typeof AdminSecurityRiskEntityType];
+
+
+export const AdminSecurityRiskEntityType = {
+  user: 'user',
+  order: 'order',
+} as const;
+
+export type AdminSecurityRiskRiskLevel = typeof AdminSecurityRiskRiskLevel[keyof typeof AdminSecurityRiskRiskLevel];
+
+
+export const AdminSecurityRiskRiskLevel = {
+  low: 'low',
+  medium: 'medium',
+  high: 'high',
+  critical: 'critical',
+} as const;
+
+export interface AdminSecurityRisk {
+  entityType: AdminSecurityRiskEntityType;
+  entityId: string;
+  entityReference: string;
+  /** @nullable */
+  userId?: string | null;
+  /** @nullable */
+  userName?: string | null;
+  /** @nullable */
+  userEmail?: string | null;
+  /** @nullable */
+  transactionReference?: string | null;
+  /** @nullable */
+  paymentStatus?: string | null;
+  /** @nullable */
+  amountXof?: number | null;
+  /**
+     * @minimum 0
+     * @maximum 100
+     */
+  riskScore: number;
+  riskLevel: AdminSecurityRiskRiskLevel;
+  signals: AdminRiskSignal[];
+  updatedAt: string;
+}
+
 export interface AdminIpBlock {
   id: string;
   ipAddress: string;
@@ -565,9 +751,269 @@ export type AdminSecurityEventPage = AdminPageInfo & {
   items: AdminSecurityEvent[];
 };
 
+export type AdminSecurityDevicePage = AdminPageInfo & {
+  items: AdminSecurityDevice[];
+};
+
+export type AdminSecurityDeviceEventPage = AdminPageInfo & {
+  items: AdminSecurityDeviceEvent[];
+};
+
+export type AdminSecurityRiskPage = AdminPageInfo & {
+  items: AdminSecurityRisk[];
+};
+
 export type AdminIpBlockPage = AdminPageInfo & {
   items: AdminIpBlock[];
 };
+
+export interface AdminShareConfig {
+  enabled: boolean;
+  /** @maxLength 253 */
+  shareDomain: string;
+  /** @maxLength 2048 */
+  googlePlayUrl: string;
+  /** @maxLength 2048 */
+  appleAppStoreUrl: string;
+  /** @maxLength 255 */
+  androidPackageName: string;
+  /** @maxLength 95 */
+  androidSha256CertFingerprint: string;
+  /** @maxLength 10 */
+  iosTeamId: string;
+  /** @maxLength 255 */
+  iosBundleId: string;
+  /** @maxLength 2048 */
+  defaultDestination: string;
+}
+
+export interface AdminShareConfigInput {
+  config: AdminShareConfig;
+}
+
+export type AdminShareConfigResponseAssociations = {
+  domainMatchesApp: boolean;
+  androidAppIdMatches: boolean;
+  iosAppIdMatches: boolean;
+  android: boolean;
+  ios: boolean;
+  googlePlay: boolean;
+  appStore: boolean;
+};
+
+export interface AdminShareConfigResponse {
+  config: AdminShareConfig;
+  associations: AdminShareConfigResponseAssociations;
+  ready: boolean;
+}
+
+export type AdminAppUpdatePlatformMode = typeof AdminAppUpdatePlatformMode[keyof typeof AdminAppUpdatePlatformMode];
+
+
+export const AdminAppUpdatePlatformMode = {
+  disabled: 'disabled',
+  recommended: 'recommended',
+  required: 'required',
+} as const;
+
+export interface AdminAppUpdatePlatform {
+  mode: AdminAppUpdatePlatformMode;
+  currentVersion: string;
+  currentBuild: string;
+  minimumVersion: string;
+  minimumBuild: string;
+  title: string;
+  message: string;
+  /** @nullable */
+  bannerAssetId: string | null;
+  bannerUrl: string;
+  storeUrl: string;
+}
+
+export interface AdminAppUpdatePolicy {
+  android: AdminAppUpdatePlatform;
+  ios: AdminAppUpdatePlatform;
+}
+
+export type AdminAppUpdatePlatformInputMode = typeof AdminAppUpdatePlatformInputMode[keyof typeof AdminAppUpdatePlatformInputMode];
+
+
+export const AdminAppUpdatePlatformInputMode = {
+  disabled: 'disabled',
+  recommended: 'recommended',
+  required: 'required',
+} as const;
+
+export interface AdminAppUpdatePlatformInput {
+  mode: AdminAppUpdatePlatformInputMode;
+  /** @maxLength 32 */
+  currentVersion: string;
+  /** @maxLength 12 */
+  currentBuild: string;
+  /** @maxLength 32 */
+  minimumVersion: string;
+  /** @maxLength 12 */
+  minimumBuild: string;
+  /** @maxLength 120 */
+  title: string;
+  /** @maxLength 1000 */
+  message: string;
+  /**
+     * @maxLength 120
+     * @nullable
+     */
+  bannerAssetId: string | null;
+}
+
+export interface AdminAppUpdatePolicyInputConfig {
+  android: AdminAppUpdatePlatformInput;
+  ios: AdminAppUpdatePlatformInput;
+}
+
+export interface AdminAppUpdatePolicyInput {
+  config: AdminAppUpdatePolicyInputConfig;
+}
+
+export type AdminAppUpdatePolicyResponseEnforcement = typeof AdminAppUpdatePolicyResponseEnforcement[keyof typeof AdminAppUpdatePolicyResponseEnforcement];
+
+
+export const AdminAppUpdatePolicyResponseEnforcement = {
+  'client-reported-version': 'client-reported-version',
+} as const;
+
+export interface AdminAppUpdatePolicyResponse {
+  platforms: AdminAppUpdatePolicy;
+  enforcement: AdminAppUpdatePolicyResponseEnforcement;
+}
+
+export interface AdminAppUpdatePlatformStats {
+  installations: number;
+  blocked: number;
+  recommended: number;
+  current: number;
+  users: number;
+  blockedUsers: number;
+  recommendedUsers: number;
+  currentUsers: number;
+  /** @nullable */
+  lastCheckedAt: string | null;
+}
+
+export type AdminAppUpdateVersionStatsPlatform = typeof AdminAppUpdateVersionStatsPlatform[keyof typeof AdminAppUpdateVersionStatsPlatform];
+
+
+export const AdminAppUpdateVersionStatsPlatform = {
+  android: 'android',
+  ios: 'ios',
+} as const;
+
+export type AdminAppUpdateVersionStatsState = typeof AdminAppUpdateVersionStatsState[keyof typeof AdminAppUpdateVersionStatsState];
+
+
+export const AdminAppUpdateVersionStatsState = {
+  disabled: 'disabled',
+  current: 'current',
+  recommended: 'recommended',
+  required: 'required',
+} as const;
+
+export interface AdminAppUpdateVersionStats {
+  platform: AdminAppUpdateVersionStatsPlatform;
+  /** @nullable */
+  appVersion?: string | null;
+  /** @nullable */
+  appBuild?: string | null;
+  state: AdminAppUpdateVersionStatsState;
+  installations: number;
+  users: number;
+}
+
+export type AdminAppUpdateStatsPeriod = typeof AdminAppUpdateStatsPeriod[keyof typeof AdminAppUpdateStatsPeriod];
+
+
+export const AdminAppUpdateStatsPeriod = {
+  '7d': '7d',
+  '30d': '30d',
+  '90d': '90d',
+  all: 'all',
+} as const;
+
+export type AdminAppUpdateStatsPlatforms = {
+  android: AdminAppUpdatePlatformStats;
+  ios: AdminAppUpdatePlatformStats;
+};
+
+export interface AdminAppUpdateStats {
+  period: AdminAppUpdateStatsPeriod;
+  platforms: AdminAppUpdateStatsPlatforms;
+  versions: AdminAppUpdateVersionStats[];
+}
+
+export type AdminAppUpdateBannerResponseAssetMimeType = typeof AdminAppUpdateBannerResponseAssetMimeType[keyof typeof AdminAppUpdateBannerResponseAssetMimeType];
+
+
+export const AdminAppUpdateBannerResponseAssetMimeType = {
+  'image/jpeg': 'image/jpeg',
+  'image/png': 'image/png',
+  'image/webp': 'image/webp',
+} as const;
+
+export type AdminAppUpdateBannerResponseAsset = {
+  id: string;
+  url: string;
+  mimeType: AdminAppUpdateBannerResponseAssetMimeType;
+  byteSize: number;
+};
+
+export interface AdminAppUpdateBannerResponse {
+  asset: AdminAppUpdateBannerResponseAsset;
+}
+
+export interface AdminShareShopStat {
+  shopId: string;
+  shopName: string;
+  /** @nullable */
+  ownerName: string | null;
+  linksGenerated: number;
+  clicks: number;
+  appOpens: number;
+  googlePlayRedirects: number;
+  appStoreRedirects: number;
+}
+
+export interface AdminShareDailyStat {
+  day: string;
+  linksGenerated: number;
+  clicks: number;
+  appOpens: number;
+  googlePlayRedirects: number;
+  appStoreRedirects: number;
+}
+
+export type AdminShareStatsPeriod = typeof AdminShareStatsPeriod[keyof typeof AdminShareStatsPeriod];
+
+
+export const AdminShareStatsPeriod = {
+  '7d': '7d',
+  '30d': '30d',
+  '90d': '90d',
+  all: 'all',
+} as const;
+
+export type AdminShareStatsTotals = {
+  linksGenerated: number;
+  clicks: number;
+  appOpens: number;
+  googlePlayRedirects: number;
+  appStoreRedirects: number;
+};
+
+export interface AdminShareStats {
+  period: AdminShareStatsPeriod;
+  totals: AdminShareStatsTotals;
+  topShops: AdminShareShopStat[];
+  series: AdminShareDailyStat[];
+}
 
 export type AdminFinanceTransactionPage = AdminPageInfo & {
   items: AdminFinanceTransaction[];
@@ -961,6 +1407,15 @@ export const SecuritySeverityParameter = {
 
 export type SecurityEventTypeParameter = string;
 
+export type SecurityRiskEntityTypeParameter = typeof SecurityRiskEntityTypeParameter[keyof typeof SecurityRiskEntityTypeParameter];
+
+
+export const SecurityRiskEntityTypeParameter = {
+  all: 'all',
+  user: 'user',
+  order: 'order',
+} as const;
+
 export type IpBlockStateParameter = typeof IpBlockStateParameter[keyof typeof IpBlockStateParameter];
 
 
@@ -983,6 +1438,16 @@ export const FinanceTransactionTypeParameter = {
   referrals: 'referrals',
   certifications: 'certifications',
   withdrawal_accounts: 'withdrawal_accounts',
+} as const;
+
+export type ShareStatsPeriodParameter = typeof ShareStatsPeriodParameter[keyof typeof ShareStatsPeriodParameter];
+
+
+export const ShareStatsPeriodParameter = {
+  '7d': '7d',
+  '30d': '30d',
+  '90d': '90d',
+  all: 'all',
 } as const;
 
 export type ListAdminNotificationsParams = {
@@ -1135,6 +1600,43 @@ export type ListAdminSecurityEventsParams = {
   pageSize?: PageSizeParameter;
 };
 
+export type ListAdminSecurityDevicesParams = {
+  /** @maxLength 120 */
+  search?: SearchParameter;
+  /** @minimum 1 */
+  page?: PageParameter;
+  /**
+   * @minimum 10
+   * @maximum 100
+   */
+  pageSize?: PageSizeParameter;
+};
+
+export type ListAdminSecurityDeviceEventsParams = {
+  /** @maxLength 120 */
+  search?: SearchParameter;
+  /** @minimum 1 */
+  page?: PageParameter;
+  /**
+   * @minimum 10
+   * @maximum 100
+   */
+  pageSize?: PageSizeParameter;
+};
+
+export type ListAdminSecurityRisksParams = {
+  /** @maxLength 120 */
+  search?: SearchParameter;
+  type?: SecurityRiskEntityTypeParameter;
+  /** @minimum 1 */
+  page?: PageParameter;
+  /**
+   * @minimum 10
+   * @maximum 100
+   */
+  pageSize?: PageSizeParameter;
+};
+
 export type ListAdminIpBlocksParams = {
   /** @maxLength 120 */
   search?: SearchParameter;
@@ -1146,6 +1648,14 @@ export type ListAdminIpBlocksParams = {
    * @maximum 100
    */
   pageSize?: PageSizeParameter;
+};
+
+export type GetAdminAppUpdateStatsParams = {
+  period?: ShareStatsPeriodParameter;
+};
+
+export type GetAdminShareStatsParams = {
+  period?: ShareStatsPeriodParameter;
 };
 
 export type ListAdminWithdrawalsParams = {

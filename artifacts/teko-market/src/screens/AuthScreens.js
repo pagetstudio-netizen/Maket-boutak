@@ -472,6 +472,15 @@ export function RegisterScreen({ navigation, route }) {
             value={phone}
             onChangeText={setPhone}
           />
+          <View style={s.securityNotice}>
+            <Ionicons name="shield-checkmark-outline" size={18} color={colors.forest} />
+            <Text style={s.securityNoticeText}>
+              Pour protéger votre compte, TEKO enregistre des informations techniques sur l’appareil et la connexion. Ce contrôle n’utilise ni IMEI ni GPS. Les journaux détaillés sont conservés 90 jours.
+            </Text>
+          </View>
+          <Pressable onPress={() => navigation.navigate('LegalInfo', { type: 'privacy' })} accessibilityRole="link">
+            <Text style={s.securityPolicyLink}>Lire la politique de confidentialité</Text>
+          </Pressable>
         </>
       )}
       {step === 1 && (
@@ -619,6 +628,9 @@ const s = StyleSheet.create({
   progressCompact: { marginTop: 6, marginBottom: 0 },
   progressBar: { height: 4, flex: 1, borderRadius: 8, backgroundColor: '#E2E3E6' },
   progressActive: { backgroundColor: authBlack },
+  securityNotice: { flexDirection: 'row', alignItems: 'flex-start', gap: 9, padding: 11, borderRadius: 12, backgroundColor: '#F0F6F0' },
+  securityNoticeText: { flex: 1, color: colors.muted, fontSize: 11, lineHeight: 16 },
+  securityPolicyLink: { alignSelf: 'flex-start', color: colors.forest, fontSize: 12, fontWeight: '800', textDecorationLine: 'underline' },
   buttonRow: { flexDirection: 'row', gap: 12, marginTop: 4 },
   buttonRowCompact: { gap: 8, marginTop: 0 },
   welcome: { flexDirection: 'column', alignItems: 'center', gap: 11, padding: 17, textAlign: 'center' },

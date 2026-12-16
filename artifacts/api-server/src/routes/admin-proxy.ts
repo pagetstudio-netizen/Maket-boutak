@@ -1,5 +1,6 @@
 import { Router, type IRouter, type Request, type Response } from "express";
 import { timingSafeEqual } from "node:crypto";
+import { Readable } from "node:stream";
 import {
   AdminLoginBody,
   AdminLoginResponse,
@@ -40,8 +41,25 @@ import {
   AdjustAdminSellerBalanceResponse,
   ListAdminSecurityEventsQueryParams,
   ListAdminSecurityEventsResponse,
+  ListAdminSecurityDevicesQueryParams,
+  ListAdminSecurityDevicesResponse,
+  ListAdminSecurityDeviceEventsQueryParams,
+  ListAdminSecurityDeviceEventsResponse,
+  ListAdminSecurityRisksQueryParams,
+  ListAdminSecurityRisksResponse,
   ListAdminIpBlocksQueryParams,
   ListAdminIpBlocksResponse,
+  GetAdminShareConfigResponse,
+  GetAdminShareStatsQueryParams,
+  GetAdminShareStatsResponse,
+  UpdateAdminShareConfigBody,
+  UpdateAdminShareConfigResponse,
+  GetAdminAppUpdatePolicyResponse,
+  UpdateAdminAppUpdatePolicyBody,
+  UpdateAdminAppUpdatePolicyResponse,
+  GetAdminAppUpdateStatsQueryParams,
+  GetAdminAppUpdateStatsResponse,
+  UploadAdminAppUpdateBannerResponse,
   CreateAdminIpBlockBody,
   CreateAdminIpBlockResponse,
   UnblockAdminIpParams,
@@ -149,7 +167,7 @@ function isConfiguredPanelRequest(
     .toLowerCase();
   if (!requestHost || requestHost !== configuredUrl.host.toLowerCase()) return false;
 
-  const originOrReferer = requireLoginPath
+  const originOrReferer = requireLoginPath || requirePanelPath
     ? req.get("referer")
     : req.get("origin") || req.get("referer");
   if (!originOrReferer) return !requireLoginPath && !requirePanelPath;
@@ -295,12 +313,13 @@ async function proxyRequest(
   req: Request,
   res: Response,
   options: {
-    method: "GET" | "POST";
+    method: "GET" | "POST" | "PUT";
     upstreamPath: string;
     query?: string;
     bodySchema?: Schema<unknown>;
     responseSchema?: Schema<unknown>;
     binary?: boolean;
+    streamBody?: boolean;
   },
 ): Promise<void> {
   const authorization = String(req.headers.authorization || "");
@@ -334,15 +353,23 @@ async function proxyRequest(
   const headers = new Headers({ accept: options.binary ? "image/*" : "application/json" });
   if (!isLogin) headers.set("authorization", authorization);
   if (body !== undefined) headers.set("content-type", "application/json");
+  if (options.streamBody) {
+    headers.set("content-type", req.get("content-type") || "application/octet-stream");
+    const contentLength = req.get("content-length");
+    if (contentLength) headers.set("content-length", contentLength);
+  }
 
   let upstream: globalThis.Response;
   try {
     upstream = await fetch(target, {
       method: options.method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: options.streamBody
+        ? Readable.toWeb(req) as ReadableStream<Uint8Array>
+        : body === undefined ? undefined : JSON.stringify(body),
+      ...(options.streamBody ? { duplex: "half" } : {}),
       redirect: "manual",
-      signal: AbortSignal.timeout(upstreamTimeoutMs),
+      signal: AbortSignal.timeout(options.streamBody ? 90_000 : upstreamTimeoutMs),
     });
   } catch (error) {
     req.log.error({ err: error }, "Plesk administrator API request failed");
@@ -716,6 +743,54 @@ router.get(
   },
 );
 router.get(
+  "/admin-proxy/security/devices",
+  (req, res, next) => {
+    try {
+      const query = queryString(req.query, ListAdminSecurityDevicesQueryParams);
+      void proxyRequest(req, res, {
+        method: "GET",
+        upstreamPath: "/v1/admin/security/devices",
+        query,
+        responseSchema: ListAdminSecurityDevicesResponse,
+      }).catch(next);
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+router.get(
+  "/admin-proxy/security/device-events",
+  (req, res, next) => {
+    try {
+      const query = queryString(req.query, ListAdminSecurityDeviceEventsQueryParams);
+      void proxyRequest(req, res, {
+        method: "GET",
+        upstreamPath: "/v1/admin/security/device-events",
+        query,
+        responseSchema: ListAdminSecurityDeviceEventsResponse,
+      }).catch(next);
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+router.get(
+  "/admin-proxy/security/risks",
+  (req, res, next) => {
+    try {
+      const query = queryString(req.query, ListAdminSecurityRisksQueryParams);
+      void proxyRequest(req, res, {
+        method: "GET",
+        upstreamPath: "/v1/admin/security/risks",
+        query,
+        responseSchema: ListAdminSecurityRisksResponse,
+      }).catch(next);
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+router.get(
   "/admin-proxy/security/ip-blocks",
   (req, res, next) => {
     try {
@@ -750,6 +825,83 @@ router.post(
         upstreamPath: `/v1/admin/security/ip-blocks/${validatedId(id)}/unblock`,
         bodySchema: UnblockAdminIpBody,
         responseSchema: UnblockAdminIpResponse,
+      }).catch(next);
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+router.get(
+  "/admin-proxy/app-updates/policy",
+  handle({
+    method: "GET",
+    upstreamPath: "/v1/admin/app-updates/policy",
+    responseSchema: GetAdminAppUpdatePolicyResponse,
+  }),
+);
+router.put(
+  "/admin-proxy/app-updates/policy",
+  handle({
+    method: "PUT",
+    upstreamPath: "/v1/admin/app-updates/policy",
+    bodySchema: UpdateAdminAppUpdatePolicyBody,
+    responseSchema: UpdateAdminAppUpdatePolicyResponse,
+  }),
+);
+router.get(
+  "/admin-proxy/app-updates/stats",
+  (req, res, next) => {
+    try {
+      const query = queryString(req.query, GetAdminAppUpdateStatsQueryParams);
+      void proxyRequest(req, res, {
+        method: "GET",
+        upstreamPath: "/v1/admin/app-updates/stats",
+        query,
+        responseSchema: GetAdminAppUpdateStatsResponse,
+      }).catch(next);
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+router.post(
+  "/admin-proxy/app-updates/banner",
+  (req, res, next) => {
+    void proxyRequest(req, res, {
+      method: "POST",
+      upstreamPath: "/v1/admin/app-updates/banner",
+      responseSchema: UploadAdminAppUpdateBannerResponse,
+      streamBody: true,
+    }).catch(next);
+  },
+);
+router.get(
+  "/admin-proxy/share/config",
+  handle({
+    method: "GET",
+    upstreamPath: "/v1/admin/share/config",
+    responseSchema: GetAdminShareConfigResponse,
+  }),
+);
+router.put(
+  "/admin-proxy/share/config",
+  handle({
+    method: "PUT",
+    upstreamPath: "/v1/admin/share/config",
+    bodySchema: UpdateAdminShareConfigBody,
+    responseSchema: UpdateAdminShareConfigResponse,
+  }),
+);
+router.get(
+  "/admin-proxy/share/stats",
+  (req, res, next) => {
+    try {
+      const query = queryString(req.query, GetAdminShareStatsQueryParams);
+      void proxyRequest(req, res, {
+        method: "GET",
+        upstreamPath: "/v1/admin/share/stats",
+        query,
+        responseSchema: GetAdminShareStatsResponse,
       }).catch(next);
     } catch (error) {
       next(error);

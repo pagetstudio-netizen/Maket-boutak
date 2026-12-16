@@ -22,6 +22,7 @@ import {
   REFERRAL_REDEMPTION_XOF,
 } from './referrals.mjs';
 import { clearApiSessionToken, setApiSessionToken, tekoApi, tekoApiUpload } from './tekoApi';
+import { getDeviceRegistrationPayload } from './deviceSecurity.mjs';
 const Ctx = createContext(null);
 const mapBackendNotifications = (items) => (Array.isArray(items) ? items : []).map((item) => ({
   ...item,
@@ -182,6 +183,14 @@ export function CartProvider({ children }) {
 
       try {
         await tekoApi('/v1/auth/me');
+        const device = await getDeviceRegistrationPayload();
+        if (device) {
+          try {
+            await tekoApi('/v1/me/device', { method: 'POST', body: { device } });
+          } catch {
+            console.warn('Device security registration is unavailable.');
+          }
+        }
         const bootstrap = await tekoApi('/v1/bootstrap');
         if (active) hydrateFromBackend(bootstrap);
       } catch (error) {
@@ -1050,9 +1059,10 @@ export function CartProvider({ children }) {
   const login = async (email, pass) => {
     const normalizedEmail = String(email || '').trim().toLowerCase();
     try {
+      const device = await getDeviceRegistrationPayload();
       const response = await tekoApi('/v1/auth/login', {
         method: 'POST',
-        body: { email: normalizedEmail, password: String(pass || '') },
+        body: { email: normalizedEmail, password: String(pass || ''), device },
       });
       await setApiSessionToken(response.token);
       const bootstrap = await tekoApi('/v1/bootstrap');
@@ -1074,6 +1084,7 @@ export function CartProvider({ children }) {
   const register = async (account) => {
     const email = String(account.email || '').trim().toLowerCase();
     try {
+      const device = await getDeviceRegistrationPayload();
       const response = await tekoApi('/v1/auth/register', {
         method: 'POST',
         body: {
@@ -1083,6 +1094,7 @@ export function CartProvider({ children }) {
           password: String(account.pass || ''),
           role: account.role === 'Vendeur' ? 'Vendeur' : 'Client',
           referralCode: String(account.referralCode || '').trim(),
+          device,
         },
       });
       await setApiSessionToken(response.token);

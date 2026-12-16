@@ -3,6 +3,7 @@ import { Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import { File } from 'expo-file-system';
 import { fetch as expoFetch } from 'expo/fetch';
+import { getDeviceRequestHeaders } from './deviceSecurity.mjs';
 
 const TOKEN_KEY = 'teko_api_session';
 const API_BASE_URL = String(Constants.expoConfig?.extra?.apiBaseUrl || '').replace(/\/$/, '');
@@ -51,7 +52,8 @@ export async function clearApiSessionToken() {
 export async function tekoApi(path, options = {}) {
   if (!API_BASE_URL) throw new TekoApiError('API base URL is not configured.', 'API_NOT_CONFIGURED', 503);
   const { auth, timeoutMs = 12_000, ...fetchOptions } = options;
-  const headers = { Accept: 'application/json', ...(fetchOptions.headers || {}) };
+  const deviceHeaders = await getDeviceRequestHeaders().catch(() => ({}));
+  const headers = { Accept: 'application/json', ...deviceHeaders, ...(fetchOptions.headers || {}) };
   const token = auth === false ? null : await readSessionToken();
   if (token) headers.Authorization = `Bearer ${token}`;
   if (fetchOptions.body !== undefined && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
@@ -82,6 +84,7 @@ export async function tekoApiUpload(path, fileUri, { mimeType, timeoutMs = 90_00
   if (!API_BASE_URL) throw new TekoApiError('API base URL is not configured.', 'API_NOT_CONFIGURED', 503);
   const token = await readSessionToken();
   if (!token) throw new TekoApiError('Sign in to continue.', 'AUTH_REQUIRED', 401);
+  const deviceHeaders = await getDeviceRequestHeaders().catch(() => ({}));
   const file = new File(String(fileUri || ''));
   if (!file.exists) throw new TekoApiError('The selected image is no longer available.', 'UPLOAD_FILE_NOT_FOUND', 400);
   if (file.size > maxBytes) throw new TekoApiError('The image is larger than the allowed size.', 'MEDIA_FILE_TOO_LARGE', 413);
@@ -94,6 +97,7 @@ export async function tekoApiUpload(path, fileUri, { mimeType, timeoutMs = 90_00
       headers: {
         Accept: 'application/json',
         Authorization: `Bearer ${token}`,
+        ...deviceHeaders,
         'Content-Type': mimeType || file.type || 'application/octet-stream',
       },
       body: file,

@@ -1,4 +1,4 @@
--- TEKO API schema v8. Additive only; existing records and internal IDs are preserved.
+-- TEKO API schema v12. Additive only; existing records and internal IDs are preserved.
 
 CREATE TABLE IF NOT EXISTS teko_schema_migrations (
   version integer PRIMARY KEY,
@@ -25,13 +25,86 @@ CREATE UNIQUE INDEX IF NOT EXISTS teko_users_email_ci_uq ON teko_users (lower(em
 CREATE UNIQUE INDEX IF NOT EXISTS teko_users_phone_uq ON teko_users (phone) WHERE phone IS NOT NULL AND phone <> '';
 CREATE UNIQUE INDEX IF NOT EXISTS teko_users_invite_code_ci_uq ON teko_users (lower(invite_code)) WHERE invite_code IS NOT NULL;
 
+CREATE TABLE IF NOT EXISTS teko_device_installations (
+  id text PRIMARY KEY,
+  installation_id text NOT NULL UNIQUE,
+  platform text NOT NULL CHECK (platform IN ('android', 'ios')),
+  manufacturer text,
+  brand text,
+  model_name text,
+  os_version text,
+  app_version text,
+  app_build text,
+  is_physical_device boolean,
+  integrity_provider text NOT NULL DEFAULT 'none'
+    CHECK (integrity_provider IN ('none', 'play_integrity', 'app_attest')),
+  integrity_status text NOT NULL DEFAULT 'not_configured'
+    CHECK (integrity_status IN ('not_configured', 'pending', 'verified', 'failed', 'unsupported')),
+  integrity_last_verified_at timestamptz,
+  first_seen_at timestamptz NOT NULL DEFAULT now(),
+  last_seen_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS teko_device_installations_last_seen_idx
+  ON teko_device_installations (last_seen_at DESC);
+
+CREATE TABLE IF NOT EXISTS teko_device_user_links (
+  device_id text NOT NULL REFERENCES teko_device_installations(id) ON DELETE CASCADE,
+  user_id text NOT NULL REFERENCES teko_users(id) ON DELETE CASCADE,
+  first_seen_at timestamptz NOT NULL DEFAULT now(),
+  last_seen_at timestamptz NOT NULL DEFAULT now(),
+  login_count integer NOT NULL DEFAULT 1 CHECK (login_count > 0),
+  PRIMARY KEY (device_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS teko_device_user_links_user_idx
+  ON teko_device_user_links (user_id, last_seen_at DESC);
+CREATE INDEX IF NOT EXISTS teko_device_user_links_device_idx
+  ON teko_device_user_links (device_id, first_seen_at DESC);
+
+CREATE TABLE IF NOT EXISTS teko_device_events (
+  id text PRIMARY KEY,
+  device_id text REFERENCES teko_device_installations(id) ON DELETE SET NULL,
+  installation_id text,
+  user_id text REFERENCES teko_users(id) ON DELETE SET NULL,
+  event_type text NOT NULL,
+  ip_address text,
+  city text,
+  country text,
+  user_agent text,
+  risk_score integer NOT NULL DEFAULT 0 CHECK (risk_score BETWEEN 0 AND 100),
+  risk_signals jsonb NOT NULL DEFAULT '[]'::jsonb,
+  occurred_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS teko_device_events_user_time_idx
+  ON teko_device_events (user_id, occurred_at DESC);
+CREATE INDEX IF NOT EXISTS teko_device_events_device_time_idx
+  ON teko_device_events (device_id, occurred_at DESC);
+CREATE INDEX IF NOT EXISTS teko_device_events_ip_time_idx
+  ON teko_device_events (ip_address, occurred_at DESC);
+CREATE INDEX IF NOT EXISTS teko_device_events_installation_time_idx
+  ON teko_device_events (installation_id, occurred_at DESC);
+
+CREATE TABLE IF NOT EXISTS teko_risk_assessments (
+  entity_type text NOT NULL CHECK (entity_type IN ('user', 'order')),
+  entity_id text NOT NULL,
+  risk_score integer NOT NULL CHECK (risk_score BETWEEN 0 AND 100),
+  risk_level text NOT NULL CHECK (risk_level IN ('low', 'medium', 'high', 'critical')),
+  signals jsonb NOT NULL DEFAULT '[]'::jsonb,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (entity_type, entity_id)
+);
+CREATE INDEX IF NOT EXISTS teko_risk_assessments_score_idx
+  ON teko_risk_assessments (risk_score DESC, updated_at DESC);
+
 CREATE TABLE IF NOT EXISTS teko_sessions (
   token_hash text PRIMARY KEY,
   user_id text NOT NULL REFERENCES teko_users(id) ON DELETE CASCADE,
+  device_id text REFERENCES teko_device_installations(id) ON DELETE SET NULL,
   expires_at timestamptz NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now(),
   last_seen_at timestamptz NOT NULL DEFAULT now()
 );
+ALTER TABLE teko_sessions
+  ADD COLUMN IF NOT EXISTS device_id text REFERENCES teko_device_installations(id) ON DELETE SET NULL;
 CREATE INDEX IF NOT EXISTS teko_sessions_user_expiry_idx ON teko_sessions (user_id, expires_at);
 
 CREATE TABLE IF NOT EXISTS teko_user_settings (
@@ -607,9 +680,53 @@ CREATE TABLE IF NOT EXISTS teko_runtime_settings (
   updated_by_telegram_chat_id text
 );
 
+CREATE TABLE IF NOT EXISTS teko_app_update_events (
+  id text PRIMARY KEY,
+  installation_id text NOT NULL,
+  user_id text REFERENCES teko_users(id) ON DELETE SET NULL,
+  platform text NOT NULL CHECK (platform IN ('android', 'ios')),
+  app_version text,
+  app_build text,
+  state text NOT NULL CHECK (state IN ('disabled', 'current', 'recommended', 'required')),
+  occurred_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS teko_app_update_events_installation_time_idx
+  ON teko_app_update_events (installation_id, platform, occurred_at DESC);
+CREATE INDEX IF NOT EXISTS teko_app_update_events_state_time_idx
+  ON teko_app_update_events (state, occurred_at DESC);
+CREATE INDEX IF NOT EXISTS teko_app_update_events_time_platform_idx
+  ON teko_app_update_events (occurred_at DESC, platform);
+
 INSERT INTO teko_runtime_settings (setting_key, setting_value)
 VALUES ('withdrawals_enabled', 'true'::jsonb)
 ON CONFLICT (setting_key) DO NOTHING;
+
+INSERT INTO teko_runtime_settings (setting_key, setting_value)
+VALUES (
+  'app_update_policy',
+  '{"android":{"mode":"disabled","currentVersion":"","currentBuild":"","minimumVersion":"","minimumBuild":"","title":"Nouvelle version disponible","message":"Installez la dernière version de TEKO pour continuer à profiter de la plateforme.","bannerAssetId":null},"ios":{"mode":"disabled","currentVersion":"","currentBuild":"","minimumVersion":"","minimumBuild":"","title":"Nouvelle version disponible","message":"Installez la dernière version de TEKO pour continuer à profiter de la plateforme.","bannerAssetId":null}}'::jsonb
+)
+ON CONFLICT (setting_key) DO NOTHING;
+
+INSERT INTO teko_runtime_settings (setting_key, setting_value)
+VALUES (
+  'share_config',
+  '{"enabled":false,"shareDomain":"share.myteko.me","googlePlayUrl":"","appleAppStoreUrl":"","androidPackageName":"tg.teko.app","androidSha256CertFingerprint":"","iosTeamId":"","iosBundleId":"tg.teko.app","defaultDestination":""}'::jsonb
+)
+ON CONFLICT (setting_key) DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS teko_share_stats_daily (
+  shop_id text NOT NULL REFERENCES teko_shops(id) ON DELETE CASCADE,
+  day date NOT NULL,
+  links_generated integer NOT NULL DEFAULT 0 CHECK (links_generated >= 0),
+  landing_clicks integer NOT NULL DEFAULT 0 CHECK (landing_clicks >= 0),
+  app_opens integer NOT NULL DEFAULT 0 CHECK (app_opens >= 0),
+  google_play_redirects integer NOT NULL DEFAULT 0 CHECK (google_play_redirects >= 0),
+  app_store_redirects integer NOT NULL DEFAULT 0 CHECK (app_store_redirects >= 0),
+  PRIMARY KEY (shop_id, day)
+);
+CREATE INDEX IF NOT EXISTS teko_share_stats_day_idx
+  ON teko_share_stats_daily (day DESC);
 
 CREATE TABLE IF NOT EXISTS teko_telegram_outbox (
   id text PRIMARY KEY,
@@ -782,6 +899,10 @@ CREATE UNIQUE INDEX IF NOT EXISTS teko_orders_refund_reference_uq
 -- TEKO traffic goes through the Plesk API. Keep the Supabase REST surface closed.
 ALTER TABLE teko_schema_migrations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE teko_users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE teko_device_installations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE teko_device_user_links ENABLE ROW LEVEL SECURITY;
+ALTER TABLE teko_device_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE teko_risk_assessments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE teko_sessions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE teko_user_settings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE teko_shops ENABLE ROW LEVEL SECURITY;
@@ -813,6 +934,7 @@ ALTER TABLE teko_audit_events ENABLE ROW LEVEL SECURITY;
 ALTER TABLE teko_seller_balance_ledger ENABLE ROW LEVEL SECURITY;
 ALTER TABLE teko_security_events ENABLE ROW LEVEL SECURITY;
 ALTER TABLE teko_admin_ip_blocks ENABLE ROW LEVEL SECURITY;
+ALTER TABLE teko_app_update_events ENABLE ROW LEVEL SECURITY;
 ALTER TABLE teko_admin_accounts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE teko_admin_sessions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE teko_admin_notifications ENABLE ROW LEVEL SECURITY;

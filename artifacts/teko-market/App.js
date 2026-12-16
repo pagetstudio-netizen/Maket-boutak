@@ -11,6 +11,7 @@ import { CartProvider, useCart } from './src/cart';
 import { colors } from './src/theme';
 import { BackButton } from './src/components/BackButton';
 import NetworkBoundary from './src/components/NetworkBoundary';
+import AppUpdateGate from './src/components/AppUpdateGate';
 import { getAuthStartRoute } from './src/authStartRoute.mjs';
 import { ClientTabScrollProvider } from './src/clientTabScroll';
 import ClientTabBar from './src/ClientTabBar';
@@ -104,7 +105,7 @@ function ClientTabs() {
 const T = (title) => ({ title });
 const NH = { headerShown: false };
 const linking = {
-  prefixes: ['teko://'],
+  prefixes: ['teko://', 'https://share.myteko.me'],
   config: {
     screens: {
       SellerProfile: 'boutique/:id',
@@ -265,7 +266,7 @@ function AppNavigation() {
         key={sessionKey}
         ref={navigationRef}
         onReady={() => setReadySessionKey(sessionKey)}
-        linking={user ? linking : undefined}
+        linking={linking}
       >
         <StatusBar style="auto" />
         <Stack.Navigator
@@ -298,7 +299,7 @@ function AppNavigation() {
           <Stack.Screen name="Settings" component={SettingsScreen} options={NH} />
           <Stack.Screen name="ChangePassword" component={ChangePasswordScreen} options={NH} />
           <Stack.Screen name="ProfileEdit" component={ProfileEditScreen} options={T('Modifier mon profil')} />
-          <Stack.Screen name="LegalInfo" component={LegalInfoScreen} options={({ route }) => T(route.params?.type === 'terms' ? 'Conditions d’utilisation' : 'À propos de TEKO')} />
+          <Stack.Screen name="LegalInfo" component={LegalInfoScreen} options={({ route }) => T(route.params?.type === 'terms' ? 'Conditions d’utilisation' : route.params?.type === 'privacy' ? 'Politique de confidentialité' : 'À propos de TEKO')} />
           <Stack.Screen name="ReferralWallet" component={ReferralWalletScreen} options={NH} />
           <Stack.Screen name="Contact" component={ContactScreen} options={T('Contact')} />
           <Stack.Screen name="Vendeur" component={SellerScreen} options={{ headerShown: false }} />
@@ -335,7 +336,9 @@ export default function App() {
   return (
     <SafeAreaProvider initialMetrics={initialWindowMetrics}>
       <CartProvider>
-        <AppNavigation />
+        <AppUpdateGate>
+          <AppNavigation />
+        </AppUpdateGate>
       </CartProvider>
     </SafeAreaProvider>
   );

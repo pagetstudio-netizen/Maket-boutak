@@ -27,8 +27,15 @@ if (!basePath) {
   );
 }
 
+const isPleskBuild = process.env.TEKO_ADMIN_PLESK_BUILD === '1';
+const adminAssetBase = isPleskBuild ? '/__teko-admin-assets__/' : basePath;
+const adminRouteBase = isPleskBuild ? '' : basePath.replace(/\/$/, '');
+
 export default defineConfig({
-  base: basePath,
+  base: adminAssetBase,
+  define: {
+    'import.meta.env.VITE_ADMIN_ROUTE_BASE': JSON.stringify(adminRouteBase),
+  },
   plugins: [
     react(),
     tailwindcss(),
@@ -61,7 +68,9 @@ export default defineConfig({
   },
   root: path.resolve(import.meta.dirname),
   build: {
-    outDir: path.resolve(import.meta.dirname, 'dist/public'),
+    outDir: isPleskBuild
+      ? path.resolve(import.meta.dirname, '../api-server/teko-api/.teko-admin-build')
+      : path.resolve(import.meta.dirname, 'dist/public'),
     emptyOutDir: true,
   },
   server: {

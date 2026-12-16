@@ -527,6 +527,58 @@ paths:
               schema:
                 $ref: "#/components/schemas/AdminSecurityEventPage"
 
+  /admin-proxy/security/devices:
+    get:
+      operationId: listAdminSecurityDevices
+      tags: [security]
+      summary: Review app installations, linked accounts, and recent security signals
+      parameters:
+        - $ref: "#/components/parameters/Search"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: Device installations and associated accounts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminSecurityDevicePage"
+
+  /admin-proxy/security/device-events:
+    get:
+      operationId: listAdminSecurityDeviceEvents
+      tags: [security]
+      summary: Review device login history and connection changes
+      parameters:
+        - $ref: "#/components/parameters/Search"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: Device history with recent connection details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminSecurityDeviceEventPage"
+
+  /admin-proxy/security/risks:
+    get:
+      operationId: listAdminSecurityRisks
+      tags: [security]
+      summary: Review risk scores for accounts and orders
+      parameters:
+        - $ref: "#/components/parameters/Search"
+        - $ref: "#/components/parameters/SecurityRiskEntityType"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: Risk assessments for accounts and orders
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminSecurityRiskPage"
+
   /admin-proxy/security/ip-blocks:
     get:
       operationId: listAdminIpBlocks
@@ -582,6 +634,122 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AdminIpBlockMutationResponse"
+
+  /admin-proxy/share/config:
+    get:
+      operationId: getAdminShareConfig
+      tags: [admin]
+      summary: Read shop-sharing settings and native-link readiness
+      responses:
+        "200":
+          description: Sharing configuration and App Links readiness
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminShareConfigResponse"
+    put:
+      operationId: updateAdminShareConfig
+      tags: [admin]
+      summary: Update public shop-sharing configuration
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminShareConfigInput"
+      responses:
+        "200":
+          description: Updated sharing configuration
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminShareConfigResponse"
+
+  /admin-proxy/app-updates/policy:
+    get:
+      operationId: getAdminAppUpdatePolicy
+      tags: [admin]
+      summary: Read Android and iOS update rules
+      responses:
+        "200":
+          description: Current update rules and configured store links
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminAppUpdatePolicyResponse"
+    put:
+      operationId: updateAdminAppUpdatePolicy
+      tags: [admin]
+      summary: Update Android and iOS minimum-version rules
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminAppUpdatePolicyInput"
+      responses:
+        "200":
+          description: Updated update policy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminAppUpdatePolicyResponse"
+
+  /admin-proxy/app-updates/stats:
+    get:
+      operationId: getAdminAppUpdateStats
+      tags: [admin]
+      summary: Read reported app versions and update states
+      parameters:
+        - $ref: "#/components/parameters/ShareStatsPeriod"
+      responses:
+        "200":
+          description: Latest reported app version state by platform
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminAppUpdateStats"
+        "503":
+          $ref: "#/components/responses/ApiError"
+
+  /admin-proxy/app-updates/banner:
+    post:
+      operationId: uploadAdminAppUpdateBanner
+      tags: [admin]
+      summary: Upload a public update-banner image
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "201":
+          description: Banner stored in the Plesk public media directory
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminAppUpdateBannerResponse"
+        "400":
+          $ref: "#/components/responses/ApiError"
+        "413":
+          $ref: "#/components/responses/ApiError"
+
+  /admin-proxy/share/stats:
+    get:
+      operationId: getAdminShareStats
+      tags: [admin]
+      summary: Read public shop-sharing statistics
+      parameters:
+        - $ref: "#/components/parameters/ShareStatsPeriod"
+      responses:
+        "200":
+          description: Link generation, click, open, and store-redirection totals
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminShareStats"
 
   /admin-proxy/withdrawals:
     get:
@@ -930,6 +1098,12 @@ components:
       schema:
         type: string
         maxLength: 100
+    SecurityRiskEntityType:
+      name: type
+      in: query
+      schema:
+        type: string
+        enum: [all, user, order]
     IpBlockState:
       name: state
       in: query
@@ -942,6 +1116,13 @@ components:
       schema:
         type: string
         enum: [all, orders, payments, refunds, seller_balance, withdrawals, referrals, certifications, withdrawal_accounts]
+    ShareStatsPeriod:
+      name: period
+      in: query
+      schema:
+        type: string
+        enum: [7d, 30d, 90d, all]
+        default: 30d
   responses:
     ApiError:
       description: Request rejected by the Plesk API or proxy
@@ -1245,6 +1426,92 @@ components:
         data: { type: object, additionalProperties: true }
         occurredAt: { type: string, format: date-time }
       required: [id, eventType, severity, data, occurredAt]
+    AdminSecurityDevice:
+      type: object
+      properties:
+        id: { type: string }
+        installationIdMasked: { type: string }
+        platform: { type: string, enum: [android, ios] }
+        manufacturer: { type: ["string", "null"] }
+        brand: { type: ["string", "null"] }
+        modelName: { type: ["string", "null"] }
+        osVersion: { type: ["string", "null"] }
+        appVersion: { type: ["string", "null"] }
+        appBuild: { type: ["string", "null"] }
+        isPhysicalDevice: { type: ["boolean", "null"] }
+        integrityProvider: { type: string, enum: [none, play_integrity, app_attest] }
+        integrityStatus: { type: string, enum: [not_configured, pending, verified, failed, unsupported] }
+        firstSeenAt: { type: string, format: date-time }
+        lastSeenAt: { type: string, format: date-time }
+        sharedAccountCount: { type: integer }
+        associatedAccounts:
+          type: array
+          items:
+            type: object
+            properties:
+              userId: { type: string }
+              name: { type: string }
+              email: { type: string }
+              role: { type: string }
+            required: [userId, name, email, role]
+        riskScore: { type: integer, minimum: 0, maximum: 100 }
+        riskLevel: { type: string, enum: [low, medium, high, critical] }
+        lastIpAddress: { type: ["string", "null"] }
+        city: { type: ["string", "null"] }
+        country: { type: ["string", "null"] }
+      required: [id, installationIdMasked, platform, integrityProvider, integrityStatus, firstSeenAt, lastSeenAt, sharedAccountCount, associatedAccounts, riskScore, riskLevel]
+    AdminSecurityDeviceEvent:
+      type: object
+      properties:
+        id: { type: string }
+        eventType: { type: string }
+        userId: { type: ["string", "null"] }
+        userName: { type: ["string", "null"] }
+        userEmail: { type: ["string", "null"] }
+        deviceId: { type: ["string", "null"] }
+        installationIdMasked: { type: ["string", "null"] }
+        platform: { type: ["string", "null"], enum: [android, ios, null] }
+        manufacturer: { type: ["string", "null"] }
+        brand: { type: ["string", "null"] }
+        modelName: { type: ["string", "null"] }
+        osVersion: { type: ["string", "null"] }
+        appVersion: { type: ["string", "null"] }
+        ipAddress: { type: ["string", "null"] }
+        city: { type: ["string", "null"] }
+        country: { type: ["string", "null"] }
+        userAgent: { type: ["string", "null"] }
+        riskScore: { type: integer, minimum: 0, maximum: 100 }
+        riskSignals:
+          type: array
+          items: { $ref: "#/components/schemas/AdminRiskSignal" }
+        occurredAt: { type: string, format: date-time }
+      required: [id, eventType, riskScore, riskSignals, occurredAt]
+    AdminRiskSignal:
+      type: object
+      properties:
+        code: { type: string }
+        points: { type: integer }
+        detail: { type: string }
+      required: [code, points, detail]
+    AdminSecurityRisk:
+      type: object
+      properties:
+        entityType: { type: string, enum: [user, order] }
+        entityId: { type: string }
+        entityReference: { type: string }
+        userId: { type: ["string", "null"] }
+        userName: { type: ["string", "null"] }
+        userEmail: { type: ["string", "null"] }
+        transactionReference: { type: ["string", "null"] }
+        paymentStatus: { type: ["string", "null"] }
+        amountXof: { type: ["number", "null"] }
+        riskScore: { type: integer, minimum: 0, maximum: 100 }
+        riskLevel: { type: string, enum: [low, medium, high, critical] }
+        signals:
+          type: array
+          items: { $ref: "#/components/schemas/AdminRiskSignal" }
+        updatedAt: { type: string, format: date-time }
+      required: [entityType, entityId, entityReference, riskScore, riskLevel, signals, updatedAt]
     AdminIpBlock:
       type: object
       properties:
@@ -1480,6 +1747,33 @@ components:
               type: array
               items: { $ref: "#/components/schemas/AdminSecurityEvent" }
           required: [items]
+    AdminSecurityDevicePage:
+      allOf:
+        - $ref: "#/components/schemas/AdminPageInfo"
+        - type: object
+          properties:
+            items:
+              type: array
+              items: { $ref: "#/components/schemas/AdminSecurityDevice" }
+          required: [items]
+    AdminSecurityDeviceEventPage:
+      allOf:
+        - $ref: "#/components/schemas/AdminPageInfo"
+        - type: object
+          properties:
+            items:
+              type: array
+              items: { $ref: "#/components/schemas/AdminSecurityDeviceEvent" }
+          required: [items]
+    AdminSecurityRiskPage:
+      allOf:
+        - $ref: "#/components/schemas/AdminPageInfo"
+        - type: object
+          properties:
+            items:
+              type: array
+              items: { $ref: "#/components/schemas/AdminSecurityRisk" }
+          required: [items]
     AdminIpBlockPage:
       allOf:
         - $ref: "#/components/schemas/AdminPageInfo"
@@ -1489,6 +1783,186 @@ components:
               type: array
               items: { $ref: "#/components/schemas/AdminIpBlock" }
           required: [items]
+    AdminShareConfig:
+      type: object
+      additionalProperties: false
+      properties:
+        enabled: { type: boolean }
+        shareDomain: { type: string, maxLength: 253 }
+        googlePlayUrl: { type: string, maxLength: 2048 }
+        appleAppStoreUrl: { type: string, maxLength: 2048 }
+        androidPackageName: { type: string, maxLength: 255 }
+        androidSha256CertFingerprint: { type: string, maxLength: 95 }
+        iosTeamId: { type: string, maxLength: 10 }
+        iosBundleId: { type: string, maxLength: 255 }
+        defaultDestination: { type: string, maxLength: 2048 }
+      required: [enabled, shareDomain, googlePlayUrl, appleAppStoreUrl, androidPackageName, androidSha256CertFingerprint, iosTeamId, iosBundleId, defaultDestination]
+    AdminShareConfigInput:
+      type: object
+      additionalProperties: false
+      properties:
+        config: { $ref: "#/components/schemas/AdminShareConfig" }
+      required: [config]
+    AdminShareConfigResponse:
+      type: object
+      properties:
+        config: { $ref: "#/components/schemas/AdminShareConfig" }
+        associations:
+          type: object
+          properties:
+            domainMatchesApp: { type: boolean }
+            androidAppIdMatches: { type: boolean }
+            iosAppIdMatches: { type: boolean }
+            android: { type: boolean }
+            ios: { type: boolean }
+            googlePlay: { type: boolean }
+            appStore: { type: boolean }
+          required: [domainMatchesApp, androidAppIdMatches, iosAppIdMatches, android, ios, googlePlay, appStore]
+        ready: { type: boolean }
+      required: [config, associations, ready]
+    AdminAppUpdatePlatform:
+      type: object
+      properties:
+        mode: { type: string, enum: [disabled, recommended, required] }
+        currentVersion: { type: string }
+        currentBuild: { type: string }
+        minimumVersion: { type: string }
+        minimumBuild: { type: string }
+        title: { type: string }
+        message: { type: string }
+        bannerAssetId: { type: ["string", "null"] }
+        bannerUrl: { type: string }
+        storeUrl: { type: string }
+      required: [mode, currentVersion, currentBuild, minimumVersion, minimumBuild, title, message, bannerAssetId, bannerUrl, storeUrl]
+    AdminAppUpdatePolicy:
+      type: object
+      properties:
+        android: { $ref: "#/components/schemas/AdminAppUpdatePlatform" }
+        ios: { $ref: "#/components/schemas/AdminAppUpdatePlatform" }
+      required: [android, ios]
+    AdminAppUpdatePlatformInput:
+      type: object
+      additionalProperties: false
+      properties:
+        mode: { type: string, enum: [disabled, recommended, required] }
+        currentVersion: { type: string, maxLength: 32 }
+        currentBuild: { type: string, maxLength: 12 }
+        minimumVersion: { type: string, maxLength: 32 }
+        minimumBuild: { type: string, maxLength: 12 }
+        title: { type: string, maxLength: 120 }
+        message: { type: string, maxLength: 1000 }
+        bannerAssetId: { type: ["string", "null"], maxLength: 120 }
+      required: [mode, currentVersion, currentBuild, minimumVersion, minimumBuild, title, message, bannerAssetId]
+    AdminAppUpdatePolicyInputConfig:
+      type: object
+      additionalProperties: false
+      properties:
+        android: { $ref: "#/components/schemas/AdminAppUpdatePlatformInput" }
+        ios: { $ref: "#/components/schemas/AdminAppUpdatePlatformInput" }
+      required: [android, ios]
+    AdminAppUpdatePolicyInput:
+      type: object
+      additionalProperties: false
+      properties:
+        config: { $ref: "#/components/schemas/AdminAppUpdatePolicyInputConfig" }
+      required: [config]
+    AdminAppUpdatePolicyResponse:
+      type: object
+      properties:
+        platforms: { $ref: "#/components/schemas/AdminAppUpdatePolicy" }
+        enforcement: { type: string, enum: [client-reported-version] }
+      required: [platforms, enforcement]
+    AdminAppUpdatePlatformStats:
+      type: object
+      properties:
+        installations: { type: integer }
+        blocked: { type: integer }
+        recommended: { type: integer }
+        current: { type: integer }
+        users: { type: integer }
+        blockedUsers: { type: integer }
+        recommendedUsers: { type: integer }
+        currentUsers: { type: integer }
+        lastCheckedAt: { type: ["string", "null"], format: date-time }
+      required: [installations, blocked, recommended, current, users, blockedUsers, recommendedUsers, currentUsers, lastCheckedAt]
+    AdminAppUpdateVersionStats:
+      type: object
+      properties:
+        platform: { type: string, enum: [android, ios] }
+        appVersion: { type: ["string", "null"] }
+        appBuild: { type: ["string", "null"] }
+        state: { type: string, enum: [disabled, current, recommended, required] }
+        installations: { type: integer }
+        users: { type: integer }
+      required: [platform, state, installations, users]
+    AdminAppUpdateStats:
+      type: object
+      properties:
+        period: { type: string, enum: [7d, 30d, 90d, all] }
+        platforms:
+          type: object
+          properties:
+            android: { $ref: "#/components/schemas/AdminAppUpdatePlatformStats" }
+            ios: { $ref: "#/components/schemas/AdminAppUpdatePlatformStats" }
+          required: [android, ios]
+        versions:
+          type: array
+          items: { $ref: "#/components/schemas/AdminAppUpdateVersionStats" }
+      required: [period, platforms, versions]
+    AdminAppUpdateBannerResponse:
+      type: object
+      properties:
+        asset:
+          type: object
+          properties:
+            id: { type: string }
+            url: { type: string, format: uri }
+            mimeType: { type: string, enum: [image/jpeg, image/png, image/webp] }
+            byteSize: { type: integer }
+          required: [id, url, mimeType, byteSize]
+      required: [asset]
+    AdminShareShopStat:
+      type: object
+      properties:
+        shopId: { type: string }
+        shopName: { type: string }
+        ownerName: { type: ["string", "null"] }
+        linksGenerated: { type: integer }
+        clicks: { type: integer }
+        appOpens: { type: integer }
+        googlePlayRedirects: { type: integer }
+        appStoreRedirects: { type: integer }
+      required: [shopId, shopName, ownerName, linksGenerated, clicks, appOpens, googlePlayRedirects, appStoreRedirects]
+    AdminShareDailyStat:
+      type: object
+      properties:
+        day: { type: string, format: date }
+        linksGenerated: { type: integer }
+        clicks: { type: integer }
+        appOpens: { type: integer }
+        googlePlayRedirects: { type: integer }
+        appStoreRedirects: { type: integer }
+      required: [day, linksGenerated, clicks, appOpens, googlePlayRedirects, appStoreRedirects]
+    AdminShareStats:
+      type: object
+      properties:
+        period: { type: string, enum: [7d, 30d, 90d, all] }
+        totals:
+          type: object
+          properties:
+            linksGenerated: { type: integer }
+            clicks: { type: integer }
+            appOpens: { type: integer }
+            googlePlayRedirects: { type: integer }
+            appStoreRedirects: { type: integer }
+          required: [linksGenerated, clicks, appOpens, googlePlayRedirects, appStoreRedirects]
+        topShops:
+          type: array
+          items: { $ref: "#/components/schemas/AdminShareShopStat" }
+        series:
+          type: array
+          items: { $ref: "#/components/schemas/AdminShareDailyStat" }
+      required: [period, totals, topShops, series]
     AdminFinanceTransactionPage:
       allOf:
         - $ref: "#/components/schemas/AdminPageInfo"

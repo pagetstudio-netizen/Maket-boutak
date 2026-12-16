@@ -27,6 +27,10 @@ import type {
 import type {
   AdminAccountPage,
   AdminApiHealth,
+  AdminAppUpdateBannerResponse,
+  AdminAppUpdatePolicyInput,
+  AdminAppUpdatePolicyResponse,
+  AdminAppUpdateStats,
   AdminAuditPage,
   AdminCertificationPage,
   AdminCertificationPaymentInput,
@@ -49,10 +53,16 @@ import type {
   AdminProductPage,
   AdminReportPage,
   AdminReportReviewInput,
+  AdminSecurityDeviceEventPage,
+  AdminSecurityDevicePage,
   AdminSecurityEventPage,
+  AdminSecurityRiskPage,
   AdminSellerBalanceAdjustmentInput,
   AdminSellerBalanceAdjustmentResponse,
   AdminSession,
+  AdminShareConfigInput,
+  AdminShareConfigResponse,
+  AdminShareStats,
   AdminShopPage,
   AdminUserPage,
   AdminUserStatusInput,
@@ -63,8 +73,10 @@ import type {
   AdminWithdrawalReviewInput,
   ApiErrorResponse,
   CreateAdminAccountInput,
+  GetAdminAppUpdateStatsParams,
   GetAdminDashboardParams,
   GetAdminFinanceParams,
+  GetAdminShareStatsParams,
   HealthStatus,
   ListAdminAccountsParams,
   ListAdminAuditEventsParams,
@@ -77,7 +89,10 @@ import type {
   ListAdminProductsParams,
   ListAdminRefundsParams,
   ListAdminReportsParams,
+  ListAdminSecurityDeviceEventsParams,
+  ListAdminSecurityDevicesParams,
   ListAdminSecurityEventsParams,
+  ListAdminSecurityRisksParams,
   ListAdminShopsParams,
   ListAdminUsersParams,
   ListAdminWithdrawalAccountsParams,
@@ -2644,6 +2659,330 @@ export function useListAdminSecurityEvents<TData = Awaited<ReturnType<typeof lis
 
 
 
+export const getListAdminSecurityDevicesUrl = (params?: ListAdminSecurityDevicesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin-proxy/security/devices?${stringifiedParams}` : `/api/admin-proxy/security/devices`
+}
+
+/**
+ * @summary Review app installations, linked accounts, and recent security signals
+ */
+export const listAdminSecurityDevices = async (params?: ListAdminSecurityDevicesParams, options?: Parameters<typeof customFetch>[1]): Promise<AdminSecurityDevicePage> => {
+
+  return customFetch<AdminSecurityDevicePage>(getListAdminSecurityDevicesUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListAdminSecurityDevicesQueryKey = (params?: ListAdminSecurityDevicesParams,) => {
+    return [
+    `/api/admin-proxy/security/devices`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListAdminSecurityDevicesQueryOptions = <TData = Awaited<ReturnType<typeof listAdminSecurityDevices>>, TError = ErrorType<unknown>>(params?: ListAdminSecurityDevicesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminSecurityDevices>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListAdminSecurityDevicesQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listAdminSecurityDevices>>> = ({ signal }) => listAdminSecurityDevices(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listAdminSecurityDevices>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListAdminSecurityDevicesQueryResult = NonNullable<Awaited<ReturnType<typeof listAdminSecurityDevices>>>
+export type ListAdminSecurityDevicesQueryError = ErrorType<unknown>
+
+
+/** @summary Review app installations, linked accounts, and recent security signals */
+export function useListAdminSecurityDevices<TData = Awaited<ReturnType<typeof listAdminSecurityDevices>>, TError = ErrorType<unknown>>(
+ params: undefined |  ListAdminSecurityDevicesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminSecurityDevices>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAdminSecurityDevices>>,
+          TError,
+          Awaited<ReturnType<typeof listAdminSecurityDevices>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Review app installations, linked accounts, and recent security signals */
+export function useListAdminSecurityDevices<TData = Awaited<ReturnType<typeof listAdminSecurityDevices>>, TError = ErrorType<unknown>>(
+ params?: ListAdminSecurityDevicesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminSecurityDevices>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAdminSecurityDevices>>,
+          TError,
+          Awaited<ReturnType<typeof listAdminSecurityDevices>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Review app installations, linked accounts, and recent security signals */
+export function useListAdminSecurityDevices<TData = Awaited<ReturnType<typeof listAdminSecurityDevices>>, TError = ErrorType<unknown>>(
+ params?: ListAdminSecurityDevicesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminSecurityDevices>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Review app installations, linked accounts, and recent security signals */
+export function useListAdminSecurityDevices<TData = Awaited<ReturnType<typeof listAdminSecurityDevices>>, TError = ErrorType<unknown>>(
+ params?: ListAdminSecurityDevicesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminSecurityDevices>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListAdminSecurityDevicesQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getListAdminSecurityDeviceEventsUrl = (params?: ListAdminSecurityDeviceEventsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin-proxy/security/device-events?${stringifiedParams}` : `/api/admin-proxy/security/device-events`
+}
+
+/**
+ * @summary Review device login history and connection changes
+ */
+export const listAdminSecurityDeviceEvents = async (params?: ListAdminSecurityDeviceEventsParams, options?: Parameters<typeof customFetch>[1]): Promise<AdminSecurityDeviceEventPage> => {
+
+  return customFetch<AdminSecurityDeviceEventPage>(getListAdminSecurityDeviceEventsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListAdminSecurityDeviceEventsQueryKey = (params?: ListAdminSecurityDeviceEventsParams,) => {
+    return [
+    `/api/admin-proxy/security/device-events`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListAdminSecurityDeviceEventsQueryOptions = <TData = Awaited<ReturnType<typeof listAdminSecurityDeviceEvents>>, TError = ErrorType<unknown>>(params?: ListAdminSecurityDeviceEventsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminSecurityDeviceEvents>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListAdminSecurityDeviceEventsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listAdminSecurityDeviceEvents>>> = ({ signal }) => listAdminSecurityDeviceEvents(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listAdminSecurityDeviceEvents>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListAdminSecurityDeviceEventsQueryResult = NonNullable<Awaited<ReturnType<typeof listAdminSecurityDeviceEvents>>>
+export type ListAdminSecurityDeviceEventsQueryError = ErrorType<unknown>
+
+
+/** @summary Review device login history and connection changes */
+export function useListAdminSecurityDeviceEvents<TData = Awaited<ReturnType<typeof listAdminSecurityDeviceEvents>>, TError = ErrorType<unknown>>(
+ params: undefined |  ListAdminSecurityDeviceEventsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminSecurityDeviceEvents>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAdminSecurityDeviceEvents>>,
+          TError,
+          Awaited<ReturnType<typeof listAdminSecurityDeviceEvents>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Review device login history and connection changes */
+export function useListAdminSecurityDeviceEvents<TData = Awaited<ReturnType<typeof listAdminSecurityDeviceEvents>>, TError = ErrorType<unknown>>(
+ params?: ListAdminSecurityDeviceEventsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminSecurityDeviceEvents>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAdminSecurityDeviceEvents>>,
+          TError,
+          Awaited<ReturnType<typeof listAdminSecurityDeviceEvents>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Review device login history and connection changes */
+export function useListAdminSecurityDeviceEvents<TData = Awaited<ReturnType<typeof listAdminSecurityDeviceEvents>>, TError = ErrorType<unknown>>(
+ params?: ListAdminSecurityDeviceEventsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminSecurityDeviceEvents>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Review device login history and connection changes */
+export function useListAdminSecurityDeviceEvents<TData = Awaited<ReturnType<typeof listAdminSecurityDeviceEvents>>, TError = ErrorType<unknown>>(
+ params?: ListAdminSecurityDeviceEventsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminSecurityDeviceEvents>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListAdminSecurityDeviceEventsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getListAdminSecurityRisksUrl = (params?: ListAdminSecurityRisksParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin-proxy/security/risks?${stringifiedParams}` : `/api/admin-proxy/security/risks`
+}
+
+/**
+ * @summary Review risk scores for accounts and orders
+ */
+export const listAdminSecurityRisks = async (params?: ListAdminSecurityRisksParams, options?: Parameters<typeof customFetch>[1]): Promise<AdminSecurityRiskPage> => {
+
+  return customFetch<AdminSecurityRiskPage>(getListAdminSecurityRisksUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListAdminSecurityRisksQueryKey = (params?: ListAdminSecurityRisksParams,) => {
+    return [
+    `/api/admin-proxy/security/risks`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListAdminSecurityRisksQueryOptions = <TData = Awaited<ReturnType<typeof listAdminSecurityRisks>>, TError = ErrorType<unknown>>(params?: ListAdminSecurityRisksParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminSecurityRisks>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListAdminSecurityRisksQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listAdminSecurityRisks>>> = ({ signal }) => listAdminSecurityRisks(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listAdminSecurityRisks>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListAdminSecurityRisksQueryResult = NonNullable<Awaited<ReturnType<typeof listAdminSecurityRisks>>>
+export type ListAdminSecurityRisksQueryError = ErrorType<unknown>
+
+
+/** @summary Review risk scores for accounts and orders */
+export function useListAdminSecurityRisks<TData = Awaited<ReturnType<typeof listAdminSecurityRisks>>, TError = ErrorType<unknown>>(
+ params: undefined |  ListAdminSecurityRisksParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminSecurityRisks>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAdminSecurityRisks>>,
+          TError,
+          Awaited<ReturnType<typeof listAdminSecurityRisks>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Review risk scores for accounts and orders */
+export function useListAdminSecurityRisks<TData = Awaited<ReturnType<typeof listAdminSecurityRisks>>, TError = ErrorType<unknown>>(
+ params?: ListAdminSecurityRisksParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminSecurityRisks>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAdminSecurityRisks>>,
+          TError,
+          Awaited<ReturnType<typeof listAdminSecurityRisks>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Review risk scores for accounts and orders */
+export function useListAdminSecurityRisks<TData = Awaited<ReturnType<typeof listAdminSecurityRisks>>, TError = ErrorType<unknown>>(
+ params?: ListAdminSecurityRisksParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminSecurityRisks>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Review risk scores for accounts and orders */
+export function useListAdminSecurityRisks<TData = Awaited<ReturnType<typeof listAdminSecurityRisks>>, TError = ErrorType<unknown>>(
+ params?: ListAdminSecurityRisksParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminSecurityRisks>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListAdminSecurityRisksQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
 export const getListAdminIpBlocksUrl = (params?: ListAdminIpBlocksParams,) => {
   const normalizedParams = new URLSearchParams();
 
@@ -2896,6 +3235,640 @@ export const useUnblockAdminIp = <TError = ErrorType<unknown>,
       > => {
       return useMutation(getUnblockAdminIpMutationOptions(options), queryClient);
     }
+
+export const getGetAdminShareConfigUrl = () => {
+
+
+
+
+  return `/api/admin-proxy/share/config`
+}
+
+/**
+ * @summary Read shop-sharing settings and native-link readiness
+ */
+export const getAdminShareConfig = async ( options?: Parameters<typeof customFetch>[1]): Promise<AdminShareConfigResponse> => {
+
+  return customFetch<AdminShareConfigResponse>(getGetAdminShareConfigUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminShareConfigQueryKey = () => {
+    return [
+    `/api/admin-proxy/share/config`
+    ] as const;
+    }
+
+
+export const getGetAdminShareConfigQueryOptions = <TData = Awaited<ReturnType<typeof getAdminShareConfig>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminShareConfig>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminShareConfigQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminShareConfig>>> = ({ signal }) => getAdminShareConfig({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminShareConfig>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAdminShareConfigQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminShareConfig>>>
+export type GetAdminShareConfigQueryError = ErrorType<unknown>
+
+
+/** @summary Read shop-sharing settings and native-link readiness */
+export function useGetAdminShareConfig<TData = Awaited<ReturnType<typeof getAdminShareConfig>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminShareConfig>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminShareConfig>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminShareConfig>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Read shop-sharing settings and native-link readiness */
+export function useGetAdminShareConfig<TData = Awaited<ReturnType<typeof getAdminShareConfig>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminShareConfig>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminShareConfig>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminShareConfig>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Read shop-sharing settings and native-link readiness */
+export function useGetAdminShareConfig<TData = Awaited<ReturnType<typeof getAdminShareConfig>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminShareConfig>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Read shop-sharing settings and native-link readiness */
+export function useGetAdminShareConfig<TData = Awaited<ReturnType<typeof getAdminShareConfig>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminShareConfig>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetAdminShareConfigQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUpdateAdminShareConfigUrl = () => {
+
+
+
+
+  return `/api/admin-proxy/share/config`
+}
+
+/**
+ * @summary Update public shop-sharing configuration
+ */
+export const updateAdminShareConfig = async (adminShareConfigInput: AdminShareConfigInput, options?: Parameters<typeof customFetch>[1]): Promise<AdminShareConfigResponse> => {
+
+  return customFetch<AdminShareConfigResponse>(getUpdateAdminShareConfigUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(adminShareConfigInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateAdminShareConfigMutationKey = () => ['updateAdminShareConfig'] as const;
+
+export const getUpdateAdminShareConfigMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAdminShareConfig>>, TError,UpdateAdminShareConfigMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateAdminShareConfig>>, TError,UpdateAdminShareConfigMutationVariables, TContext> => {
+
+const mutationKey = getUpdateAdminShareConfigMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateAdminShareConfig>>, UpdateAdminShareConfigMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  updateAdminShareConfig(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateAdminShareConfigMutationResult = NonNullable<Awaited<ReturnType<typeof updateAdminShareConfig>>>
+    export type UpdateAdminShareConfigMutationBody = BodyType<AdminShareConfigInput>
+    export type UpdateAdminShareConfigMutationError = ErrorType<unknown>
+    export type UpdateAdminShareConfigMutationVariables = {data: BodyType<AdminShareConfigInput>}
+
+    /** @summary Update public shop-sharing configuration */
+export const useUpdateAdminShareConfig = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAdminShareConfig>>, TError,UpdateAdminShareConfigMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateAdminShareConfig>>,
+        TError,
+        UpdateAdminShareConfigMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateAdminShareConfigMutationOptions(options), queryClient);
+    }
+
+export const getGetAdminAppUpdatePolicyUrl = () => {
+
+
+
+
+  return `/api/admin-proxy/app-updates/policy`
+}
+
+/**
+ * @summary Read Android and iOS update rules
+ */
+export const getAdminAppUpdatePolicy = async ( options?: Parameters<typeof customFetch>[1]): Promise<AdminAppUpdatePolicyResponse> => {
+
+  return customFetch<AdminAppUpdatePolicyResponse>(getGetAdminAppUpdatePolicyUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminAppUpdatePolicyQueryKey = () => {
+    return [
+    `/api/admin-proxy/app-updates/policy`
+    ] as const;
+    }
+
+
+export const getGetAdminAppUpdatePolicyQueryOptions = <TData = Awaited<ReturnType<typeof getAdminAppUpdatePolicy>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminAppUpdatePolicy>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminAppUpdatePolicyQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminAppUpdatePolicy>>> = ({ signal }) => getAdminAppUpdatePolicy({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminAppUpdatePolicy>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAdminAppUpdatePolicyQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminAppUpdatePolicy>>>
+export type GetAdminAppUpdatePolicyQueryError = ErrorType<unknown>
+
+
+/** @summary Read Android and iOS update rules */
+export function useGetAdminAppUpdatePolicy<TData = Awaited<ReturnType<typeof getAdminAppUpdatePolicy>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminAppUpdatePolicy>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminAppUpdatePolicy>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminAppUpdatePolicy>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Read Android and iOS update rules */
+export function useGetAdminAppUpdatePolicy<TData = Awaited<ReturnType<typeof getAdminAppUpdatePolicy>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminAppUpdatePolicy>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminAppUpdatePolicy>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminAppUpdatePolicy>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Read Android and iOS update rules */
+export function useGetAdminAppUpdatePolicy<TData = Awaited<ReturnType<typeof getAdminAppUpdatePolicy>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminAppUpdatePolicy>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Read Android and iOS update rules */
+export function useGetAdminAppUpdatePolicy<TData = Awaited<ReturnType<typeof getAdminAppUpdatePolicy>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminAppUpdatePolicy>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetAdminAppUpdatePolicyQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUpdateAdminAppUpdatePolicyUrl = () => {
+
+
+
+
+  return `/api/admin-proxy/app-updates/policy`
+}
+
+/**
+ * @summary Update Android and iOS minimum-version rules
+ */
+export const updateAdminAppUpdatePolicy = async (adminAppUpdatePolicyInput: AdminAppUpdatePolicyInput, options?: Parameters<typeof customFetch>[1]): Promise<AdminAppUpdatePolicyResponse> => {
+
+  return customFetch<AdminAppUpdatePolicyResponse>(getUpdateAdminAppUpdatePolicyUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(adminAppUpdatePolicyInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateAdminAppUpdatePolicyMutationKey = () => ['updateAdminAppUpdatePolicy'] as const;
+
+export const getUpdateAdminAppUpdatePolicyMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAdminAppUpdatePolicy>>, TError,UpdateAdminAppUpdatePolicyMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateAdminAppUpdatePolicy>>, TError,UpdateAdminAppUpdatePolicyMutationVariables, TContext> => {
+
+const mutationKey = getUpdateAdminAppUpdatePolicyMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateAdminAppUpdatePolicy>>, UpdateAdminAppUpdatePolicyMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  updateAdminAppUpdatePolicy(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateAdminAppUpdatePolicyMutationResult = NonNullable<Awaited<ReturnType<typeof updateAdminAppUpdatePolicy>>>
+    export type UpdateAdminAppUpdatePolicyMutationBody = BodyType<AdminAppUpdatePolicyInput>
+    export type UpdateAdminAppUpdatePolicyMutationError = ErrorType<unknown>
+    export type UpdateAdminAppUpdatePolicyMutationVariables = {data: BodyType<AdminAppUpdatePolicyInput>}
+
+    /** @summary Update Android and iOS minimum-version rules */
+export const useUpdateAdminAppUpdatePolicy = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAdminAppUpdatePolicy>>, TError,UpdateAdminAppUpdatePolicyMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateAdminAppUpdatePolicy>>,
+        TError,
+        UpdateAdminAppUpdatePolicyMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateAdminAppUpdatePolicyMutationOptions(options), queryClient);
+    }
+
+export const getGetAdminAppUpdateStatsUrl = (params?: GetAdminAppUpdateStatsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin-proxy/app-updates/stats?${stringifiedParams}` : `/api/admin-proxy/app-updates/stats`
+}
+
+/**
+ * @summary Read reported app versions and update states
+ */
+export const getAdminAppUpdateStats = async (params?: GetAdminAppUpdateStatsParams, options?: Parameters<typeof customFetch>[1]): Promise<AdminAppUpdateStats> => {
+
+  return customFetch<AdminAppUpdateStats>(getGetAdminAppUpdateStatsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminAppUpdateStatsQueryKey = (params?: GetAdminAppUpdateStatsParams,) => {
+    return [
+    `/api/admin-proxy/app-updates/stats`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetAdminAppUpdateStatsQueryOptions = <TData = Awaited<ReturnType<typeof getAdminAppUpdateStats>>, TError = ErrorType<ApiErrorResponse>>(params?: GetAdminAppUpdateStatsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminAppUpdateStats>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminAppUpdateStatsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminAppUpdateStats>>> = ({ signal }) => getAdminAppUpdateStats(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminAppUpdateStats>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAdminAppUpdateStatsQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminAppUpdateStats>>>
+export type GetAdminAppUpdateStatsQueryError = ErrorType<ApiErrorResponse>
+
+
+/** @summary Read reported app versions and update states */
+export function useGetAdminAppUpdateStats<TData = Awaited<ReturnType<typeof getAdminAppUpdateStats>>, TError = ErrorType<ApiErrorResponse>>(
+ params: undefined |  GetAdminAppUpdateStatsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminAppUpdateStats>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminAppUpdateStats>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminAppUpdateStats>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Read reported app versions and update states */
+export function useGetAdminAppUpdateStats<TData = Awaited<ReturnType<typeof getAdminAppUpdateStats>>, TError = ErrorType<ApiErrorResponse>>(
+ params?: GetAdminAppUpdateStatsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminAppUpdateStats>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminAppUpdateStats>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminAppUpdateStats>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Read reported app versions and update states */
+export function useGetAdminAppUpdateStats<TData = Awaited<ReturnType<typeof getAdminAppUpdateStats>>, TError = ErrorType<ApiErrorResponse>>(
+ params?: GetAdminAppUpdateStatsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminAppUpdateStats>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Read reported app versions and update states */
+export function useGetAdminAppUpdateStats<TData = Awaited<ReturnType<typeof getAdminAppUpdateStats>>, TError = ErrorType<ApiErrorResponse>>(
+ params?: GetAdminAppUpdateStatsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminAppUpdateStats>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetAdminAppUpdateStatsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUploadAdminAppUpdateBannerUrl = () => {
+
+
+
+
+  return `/api/admin-proxy/app-updates/banner`
+}
+
+/**
+ * @summary Upload a public update-banner image
+ */
+export const uploadAdminAppUpdateBanner = async (uploadAdminAppUpdateBannerBody: Blob, options?: Parameters<typeof customFetch>[1]): Promise<AdminAppUpdateBannerResponse> => {
+
+  return customFetch<AdminAppUpdateBannerResponse>(getUploadAdminAppUpdateBannerUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/octet-stream' }, options?.headers),
+    body: uploadAdminAppUpdateBannerBody
+  }
+);}
+
+
+
+
+
+export const getUploadAdminAppUpdateBannerMutationKey = () => ['uploadAdminAppUpdateBanner'] as const;
+
+export const getUploadAdminAppUpdateBannerMutationOptions = <TError = ErrorType<ApiErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof uploadAdminAppUpdateBanner>>, TError,UploadAdminAppUpdateBannerMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof uploadAdminAppUpdateBanner>>, TError,UploadAdminAppUpdateBannerMutationVariables, TContext> => {
+
+const mutationKey = getUploadAdminAppUpdateBannerMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof uploadAdminAppUpdateBanner>>, UploadAdminAppUpdateBannerMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  uploadAdminAppUpdateBanner(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UploadAdminAppUpdateBannerMutationResult = NonNullable<Awaited<ReturnType<typeof uploadAdminAppUpdateBanner>>>
+    export type UploadAdminAppUpdateBannerMutationBody = BodyType<Blob>
+    export type UploadAdminAppUpdateBannerMutationError = ErrorType<ApiErrorResponse>
+    export type UploadAdminAppUpdateBannerMutationVariables = {data: BodyType<Blob>}
+
+    /** @summary Upload a public update-banner image */
+export const useUploadAdminAppUpdateBanner = <TError = ErrorType<ApiErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof uploadAdminAppUpdateBanner>>, TError,UploadAdminAppUpdateBannerMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof uploadAdminAppUpdateBanner>>,
+        TError,
+        UploadAdminAppUpdateBannerMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUploadAdminAppUpdateBannerMutationOptions(options), queryClient);
+    }
+
+export const getGetAdminShareStatsUrl = (params?: GetAdminShareStatsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin-proxy/share/stats?${stringifiedParams}` : `/api/admin-proxy/share/stats`
+}
+
+/**
+ * @summary Read public shop-sharing statistics
+ */
+export const getAdminShareStats = async (params?: GetAdminShareStatsParams, options?: Parameters<typeof customFetch>[1]): Promise<AdminShareStats> => {
+
+  return customFetch<AdminShareStats>(getGetAdminShareStatsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminShareStatsQueryKey = (params?: GetAdminShareStatsParams,) => {
+    return [
+    `/api/admin-proxy/share/stats`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetAdminShareStatsQueryOptions = <TData = Awaited<ReturnType<typeof getAdminShareStats>>, TError = ErrorType<unknown>>(params?: GetAdminShareStatsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminShareStats>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminShareStatsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminShareStats>>> = ({ signal }) => getAdminShareStats(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminShareStats>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAdminShareStatsQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminShareStats>>>
+export type GetAdminShareStatsQueryError = ErrorType<unknown>
+
+
+/** @summary Read public shop-sharing statistics */
+export function useGetAdminShareStats<TData = Awaited<ReturnType<typeof getAdminShareStats>>, TError = ErrorType<unknown>>(
+ params: undefined |  GetAdminShareStatsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminShareStats>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminShareStats>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminShareStats>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Read public shop-sharing statistics */
+export function useGetAdminShareStats<TData = Awaited<ReturnType<typeof getAdminShareStats>>, TError = ErrorType<unknown>>(
+ params?: GetAdminShareStatsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminShareStats>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminShareStats>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminShareStats>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Read public shop-sharing statistics */
+export function useGetAdminShareStats<TData = Awaited<ReturnType<typeof getAdminShareStats>>, TError = ErrorType<unknown>>(
+ params?: GetAdminShareStatsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminShareStats>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Read public shop-sharing statistics */
+export function useGetAdminShareStats<TData = Awaited<ReturnType<typeof getAdminShareStats>>, TError = ErrorType<unknown>>(
+ params?: GetAdminShareStatsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminShareStats>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetAdminShareStatsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getListAdminWithdrawalsUrl = (params?: ListAdminWithdrawalsParams,) => {
   const normalizedParams = new URLSearchParams();

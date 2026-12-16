@@ -1,5 +1,6 @@
 const http = require('node:http');
 const fs = require('node:fs');
+const path = require('node:path');
 const {
   createHash,
   randomBytes,
@@ -9,6 +10,15 @@ const {
 } = require('node:crypto');
 const { promisify } = require('node:util');
 const { createDatabasePool } = require('./teko-api-db');
+const {
+  ADMIN_ASSET_PREFIX,
+  ADMIN_BUILD_DIR,
+  getConfiguredAdminPanel,
+  getRequestHost,
+  isAdminPanelPagePath,
+  matchesConfiguredAdminRequest,
+  resolveAdminAssetPath,
+} = require('./teko-admin-panel');
 const {
   adminListOptions,
   createAdminNotification,
@@ -22,6 +32,12 @@ const { createAdminRouteHandler } = require('./teko-admin-routes');
 const { nextTekoReference } = require('./teko-reference-codes');
 const { activateCertificationSubscription } = require('./teko-certification-subscriptions');
 const {
+  getPublicShareShop,
+  handleShareHttpRequest,
+  loadShareConfig,
+  recordShareMetric,
+} = require('./teko-share');
+const {
   documentNumberFingerprint,
   parseKycFiles,
   removeKycFiles,
@@ -34,12 +50,26 @@ const {
   productDataWithMedia,
   purgeExpiredStagedMedia,
   removeProductMediaFiles,
+  uploadAppUpdateBanner,
   uploadKycImage,
   uploadProductImage,
   validateProductMediaIds,
 } = require('./teko-media');
 const { sendPushToUser } = require('./teko-api-push');
 const { findActiveIpBlock, getClientContext, recordSecurityEvent } = require('./teko-security');
+const {
+  recordDeviceActivity,
+  recordOrderRiskAssessment,
+  touchSessionDevice,
+} = require('./teko-device-security');
+const {
+  decideUpdate,
+  getPublicUpdatePolicy,
+  identityFromRequest,
+  loadAppUpdateConfig,
+  normalizeInstalledIdentity,
+  recordAppUpdateStatus,
+} = require('./teko-app-updates');
 const {
   dispatchTelegramOutbox,
   getWithdrawalsEnabled,
@@ -58,6 +88,7 @@ const ORDER_STATUSES = ['Commande reçue', 'En préparation', 'En livraison', 'L
 const scryptAsync = promisify(scrypt);
 const authAttempts = new Map();
 const pool = createDatabasePool();
+let cachedAdminPanelHtml;
 const ADMIN_ROLE_PERMISSIONS = {
   super_admin: ['*'],
   operations: ['admin.read', 'dashboard.read', 'users.read', 'shops.read', 'shops.manage', 'products.read', 'products.manage', 'orders.read', 'reports.read', 'reports.manage', 'audit.read', 'security.read'],
@@ -107,7 +138,11 @@ function applyCors(req, res) {
   const origin = req.headers.origin;
   if (!origin) return true;
   const allowed = allowedOrigins();
-  if (!allowed.has(origin)) return false;
+  const panel = getConfiguredAdminPanel();
+  const sameConfiguredPanel = panel
+    && origin === panel.origin
+    && getRequestHost(req) === panel.host;
+  if (!allowed.has(origin) && !sameConfiguredPanel) return false;
   res.setHeader('Access-Control-Allow-Origin', origin);
   res.setHeader('Vary', 'Origin');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, PUT, DELETE, OPTIONS');
@@ -135,6 +170,116 @@ async function readJson(req, maxBytes = MAX_BODY_BYTES) {
     if (error.status) throw error;
     throw fail(400, 'INVALID_JSON', 'Request body must be valid JSON.');
   }
+}
+
+function sendHtml(res, status, html, { cacheControl = 'no-store', headOnly = false } = {}) {
+  res.writeHead(status, {
+    'Content-Type': 'text/html; charset=utf-8',
+    'Cache-Control': cacheControl,
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'same-origin',
+    'X-Frame-Options': 'DENY',
+  });
+  res.end(headOnly ? undefined : html);
+}
+
+function adminPanelNotFound(res) {
+  sendHtml(
+    res,
+    404,
+    '<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>TEKO</title></head><body style="font:16px system-ui,sans-serif;background:#f7f8f7;color:#17231d;min-height:100vh;display:grid;place-items:center;margin:0"><main><h1 style="font-size:24px">Cet écran n’existe pas.</h1><a href="/">Retour à l’écran d’accueil</a></main></body></html>',
+  );
+}
+
+function adminAssetContentType(filePath) {
+  const extension = path.extname(filePath).toLowerCase();
+  return ({
+    '.css': 'text/css; charset=utf-8',
+    '.gif': 'image/gif',
+    '.ico': 'image/x-icon',
+    '.jpeg': 'image/jpeg',
+    '.jpg': 'image/jpeg',
+    '.js': 'text/javascript; charset=utf-8',
+    '.png': 'image/png',
+    '.svg': 'image/svg+xml',
+    '.webp': 'image/webp',
+    '.woff': 'font/woff',
+    '.woff2': 'font/woff2',
+  })[extension] || 'application/octet-stream';
+}
+
+async function serveAdminPanelAsset(req, res, pathname, panel) {
+  if (!pathname.startsWith(ADMIN_ASSET_PREFIX)) return false;
+  if (
+    !['GET', 'HEAD'].includes(String(req.method || '').toUpperCase())
+    || !matchesConfiguredAdminRequest(req, panel, { requirePanelPath: true })
+  ) {
+    sendJson(res, 404, { error: 'NOT_FOUND' });
+    return true;
+  }
+
+  const assetPath = resolveAdminAssetPath(pathname);
+  if (!assetPath) {
+    sendJson(res, 404, { error: 'NOT_FOUND' });
+    return true;
+  }
+
+  try {
+    const content = await fs.promises.readFile(assetPath);
+    res.writeHead(200, {
+      'Content-Type': adminAssetContentType(assetPath),
+      'Cache-Control': 'public, max-age=31536000, immutable',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    res.end(req.method === 'HEAD' ? undefined : content);
+  } catch {
+    sendJson(res, 404, { error: 'NOT_FOUND' });
+  }
+  return true;
+}
+
+async function serveAdminPanelPage(req, res, url, panel) {
+  if (
+    !['GET', 'HEAD'].includes(String(req.method || '').toUpperCase())
+    || url.pathname.startsWith('/api/')
+    || url.pathname.startsWith('/v1/')
+    || url.pathname === '/health'
+    || url.pathname === TELEGRAM_WEBHOOK_PATH
+    || !matchesConfiguredAdminRequest(req, panel)
+    || !isAdminPanelPagePath(url.pathname, panel)
+  ) {
+    return false;
+  }
+
+  try {
+    if (!cachedAdminPanelHtml) {
+      cachedAdminPanelHtml = await fs.promises.readFile(path.join(ADMIN_BUILD_DIR, 'index.html'), 'utf8');
+    }
+    sendHtml(res, 200, cachedAdminPanelHtml, { headOnly: req.method === 'HEAD' });
+  } catch {
+    sendHtml(
+      res,
+      503,
+      '<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><title>TEKO</title></head><body><p>Le service est temporairement indisponible.</p></body></html>',
+    );
+  }
+  return true;
+}
+
+function matchesConfiguredAdminCredentials(email, password) {
+  const expectedEmail = String(process.env.RESPONSABLE_EMAIL || '').trim().toLowerCase();
+  const expectedPassword = String(process.env.RESPONSABLE_PASSWORD || '');
+  if (!expectedEmail || !expectedPassword) return null;
+
+  const actualEmail = Buffer.from(String(email || '').trim().toLowerCase(), 'utf8');
+  const configuredEmail = Buffer.from(expectedEmail, 'utf8');
+  const actualPassword = Buffer.from(String(password || ''), 'utf8');
+  const configuredPassword = Buffer.from(expectedPassword, 'utf8');
+  const emailMatches = actualEmail.length === configuredEmail.length
+    && timingSafeEqual(actualEmail, configuredEmail);
+  const passwordMatches = actualPassword.length === configuredPassword.length
+    && timingSafeEqual(actualPassword, configuredPassword);
+  return emailMatches && passwordMatches;
 }
 
 function normalizedEmail(value) {
@@ -207,12 +352,12 @@ function createSessionToken() {
   return randomBytes(32).toString('base64url');
 }
 
-async function persistSession(client, userId) {
+async function persistSession(client, userId, deviceId = null) {
   const token = createSessionToken();
   const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
   await client.query(
-    'INSERT INTO teko_sessions (token_hash, user_id, expires_at) VALUES ($1, $2, $3)',
-    [hashToken(token), userId, expiresAt],
+    'INSERT INTO teko_sessions (token_hash, user_id, device_id, expires_at) VALUES ($1, $2, $3, $4)',
+    [hashToken(token), userId, deviceId, expiresAt],
   );
   return { token, expiresAt: expiresAt.toISOString() };
 }
@@ -234,7 +379,8 @@ async function authenticatedUser(req) {
   const result = await pool.query(
     `SELECT * FROM (
        SELECT u.*, s.token_hash, 'user'::text AS session_scope,
-              NULL::text AS admin_role, s.expires_at AS session_expires_at
+               NULL::text AS admin_role, s.expires_at AS session_expires_at,
+               s.device_id AS session_device_id
          FROM teko_sessions s
          JOIN teko_users u ON u.id = s.user_id
         WHERE s.token_hash = $1
@@ -242,7 +388,8 @@ async function authenticatedUser(req) {
           AND u.disabled_at IS NULL
        UNION ALL
        SELECT u.*, s.token_hash, 'admin'::text AS session_scope,
-              a.admin_role, s.expires_at AS session_expires_at
+               a.admin_role, s.expires_at AS session_expires_at,
+               NULL::text AS session_device_id
          FROM teko_admin_sessions s
          JOIN teko_admin_accounts a ON a.user_id = s.user_id AND a.active = true
          JOIN teko_users u ON u.id = s.user_id
@@ -254,7 +401,29 @@ async function authenticatedUser(req) {
      LIMIT 1`,
     [hashToken(token)],
   );
-  return result.rows[0] || null;
+  const user = result.rows[0] || null;
+  if (user?.session_scope === 'user') await touchSessionDevice(pool, req, user);
+  return user;
+}
+
+async function updateIdentityForRequest(req, user) {
+  const requestIdentity = identityFromRequest(req);
+  if (requestIdentity) return requestIdentity;
+  if (user?.session_scope !== 'user' || !user.session_device_id) return null;
+  const result = await pool.query(
+    `SELECT installation_id, platform, app_version, app_build
+       FROM teko_device_installations
+      WHERE id = $1`,
+    [user.session_device_id],
+  );
+  const device = result.rows[0];
+  if (!device) return null;
+  return normalizeInstalledIdentity({
+    installationId: device.installation_id,
+    platform: device.platform,
+    appVersion: device.app_version,
+    appBuild: device.app_build,
+  });
 }
 
 function ensureAuth(user) {
@@ -344,6 +513,7 @@ const handleAdminRoute = createAdminRouteHandler({
   fail,
   sendJson,
   dispatchPushNotification,
+  uploadAppUpdateBanner,
 });
 
 function asShop(row) {
@@ -508,7 +678,9 @@ async function handleRequest(req, res) {
   }
 
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
-  const route = url.pathname.replace(/\/+$/, '') || '/';
+  let route = url.pathname.replace(/\/+$/, '') || '/';
+  const adminProxyPrefix = '/api/admin-proxy';
+  const adminPanel = getConfiguredAdminPanel();
 
   if (route !== '/health' && route !== TELEGRAM_WEBHOOK_PATH) {
     const requestContext = getClientContext(req);
@@ -526,22 +698,70 @@ async function handleRequest(req, res) {
     }
   }
 
+  if (await serveAdminPanelAsset(req, res, url.pathname, adminPanel)) return;
+
+  if (req.method === 'GET' && route === `${adminProxyPrefix}/panel-access`) {
+    return sendJson(res, 200, {
+      allowed: matchesConfiguredAdminRequest(req, adminPanel, { requirePanelPath: true }),
+    });
+  }
+
+  if (req.method === 'GET' && route === `${adminProxyPrefix}/health`) {
+    if (!matchesConfiguredAdminRequest(req, adminPanel, { requirePanelPath: true })) {
+      return sendJson(res, 404, { error: 'NOT_FOUND' });
+    }
+    try {
+      await pool.query('SELECT 1');
+      const schemaVersion = await pool.query('SELECT COALESCE(MAX(version), 0)::int AS version FROM teko_schema_migrations');
+      if (Number(schemaVersion.rows[0]?.version) < 11) {
+        return sendJson(res, 503, { status: 'unavailable', error: 'SCHEMA_MIGRATION_REQUIRED' });
+      }
+      return sendJson(res, 200, { status: 'ok' });
+    } catch {
+      return sendJson(res, 503, { status: 'unavailable', error: 'PLESK_API_UNAVAILABLE' });
+    }
+  }
+
+  if (route.startsWith(`${adminProxyPrefix}/`)) {
+    route = `/v1/admin${route.slice(adminProxyPrefix.length)}`;
+  }
+
   if (req.method === 'GET' && route === '/health') {
     try {
       await pool.query('SELECT 1');
       const schemaVersion = await pool.query('SELECT COALESCE(MAX(version), 0)::int AS version FROM teko_schema_migrations');
-      if (Number(schemaVersion.rows[0]?.version) < 8) {
-        return sendJson(res, 503, { ok: false, error: 'SCHEMA_MIGRATION_REQUIRED', requiredVersion: 8 });
+      if (Number(schemaVersion.rows[0]?.version) < 11) {
+        return sendJson(res, 503, { ok: false, error: 'SCHEMA_MIGRATION_REQUIRED', requiredVersion: 11 });
       }
       return sendJson(res, 200, { ok: true, database: 'connected', apiVersion: 1 });
     } catch (error) {
       return sendJson(res, 503, {
         ok: false,
         error: error.code === '42P01' ? 'SCHEMA_MIGRATION_REQUIRED' : 'DATABASE_UNAVAILABLE',
-        requiredVersion: error.code === '42P01' ? 8 : undefined,
+        requiredVersion: error.code === '42P01' ? 11 : undefined,
       });
     }
   }
+
+  if (req.method === 'GET' && route === '/v1/app/update-policy') {
+    const platform = String(url.searchParams.get('platform') || req.headers['x-teko-platform'] || '').toLowerCase();
+    const policy = await getPublicUpdatePolicy(pool, platform, {
+      appVersion: req.headers['x-teko-app-version'],
+      appBuild: req.headers['x-teko-app-build'],
+    });
+    return sendJson(res, 200, policy);
+  }
+
+  if (await serveAdminPanelPage(req, res, url, adminPanel)) return;
+  if (
+    (route === '/'
+      || /^\/boutique\/[^/]+$/.test(route)
+      || /^\/installer\/(android|ios)\/[^/]+$/.test(route)
+      || route === '/.well-known/assetlinks.json'
+      || route === '/.well-known/apple-app-site-association'
+      || route === '/apple-app-site-association')
+    && await handleShareHttpRequest(pool, req, res, url, getRequestHost(req))
+  ) return;
 
   if (req.method === 'POST' && route === TELEGRAM_WEBHOOK_PATH) {
     const result = await handleTelegramWebhook(pool, req, readJson);
@@ -591,6 +811,44 @@ async function handleRequest(req, res) {
     });
   }
 
+  if (req.method === 'GET' && route === '/v1/share/config') {
+    const config = await loadShareConfig(pool);
+    return sendJson(res, 200, {
+      enabled: config.enabled,
+      shareDomain: config.shareDomain,
+      defaultDestination: config.defaultDestination,
+    });
+  }
+
+  const publicShareShopMatch = route.match(/^\/v1\/share\/shops\/([A-Za-z0-9_-]{1,100})$/);
+  if (req.method === 'GET' && publicShareShopMatch) {
+    const shop = await getPublicShareShop(pool, publicShareShopMatch[1]);
+    if (!shop) throw fail(404, 'PUBLIC_SHOP_NOT_FOUND', 'This public shop is not available.');
+    return sendJson(res, 200, { shop });
+  }
+
+  if (req.method === 'POST' && route === '/v1/share/events') {
+    const shareConfig = await loadShareConfig(pool);
+    if (!shareConfig.enabled) throw fail(410, 'SHOP_SHARING_DISABLED', 'Shop sharing is currently disabled.');
+    const body = await readJson(req);
+    const shopId = String(body.shopId || '').trim();
+    const eventType = String(body.eventType || '');
+    const platform = String(body.platform || '');
+    if (!/^[A-Za-z0-9_-]{1,100}$/.test(shopId)) {
+      throw fail(400, 'INVALID_SHARE_SHOP', 'A valid shop identifier is required.');
+    }
+    if (!['link_generated', 'app_open'].includes(eventType)) {
+      throw fail(400, 'INVALID_SHARE_EVENT', 'The share event is not supported.');
+    }
+    if (!['android', 'ios', 'web', 'other'].includes(platform)) {
+      throw fail(400, 'INVALID_SHARE_PLATFORM', 'The platform is not supported.');
+    }
+    const shop = await getPublicShareShop(pool, shopId);
+    if (!shop) throw fail(404, 'PUBLIC_SHOP_NOT_FOUND', 'This public shop is not available.');
+    await recordShareMetric(pool, shop.id, eventType);
+    return sendJson(res, 200, { ok: true });
+  }
+
   if (req.method === 'POST' && route === '/v1/auth/register') {
     await rateLimitAuth(req);
     const body = await readJson(req);
@@ -624,6 +882,11 @@ async function handleRequest(req, res) {
         [id, email, fullName, phone, role, passwordHash, inviteCode, referredBy],
       );
       await client.query('INSERT INTO teko_user_settings (user_id) VALUES ($1)', [id]);
+      const deviceActivity = await recordDeviceActivity(client, req, {
+        user: created.rows[0],
+        device: body.device,
+        eventType: 'registration',
+      });
       await createAdminNotification(client, {
         category: role === 'Vendeur' ? 'seller' : 'user',
         title: role === 'Vendeur' ? 'Nouveau vendeur inscrit' : 'Nouvelle inscription',
@@ -632,7 +895,7 @@ async function handleRequest(req, res) {
         entityId: id,
         data: { userId: id, userName: fullName, role },
       });
-      const session = await persistSession(client, id);
+      const session = await persistSession(client, id, deviceActivity.deviceId);
       await client.query('COMMIT');
       return sendJson(res, 201, { user: publicUser(created.rows[0]), ...session });
     } catch (error) {
@@ -652,6 +915,10 @@ async function handleRequest(req, res) {
     const result = await pool.query('SELECT * FROM teko_users WHERE lower(email) = $1 LIMIT 1', [email]);
     const account = result.rows[0];
     if (!account || account.disabled_at || !(await verifyPassword(password, account.password_hash))) {
+      await recordDeviceActivity(pool, req, {
+        device: body.device,
+        eventType: 'login_failed',
+      }).catch(() => {});
       await recordSecurityEvent(pool, req, {
         eventType: 'user.login.failed',
         severity: 'medium',
@@ -659,17 +926,27 @@ async function handleRequest(req, res) {
       });
       throw fail(401, 'INVALID_CREDENTIALS', 'Email or password is incorrect.');
     }
-    await recordSecurityEvent(pool, req, {
-      eventType: 'user.login.success',
-      severity: 'info',
-      actorUserId: account.id,
-      actorName: account.full_name,
-      data: { role: account.role },
-    });
     const client = await pool.connect();
     try {
-      const session = await persistSession(client, account.id);
+      await client.query('BEGIN');
+      const deviceActivity = await recordDeviceActivity(client, req, {
+        user: account,
+        device: body.device,
+        eventType: 'login_success',
+      });
+      await recordSecurityEvent(client, req, {
+        eventType: 'user.login.success',
+        severity: 'info',
+        actorUserId: account.id,
+        actorName: account.full_name,
+        data: { role: account.role },
+      });
+      const session = await persistSession(client, account.id, deviceActivity.deviceId);
+      await client.query('COMMIT');
       return sendJson(res, 200, { user: publicUser(account), ...session });
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw error;
     } finally {
       client.release();
     }
@@ -680,6 +957,26 @@ async function handleRequest(req, res) {
     const body = await readJson(req);
     const email = normalizedEmail(body.email);
     const password = String(body.password || '');
+    if (url.pathname.startsWith('/api/admin-proxy/')) {
+      if (!matchesConfiguredAdminRequest(req, adminPanel, { requireLoginPath: true })) {
+        return sendJson(res, 404, { error: 'NOT_FOUND' });
+      }
+      const configuredCredentialsMatch = matchesConfiguredAdminCredentials(email, password);
+      if (configuredCredentialsMatch === null) {
+        return sendJson(res, 503, { error: 'ADMIN_CREDENTIALS_NOT_CONFIGURED' });
+      }
+      if (!configuredCredentialsMatch) {
+        await recordSecurityEvent(pool, req, {
+          eventType: 'admin.login.failed',
+          severity: 'high',
+          data: { reason: 'configured_credentials_mismatch' },
+        }).catch(() => {});
+        return sendJson(res, 401, {
+          error: 'INVALID_CREDENTIALS',
+          message: 'Email ou mot de passe incorrect.',
+        });
+      }
+    }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 8 || password.length > 200) {
       throw fail(400, 'INVALID_CREDENTIALS_FORMAT', 'Enter a valid email address and password.');
     }
@@ -734,6 +1031,54 @@ async function handleRequest(req, res) {
   if (user?.session_scope === 'admin') {
     req.adminActor = user;
     setAdminAuditActor(user);
+  }
+
+  if (req.method === 'POST' && route === '/v1/app/update-events') {
+    await readJson(req);
+    const identity = await updateIdentityForRequest(req, user);
+    if (!identity) throw fail(400, 'APP_UPDATE_IDENTITY_REQUIRED', 'A supported TEKO installation is required.');
+    const policy = await getPublicUpdatePolicy(pool, identity.platform, identity);
+    await recordAppUpdateStatus(pool, {
+      identity,
+      state: policy.status,
+      userId: user?.session_scope === 'user' ? user.id : null,
+    });
+    return sendJson(res, 200, { ok: true, status: policy.status });
+  }
+
+  const updateIdentity = await updateIdentityForRequest(req, user);
+  if (
+    updateIdentity
+    && user?.session_scope !== 'admin'
+    && !(req.method === 'POST' && route === '/v1/auth/logout')
+  ) {
+    const updateConfig = await loadAppUpdateConfig(pool);
+    const decision = decideUpdate(updateConfig[updateIdentity.platform], updateIdentity);
+    if (decision.status === 'required') {
+      const policy = await getPublicUpdatePolicy(pool, updateIdentity.platform, updateIdentity);
+      return sendJson(res, 426, {
+        error: 'APP_UPDATE_REQUIRED',
+        message: policy.message,
+        updatePolicy: policy,
+      });
+    }
+  }
+
+  if (req.method === 'POST' && route === '/v1/me/device') {
+    ensureAuth(user);
+    const body = await readJson(req);
+    const deviceActivity = await recordDeviceActivity(pool, req, {
+      user,
+      device: body.device,
+      eventType: 'device_refresh',
+    });
+    if (deviceActivity.deviceId) {
+      await pool.query(
+        'UPDATE teko_sessions SET device_id = $2 WHERE token_hash = $1',
+        [user.token_hash, deviceActivity.deviceId],
+      );
+    }
+    return sendJson(res, 200, { ok: true, registered: Boolean(deviceActivity.deviceId) });
   }
 
   if (req.method === 'POST' && route === '/v1/seller/media') {
@@ -1577,6 +1922,11 @@ async function handleRequest(req, res) {
         );
         orderPushRecipients.set(product.owner_id, product.shop_name);
       }
+      const orderRisk = await recordOrderRiskAssessment(client, req, {
+        orderId: id,
+        user,
+        deviceId: user.session_device_id || null,
+      });
       await createAdminNotification(client, {
         category: 'order',
         title: 'Nouvelle commande',
@@ -1586,6 +1936,7 @@ async function handleRequest(req, res) {
         data: {
           orderReference, transactionReference, paymentReference,
           buyerId: user.id, userName: user.full_name, amountXof: total, paymentMethod,
+          riskScore: orderRisk.riskScore, riskLevel: orderRisk.riskLevel,
         },
       });
       await client.query('DELETE FROM teko_cart_items WHERE user_id = $1', [user.id]);
@@ -3353,6 +3704,14 @@ async function handleRequest(req, res) {
   if (route.startsWith('/v1/')) {
     await recordSecurityEvent(pool, req, { eventType: 'request.not_found', severity: 'low' }).catch(() => {});
   }
+  if (
+    req.method === 'GET'
+    && String(req.headers.accept || '').includes('text/html')
+    && !route.startsWith('/api/')
+    && !route.startsWith('/v1/')
+  ) {
+    return adminPanelNotFound(res);
+  }
   return sendJson(res, 404, { error: 'NOT_FOUND' });
 }
 
@@ -3427,7 +3786,7 @@ server.keepAliveTimeout = 5_000;
 
 let kycCleanupRunning = false;
 const kycCleanupInterval = setInterval(async () => {
-  if (!process.env.KYC_STORAGE_DIR || kycCleanupRunning) return;
+  if (process.env.TEKO_BACKGROUND_JOBS_ENABLED === '0' || !process.env.KYC_STORAGE_DIR || kycCleanupRunning) return;
   kycCleanupRunning = true;
   try {
     await purgeRejectedKycPhotos(pool);
@@ -3441,7 +3800,7 @@ kycCleanupInterval.unref();
 
 let mediaCleanupRunning = false;
 const mediaCleanupInterval = setInterval(async () => {
-  if (mediaCleanupRunning) return;
+  if (process.env.TEKO_BACKGROUND_JOBS_ENABLED === '0' || mediaCleanupRunning) return;
   mediaCleanupRunning = true;
   try {
     await purgeExpiredStagedMedia(pool);
@@ -3455,7 +3814,7 @@ mediaCleanupInterval.unref();
 
 let telegramDispatchRunning = false;
 const telegramDispatchInterval = setInterval(async () => {
-  if (!hasTelegramDeliveryConfig() || telegramDispatchRunning) return;
+  if (process.env.TEKO_BACKGROUND_JOBS_ENABLED === '0' || !hasTelegramDeliveryConfig() || telegramDispatchRunning) return;
   telegramDispatchRunning = true;
   try {
     await dispatchTelegramOutbox(pool);
