@@ -41,6 +41,7 @@
     "@types/react": "~19.2.4",
     "@types/react-dom": "~19.2.3",
     "babel-plugin-react-compiler": "1.0.0",
+    "babel-preset-expo": "57.0.17",
     "create-launch": "0.4.1",
     "expo": "~57.0.17",
     "expo-asset": "~57.0.21",
