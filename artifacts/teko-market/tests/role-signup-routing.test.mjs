@@ -45,3 +45,18 @@ test('registration starts with information form and takes the selected role thro
   assert.match(cart, /setApiSessionToken\(response\.token\)/);
   assert.match(auth, /Connexion Google indisponible/);
 });
+
+test('registration omits the device notice while keeping account legal access intact', async () => {
+  const [auth, app, info] = await Promise.all([
+    source('../src/screens/AuthScreens.js'),
+    source('../App.js'),
+    source('../src/screens/InfoScreens.js'),
+  ]);
+  assert.doesNotMatch(auth, /Pour protéger votre compte, TEKO enregistre/);
+  assert.doesNotMatch(auth, /securityPolicyLink|navigate\('LegalInfo'/);
+  assert.match(app, /name="LegalInfo" component=\{LegalInfoScreen\}/);
+  assert.match(info, /export function LegalInfoScreen/);
+  assert.match(info, /title="Conditions d’utilisation"/);
+  assert.match(info, /title="Politique de remboursement"/);
+  assert.match(info, /title="À propos de TEKO"/);
+});

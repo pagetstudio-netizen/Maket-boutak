@@ -22,9 +22,9 @@ const Empty = ({ icon, t }) => <View style={s.c}><Ionicons name={icon} size={60}
 const Top = ({ t, children }) => <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.canvas }}><Text style={s.h1}>{t}</Text>{children}</SafeAreaView>;
 
 const LEGAL_PAGE_URLS = {
-  refund: 'https://myteko.me/politique-remboursement.html',
-  about: 'https://myteko.me/a-propos.html',
-  terms: 'https://myteko.me/conditions-utilisation.html',
+  refund: 'https://myteko.africa/politique-remboursement.html',
+  about: 'https://myteko.africa/a-propos.html',
+  terms: 'https://myteko.africa/conditions-utilisation.html',
 };
 
 const openLegalPage = (page) => Linking.openURL(LEGAL_PAGE_URLS[page]);

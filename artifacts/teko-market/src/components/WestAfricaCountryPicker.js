@@ -96,12 +96,10 @@ export function WestAfricaCountryPickerModal({ visible, selectedCountry, onSelec
         normalizeCountrySearch(`${country.name} ${country.iso2} ${country.dialCode}`).includes(normalized)
       ))
       : WEST_AFRICA_COUNTRIES;
-    return [...filtered].sort((a, b) => {
-      if (a.iso2 === b.iso2) return 0;
-      if (a.iso2 === selectedCountry?.iso2) return -1;
-      if (b.iso2 === selectedCountry?.iso2) return 1;
-      return a.name.localeCompare(b.name, 'fr');
-    });
+    const selected = filtered.find((country) => country.iso2 === selectedCountry?.iso2);
+    return selected
+      ? [selected, ...filtered.filter((country) => country.iso2 !== selected.iso2)]
+      : filtered;
   }, [query, selectedCountry?.iso2]);
 
   return (

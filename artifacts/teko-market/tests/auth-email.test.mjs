@@ -5,6 +5,7 @@ import test from 'node:test';
 const auth = readFileSync(new URL('../src/screens/AuthScreens.js', import.meta.url), 'utf8');
 const cart = readFileSync(new URL('../src/cart.js', import.meta.url), 'utf8');
 const googleButton = new URL('../assets/google-sign-in-button.png', import.meta.url);
+const googleGIcon = new URL('../assets/google-g-icon.png', import.meta.url);
 
 test('login restores the black-and-white screen and top return button', () => {
   assert.match(auth, /<Text style=\{\[s\.loginTitle,[\s\S]*?\]\}>\s*Connexion\s*<\/Text>/);
@@ -52,4 +53,13 @@ test('the supplied Google sign-in button crop is a usable image asset', () => {
   const header = readFileSync(googleButton).subarray(0, 8);
   assert.deepEqual([...header], [137, 80, 78, 71, 13, 10, 26, 10]);
   assert.ok(statSync(googleButton).size > 1000);
+});
+
+test('authentication buttons use the multicolor Google G asset, not a monochrome icon', () => {
+  const button = auth.match(/function GoogleButton[\s\S]*?\nconst g = StyleSheet\.create/)?.[0] || '';
+  const png = readFileSync(googleGIcon);
+  assert.match(button, /require\('\.\.\/\.\.\/assets\/google-g-icon\.png'\)/);
+  assert.doesNotMatch(button, /<Ionicons name="logo-google"/);
+  assert.equal(png.readUInt32BE(16), 96);
+  assert.equal(png.readUInt32BE(20), 96);
 });

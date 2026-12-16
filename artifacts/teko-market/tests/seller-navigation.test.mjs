@@ -117,9 +117,9 @@ test('account removes the tracking shortcut and offers one clear contact action'
 });
 
 test('account legal links open the supplied pages in the device browser', () => {
-  assert.match(profileScreenSource, /refund: 'https:\/\/myteko\.me\/politique-remboursement\.html'/);
-  assert.match(profileScreenSource, /about: 'https:\/\/myteko\.me\/a-propos\.html'/);
-  assert.match(profileScreenSource, /terms: 'https:\/\/myteko\.me\/conditions-utilisation\.html'/);
+  assert.match(profileScreenSource, /refund: 'https:\/\/myteko\.africa\/politique-remboursement\.html'/);
+  assert.match(profileScreenSource, /about: 'https:\/\/myteko\.africa\/a-propos\.html'/);
+  assert.match(profileScreenSource, /terms: 'https:\/\/myteko\.africa\/conditions-utilisation\.html'/);
   assert.match(profileScreenSource, /const openLegalPage = \(page\) => Linking\.openURL\(LEGAL_PAGE_URLS\[page\]\)/);
   assert.match(profileScreenSource, /t="Politique de remboursement" onPress=\{\(\) => openLegalPage\('refund'\)\}/);
   assert.match(profileScreenSource, /t="Conditions d'utilisation" onPress=\{\(\) => openLegalPage\('terms'\)\}/);
@@ -142,7 +142,7 @@ test('seller tools keep routes registered but remove the two requested menu entr
 test('seller drawer opens the public tariff page in the device browser', () => {
   assert.match(sellerSharedSource, /\['pricetag-outline', 'Tarifs', 'Tarifs'\]/);
   assert.match(sellerSharedSource, /import \{[^}]*Linking[^}]*\} from 'react-native'/);
-  assert.match(sellerSharedSource, /if \(route === 'Tarifs'\) \{\s*Linking\.openURL\('https:\/\/myteko\.me\/tarifs\.html'\)/);
+  assert.match(sellerSharedSource, /if \(route === 'Tarifs'\) \{\s*Linking\.openURL\('https:\/\/myteko\.africa\/tarifs\.html'\)/);
 });
 
 test('shop creation follows the seven-step TEKO flow and keeps physical addresses optional', () => {

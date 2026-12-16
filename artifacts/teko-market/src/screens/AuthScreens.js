@@ -184,7 +184,12 @@ function GoogleButton({ imageMode = false, style }) {
         />
       ) : (
         <>
-          <Ionicons name="logo-google" size={19} color={colors.black} />
+          <Image
+            source={require('../../assets/google-g-icon.png')}
+            style={g.googleGIcon}
+            resizeMode="contain"
+            accessible={false}
+          />
           <Text style={g.btnText}>Continuer avec Google</Text>
         </>
       )}
@@ -194,6 +199,7 @@ function GoogleButton({ imageMode = false, style }) {
 const g = StyleSheet.create({
   btn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, minHeight: 66, borderRadius: 15, borderWidth: 1.5, borderColor: authBlack, backgroundColor: colors.white },
   btnCompact: { minHeight: 54 },
+  googleGIcon: { width: 20, height: 20 },
   btnText: { color: authBlack, fontWeight: '800', fontSize: 16 },
   imageButton: { padding: 0, borderWidth: 0, borderRadius: 0, backgroundColor: 'transparent' },
   imageButtonAsset: { width: '100%', height: '100%' },
@@ -526,15 +532,6 @@ export function RegisterScreen({ navigation, route }) {
             }}
             onClose={() => setCountryPickerVisible(false)}
           />
-          <View style={s.securityNotice}>
-            <Ionicons name="shield-checkmark-outline" size={18} color={colors.forest} />
-            <Text style={s.securityNoticeText}>
-              Pour protéger votre compte, TEKO enregistre des informations techniques sur l’appareil et la connexion. Ce contrôle n’utilise ni IMEI ni GPS. Les journaux détaillés sont conservés 90 jours.
-            </Text>
-          </View>
-          <Pressable onPress={() => navigation.navigate('LegalInfo', { type: 'privacy' })} accessibilityRole="link">
-            <Text style={s.securityPolicyLink}>Lire la politique de confidentialité</Text>
-          </Pressable>
         </>
       )}
       {step === 1 && (
@@ -688,9 +685,6 @@ const s = StyleSheet.create({
   progressCompact: { marginTop: 6, marginBottom: 0 },
   progressBar: { height: 4, flex: 1, borderRadius: 8, backgroundColor: '#E2E3E6' },
   progressActive: { backgroundColor: authBlack },
-  securityNotice: { flexDirection: 'row', alignItems: 'flex-start', gap: 9, padding: 11, borderRadius: 12, backgroundColor: '#F0F6F0' },
-  securityNoticeText: { flex: 1, color: colors.muted, fontSize: 11, lineHeight: 16 },
-  securityPolicyLink: { alignSelf: 'flex-start', color: colors.forest, fontSize: 12, fontWeight: '800', textDecorationLine: 'underline' },
   buttonRow: { flexDirection: 'row', gap: 12, marginTop: 4 },
   buttonRowCompact: { gap: 8, marginTop: 0 },
   welcome: { flexDirection: 'column', alignItems: 'center', gap: 11, padding: 17, textAlign: 'center' },
