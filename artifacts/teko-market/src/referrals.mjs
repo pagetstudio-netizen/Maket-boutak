@@ -1,6 +1,12 @@
 export const REFERRAL_REWARD_COINS = 75;
 export const REFERRAL_REDEMPTION_COINS = 75;
 export const REFERRAL_REDEMPTION_XOF = 105;
+export const DEFAULT_REFERRAL_PROGRAM_CONFIG = Object.freeze({
+  configurationVersion: 1,
+  rewardCoins: REFERRAL_REWARD_COINS,
+  conversionCoins: REFERRAL_REDEMPTION_COINS,
+  conversionXof: REFERRAL_REDEMPTION_XOF,
+});
 
 export function normalizeReferralCode(value) {
   return String(value || '').trim().toUpperCase().replace(/\s+/g, '');
@@ -53,6 +59,7 @@ export function addReferralReward(transactions = [], {
   referredUserName,
   orderId,
   createdAt = new Date().toISOString(),
+  rewardCoins = REFERRAL_REWARD_COINS,
 } = {}) {
   if (!referrerId || !referredUserId || referrerId === referredUserId) return transactions;
   if (transactions.some((transaction) => (
@@ -62,7 +69,7 @@ export function addReferralReward(transactions = [], {
     id: `referral-reward-${referredUserId}`,
     userId: referrerId,
     type: 'reward',
-    coinsDelta: REFERRAL_REWARD_COINS,
+    coinsDelta: rewardCoins,
     xofDelta: 0,
     referredUserId,
     referredUserName,

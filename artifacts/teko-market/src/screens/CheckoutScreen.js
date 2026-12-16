@@ -72,6 +72,19 @@ export default function CheckoutScreen({ navigation, route }) {
     paymentConfig?.protectionFeePercent ?? 0,
   );
   const payableTotal = amountBeforeProtection + protectionFee;
+  const selectedPaymentOperator = activeOperators.find((operator) => operator.id === pay);
+  const getPaymentLimitMessage = (code) => {
+    const minimum = selectedPaymentOperator?.minPaymentXof;
+    const maximum = selectedPaymentOperator?.maxPaymentXof;
+    if (code === 'PAYMENT_AMOUNT_BELOW_MINIMUM') {
+      return minimum != null
+        ? `Le montant minimum de paiement est de ${fcfa(minimum)}.`
+        : 'Le montant est inférieur au minimum de paiement. Actualisez les moyens de paiement puis réessayez.';
+    }
+    return maximum != null
+      ? `Le montant maximum de paiement est de ${fcfa(maximum)}.`
+      : 'Le montant dépasse le maximum de paiement. Actualisez les moyens de paiement puis réessayez.';
+  };
   useEffect(() => {
     if (items.length > 0 && !done && !locationReady) setLocationModalVisible(true);
   }, [items.length, done, locationReady]);
@@ -233,6 +246,25 @@ export default function CheckoutScreen({ navigation, route }) {
     if (!paymentOptions.some((option) => option.key === pay)) return setErr('Aucun moyen de paiement actif n’est disponible pour ce pays.');
     if (digitalItems.length > 0 && pay === 'cash') return setErr('Un paiement électronique est nécessaire pour une commande numérique.');
     if (pay !== 'cash' && num.trim().length < 8) return setErr('Indiquez un numéro Mobile Money valide.');
+    if (pay !== 'cash' && selectedPaymentOperator) {
+      const minimum = selectedPaymentOperator.minPaymentXof;
+      const maximum = selectedPaymentOperator.maxPaymentXof;
+      const limitCode = minimum != null && payableTotal < Number(minimum)
+        ? 'PAYMENT_AMOUNT_BELOW_MINIMUM'
+        : maximum != null && payableTotal > Number(maximum)
+          ? 'PAYMENT_AMOUNT_ABOVE_MAXIMUM'
+          : null;
+      if (limitCode) {
+        setErr('');
+        showActionFeedback(
+          limitCode === 'PAYMENT_AMOUNT_BELOW_MINIMUM' ? 'Montant trop faible' : 'Montant trop élevé',
+          getPaymentLimitMessage(limitCode),
+          'alert-circle-outline',
+          'error',
+        );
+        return;
+      }
+    }
     setErr('');
     setConfirmVisible(true);
   };
@@ -278,7 +310,17 @@ export default function CheckoutScreen({ navigation, route }) {
         PROMO_CODE_NOT_APPLICABLE: 'Le code ne s’applique pas aux articles du panier.',
         AUTH_REQUIRED: 'Reconnectez-vous pour enregistrer la commande.',
       };
-      setErr(messages[error.code] || 'La commande n’a pas pu être enregistrée. Vérifiez votre connexion puis réessayez.');
+      if (error.code === 'PAYMENT_AMOUNT_BELOW_MINIMUM' || error.code === 'PAYMENT_AMOUNT_ABOVE_MAXIMUM') {
+        showActionFeedback(
+          error.code === 'PAYMENT_AMOUNT_BELOW_MINIMUM' ? 'Montant trop faible' : 'Montant trop élevé',
+          getPaymentLimitMessage(error.code),
+          'alert-circle-outline',
+          'error',
+        );
+        setErr('');
+      } else {
+        setErr(messages[error.code] || 'La commande n’a pas pu être enregistrée. Vérifiez votre connexion puis réessayez.');
+      }
     } finally {
       setSubmitting(false);
     }

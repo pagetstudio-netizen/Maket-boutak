@@ -17,6 +17,7 @@ import { Ionicons, MaterialIcons } from '@expo/vector-icons';
 import { colors } from '../theme';
 import { products, sellers } from '../demo';
 import { useCart } from '../cart';
+import { reportClientActionError } from '../tekoApi';
 import { EmptyStateIllustration, PCard, Rating, SelectField } from '../ui';
 import { getShopProducts, isShopPublic, isSellerProductPublic } from '../sellerShops.mjs';
 import { formatShopLocations } from '../locationDisplay.mjs';
@@ -155,7 +156,10 @@ export default function SellerProfileScreen({ route, navigation }) {
             await navigator.share({ title: x.name, text: message, url });
             showActionFeedback('Boutique partagée', `Le lien de ${x.name} a été partagé.`, 'share-social-outline');
           } catch (error) {
-            if (error?.name !== 'AbortError') showActionFeedback('Partage indisponible', 'Réessayez dans quelques instants.', 'alert-circle-outline', 'error');
+            if (error?.name !== 'AbortError') {
+              reportClientActionError('share', error);
+              showActionFeedback('Partage indisponible', 'Réessayez dans quelques instants.', 'alert-circle-outline', 'error');
+            }
           }
           return;
         }
@@ -169,7 +173,10 @@ export default function SellerProfileScreen({ route, navigation }) {
       const result = await Share.share({ title: x.name, message });
       if (result.action === Share.sharedAction) showActionFeedback('Boutique partagée', `Le lien de ${x.name} a été partagé.`, 'share-social-outline');
     } catch (error) {
-      if (error?.name !== 'AbortError') showActionFeedback('Partage indisponible', error?.message || 'Réessayez dans quelques instants.', 'alert-circle-outline', 'error');
+      if (error?.name !== 'AbortError') {
+        reportClientActionError('share', error);
+        showActionFeedback('Partage indisponible', 'Réessayez dans quelques instants.', 'alert-circle-outline', 'error');
+      }
     } finally {
       shareInProgress.current = false;
       setSharing(false);

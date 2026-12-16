@@ -91,7 +91,7 @@ export function SellerCodes({ navigation }) {
   return (
     <SellerPage navigation={navigation} active="more">
       <SellerNotice title="Codes de réduction">
-        Les codes sont enregistrés sur le serveur. Leur activation nécessite la validation de l’équipe TEKO.
+        Les codes sont enregistrés dans votre espace. Leur activation nécessite la validation de l’équipe TEKO.
       </SellerNotice>
 
       <SellerSectionTitle>{editingId ? 'Modifier le code' : 'Créer un code'}</SellerSectionTitle>

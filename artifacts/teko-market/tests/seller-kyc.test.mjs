@@ -7,7 +7,7 @@ test('opening KYC does not contact the status endpoint before a user action', as
   const screens = await readFile(new URL('../src/screens/SellerScreens.js', import.meta.url), 'utf8');
   assert.doesNotMatch(screens, /useEffect\(\(\) => \{\s*refreshSubmission\(\)/);
   assert.match(screens, /Actualiser le statut de mon dossier/);
-  assert.match(screens, /Impossible de vérifier votre dossier auprès du serveur/);
+  assert.match(screens, /Impossible de vérifier votre dossier pour le moment/);
 });
 
 test('a seller shop stays private until the account has an actual KYC approval', () => {

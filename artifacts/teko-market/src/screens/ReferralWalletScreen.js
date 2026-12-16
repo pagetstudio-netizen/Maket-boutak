@@ -8,11 +8,7 @@ import { colors } from '../theme';
 import { BackButton } from '../components/BackButton';
 import { goBackOrNavigate } from '../navigation.mjs';
 import { fcfa } from '../demo';
-import {
-  getReferralWalletSummary,
-  REFERRAL_REDEMPTION_COINS,
-  REFERRAL_REDEMPTION_XOF,
-} from '../referrals.mjs';
+import { getReferralWalletSummary } from '../referrals.mjs';
 import { buildReferralShareMessage } from '../referralShare.mjs';
 
 export default function ReferralWalletScreen({ navigation }) {
@@ -25,11 +21,14 @@ export default function ReferralWalletScreen({ navigation }) {
     showActionFeedback,
     platformControls,
     refreshPlatformControls,
+    referralProgramConfig,
+    refreshReferralProgramConfig,
   } = useCart();
   const referralControl = platformControls?.services?.referrals || { enabled: true, reason: '' };
   useEffect(() => {
     void refreshPlatformControls();
-  }, [refreshPlatformControls]);
+    void refreshReferralProgramConfig();
+  }, [refreshPlatformControls, refreshReferralProgramConfig]);
   const [convertVisible, setConvertVisible] = useState(false);
   const [withdrawVisible, setWithdrawVisible] = useState(false);
   const [phone, setPhone] = useState(user?.phone || '');
@@ -39,7 +38,7 @@ export default function ReferralWalletScreen({ navigation }) {
     () => getReferralWalletSummary(referralTransactions, user?.id),
     [referralTransactions, user?.id],
   );
-  const canConvert = summary.coins >= REFERRAL_REDEMPTION_COINS;
+  const canConvert = summary.coins >= referralProgramConfig.conversionCoins;
   const hasAvailableBalance = summary.commissionXof > 0;
 
   const openConversion = () => {
@@ -200,8 +199,8 @@ export default function ReferralWalletScreen({ navigation }) {
           {[
             'Partage ton code de parrainage à ton entourage.',
             'Tes amis s’inscrivent avec ton code et passent leur première commande.',
-            `Après un achat payé et une réception confirmée, tu gagnes ${REFERRAL_REDEMPTION_COINS} Teko coins.`,
-            `Convertis ${REFERRAL_REDEMPTION_COINS} coins en ${REFERRAL_REDEMPTION_XOF} FCFA, puis demande un retrait sur ton numéro mobile.`,
+            `Après un achat payé et une réception confirmée, tu gagnes ${referralProgramConfig.rewardCoins} Teko coins.`,
+            `Convertis ${referralProgramConfig.conversionCoins} coins en ${fcfa(referralProgramConfig.conversionXof)}, puis demande un retrait sur ton numéro mobile.`,
           ].map((step, index) => (
             <View style={s.stepRow} key={step}>
               <View style={s.stepNumber}>
@@ -240,17 +239,17 @@ export default function ReferralWalletScreen({ navigation }) {
             <View style={s.conversionCard}>
               <View style={s.conversionColumn}>
                 <Text style={s.conversionLabel}>Tu convertis</Text>
-                <Text style={s.conversionValue}>{REFERRAL_REDEMPTION_COINS} coins</Text>
+                <Text style={s.conversionValue}>{referralProgramConfig.conversionCoins} coins</Text>
               </View>
               <Ionicons name="arrow-forward" size={22} color={colors.forest} />
               <View style={s.conversionColumn}>
                 <Text style={s.conversionLabel}>Tu reçois</Text>
-                <Text style={s.conversionValue}>{fcfa(REFERRAL_REDEMPTION_XOF)}</Text>
+                <Text style={s.conversionValue}>{fcfa(referralProgramConfig.conversionXof)}</Text>
               </View>
             </View>
             {!canConvert && (
               <Text style={s.helperText}>
-                Il te manque {REFERRAL_REDEMPTION_COINS - summary.coins} Teko coins pour convertir.
+                Il te manque {referralProgramConfig.conversionCoins - summary.coins} Teko coins pour convertir.
               </Text>
             )}
             {!referralControl.enabled && <Text style={s.error}>{referralControl.reason || 'Le service de parrainage est temporairement suspendu.'}</Text>}

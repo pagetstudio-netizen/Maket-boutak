@@ -104,8 +104,7 @@ test('the form saves a selected theme, logo, delivery areas, and optional tariff
   ]);
   assert.match(form, /ImagePicker\.launchImageLibraryAsync/);
   assert.match(form, /1 Mo maximum/);
-  assert.match(form, /const pickBanner = async/);
-  assert.match(form, /label === 'bannière' \? 5 \* 1024 \* 1024/);
+  assert.doesNotMatch(form, /const pickBanner = async|bannerUploadCard/);
   assert.match(form, /banner: bannerUri \? \{ uri: bannerUri \} : null/);
   assert.match(form, /ShopBanner/);
   assert.match(banner, /require\('\.\.\/\.\.\/attached_assets\/image_1796947535411\.png'\)/);
@@ -121,6 +120,16 @@ test('the form saves a selected theme, logo, delivery areas, and optional tariff
   assert.doesNotMatch(profile, /<ShopBanner|bannerUri=\{bannerUri\}/);
   assert.match(market, /<SponsoredShopsSection/);
   assert.doesNotMatch(market, /<ShopBanner/);
+});
+
+test('the logo step has a refreshed identity preview and no longer asks for a shop banner', async () => {
+  const form = await readFile(new URL('../src/screens/SellerShopScreen.js', import.meta.url), 'utf8');
+  const logoStep = form.match(/if \(stepIndex === 3\) \{([\s\S]*?)\n    \}\n\n    if \(stepIndex === 4\)/)?.[1] || '';
+  assert.match(logoStep, /IDENTITÉ DE LA BOUTIQUE/);
+  assert.match(logoStep, /Un logo qui vous ressemble/);
+  assert.match(logoStep, /identityPreviewCard/);
+  assert.match(logoStep, /iconPicker/);
+  assert.doesNotMatch(logoStep, /banni[eè]re|pickBanner|ShopBanner/i);
 });
 
 test('the first screen asks only for the shop name and description before moving to categories', async () => {

@@ -18,8 +18,7 @@ import {
   getReferralWalletSummary,
   isValidReferralCode,
   normalizeReferralCode,
-  REFERRAL_REDEMPTION_COINS,
-  REFERRAL_REDEMPTION_XOF,
+  DEFAULT_REFERRAL_PROGRAM_CONFIG,
 } from './referrals.mjs';
 import { clearApiSessionToken, setApiSessionToken, tekoApi, tekoApiUpload } from './tekoApi';
 import { getDeviceRegistrationPayload } from './deviceSecurity.mjs';
@@ -82,6 +81,8 @@ export function CartProvider({ children }) {
   const [paymentConfigLoading, setPaymentConfigLoading] = useState(true);
   const [paymentConfigError, setPaymentConfigError] = useState(false);
   const paymentConfigFetchedAt = useRef(0);
+  const [referralProgramConfig, setReferralProgramConfig] = useState(DEFAULT_REFERRAL_PROGRAM_CONFIG);
+  const referralProgramConfigFetchedAt = useRef(0);
   const [platformControls, setPlatformControls] = useState(DEFAULT_PLATFORM_CONTROLS);
   const [platformControlsError, setPlatformControlsError] = useState(false);
   const platformControlsFetchedAt = useRef(0);
@@ -137,9 +138,29 @@ export function CartProvider({ children }) {
       return null;
     }
   }, []);
+  const refreshReferralProgramConfig = useCallback(async () => {
+    try {
+      const config = await tekoApi('/v1/referrals/config');
+      const next = {
+        configurationVersion: Number(config?.configurationVersion),
+        rewardCoins: Number(config?.rewardCoins),
+        conversionCoins: Number(config?.conversionCoins),
+        conversionXof: Number(config?.conversionXof),
+      };
+      if (!Object.values(next).every((value) => Number.isSafeInteger(value) && value > 0)) {
+        throw new Error('INVALID_REFERRAL_PROGRAM_CONFIG');
+      }
+      setReferralProgramConfig(next);
+      referralProgramConfigFetchedAt.current = Date.now();
+      return next;
+    } catch {
+      return null;
+    }
+  }, []);
   useEffect(() => {
     void refreshPaymentConfig();
     void refreshPlatformControls();
+    void refreshReferralProgramConfig();
     const subscription = AppState.addEventListener('change', (state) => {
       if (state === 'active' && Date.now() - paymentConfigFetchedAt.current > 30_000) {
         void refreshPaymentConfig();
@@ -147,9 +168,20 @@ export function CartProvider({ children }) {
       if (state === 'active' && Date.now() - platformControlsFetchedAt.current > 30_000) {
         void refreshPlatformControls();
       }
+      if (state === 'active' && Date.now() - referralProgramConfigFetchedAt.current > 30_000) {
+        void refreshReferralProgramConfig();
+      }
     });
-    return () => subscription.remove();
-  }, [refreshPaymentConfig, refreshPlatformControls]);
+    const polling = setInterval(() => {
+      if (AppState.currentState === 'active' && Date.now() - referralProgramConfigFetchedAt.current >= 60_000) {
+        void refreshReferralProgramConfig();
+      }
+    }, 60_000);
+    return () => {
+      subscription.remove();
+      clearInterval(polling);
+    };
+  }, [refreshPaymentConfig, refreshPlatformControls, refreshReferralProgramConfig]);
   const hydrateFromBackend = (data) => {
     const shops = Array.isArray(data.shops) ? data.shops.map((shop) => hideExpiredCertification(shop)) : [];
     const accountId = String(data.user?.id || '');
@@ -334,7 +366,7 @@ export function CartProvider({ children }) {
       return true;
     } catch {
       setNotifs((list) => list.map((item) => String(item.id) === String(id) ? { ...item, read: false } : item));
-      showActionFeedback('Notification non mise à jour', 'Le serveur n’a pas pu enregistrer sa lecture.', 'alert-circle-outline', 'error');
+      showActionFeedback('Notification non mise à jour', 'Impossible de mettre à jour cette notification. Réessayez.', 'alert-circle-outline', 'error');
       return false;
     }
   };
@@ -349,7 +381,7 @@ export function CartProvider({ children }) {
       const saved = await tekoApi('/v1/me/settings', { method: 'PUT', body: nextSettings });
       setSettings(saved.settings);
     } catch {
-      showActionFeedback('Préférences non enregistrées', 'Le serveur n’a pas pu enregistrer vos réglages.', 'alert-circle-outline', 'error');
+      showActionFeedback('Préférences non enregistrées', 'Impossible d’enregistrer vos réglages. Réessayez.', 'alert-circle-outline', 'error');
       return false;
     }
     if (safePatch.promotions === false) setNotifs((list) => list.filter((notification) => notification.category !== 'promotion'));
@@ -387,7 +419,7 @@ export function CartProvider({ children }) {
         'Profil non modifié',
         error.code === 'PROFILE_CONFLICT'
           ? 'Ce numéro ou cette adresse e-mail est déjà associé à un autre compte.'
-          : 'Le serveur n’a pas pu enregistrer vos informations.',
+          : 'Impossible d’enregistrer vos informations. Réessayez.',
         'alert-circle-outline',
         'error',
       );
@@ -493,7 +525,7 @@ export function CartProvider({ children }) {
       );
       return { ok: true, review: response.review };
     } catch {
-      showActionFeedback('Visibilité non modifiée', 'Le serveur n’a pas pu modifier cet avis.', 'alert-circle-outline', 'error');
+      showActionFeedback('Visibilité non modifiée', 'Impossible de modifier cet avis. Réessayez.', 'alert-circle-outline', 'error');
       return { ok: false };
     }
   };
@@ -527,7 +559,7 @@ export function CartProvider({ children }) {
       showActionFeedback('Rappels activés', 'Vous recevrez les rappels avant l’expiration de votre certification.', 'notifications-outline');
       return true;
     } catch {
-      showActionFeedback('Rappels non activés', 'Le serveur n’a pas pu enregistrer cet appareil.', 'alert-circle-outline', 'error');
+      showActionFeedback('Rappels non activés', 'Impossible d’activer les rappels sur cet appareil. Réessayez.', 'alert-circle-outline', 'error');
       return false;
     }
   };
@@ -569,8 +601,8 @@ export function CartProvider({ children }) {
   const convertReferralCoins = async () => {
     if (!user || referralActionLock.current) return { ok: false, error: 'Réessayez dans un instant.' };
     const balance = getReferralWalletSummary(referralTransactions, user.id).coins;
-    if (balance < REFERRAL_REDEMPTION_COINS) {
-      return { ok: false, error: `Il faut ${REFERRAL_REDEMPTION_COINS} Teko coins pour convertir.` };
+    if (balance < referralProgramConfig.conversionCoins) {
+      return { ok: false, error: `Il faut ${referralProgramConfig.conversionCoins} Teko coins pour convertir.` };
     }
     referralActionLock.current = true;
     try {
@@ -582,11 +614,17 @@ export function CartProvider({ children }) {
         createdAt: response.transaction.createdAt || new Date().toISOString(),
       };
       setReferralTransactions((list) => [transaction, ...list]);
-      showActionFeedback('Conversion enregistrée', `${REFERRAL_REDEMPTION_COINS} Teko coins convertis en ${REFERRAL_REDEMPTION_XOF} FCFA.`, 'swap-horizontal-outline');
+      const coinsUsed = Math.abs(Number(transaction.coinsDelta) || referralProgramConfig.conversionCoins);
+      const amountReceived = Number(transaction.xofDelta) || referralProgramConfig.conversionXof;
+      showActionFeedback('Conversion enregistrée', `${coinsUsed} Teko coins convertis en ${amountReceived.toLocaleString('fr-FR')} FCFA.`, 'swap-horizontal-outline');
       return { ok: true };
     } catch (error) {
+      const currentConfig = error.code === 'INSUFFICIENT_REFERRAL_COINS'
+        ? await refreshReferralProgramConfig()
+        : null;
+      const requiredCoins = currentConfig?.conversionCoins || referralProgramConfig.conversionCoins;
       return { ok: false, error: error.code === 'INSUFFICIENT_REFERRAL_COINS'
-        ? `Il faut ${REFERRAL_REDEMPTION_COINS} Teko coins pour convertir.`
+        ? `Il faut ${requiredCoins} Teko coins pour convertir.`
         : error.code === 'REFERRALS_DISABLED'
           ? error.message
           : 'La conversion n’a pas pu être enregistrée.' };
@@ -644,7 +682,7 @@ export function CartProvider({ children }) {
         });
       saved = response.shop;
     } catch {
-      showActionFeedback('Boutique non enregistrée', 'Le serveur n’a pas pu enregistrer votre boutique.', 'alert-circle-outline', 'error');
+      showActionFeedback('Boutique non enregistrée', 'Impossible d’enregistrer votre boutique. Réessayez.', 'alert-circle-outline', 'error');
       return null;
     }
     const draft = { ...saved, ...shop, ...saved, reference: saved.reference || saved.id };
@@ -670,7 +708,7 @@ export function CartProvider({ children }) {
         withdrawals: scopeLegacyRecords(current.withdrawals),
       };
     });
-    if (!silent) showActionFeedback('Boutique enregistrée', 'Les informations de votre boutique sont enregistrées sur le serveur.', 'storefront-outline');
+    if (!silent) showActionFeedback('Boutique enregistrée', 'Les informations de votre boutique ont été mises à jour.', 'storefront-outline');
     return draft;
   };
   const updateShop = async (patch) => {
@@ -713,7 +751,7 @@ export function CartProvider({ children }) {
         return { ...current, shop: updatedShop, shops };
       });
     } catch {
-      showActionFeedback('Boutique non modifiée', 'Le serveur n’a pas pu enregistrer ces informations.', 'alert-circle-outline', 'error');
+      showActionFeedback('Boutique non modifiée', 'Impossible d’enregistrer ces informations. Réessayez.', 'alert-circle-outline', 'error');
       return false;
     }
     if (patch?.visibility === 'private') {
@@ -727,6 +765,40 @@ export function CartProvider({ children }) {
   };
   const publishShop = () => {
     return updateShop({ visibility: 'public' });
+  };
+  const deleteShop = async (shopId, confirmationName) => {
+    const targetId = String(shopId || '');
+    if (!targetId || !user) return { ok: false, code: 'SHOP_NOT_FOUND' };
+    try {
+      await tekoApi(`/v1/shops/${encodeURIComponent(targetId)}`, {
+        method: 'DELETE',
+        body: { confirmationName },
+      });
+    } catch (error) {
+      return { ok: false, code: error?.code || 'SHOP_DELETE_FAILED' };
+    }
+    setSv((current) => {
+      const currentShops = current.shops?.length ? current.shops : current.shop ? [current.shop] : [];
+      const remainingShops = currentShops.filter((item) => String(item.id) !== targetId);
+      const belongsToDeletedShop = (item) => {
+        const itemShopId = item?.shopId || item?.shop_id;
+        if (itemShopId) return String(itemShopId) === targetId;
+        return currentShops.length === 1 && String(currentShops[0].id) === targetId;
+      };
+      return {
+        ...current,
+        shop: remainingShops[0] || null,
+        shops: remainingShops,
+        activeShopId: remainingShops[0]?.id || null,
+        products: (current.products || []).filter((item) => !belongsToDeletedShop(item)),
+        digitalAssets: (current.digitalAssets || []).filter((item) => !belongsToDeletedShop(item)),
+        ads: (current.ads || []).filter((item) => !belongsToDeletedShop(item)),
+        codes: (current.codes || []).filter((item) => !belongsToDeletedShop(item)),
+        sellerCodes: (current.sellerCodes || []).filter((item) => !belongsToDeletedShop(item)),
+        withdrawalAccounts: (current.withdrawalAccounts || []).filter((item) => !belongsToDeletedShop(item)),
+      };
+    });
+    return { ok: true };
   };
   const publishProduct = async (id) => {
     const product = sv.products.find((item) => item.id === id);
@@ -768,7 +840,7 @@ export function CartProvider({ children }) {
       showActionFeedback('Produit passé en privé', 'Le produit n’est plus visible par les clients.', 'eye-off-outline');
       return true;
     } catch {
-      showActionFeedback('Produit non modifié', 'Le serveur n’a pas pu rendre ce produit privé.', 'alert-circle-outline', 'error');
+      showActionFeedback('Produit non modifié', 'Impossible de rendre ce produit privé. Réessayez.', 'alert-circle-outline', 'error');
       return false;
     }
   };
@@ -806,14 +878,14 @@ export function CartProvider({ children }) {
       });
       draft = response.product;
     } catch {
-      showActionFeedback('Produit non enregistré', 'Le serveur n’a pas pu enregistrer ce produit.', 'alert-circle-outline', 'error');
+      showActionFeedback('Produit non enregistré', 'Impossible d’enregistrer ce produit. Réessayez.', 'alert-circle-outline', 'error');
       return null;
     }
     setSv((current) => ({
       ...current,
       products: [draft, ...current.products],
     }));
-    showActionFeedback('Brouillon enregistré', 'Le produit est enregistré sur le serveur et attend sa publication.', 'cube-outline');
+    showActionFeedback('Brouillon enregistré', 'Le produit est sauvegardé et attend sa publication.', 'cube-outline');
     return draft;
   };
   const updateProduct = async (id, patch) => {
@@ -837,10 +909,10 @@ export function CartProvider({ children }) {
         ...current,
         products: current.products.map((product) => product.id === id ? response.product : product),
       }));
-      showActionFeedback('Produit mis à jour', 'Les modifications sont enregistrées sur le serveur.', 'cube-outline');
+      showActionFeedback('Produit mis à jour', 'Les modifications ont été enregistrées.', 'cube-outline');
       return true;
     } catch {
-      showActionFeedback('Produit non modifié', 'Le serveur n’a pas pu enregistrer ces modifications.', 'alert-circle-outline', 'error');
+      showActionFeedback('Produit non modifié', 'Impossible d’enregistrer ces modifications. Réessayez.', 'alert-circle-outline', 'error');
       return false;
     }
   };
@@ -851,10 +923,10 @@ export function CartProvider({ children }) {
         ...current,
         products: current.products.map((product) => product.id === id ? { ...product, status: 'private' } : product),
       }));
-      showActionFeedback('Produit retiré', 'Le produit a été archivé sur le serveur.', 'trash-outline', 'warning');
+      showActionFeedback('Produit retiré', 'Le produit a été archivé.', 'trash-outline', 'warning');
       return true;
     } catch {
-      showActionFeedback('Produit non retiré', 'Le serveur n’a pas pu archiver ce produit.', 'alert-circle-outline', 'error');
+      showActionFeedback('Produit non retiré', 'Impossible d’archiver ce produit. Réessayez.', 'alert-circle-outline', 'error');
       return false;
     }
   };
@@ -884,7 +956,7 @@ export function CartProvider({ children }) {
       showActionFeedback('Demande publicitaire enregistrée', 'La campagne attend la vérification manuelle du paiement.', 'megaphone-outline', 'warning');
       return true;
     } catch {
-      showActionFeedback('Publicité non enregistrée', 'Le serveur n’a pas pu créer cette campagne.', 'alert-circle-outline', 'error');
+      showActionFeedback('Publicité non enregistrée', 'Impossible de créer cette campagne. Réessayez.', 'alert-circle-outline', 'error');
       return false;
     }
   };
@@ -897,10 +969,10 @@ export function CartProvider({ children }) {
         ...current,
         ads: current.ads.map((ad) => ad.id === campaign.id ? { ...ad, status: 'stopped' } : ad),
       }));
-      showActionFeedback('Publicité arrêtée', campaign.name || 'La campagne a été arrêtée sur le serveur.', 'megaphone-outline', 'warning');
+      showActionFeedback('Publicité arrêtée', campaign.name || 'La campagne a été arrêtée.', 'megaphone-outline', 'warning');
       return true;
     } catch {
-      showActionFeedback('Publicité non arrêtée', 'Le serveur n’a pas pu arrêter cette campagne.', 'alert-circle-outline', 'error');
+      showActionFeedback('Publicité non arrêtée', 'Impossible d’arrêter cette campagne. Réessayez.', 'alert-circle-outline', 'error');
       return false;
     }
   };
@@ -915,10 +987,10 @@ export function CartProvider({ children }) {
         },
       });
       setSv((current) => ({ ...current, sellerCodes: [response.code, ...current.sellerCodes] }));
-      showActionFeedback('Code enregistré', `${response.code.code} est enregistré sur le serveur.`, 'pricetag-outline');
+      showActionFeedback('Code enregistré', `${response.code.code} a été enregistré.`, 'pricetag-outline');
       return response.code;
     } catch {
-      showActionFeedback('Code non enregistré', 'Le serveur n’a pas pu enregistrer ce code.', 'alert-circle-outline', 'error');
+      showActionFeedback('Code non enregistré', 'Impossible d’enregistrer ce code. Réessayez.', 'alert-circle-outline', 'error');
       return null;
     }
   };
@@ -938,10 +1010,10 @@ export function CartProvider({ children }) {
         showActionFeedback('Validation requise', 'Le code est envoyé pour examen et ne s’applique pas encore au paiement.', 'pricetag-outline', 'warning');
       } else if (Object.prototype.hasOwnProperty.call(patch, 'status')) {
         showActionFeedback('Code désactivé', 'Le code ne s’affiche plus sur les produits.', 'pricetag-outline', 'warning');
-      } else showActionFeedback('Code mis à jour', 'Les modifications sont enregistrées sur le serveur.', 'pricetag-outline');
+      } else showActionFeedback('Code mis à jour', 'Les modifications ont été enregistrées.', 'pricetag-outline');
       return response.code;
     } catch {
-      showActionFeedback('Code non modifié', 'Le serveur n’a pas pu enregistrer ce code.', 'alert-circle-outline', 'error');
+      showActionFeedback('Code non modifié', 'Impossible d’enregistrer ce code. Réessayez.', 'alert-circle-outline', 'error');
       return null;
     }
   };
@@ -949,10 +1021,10 @@ export function CartProvider({ children }) {
     try {
       await tekoApi(`/v1/seller/codes/${encodeURIComponent(id)}`, { method: 'DELETE' });
       setSv((current) => ({ ...current, sellerCodes: current.sellerCodes.filter((code) => code.id !== id) }));
-      showActionFeedback('Code supprimé', 'Le code de réduction a été retiré du serveur.', 'trash-outline', 'warning');
+      showActionFeedback('Code supprimé', 'Le code de réduction a été retiré.', 'trash-outline', 'warning');
       return true;
     } catch {
-      showActionFeedback('Code non supprimé', 'Le serveur n’a pas pu supprimer ce code.', 'alert-circle-outline', 'error');
+      showActionFeedback('Code non supprimé', 'Impossible de supprimer ce code. Réessayez.', 'alert-circle-outline', 'error');
       return false;
     }
   };
@@ -992,10 +1064,10 @@ export function CartProvider({ children }) {
           account,
         ],
       }));
-      showActionFeedback('Compte de retrait enregistré', 'Le compte est enregistré sur le serveur.', 'phone-portrait-outline');
+      showActionFeedback('Compte de retrait enregistré', 'Le compte a été enregistré.', 'phone-portrait-outline');
       return { ok: true, account };
     } catch {
-      return { ok: false, error: 'Le serveur n’a pas pu enregistrer ce compte de retrait.' };
+      return { ok: false, error: 'Impossible d’enregistrer ce compte de retrait. Réessayez.' };
     }
   };
   const addWithdrawal = async ({ amount, accountId }, { suppressFeedback = false } = {}) => {
@@ -1069,13 +1141,17 @@ export function CartProvider({ children }) {
         : error.code === 'KYC_REQUIRED'
         ? 'Le retrait attend l’approbation KYC réelle du vendeur.'
         : error.code === 'INSUFFICIENT_BALANCE'
-          ? 'Le montant dépasse le solde disponible sur le serveur.'
-          : 'Le serveur n’a pas pu enregistrer cette demande de retrait.';
+          ? 'Le montant dépasse le solde disponible.'
+          : error.code === 'PAYMENT_AMOUNT_BELOW_MINIMUM' && selectedOperator?.minWithdrawalXof != null
+            ? `Le montant minimum de retrait est de ${Number(selectedOperator.minWithdrawalXof).toLocaleString('fr-FR')} FCFA.`
+            : error.code === 'PAYMENT_AMOUNT_ABOVE_MAXIMUM' && selectedOperator?.maxWithdrawalXof != null
+              ? `Le montant maximum de retrait est de ${Number(selectedOperator.maxWithdrawalXof).toLocaleString('fr-FR')} FCFA.`
+              : 'Impossible d’enregistrer cette demande de retrait. Réessayez.';
       if (!suppressFeedback) showActionFeedback('Demande de retrait impossible', message, 'alert-circle-outline', 'error');
-      return { ok: false, error: message };
+      return { ok: false, error: message, code: error.code };
     }
     if (!suppressFeedback) {
-      showActionFeedback('Demande enregistrée', 'La demande est enregistrée sur le serveur. Le virement reste manuel.', 'wallet-outline', 'warning');
+      showActionFeedback('Demande enregistrée', 'La demande est enregistrée. Le virement reste manuel.', 'wallet-outline', 'warning');
     }
     return { ok: true, withdrawal };
   };
@@ -1107,7 +1183,7 @@ export function CartProvider({ children }) {
       setItems((list) => list.map((entry) => entry.p.id === id ? { ...entry, q: quantity } : entry));
       showActionFeedback('Quantité mise à jour', `${item.p.name} · ${quantity} article${quantity > 1 ? 's' : ''}`, 'add-outline');
     } catch {
-      showActionFeedback('Quantité non modifiée', 'Le panier n’a pas pu être mis à jour sur le serveur.', 'alert-circle-outline', 'error');
+      showActionFeedback('Quantité non modifiée', 'Impossible de mettre à jour le panier. Réessayez.', 'alert-circle-outline', 'error');
     }
   };
   const remove = async (id) => {
@@ -1118,7 +1194,7 @@ export function CartProvider({ children }) {
       setItems((list) => list.filter((entry) => entry.p.id !== id));
       showActionFeedback('Article retiré', item?.p.name || 'Le panier a été mis à jour.', 'trash-outline', 'warning');
     } catch {
-      showActionFeedback('Retrait impossible', 'Le panier n’a pas pu être mis à jour sur le serveur.', 'alert-circle-outline', 'error');
+      showActionFeedback('Retrait impossible', 'Impossible de mettre à jour le panier. Réessayez.', 'alert-circle-outline', 'error');
     }
   };
   const toggleFav = async (id) => {
@@ -1133,7 +1209,7 @@ export function CartProvider({ children }) {
       const product = catalog.products.find((item) => item.id === id);
       showActionFeedback(adding ? 'Ajouté aux favoris' : 'Retiré des favoris', product?.name || 'Vos favoris ont été mis à jour.', adding ? 'heart-outline' : 'heart-dislike-outline', adding ? 'success' : 'warning');
     } catch {
-      showActionFeedback('Favoris non modifiés', 'La modification n’a pas pu être enregistrée sur le serveur.', 'alert-circle-outline', 'error');
+      showActionFeedback('Favoris non modifiés', 'Impossible d’enregistrer cette modification. Réessayez.', 'alert-circle-outline', 'error');
     }
   };
   const toggleFollowShop = async (id) => {
@@ -1150,7 +1226,7 @@ export function CartProvider({ children }) {
       const shop = catalog.shops.find((item) => item.id === id);
       showActionFeedback(isFollowing ? 'Boutique retirée du suivi' : 'Boutique suivie', shop?.name || 'Votre liste de boutiques suivies a été mise à jour.', isFollowing ? 'storefront-outline' : 'checkmark-circle-outline', isFollowing ? 'warning' : 'success');
     } catch {
-      showActionFeedback('Suivi non modifié', 'La modification n’a pas pu être enregistrée sur le serveur.', 'alert-circle-outline', 'error');
+      showActionFeedback('Suivi non modifié', 'Impossible d’enregistrer cette modification. Réessayez.', 'alert-circle-outline', 'error');
     }
   };
   const total = items.reduce((s, i) => s + i.p.price * i.q, 0);
@@ -1173,7 +1249,7 @@ export function CartProvider({ children }) {
     } catch (error) {
       showActionFeedback(
         apiLoginSucceeded ? 'Compte non chargé' : 'Connexion impossible',
-        getLoginErrorMessage(error, { apiLoginSucceeded }),
+        getLoginErrorMessage(error),
         'alert-circle-outline',
         'error',
       );
@@ -1210,7 +1286,7 @@ export function CartProvider({ children }) {
           ? 'Ce code de parrainage est introuvable.'
           : error.code === 'WEAK_PASSWORD'
             ? 'Choisissez un mot de passe d’au moins 8 caractères.'
-            : 'Le service d’inscription est indisponible. Réessayez.';
+            : 'Service d’inscription indisponible. Veuillez réessayer plus tard.';
       showActionFeedback('Inscription impossible', message, 'alert-circle-outline', 'error');
       throw error;
     }
@@ -1235,7 +1311,7 @@ export function CartProvider({ children }) {
         method: 'POST',
         body: { currentPassword: String(currentPassword || ''), newPassword: String(pass || '') },
       });
-      showActionFeedback('Mot de passe modifié', 'Votre nouveau mot de passe est enregistré sur le serveur.', 'lock-closed-outline');
+      showActionFeedback('Mot de passe modifié', 'Votre nouveau mot de passe a été enregistré.', 'lock-closed-outline');
       return true;
     } catch (error) {
       showActionFeedback(
@@ -1244,7 +1320,7 @@ export function CartProvider({ children }) {
           ? 'Le mot de passe actuel est incorrect.'
           : error.code === 'WEAK_PASSWORD'
             ? 'Choisissez au moins 8 caractères.'
-            : 'Le serveur n’a pas pu modifier le mot de passe.',
+            : 'Impossible de modifier le mot de passe. Réessayez.',
         'alert-circle-outline',
         'error',
       );
@@ -1336,7 +1412,7 @@ export function CartProvider({ children }) {
       showActionFeedback('Signalement enregistré', `Le problème lié à la commande ${orderId} a été enregistré.`, 'flag-outline');
       return report;
     } catch {
-      showActionFeedback('Signalement non envoyé', 'Le serveur n’a pas pu enregistrer ce signalement.', 'alert-circle-outline', 'error');
+      showActionFeedback('Signalement non envoyé', 'Impossible d’envoyer ce signalement. Réessayez.', 'alert-circle-outline', 'error');
       return null;
     }
   };
@@ -1357,7 +1433,7 @@ export function CartProvider({ children }) {
       showActionFeedback('Commande mise à jour', `La commande ${orderId} passe au statut « ${nextStatus} ».`, 'checkmark-circle-outline');
       return nextStatus;
     } catch {
-      showActionFeedback('Statut non modifié', 'Le serveur n’a pas pu mettre à jour cette commande.', 'alert-circle-outline', 'error');
+      showActionFeedback('Statut non modifié', 'Impossible de mettre à jour cette commande. Réessayez.', 'alert-circle-outline', 'error');
       return false;
     }
   };
@@ -1383,7 +1459,7 @@ export function CartProvider({ children }) {
       );
       return true;
     } catch {
-      showActionFeedback('Annulation impossible', 'Le serveur n’a pas pu annuler cette commande.', 'alert-circle-outline', 'error');
+      showActionFeedback('Annulation impossible', 'Impossible d’annuler cette commande. Réessayez.', 'alert-circle-outline', 'error');
       return false;
     }
   };
@@ -1404,7 +1480,7 @@ export function CartProvider({ children }) {
       showActionFeedback('Réception confirmée', 'Votre confirmation autorise le versement manuel au vendeur. Vous pouvez aussi laisser un avis vérifié.', 'checkmark-circle-outline');
       return true;
     } catch {
-      showActionFeedback('Réception non confirmée', 'Le serveur n’a pas pu confirmer la réception de cette commande.', 'alert-circle-outline', 'error');
+      showActionFeedback('Réception non confirmée', 'Impossible de confirmer la réception de cette commande. Réessayez.', 'alert-circle-outline', 'error');
       return false;
     }
   };
@@ -1444,14 +1520,14 @@ export function CartProvider({ children }) {
         'Avis non publié',
         error.code === 'REVIEW_ALREADY_EXISTS'
           ? 'Un avis existe déjà pour cet article de cette commande.'
-          : 'Le serveur n’a pas pu enregistrer votre avis.',
+          : 'Impossible d’enregistrer votre avis. Réessayez.',
         'alert-circle-outline',
         'error',
       );
       return false;
     }
   };
-  const value = { items, favs, followedShops, orders, productReviews, referralTransactions, orderReports, submitOrderReport, confirmReceipt, addProductReview, user, catalog, apiStatus, paymentConfig, paymentConfigLoading, paymentConfigError, refreshPaymentConfig, platformControls, platformControlsError, refreshPlatformControls, add, setQty, remove, toggleFav, toggleFollowShop, total, count, login, loginGoogle, register, resetPass, changePassword, logout, updateProfile, getSellerKyc, submitSellerKyc, uploadSellerKycImage, uploadSellerProductImage, getSellerCertificationSubscriptions, prepareSellerCertificationSubscription, getSellerReviews, setSellerReviewVisibility, enableCertificationPushReminders, registerPushDevice, registeredPushToken, checkReferralCode, ensureReferralCode, updateReferralCode, convertReferralCoins, requestReferralWithdrawal, settings, updateSettings, placeOrder, updateOrder, transitionSellerOrder, cancelSellerOrder, sv, hasVerifiedKyc, notifs, notify, refreshNotifications, markNotificationRead, showActionFeedback, showActionModal, saveShop, updateShop, publishShop, publishProduct, unpublishProduct, selectShop, saveWithdrawalAccount, addWithdrawal, addProduct, updateProduct, deleteProduct, promote, stopAd, addCode, updateCode, removeCode };
+  const value = { items, favs, followedShops, orders, productReviews, referralTransactions, referralProgramConfig, refreshReferralProgramConfig, orderReports, submitOrderReport, confirmReceipt, addProductReview, user, catalog, apiStatus, paymentConfig, paymentConfigLoading, paymentConfigError, refreshPaymentConfig, platformControls, platformControlsError, refreshPlatformControls, add, setQty, remove, toggleFav, toggleFollowShop, total, count, login, loginGoogle, register, resetPass, changePassword, logout, updateProfile, getSellerKyc, submitSellerKyc, uploadSellerKycImage, uploadSellerProductImage, getSellerCertificationSubscriptions, prepareSellerCertificationSubscription, getSellerReviews, setSellerReviewVisibility, enableCertificationPushReminders, registerPushDevice, registeredPushToken, checkReferralCode, ensureReferralCode, updateReferralCode, convertReferralCoins, requestReferralWithdrawal, settings, updateSettings, placeOrder, updateOrder, transitionSellerOrder, cancelSellerOrder, sv, hasVerifiedKyc, notifs, notify, refreshNotifications, markNotificationRead, showActionFeedback, showActionModal, saveShop, updateShop, deleteShop, publishShop, publishProduct, unpublishProduct, selectShop, saveWithdrawalAccount, addWithdrawal, addProduct, updateProduct, deleteProduct, promote, stopAd, addCode, updateCode, removeCode };
   return (
     <Ctx.Provider value={value}>
       <View style={{ flex: 1 }}>

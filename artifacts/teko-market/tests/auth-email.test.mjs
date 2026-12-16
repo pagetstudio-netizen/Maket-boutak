@@ -35,7 +35,7 @@ test('email is the credential for login, registration, and password reset', () =
   assert.match(cart, /tekoApi\('\/v1\/auth\/login'/);
   assert.match(cart, /setApiSessionToken\(response\.token\)/);
   assert.match(cart, /apiLoginSucceeded = true/);
-  assert.match(cart, /getLoginErrorMessage\(error, \{ apiLoginSucceeded \}\)/);
+  assert.match(cart, /getLoginErrorMessage\(error\)/);
   assert.match(cart, /const email = String\(account\.email \|\| ''\)\.trim\(\)\.toLowerCase\(\)/);
   assert.match(cart, /tekoApi\('\/v1\/auth\/register'/);
   assert.match(cart, /const resetPass = \(email, pass\)/);
@@ -43,17 +43,14 @@ test('email is the credential for login, registration, and password reset', () =
   assert.match(auth, /placeholder="Adresse e-mail"/);
 });
 
-test('login errors distinguish API outages, rate limits, rejected requests, and profile loading', () => {
-  assert.match(loginErrors, /error\?\.code === 'API_TIMEOUT'/);
-  assert.match(loginErrors, /error\?\.status === 429/);
-  assert.match(loginErrors, /status >= 500/);
-  assert.match(loginErrors, /status >= 400/);
-  assert.match(loginErrors, /apiLoginSucceeded/);
-  assert.equal(getLoginErrorMessage({ code: 'API_TIMEOUT' }), 'Le serveur de connexion ne répond pas assez vite. Réessayez.');
-  assert.match(getLoginErrorMessage({ status: 503 }), /HTTP 503/);
-  assert.match(getLoginErrorMessage({ status: 401 }), /HTTP 401/);
-  assert.match(getLoginErrorMessage({ status: 429 }), /Trop de tentatives/);
-  assert.match(getLoginErrorMessage({ status: 401 }, { apiLoginSucceeded: true }), /chargement du compte a échoué \(HTTP 401\)/);
+test('login failures use a generic message without exposing technical details', () => {
+  const generic = 'Service de connexion indisponible. Veuillez réessayer plus tard.';
+  assert.equal(getLoginErrorMessage({ code: 'API_TIMEOUT', status: 408 }), generic);
+  assert.equal(getLoginErrorMessage({ code: 'INVALID_CREDENTIALS', status: 401 }), generic);
+  assert.equal(getLoginErrorMessage({ code: 'DATABASE_FAILURE', status: 500, message: 'relation missing' }), generic);
+  assert.doesNotMatch(loginErrors, /HTTP \$\{|error\.status/);
+  assert.match(loginErrors, /error\?\.code === 'LOGIN_DISABLED'/);
+  assert.equal(getLoginErrorMessage({ code: 'LOGIN_DISABLED', message: 'Connexion temporairement suspendue.' }), 'Connexion temporairement suspendue.');
 });
 
 test('login and registration show errors through toast feedback, not inline text', () => {

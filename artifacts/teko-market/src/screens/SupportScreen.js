@@ -4,6 +4,7 @@ import { Pressable } from '../TekoPressable';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme';
 import { Btn, EmptyStateIllustration } from '../ui';
+import { useCart } from '../cart';
 
 const topics = [['Tout', 'apps-outline'], ['Commandes', 'receipt-outline'], ['Paiement', 'card-outline'], ['Parrainage', 'gift-outline'], ['Livraison', 'bicycle-outline'], ['Compte', 'person-outline'], ['Vendeurs', 'storefront-outline']];
 const faq = [
@@ -23,11 +24,11 @@ const faq = [
   ['Livraison', "Que faire si je ne peux pas recevoir ma commande ?", "Contactez la boutique pour convenir d’un autre moment ou d’un autre lieu de remise. Vérifiez les coordonnées affichées sur sa page."],
   ['Compte', 'Comment créer un compte ?', "Ouvrez Profil > Créer un compte, choisissez Client ou Vendeur, puis saisissez votre nom, votre numéro de téléphone et un mot de passe d’au moins 6 caractères."],
   ['Compte', "J'ai oublié mon mot de passe", "Sur l'écran de connexion, touchez « Mot de passe oublié ? », entrez votre numéro puis choisissez un nouveau mot de passe."],
-  ['Parrainage', 'Comment fonctionne le parrainage TEKO ?', "Ouvrez directement le Wallet TEKO depuis le menu « Inviter des amis », puis appuyez sur « Partager » pour envoyer votre invitation. Votre ami doit saisir le code reçu lors de son inscription. Vous recevez 75 Teko coins après son premier achat payé, lorsque le paiement est vérifié et qu’il confirme avoir reçu sa commande."],
-  ['Parrainage', 'Quand les 75 Teko coins sont-ils crédités ?', "La récompense est attribuée une seule fois par ami invité, après son premier achat avec paiement vérifié et confirmation de réception. Une inscription ou une commande non confirmée ne suffit pas."],
+  ['Parrainage', 'Comment fonctionne le parrainage TEKO ?', "Ouvrez directement le Wallet TEKO depuis le menu « Inviter des amis », puis appuyez sur « Partager » pour envoyer votre invitation. Votre ami doit saisir le code reçu lors de son inscription. Vous recevez {{rewardCoins}} Teko coins après son premier achat payé, lorsque le paiement est vérifié et qu’il confirme avoir reçu sa commande."],
+  ['Parrainage', 'Quand les {{rewardCoins}} Teko coins sont-ils crédités ?', "La récompense est attribuée une seule fois par ami invité, après son premier achat avec paiement vérifié et confirmation de réception. Une inscription ou une commande non confirmée ne suffit pas."],
   ['Parrainage', 'Comment partager mon code ?', "Dans le Wallet TEKO, appuyez sur « Partager ». Votre code de parrainage est ajouté automatiquement au message d’invitation."],
-  ['Parrainage', 'Comment convertir mes Teko coins ?', "Dans le Wallet TEKO, convertissez 75 Teko coins en 105 FCFA, puis demandez un retrait. Le wallet affiche aussi les récompenses et conversions."],
-  ['Parrainage', 'Puis-je retirer ma commission ?', "Le wallet affiche votre solde et l’état de la demande. Les demandes sont enregistrées sur le serveur et traitées manuellement; aucun transfert automatique d’argent n’est connecté."],
+  ['Parrainage', 'Comment convertir mes Teko coins ?', "Dans le Wallet TEKO, convertissez {{conversionCoins}} Teko coins en {{conversionXof}} FCFA, puis demandez un retrait. Le wallet affiche aussi les récompenses et conversions."],
+  ['Parrainage', 'Puis-je retirer ma commission ?', "Le wallet affiche votre solde et l’état de la demande. TEKO prend les demandes en compte et les traite manuellement; aucun transfert automatique d’argent n’est connecté."],
   ['Parrainage', 'Où consulter mes gains et mes invitations ?', "Ouvrez directement le Wallet TEKO depuis le menu « Inviter des amis ». Vous y trouverez votre solde de coins, la commission disponible et le nombre d’amis ayant généré une récompense."],
   ['Vendeurs', 'Que signifie « Vendeur certifié » ?', "Le badge indique que le statut de certification de la boutique est actif sur TEKO. Il aide à repérer les boutiques certifiées, sans garantir chaque produit ou transaction."],
   ['Vendeurs', 'Comment devenir vendeur ?', "Créez un compte avec le rôle Vendeur pour accéder à votre espace. Vous pourrez créer votre boutique, ajouter des produits et compléter les informations de localisation après sa création."],
@@ -35,6 +36,7 @@ const faq = [
 ];
 
 export default function SupportScreen({ navigation, route }) {
+  const { referralProgramConfig } = useCart();
   const [topic, setTopic] = useState('Tout'); const [q, setQ] = useState(''); const [open, setOpen] = useState(null);
   const [sellerHelp, setSellerHelp] = useState(false);
   useEffect(() => {
@@ -42,7 +44,14 @@ export default function SupportScreen({ navigation, route }) {
     setSellerHelp(isSellerHelp);
     setTopic(isSellerHelp ? 'Vendeurs' : 'Tout');
   }, [route?.params?.topic]);
-  const list = faq.filter(([c, qu, a]) => (topic === 'Tout' || c === topic) && (qu + a).toLowerCase().includes(q.toLowerCase()));
+  const dynamicFaq = faq.map(([category, question, answer]) => {
+    const personalize = (text) => text
+      .replace(/\{\{rewardCoins\}\}/g, String(referralProgramConfig.rewardCoins))
+      .replace(/\{\{conversionCoins\}\}/g, String(referralProgramConfig.conversionCoins))
+      .replace(/\{\{conversionXof\}\}/g, new Intl.NumberFormat('fr-FR').format(referralProgramConfig.conversionXof));
+    return [category, personalize(question), personalize(answer)];
+  });
+  const list = dynamicFaq.filter(([c, qu, a]) => (topic === 'Tout' || c === topic) && (qu + a).toLowerCase().includes(q.toLowerCase()));
   return (
     <ScrollView style={{ backgroundColor: colors.white }} contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
       <View style={s.hero}><Ionicons name="headset-outline" size={36} color={colors.green} /><Text style={s.ht}>{sellerHelp ? 'Centre d’aide vendeur' : 'Comment pouvons-nous vous aider ?'}</Text></View>

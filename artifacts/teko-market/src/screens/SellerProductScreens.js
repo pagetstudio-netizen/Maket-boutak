@@ -382,7 +382,7 @@ export function SellerProductForm({ navigation, route }) {
       MEDIA_FILE_TOO_LARGE: 'Chaque photo doit faire 5 Mo maximum. Choisissez une image plus légère.',
       INVALID_MEDIA_FILE: 'La photo ne correspond pas à son format. Choisissez une image JPEG, PNG ou WebP.',
       UNSUPPORTED_MEDIA_TYPE: 'Choisissez une photo JPEG, PNG ou WebP.',
-      UPLOAD_BUSY: 'Le serveur reçoit plusieurs photos. Attendez quelques secondes puis réessayez.',
+      UPLOAD_BUSY: 'Plusieurs photos sont en cours de traitement. Attendez quelques secondes puis réessayez.',
       UPLOAD_FILE_NOT_FOUND: 'Une ancienne photo n’est plus disponible sur cet appareil. Supprimez-la puis sélectionnez-la à nouveau.',
     };
     for (let index = 0; index < images.length; index += 1) {

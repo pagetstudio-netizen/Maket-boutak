@@ -29,6 +29,17 @@ test('checkout shows products, protection fees and final total before confirmati
   assert.match(checkoutSource, /Après l’enregistrement, le paiement reste en attente de vérification manuelle par TEKO/);
 });
 
+test('checkout gives a toast using the configured payment minimum and maximum', () => {
+  assert.match(checkoutSource, /selectedPaymentOperator\.minPaymentXof/);
+  assert.match(checkoutSource, /selectedPaymentOperator\.maxPaymentXof/);
+  assert.match(checkoutSource, /PAYMENT_AMOUNT_BELOW_MINIMUM/);
+  assert.match(checkoutSource, /PAYMENT_AMOUNT_ABOVE_MAXIMUM/);
+  assert.match(checkoutSource, /Le montant minimum de paiement est de/);
+  assert.match(checkoutSource, /Le montant maximum de paiement est de/);
+  assert.match(checkoutSource, /showActionFeedback\(/);
+  assert.match(apiSource, /assertAmountLimits\(total, selectedPaymentOperator, 'payment'\)/);
+});
+
 test('buyer orders explain when the seller payment is held and label the action Recevoir', () => {
   assert.match(ordersSource, /tone === 'delivered' && isVerifiedPayment\(order\) && !hasBuyerConfirmedReceipt\(order\)/);
   assert.match(ordersSource, /cliquez sur « Recevoir mon colis » pour régler le paiement au vendeur/);

@@ -92,7 +92,7 @@ export function SellerWithdrawalModal({ navigation, visible, onClose }) {
       setAmount('');
       close();
       setTimeout(() => {
-        showActionFeedback('Demande enregistrée', 'La demande est enregistrée sur le serveur. Le virement reste manuel.', 'wallet-outline', 'warning');
+        showActionFeedback('Demande enregistrée', 'La demande est enregistrée. Le virement reste manuel.', 'wallet-outline', 'warning');
       }, 250);
       return;
     }

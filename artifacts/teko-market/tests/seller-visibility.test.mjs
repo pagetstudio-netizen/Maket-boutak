@@ -76,6 +76,10 @@ test('seller dashboard hides shop-status cards and KYC still gates publishing', 
 
 test('seller visibility controls persist shop and product changes while retaining approval gates', () => {
   assert.match(sellerShopScreen, /visibilityCard/);
+  assert.match(
+    sellerShopScreen,
+    /Votre boutique restera privée jusqu’à l’approbation de votre vérification d’identité \(KYC\)\./,
+  );
   assert.match(sellerShopScreen, /updateShop\(\{ visibility: shopIsPublic \? 'private' : 'public' \}\)/);
   assert.match(sellerProductsScreen, /Rendre \$\{product\.name\} public/);
   assert.match(sellerProductsScreen, /Visibilité des produits/);
@@ -85,4 +89,20 @@ test('seller visibility controls persist shop and product changes while retainin
   assert.match(apiSource, /INVALID_PRODUCT_VISIBILITY/);
   assert.match(apiSource, /requestedVisibility = body\.visibility \?\? sourcePatch\.visibility/);
   assert.match(apiSource, /INVALID_SHOP_VISIBILITY/);
+});
+
+test('shop settings replace the extra wizard buttons and explain safe deletion', () => {
+  assert.match(sellerShopScreen, /t="Paramètres de la boutique"/);
+  assert.doesNotMatch(sellerShopScreen, /Configurer les localisations et les réseaux|Demander la certification/);
+  assert.match(sellerShopScreen, /Saisissez le nom exact de/);
+  assert.match(sellerShopScreen, /Les commandes et l’historique financier seront conservés/);
+  assert.match(apiSource, /if \(shopMatch && req\.method === 'DELETE'\)/);
+  assert.match(apiSource, /confirmationName/);
+  assert.match(apiSource, /SHOP_HAS_OPEN_ORDERS/);
+  assert.match(apiSource, /status = 'deleted'/);
+  assert.match(apiSource, /o\.status NOT IN \('Livrée', 'Annulée'\)/);
+  assert.match(apiSource, /payment_status IN \('pending', 'pending_manual_review'\)/);
+  assert.match(apiSource, /refund_status = 'manual_pending'/);
+  assert.match(apiSource, /FOR SHARE/);
+  assert.doesNotMatch(apiSource, /DELETE FROM teko_shops/);
 });

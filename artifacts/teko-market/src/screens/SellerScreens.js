@@ -62,7 +62,7 @@ export function SellerKyc({ navigation, route }) {
     try {
       setSubmission(await getSellerKyc());
     } catch {
-      setStatusError('Impossible de vérifier votre dossier auprès du serveur. Vérifiez votre connexion puis réessayez.');
+      setStatusError('Impossible de vérifier votre dossier pour le moment. Vérifiez votre connexion puis réessayez.');
     } finally {
       setStatusLoading(false);
     }
@@ -130,9 +130,9 @@ export function SellerKyc({ navigation, route }) {
           MEDIA_FILE_TOO_LARGE: 'Chaque photo doit faire 3 Mo maximum. Choisissez une image plus légère.',
           INVALID_MEDIA_FILE: 'La photo ne correspond pas à son format. Choisissez une image JPEG, PNG ou WebP.',
           UNSUPPORTED_MEDIA_TYPE: 'Choisissez une photo JPEG, PNG ou WebP.',
-          KYC_STORAGE_NOT_CONFIGURED: 'Le stockage privé des justificatifs n’est pas encore configuré sur le serveur.',
+          KYC_STORAGE_NOT_CONFIGURED: 'L’envoi sécurisé des justificatifs est momentanément indisponible. Réessayez plus tard.',
           KYC_STORAGE_NOT_PRIVATE: 'Le stockage des justificatifs doit être placé hors du dossier public du site.',
-          UPLOAD_BUSY: 'Le serveur reçoit plusieurs photos. Attendez quelques secondes puis réessayez.',
+          UPLOAD_BUSY: 'Plusieurs photos sont en cours de traitement. Attendez quelques secondes puis réessayez.',
         };
         setError(uploadMessages[upload.code] || 'Une photo n’a pas pu être envoyée. Vérifiez votre connexion puis réessayez.');
         return;
@@ -157,15 +157,15 @@ export function SellerKyc({ navigation, route }) {
         KYC_FILE_REQUIRED: 'Ajoutez toutes les photos demandées.',
         INVALID_KYC_FILE: 'Une photo n’est pas lisible ou son format n’est pas pris en charge.',
         MEDIA_FILE_TOO_LARGE: 'Chaque photo doit faire 3 Mo maximum.',
-        UPLOAD_BUSY: 'Le serveur reçoit plusieurs photos. Attendez quelques secondes puis réessayez.',
+        UPLOAD_BUSY: 'Plusieurs photos sont en cours de traitement. Attendez quelques secondes puis réessayez.',
         INVALID_DOCUMENT_NUMBER: 'Vérifiez le numéro inscrit sur votre pièce.',
         INVALID_KYC_NAME: 'Saisissez le nom complet indiqué sur votre pièce.',
         INVALID_KYC_PHONE: 'Vérifiez le numéro de téléphone saisi.',
         INVALID_KYC_ADDRESS: 'Saisissez une adresse complète.',
         KYC_CONSENT_REQUIRED: 'Confirmez l’utilisation de ces informations pour la vérification.',
-        KYC_STORAGE_NOT_CONFIGURED: 'Le stockage privé des justificatifs n’est pas encore configuré sur le serveur.',
+        KYC_STORAGE_NOT_CONFIGURED: 'L’envoi sécurisé des justificatifs est momentanément indisponible. Réessayez plus tard.',
         KYC_STORAGE_NOT_PRIVATE: 'Le stockage des justificatifs doit être placé hors du dossier public du site.',
-        KYC_SECURITY_NOT_CONFIGURED: 'La protection du numéro de pièce n’est pas encore configurée sur le serveur.',
+        KYC_SECURITY_NOT_CONFIGURED: 'La vérification sécurisée est momentanément indisponible. Réessayez plus tard.',
       };
       setError(messages[result.code] || 'Le dossier n’a pas pu être envoyé. Vérifiez votre connexion puis réessayez.');
       if (result.code === 'KYC_ALREADY_SUBMITTED') await refreshSubmission();
@@ -385,7 +385,7 @@ export function SellerCert({ navigation }) {
         if (active) setSubscriptionState(result);
       })
       .catch(() => {
-        if (active) showActionFeedback('Abonnement indisponible', 'Le serveur n’a pas pu charger votre historique de certification.', 'alert-circle-outline', 'error');
+        if (active) showActionFeedback('Abonnement indisponible', 'Impossible de charger votre historique de certification. Réessayez.', 'alert-circle-outline', 'error');
       })
       .finally(() => {
         if (active) setLoadingSubscriptions(false);
@@ -428,7 +428,7 @@ export function SellerCert({ navigation }) {
         ? 'Faites approuver votre vérification d’identité avant de préparer l’abonnement.'
         : result.code === 'CERTIFICATION_PRODUCTS_REQUIRED'
           ? 'Ajoutez au moins trois produits à votre boutique.'
-          : 'Le serveur n’a pas pu préparer votre abonnement.';
+          : 'Impossible de préparer votre abonnement. Réessayez.';
       showActionFeedback('Abonnement non préparé', message, 'alert-circle-outline', 'error');
     }
     setPreparingSubscription(false);
@@ -591,7 +591,7 @@ export function SellerReviews({ navigation }) {
       .catch(() => {
         if (!active) return;
         setReviews([]);
-        showActionFeedback('Avis non chargés', 'Le serveur n’a pas pu récupérer les avis de cette boutique.', 'alert-circle-outline', 'error');
+        showActionFeedback('Avis non chargés', 'Impossible de récupérer les avis de cette boutique. Réessayez.', 'alert-circle-outline', 'error');
       })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };

@@ -4,8 +4,6 @@ import test from 'node:test';
 import {
   calculateSellerWithdrawalAmounts,
   prepareWithdrawalAccount,
-  SELLER_WITHDRAWAL_MAX_AMOUNT,
-  SELLER_WITHDRAWAL_MIN_AMOUNT,
   SELLER_WITHDRAWAL_OPERATORS,
   validateSellerWithdrawal,
 } from '../src/sellerWithdrawal.mjs';
@@ -51,13 +49,27 @@ test('withdrawal requests require approved KYC, a saved account, and an availabl
   assert.equal(validateSellerWithdrawal({ hasVerifiedKyc: false, amount: 1000, available: 5000, account }).ok, false);
   assert.equal(validateSellerWithdrawal({ hasVerifiedKyc: true, amount: 1000, available: 5000 }).ok, false);
   assert.equal(validateSellerWithdrawal({ hasVerifiedKyc: true, amount: 6000, available: 5000, account }).ok, false);
-  assert.equal(validateSellerWithdrawal({ hasVerifiedKyc: true, amount: 499, available: 5000, account, operator }).ok, false);
+  assert.deepEqual(
+    validateSellerWithdrawal({ hasVerifiedKyc: true, amount: 499, available: 5000, account, operator }),
+    {
+      ok: false,
+      code: 'PAYMENT_AMOUNT_BELOW_MINIMUM',
+      error: 'Le montant minimum de retrait est de 500 FCFA.',
+    },
+  );
   assert.deepEqual(validateSellerWithdrawal({ hasVerifiedKyc: true, amount: 500, available: 5000, account, operator }), { ok: true, amount: 500 });
-  assert.equal(SELLER_WITHDRAWAL_MIN_AMOUNT, 500);
-  assert.equal(SELLER_WITHDRAWAL_MAX_AMOUNT, 1000000);
-  assert.equal(validateSellerWithdrawal({ hasVerifiedKyc: true, amount: SELLER_WITHDRAWAL_MAX_AMOUNT + 1, available: 2000000, account, operator }).ok, false);
-  assert.deepEqual(validateSellerWithdrawal({ hasVerifiedKyc: true, amount: SELLER_WITHDRAWAL_MIN_AMOUNT, available: 5000, account, operator }), { ok: true, amount: SELLER_WITHDRAWAL_MIN_AMOUNT });
-  assert.deepEqual(validateSellerWithdrawal({ hasVerifiedKyc: true, amount: SELLER_WITHDRAWAL_MAX_AMOUNT, available: 2000000, account, operator }), { ok: true, amount: SELLER_WITHDRAWAL_MAX_AMOUNT });
+  const maximumAmount = operator.maxWithdrawalXof;
+  const minimumAmount = operator.minWithdrawalXof;
+  assert.deepEqual(
+    validateSellerWithdrawal({ hasVerifiedKyc: true, amount: maximumAmount + 1, available: 2000000, account, operator }),
+    {
+      ok: false,
+      code: 'PAYMENT_AMOUNT_ABOVE_MAXIMUM',
+      error: 'Le montant maximum de retrait est de 1 000 000 FCFA.',
+    },
+  );
+  assert.deepEqual(validateSellerWithdrawal({ hasVerifiedKyc: true, amount: minimumAmount, available: 5000, account, operator }), { ok: true, amount: minimumAmount });
+  assert.deepEqual(validateSellerWithdrawal({ hasVerifiedKyc: true, amount: maximumAmount, available: 2000000, account, operator }), { ok: true, amount: maximumAmount });
   assert.deepEqual(validateSellerWithdrawal({ hasVerifiedKyc: true, amount: 1000, available: 5000, account, operator }), { ok: true, amount: 1000 });
   assert.deepEqual(validateSellerWithdrawal({
     hasVerifiedKyc: true, amount: 1, available: 5000, account, operator: { id: 'mixx', minWithdrawalXof: null, maxWithdrawalXof: null },
@@ -80,6 +92,25 @@ test('withdrawal fee is deducted from the gross request before calculating the p
     feeAmount: 0,
     payoutAmount: 0,
   });
+});
+
+test('seller withdrawal validates the administrator-provided limits and surfaces limit failures as toasts', async () => {
+  const account = { operatorId: 'mixx' };
+  const operator = { id: 'mixx', minWithdrawalXof: 1500, maxWithdrawalXof: 250000 };
+  assert.equal(validateSellerWithdrawal({
+    hasVerifiedKyc: true, amount: 1499, available: 300000, account, operator,
+  }).code, 'PAYMENT_AMOUNT_BELOW_MINIMUM');
+  assert.equal(validateSellerWithdrawal({
+    hasVerifiedKyc: true, amount: 250001, available: 300000, account, operator,
+  }).code, 'PAYMENT_AMOUNT_ABOVE_MAXIMUM');
+  assert.deepEqual(validateSellerWithdrawal({
+    hasVerifiedKyc: true, amount: 1500, available: 300000, account, operator,
+  }), { ok: true, amount: 1500 });
+
+  const screens = await readFile(new URL('../src/screens/SellerWithdrawalScreens.js', import.meta.url), 'utf8');
+  assert.match(screens, /showActionFeedback\(/);
+  assert.match(screens, /Montant inférieur au minimum/);
+  assert.match(screens, /Montant supérieur au maximum/);
 });
 
 test('withdrawal requests store and display the gross balance debit, fee, and net payout', async () => {

@@ -1,5 +1,16 @@
 import React, { useRef, useState } from 'react';
-import { Animated, Image, TextInput, View, Text, StyleSheet } from 'react-native';
+import {
+  Animated,
+  Image,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  ScrollView,
+  TextInput,
+  View,
+  Text,
+  StyleSheet,
+} from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import * as FileSystem from 'expo-file-system/legacy';
 import { Pressable } from '../TekoPressable';
@@ -39,7 +50,7 @@ const storeCategoryOptions = [
 ];
 
 export function SellerShop({ navigation, route }) {
-  const { sv, saveShop, updateShop, user, hasVerifiedKyc, showActionModal } = useCart();
+  const { sv, saveShop, updateShop, deleteShop, user, hasVerifiedKyc, showActionModal } = useCart();
   const shop = route?.params?.createNew ? null : sv.shop;
   const shopIsPublished = shop?.status === 'published';
   const shopIsPublic = shopIsPublished && shop.visibility !== 'private';
@@ -67,6 +78,11 @@ export function SellerShop({ navigation, route }) {
   const [cityQuery, setCityQuery] = useState('');
   const [customCity, setCustomCity] = useState('');
   const [error, setError] = useState('');
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsView, setSettingsView] = useState('main');
+  const [deleteConfirmationName, setDeleteConfirmationName] = useState('');
+  const [settingsError, setSettingsError] = useState('');
+  const [settingsBusy, setSettingsBusy] = useState(false);
   const [stepIndex, setStepIndex] = useState(0);
   const transition = useRef(new Animated.Value(1)).current;
   const [transitioning, setTransitioning] = useState(false);
@@ -123,18 +139,18 @@ export function SellerShop({ navigation, route }) {
     setDeliveryRates((current) => prepareShopDeliveryRates(deliveryAreas, current));
   };
 
-  const pickShopImage = async (aspect, label) => {
+  const pickShopLogo = async () => {
     setError('');
     try {
       const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (!permission.granted) {
-        setError(`Autorisez l’accès à vos photos pour ajouter ${label === 'logo' ? 'un logo' : 'une bannière'}.`);
+        setError('Autorisez l’accès à vos photos pour ajouter le logo de votre boutique.');
         return '';
       }
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
         allowsEditing: true,
-        aspect,
+        aspect: [1, 1],
         quality: 0.75,
       });
       if (result.canceled) return '';
@@ -159,11 +175,8 @@ export function SellerShop({ navigation, route }) {
           fileSize = fileInfo?.size;
         } catch {}
       }
-      const maxFileSize = label === 'bannière' ? 5 * 1024 * 1024 : 1024 * 1024;
-      if (Number.isFinite(fileSize) && fileSize > maxFileSize) {
-        setError(label === 'bannière'
-          ? 'Choisissez une bannière de 5 Mo maximum.'
-          : 'Choisissez un logo de 1 Mo maximum.');
+      if (Number.isFinite(fileSize) && fileSize > 1024 * 1024) {
+        setError('Choisissez un logo de 1 Mo maximum.');
         return '';
       }
       return asset.uri;
@@ -173,12 +186,8 @@ export function SellerShop({ navigation, route }) {
     }
   };
   const pickLogo = async () => {
-    const uri = await pickShopImage([1, 1], 'logo');
+    const uri = await pickShopLogo();
     if (uri) setLogoUri(uri);
-  };
-  const pickBanner = async () => {
-    const uri = await pickShopImage([16, 9], 'bannière');
-    if (uri) setBannerUri(uri);
   };
 
   const moveToStep = (nextStep) => {
@@ -248,9 +257,46 @@ export function SellerShop({ navigation, route }) {
       }, 300);
     }
   };
-  const toggleShopVisibility = () => {
-    if (!shopIsPublished) return;
-    void updateShop({ visibility: shopIsPublic ? 'private' : 'public' });
+  const openShopSettings = () => {
+    setSettingsView('main');
+    setDeleteConfirmationName('');
+    setSettingsError('');
+    setSettingsOpen(true);
+  };
+  const changeShopVisibility = async () => {
+    if (!shopIsPublished || settingsBusy) return;
+    setSettingsBusy(true);
+    setSettingsError('');
+    const updated = await updateShop({ visibility: shopIsPublic ? 'private' : 'public' });
+    setSettingsBusy(false);
+    if (!updated) setSettingsError('La visibilité de la boutique n’a pas pu être modifiée.');
+  };
+  const confirmShopDeletion = async () => {
+    if (!shop || settingsBusy) return;
+    const expectedName = String(shop.name || '').trim().normalize('NFC').toLocaleLowerCase('fr');
+    const enteredName = String(deleteConfirmationName || '').trim().normalize('NFC').toLocaleLowerCase('fr');
+    if (!enteredName || enteredName !== expectedName) {
+      setSettingsError('Le nom saisi ne correspond pas au nom de la boutique.');
+      return;
+    }
+    setSettingsBusy(true);
+    setSettingsError('');
+    const result = await deleteShop(shop.id, deleteConfirmationName.trim());
+    setSettingsBusy(false);
+    if (!result.ok) {
+      const message = result.code === 'SHOP_HAS_OPEN_ORDERS'
+        ? 'Terminez ou annulez les commandes en cours, réglez les paiements et les remboursements en attente, puis réessayez.'
+        : result.code === 'SHOP_NAME_CONFIRMATION_MISMATCH'
+          ? 'Le nom saisi ne correspond pas au nom de la boutique.'
+          : result.code === 'SHOP_DELETED'
+            ? 'Cette boutique a déjà été supprimée.'
+            : 'La boutique n’a pas pu être supprimée. Réessayez plus tard.';
+      setSettingsError(message);
+      return;
+    }
+    setSettingsOpen(false);
+    setDeleteConfirmationName('');
+    navigation.goBack();
   };
 
   const continueStep = () => {
@@ -386,72 +432,72 @@ export function SellerShop({ navigation, route }) {
 
     if (stepIndex === 3) {
       return (
-        <View style={s.stepBody}>
-          <Text style={s.sectionLead}>Choisissez la bannière de fond et le logo qui représenteront votre boutique.</Text>
-          <ShopBanner
-            shop={{ name }}
-            bannerUri={bannerUri}
-            logoUri={logoUri}
-            logoIcon={icon}
-            logoColor={logoColor}
-            height={126}
-            logoSize={54}
-            style={s.bannerPreview}
-          />
-          <View style={s.bannerUploadCard}>
+        <View style={[s.stepBody, s.identityStep]}>
+          <View style={s.identityIntro}>
+            <View style={[s.identityIntroIcon, { backgroundColor: `${selectedTheme.accentColor}20` }]}>
+              <Ionicons name="sparkles-outline" size={23} color={selectedTheme.primaryColor} />
+            </View>
+            <View style={s.identityIntroCopy}>
+              <Text style={s.identityEyebrow}>IDENTITÉ DE LA BOUTIQUE</Text>
+              <Text style={s.identityTitle}>Un logo qui vous ressemble</Text>
+              <Text style={s.identityDescription}>Ajoutez votre logo ou choisissez un symbole. Cette étape est facultative.</Text>
+            </View>
+          </View>
+
+          <View style={[s.identityPreviewCard, { backgroundColor: selectedTheme.backgroundColor }]}>
+            <Text style={s.identityPreviewEyebrow}>APERÇU</Text>
+            <View style={[s.identityPreviewTile, { backgroundColor: logoColor }]}>
+              {logoUri
+                ? <Image source={{ uri: logoUri }} style={s.identityPreviewImage} resizeMode="contain" />
+                : <Ionicons name={icon} size={39} color={colors.white} />}
+            </View>
+            <Text style={s.identityPreviewName} numberOfLines={1}>{name.trim() || 'Nom de votre boutique'}</Text>
+            <Text style={s.identityPreviewCaption}>Logo de la boutique</Text>
+          </View>
+
+          <View style={s.logoUploadCard}>
             <View style={s.logoUploadCopy}>
-              <Text style={s.logoUploadTitle}>{bannerUri ? 'Bannière ajoutée' : 'Bannière TEKO par défaut'}</Text>
+              <Text style={s.logoUploadTitle}>{logoUri ? 'Votre logo est prêt' : 'Ajouter une image'}</Text>
               <Text style={s.logoUploadSub}>
-                {bannerUri ? 'Elle sera affichée derrière le logo de la boutique.' : 'Cette image s’affichera si vous ne choisissez pas de bannière.'}
+                {logoUri ? 'Vous pourrez le remplacer à tout moment.' : 'Choisissez une image carrée qui reste lisible en petit format.'}
               </Text>
             </View>
-            <Pressable style={s.uploadButton} onPress={pickBanner} accessibilityRole="button">
-              <Ionicons name="image-outline" size={17} color={colors.white} />
-              <Text style={s.uploadButtonText}>{bannerUri ? 'Changer' : 'Ajouter'}</Text>
+            <Pressable
+              style={s.logoUploadButton}
+              onPress={pickLogo}
+              accessibilityRole="button"
+              accessibilityLabel={logoUri ? 'Remplacer le logo de la boutique' : 'Ajouter le logo de la boutique'}
+            >
+              <Ionicons name={logoUri ? 'refresh-outline' : 'cloud-upload-outline'} size={18} color={colors.white} />
+              <Text style={s.uploadButtonText}>{logoUri ? 'Remplacer' : 'Ajouter'}</Text>
             </Pressable>
           </View>
-          {!!bannerUri && (
-            <Pressable style={s.removeLogoButton} onPress={() => setBannerUri('')} accessibilityRole="button">
-              <Ionicons name="trash-outline" size={16} color="#A33B3B" />
-              <Text style={s.removeLogoText}>Retirer la bannière et utiliser l’image par défaut</Text>
-            </Pressable>
-          )}
-          <Text style={s.helperNote}>PNG, JPG ou WEBP · format paysage conseillé · 5 Mo maximum</Text>
-          <View style={s.logoUploadCard}>
-            <View style={[s.logoTile, { backgroundColor: logoColor }]}>
-              {logoUri
-                ? <Image source={{ uri: logoUri }} style={s.logoImage} resizeMode="contain" />
-                : <Ionicons name={icon} size={31} color={colors.black} />}
-            </View>
-            <View style={s.logoUploadCopy}>
-              <Text style={s.logoUploadTitle}>{logoUri ? 'Logo ajouté' : 'Votre identité visuelle'}</Text>
-              <Text style={s.logoUploadSub}>{logoUri ? 'Vous pouvez remplacer cette image.' : 'Le logo est facultatif. Vous pourrez le changer plus tard.'}</Text>
-              <Pressable style={s.uploadButton} onPress={pickLogo} accessibilityRole="button">
-                <Ionicons name="image-outline" size={18} color={colors.white} />
-                <Text style={s.uploadButtonText}>{logoUri ? 'Changer mon logo' : 'Ajouter mon logo'}</Text>
-              </Pressable>
-            </View>
-          </View>
-          <Text style={s.helperNote}>PNG, JPG ou WEBP · 1 Mo maximum · fond transparent conseillé</Text>
+          <Text style={s.helperNote}>PNG, JPG ou WEBP · carré conseillé · 1 Mo maximum · fond transparent recommandé</Text>
           {!!logoUri && (
             <Pressable style={s.removeLogoButton} onPress={() => setLogoUri('')} accessibilityRole="button">
               <Ionicons name="trash-outline" size={16} color="#A33B3B" />
-              <Text style={s.removeLogoText}>Retirer le logo</Text>
+              <Text style={s.removeLogoText}>Retirer l’image et choisir un symbole</Text>
             </Pressable>
           )}
           <View style={s.iconPicker}>
-            <Text style={s.fieldLabel}>Ou choisissez un symbole</Text>
+            <View style={s.iconPickerHeading}>
+              <View>
+                <Text style={s.iconPickerTitle}>Ou choisissez un symbole</Text>
+                <Text style={s.iconPickerSub}>Touchez un symbole pour l’utiliser comme logo.</Text>
+              </View>
+              {!logoUri && <Ionicons name="checkmark-circle" size={19} color={selectedTheme.primaryColor} />}
+            </View>
             <View style={s.iconRow}>
               {logoIcons.map(([value, label]) => (
                 <Pressable
                   key={value}
-                  style={[s.iconOption, icon === value && s.iconOptionSelected]}
+                  style={[s.iconOption, !logoUri && icon === value && s.iconOptionSelected]}
                   onPress={() => { setIcon(value); setLogoUri(''); }}
                   accessibilityRole="radio"
                   accessibilityLabel={label}
-                  accessibilityState={{ selected: icon === value }}
+                  accessibilityState={{ selected: !logoUri && icon === value }}
                 >
-                  <Ionicons name={value} size={20} color={icon === value ? selectedTheme.primaryColor : colors.muted} />
+                  <Ionicons name={value} size={20} color={!logoUri && icon === value ? selectedTheme.primaryColor : colors.muted} />
                 </Pressable>
               ))}
             </View>
@@ -644,22 +690,13 @@ export function SellerShop({ navigation, route }) {
               </Text>
               <Text style={s.visibilityText}>
                 {!shopIsPublished
-                  ? 'La boutique restera privée jusqu’à son approbation par TEKO.'
+                  ? 'Votre boutique restera privée jusqu’à l’approbation de votre vérification d’identité (KYC).'
                   : shopIsPublic
                     ? 'Vos produits publics sont visibles par les clients.'
                     : 'Votre boutique et ses produits sont masqués aux clients.'}
               </Text>
             </View>
           </View>
-          {shopIsPublished && (
-            <Btn
-              light
-              tone="blue"
-              t={shopIsPublic ? 'Passer la boutique en privé' : 'Rendre la boutique publique'}
-              icon={shopIsPublic ? 'eye-off-outline' : 'eye-outline'}
-              onPress={toggleShopVisibility}
-            />
-          )}
         </View>
       )}
       <View style={s.wizardMeta}>
@@ -683,11 +720,166 @@ export function SellerShop({ navigation, route }) {
         {renderStep()}
       </Animated.View>
       {shop && (
-        <>
-          <Btn light tone="blue" t="Configurer les localisations et les réseaux" icon="location-outline" onPress={() => navigation.navigate('SellerShopDetails')} />
-          <Btn light tone="blue" t="Demander la certification" icon="ribbon-outline" onPress={() => navigation.navigate('Certification')} />
-        </>
+        <Btn
+          light
+          tone="blue"
+          t="Paramètres de la boutique"
+          icon="settings-outline"
+          onPress={openShopSettings}
+        />
       )}
+      <Modal
+        visible={settingsOpen}
+        transparent
+        animationType="slide"
+        onRequestClose={() => {
+          if (settingsBusy) return;
+          setSettingsOpen(false);
+          setSettingsView('main');
+        }}
+      >
+        <KeyboardAvoidingView
+          style={s.settingsOverlay}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        >
+          <Pressable
+            style={StyleSheet.absoluteFillObject}
+            onPress={() => {
+              if (settingsBusy) return;
+              setSettingsOpen(false);
+              setSettingsView('main');
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Fermer les paramètres de la boutique"
+          />
+          <View style={s.settingsModal}>
+            <View style={s.settingsHeader}>
+              <Text style={s.settingsTitle}>
+                {settingsView === 'main' ? 'Paramètres de la boutique' : 'Confirmer la suppression'}
+              </Text>
+              <Pressable
+                onPress={() => {
+                  if (settingsBusy) return;
+                  if (settingsView === 'delete') {
+                    setSettingsView('main');
+                    setSettingsError('');
+                    return;
+                  }
+                  setSettingsOpen(false);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={settingsView === 'main' ? 'Fermer' : 'Retour aux paramètres'}
+                hitSlop={10}
+              >
+                <Ionicons name={settingsView === 'main' ? 'close' : 'arrow-back'} size={22} color={colors.forest} />
+              </Pressable>
+            </View>
+            {settingsView === 'main' ? (
+              <ScrollView
+                style={s.settingsScroll}
+                contentContainerStyle={s.settingsBody}
+                keyboardShouldPersistTaps="handled"
+              >
+                <Text style={s.settingsShopName}>{shop?.name}</Text>
+                <Text style={s.settingsDescription}>
+                  {shopIsPublished
+                    ? `Votre boutique est ${shopIsPublic ? 'publique' : 'privée'} auprès des clients.`
+                    : 'Votre boutique reste privée en attendant les validations nécessaires.'}
+                </Text>
+                <Btn
+                  light
+                  tone="blue"
+                  t={shopIsPublic ? 'Passer la boutique en privé' : 'Rendre la boutique publique'}
+                  icon={shopIsPublic ? 'eye-off-outline' : 'eye-outline'}
+                  disabled={!shopIsPublished || settingsBusy || (!shopIsPublic && !hasVerifiedKyc)}
+                  onPress={changeShopVisibility}
+                />
+                {!shopIsPublished && (
+                  <Text style={s.settingsHint}>
+                    La mise en public sera disponible après l’approbation de la boutique et de votre vérification KYC.
+                  </Text>
+                )}
+                {shopIsPublished && !hasVerifiedKyc && !shopIsPublic && (
+                  <Text style={s.settingsHint}>
+                    Votre vérification KYC doit être approuvée avant de rendre la boutique publique.
+                  </Text>
+                )}
+                <Btn
+                  light
+                  tone="blue"
+                  t="Localisations et réseaux"
+                  icon="location-outline"
+                  disabled={settingsBusy}
+                  onPress={() => {
+                    setSettingsOpen(false);
+                    navigation.navigate('SellerShopDetails');
+                  }}
+                />
+                <View style={s.settingsDivider} />
+                <Text style={s.deleteHeading}>Supprimer la boutique</Text>
+                <Text style={s.settingsDescription}>
+                  La boutique sera retirée de votre espace. Les commandes et l’historique financier seront conservés.
+                </Text>
+                <Btn
+                  tone="red"
+                  t="Supprimer la boutique"
+                  icon="trash-outline"
+                  disabled={settingsBusy}
+                  onPress={() => {
+                    setSettingsView('delete');
+                    setDeleteConfirmationName('');
+                    setSettingsError('');
+                  }}
+                />
+                {settingsError ? <Text style={s.settingsError}>{settingsError}</Text> : null}
+              </ScrollView>
+            ) : (
+              <ScrollView
+                style={s.settingsScroll}
+                contentContainerStyle={s.settingsBody}
+                keyboardShouldPersistTaps="handled"
+              >
+                <Text style={s.settingsDescription}>
+                  Saisissez le nom exact de « {shop?.name} » pour confirmer. La suppression sera refusée s’il reste une commande en cours, un paiement impayé ou un remboursement en attente.
+                </Text>
+                <TextInput
+                  value={deleteConfirmationName}
+                  onChangeText={(value) => {
+                    setDeleteConfirmationName(value);
+                    setSettingsError('');
+                  }}
+                  placeholder={shop?.name || 'Nom de la boutique'}
+                  placeholderTextColor={colors.muted}
+                  autoCapitalize="words"
+                  autoCorrect={false}
+                  editable={!settingsBusy}
+                  style={s.deleteNameInput}
+                  accessibilityLabel="Saisir le nom de la boutique pour confirmer"
+                />
+                {settingsError ? <Text style={s.settingsError}>{settingsError}</Text> : null}
+                <Btn
+                  light
+                  tone="blue"
+                  t="Annuler"
+                  icon="close-outline"
+                  disabled={settingsBusy}
+                  onPress={() => {
+                    setSettingsView('main');
+                    setSettingsError('');
+                  }}
+                />
+                <Btn
+                  tone="red"
+                  t={settingsBusy ? 'Suppression…' : 'Confirmer la suppression'}
+                  icon={settingsBusy ? 'hourglass-outline' : 'trash-outline'}
+                  disabled={settingsBusy || deleteConfirmationName.trim().normalize('NFC').toLocaleLowerCase('fr') !== String(shop?.name || '').trim().normalize('NFC').toLocaleLowerCase('fr')}
+                  onPress={confirmShopDeletion}
+                />
+              </ScrollView>
+            )}
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
     </SellerPage>
   );
 }
@@ -698,6 +890,19 @@ const s = StyleSheet.create({
   visibilityCopy: { flex: 1, gap: 4 },
   visibilityTitle: { color: colors.forest, fontSize: 13, fontWeight: '900' },
   visibilityText: { color: colors.muted, fontSize: 11, lineHeight: 16 },
+  settingsOverlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(12, 24, 18, 0.48)' },
+  settingsModal: { backgroundColor: colors.white, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 20, paddingTop: 20, paddingBottom: 28, gap: 16, maxHeight: '85%' },
+  settingsHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  settingsTitle: { color: colors.forest, fontSize: 18, fontWeight: '900', flex: 1 },
+  settingsBody: { gap: 12 },
+  settingsScroll: { flexShrink: 1 },
+  settingsShopName: { color: colors.forest, fontSize: 15, fontWeight: '800' },
+  settingsDescription: { color: colors.muted, fontSize: 13, lineHeight: 19 },
+  settingsHint: { color: colors.muted, fontSize: 12, lineHeight: 17 },
+  settingsDivider: { height: 1, backgroundColor: '#E7ECE8', marginVertical: 2 },
+  deleteHeading: { color: '#A52F37', fontSize: 14, fontWeight: '900' },
+  deleteNameInput: { borderWidth: 1, borderColor: '#D8E0DA', borderRadius: 13, paddingHorizontal: 14, paddingVertical: 13, color: colors.forest, fontSize: 15 },
+  settingsError: { color: '#A52F37', fontSize: 12, lineHeight: 17, fontWeight: '700' },
   wizardMeta: { gap: 10 },
   metaRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   eyebrow: { color: colors.muted, fontSize: 9, fontWeight: '900', letterSpacing: 0.9 },
@@ -705,7 +910,6 @@ const s = StyleSheet.create({
   progressRow: { flexDirection: 'row', gap: 4 },
   progressSegment: { flex: 1, height: 5, borderRadius: 4, backgroundColor: '#E9EAF0' },
   progressActive: { backgroundColor: '#276EF1' },
-  logoImage: { width: '100%', height: '100%' },
   stepBody: { gap: 13 },
   sectionLead: { color: colors.muted, fontSize: 12, lineHeight: 18 },
   descriptionInput: { marginTop: 1 },
@@ -729,23 +933,35 @@ const s = StyleSheet.create({
   themeNameRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 4, marginTop: 8 },
   themeName: { flex: 1, color: colors.black, fontSize: 12, fontWeight: '900' },
   themeDescription: { color: colors.muted, fontSize: 10, lineHeight: 14, marginTop: 3 },
-  bannerPreview: { borderRadius: 15 },
-  bannerUploadCard: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 16, backgroundColor: '#FAFAFB', borderWidth: 1, borderColor: '#ECECF0' },
-  logoUploadCard: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 14, borderRadius: 20, backgroundColor: '#FAFAFB', borderWidth: 1, borderColor: '#ECECF0' },
-  logoTile: { width: 78, height: 78, borderRadius: 19, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  identityStep: { gap: 15 },
+  identityIntro: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingHorizontal: 2 },
+  identityIntroIcon: { width: 44, height: 44, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  identityIntroCopy: { flex: 1, gap: 4 },
+  identityEyebrow: { color: colors.muted, fontSize: 9, fontWeight: '900', letterSpacing: 0.9 },
+  identityTitle: { color: colors.forest, fontSize: 18, lineHeight: 23, fontWeight: '900' },
+  identityDescription: { color: colors.muted, fontSize: 12, lineHeight: 17 },
+  identityPreviewCard: { minHeight: 180, alignItems: 'center', justifyContent: 'center', gap: 8, padding: 17, borderRadius: 22, borderWidth: 1, borderColor: '#E5EAE6' },
+  identityPreviewEyebrow: { alignSelf: 'flex-start', color: colors.muted, fontSize: 8, fontWeight: '900', letterSpacing: 1 },
+  identityPreviewTile: { width: 82, height: 82, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderRadius: 25, borderWidth: 3, borderColor: colors.white },
+  identityPreviewImage: { width: '100%', height: '100%', padding: 8 },
+  identityPreviewName: { maxWidth: '92%', marginTop: 2, color: colors.forest, fontSize: 15, fontWeight: '900' },
+  identityPreviewCaption: { color: colors.muted, fontSize: 10 },
+  logoUploadCard: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 19, backgroundColor: colors.white, borderWidth: 1, borderColor: '#E6ECE7' },
   logoUploadCopy: { flex: 1, gap: 5 },
   logoUploadTitle: { color: colors.black, fontSize: 14, fontWeight: '900' },
-  logoUploadSub: { color: colors.muted, fontSize: 10, lineHeight: 15 },
-  uploadButton: { minHeight: 38, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, alignSelf: 'flex-start', paddingHorizontal: 12, borderRadius: 12, backgroundColor: '#276EF1' },
+  logoUploadSub: { color: colors.muted, fontSize: 11, lineHeight: 16 },
+  logoUploadButton: { minHeight: 42, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 12, borderRadius: 13, backgroundColor: colors.forest },
   uploadButtonText: { color: colors.white, fontSize: 11, fontWeight: '800' },
   helperNote: { color: colors.muted, fontSize: 10, lineHeight: 15 },
   removeLogoButton: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', paddingVertical: 5 },
   removeLogoText: { color: '#A33B3B', fontSize: 11, fontWeight: '700' },
-  iconPicker: { gap: 9, padding: 12, borderRadius: 16, backgroundColor: '#F8F8FA' },
-  fieldLabel: { color: colors.forest, fontSize: 12, fontWeight: '800' },
-  iconRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  iconOption: { width: 39, height: 39, alignItems: 'center', justifyContent: 'center', borderRadius: 12, borderWidth: 1, borderColor: '#E5E6EA', backgroundColor: colors.white },
-  iconOptionSelected: { borderColor: '#276EF1', backgroundColor: '#EEF4FF' },
+  iconPicker: { gap: 11, padding: 14, borderRadius: 18, backgroundColor: '#F7F9F7', borderWidth: 1, borderColor: '#E8EDE9' },
+  iconPickerHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  iconPickerTitle: { color: colors.forest, fontSize: 13, fontWeight: '900' },
+  iconPickerSub: { color: colors.muted, fontSize: 10, lineHeight: 15, marginTop: 3 },
+  iconRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 9 },
+  iconOption: { width: 43, height: 43, alignItems: 'center', justifyContent: 'center', borderRadius: 14, borderWidth: 1, borderColor: '#E0E6E1', backgroundColor: colors.white },
+  iconOptionSelected: { borderColor: colors.forest, backgroundColor: '#E8F2EA' },
   searchBox: { minHeight: 46, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, borderRadius: 14, borderWidth: 1, borderColor: '#E3E4E8', backgroundColor: colors.white },
   searchInput: { flex: 1, paddingVertical: 9, color: colors.black, fontSize: 12 },
   cityGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8 },

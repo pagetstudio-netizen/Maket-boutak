@@ -175,7 +175,7 @@ export default function SellerStorageScreen({ navigation }) {
       {!!message && <Text style={s.success} accessibilityLiveRegion="polite">{message}</Text>}
       <Btn light tone="blue" t={loading ? 'Actualisation…' : 'Actualiser le relevé'} icon="refresh-outline" onPress={refresh} style={{ opacity: loading ? 0.6 : 1 }} />
       <SellerNotice title="Images des produits protégées">
-        Le nettoyage ne touche pas aux photos actuellement utilisées par les produits. Les fichiers du téléphone ne sont pas envoyés vers un serveur.
+        Le nettoyage ne touche pas aux photos actuellement utilisées par les produits. Les fichiers présents uniquement sur votre téléphone ne sont pas transmis.
       </SellerNotice>
     </SellerPage>
   );

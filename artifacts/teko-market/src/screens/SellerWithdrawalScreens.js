@@ -72,7 +72,7 @@ function WithdrawalKycNotice({ navigation }) {
 }
 
 export function SellerWithdrawal({ navigation, route }) {
-  const { orders, sv, hasVerifiedKyc, addWithdrawal, paymentConfig, refreshPaymentConfig } = useCart();
+  const { orders, sv, hasVerifiedKyc, addWithdrawal, showActionFeedback, paymentConfig, refreshPaymentConfig } = useCart();
   const operators = getWithdrawalOperators(paymentConfig);
   const maintenanceLabels = getWithdrawalMaintenanceLabels(paymentConfig);
   const withdrawalFeePercent = Number(paymentConfig?.sellerWithdrawalFeePercent) || 0;
@@ -114,6 +114,14 @@ export function SellerWithdrawal({ navigation, route }) {
       setError('');
     } else {
       setError(result.error || 'La demande n’a pas pu être enregistrée.');
+      if (result.code === 'PAYMENT_AMOUNT_BELOW_MINIMUM' || result.code === 'PAYMENT_AMOUNT_ABOVE_MAXIMUM') {
+        showActionFeedback(
+          result.code === 'PAYMENT_AMOUNT_BELOW_MINIMUM' ? 'Montant inférieur au minimum' : 'Montant supérieur au maximum',
+          result.error,
+          'alert-circle-outline',
+          'error',
+        );
+      }
     }
   };
 
@@ -233,7 +241,7 @@ export function SellerWithdrawal({ navigation, route }) {
         <Text style={s.submitButtonText}>Demander le retrait</Text>
         <Ionicons name="arrow-forward" size={18} color={colors.white} />
       </Pressable>
-      <Text style={s.manualNote}>Les demandes sont enregistrées sur le serveur et traitées manuellement. Aucun transfert automatique n’est connecté.</Text>
+      <Text style={s.manualNote}>TEKO prend les demandes en compte et les traite manuellement. Aucun transfert automatique n’est connecté.</Text>
 
       <SellerSectionTitle>Demandes récentes</SellerSectionTitle>
       {withdrawals.slice(0, 4).map((withdrawal) => {

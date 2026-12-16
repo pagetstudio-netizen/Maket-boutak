@@ -6,11 +6,13 @@ const support = readFileSync(new URL('../src/screens/SupportScreen.js', import.m
 
 test('help center shows referral rules, code setup, wallet conversion, and withdrawal limits', () => {
   assert.match(support, /\['Parrainage', 'Comment fonctionne le parrainage TEKO \?'/);
-  assert.match(support, /75 Teko coins/);
+  assert.match(support, /\{\{rewardCoins\}\} Teko coins/);
   assert.match(support, /paiement est vérifié et qu’il confirme avoir reçu sa commande/);
   assert.match(support, /code de parrainage est ajouté automatiquement/);
   assert.match(support, /Ouvrez directement le Wallet TEKO/);
-  assert.match(support, /75 Teko coins en 105 FCFA/);
+  assert.match(support, /\{\{conversionCoins\}\} Teko coins en \{\{conversionXof\}\} FCFA/);
+  assert.ok(support.includes('.replace(/\\{\\{rewardCoins\\}\\}/g'));
+  assert.ok(support.includes('.replace(/\\{\\{conversionXof\\}\\}/g'));
   assert.match(support, /aucun transfert automatique d’argent n’est connecté/);
   assert.match(support, /Où consulter mes gains et mes invitations/);
 });

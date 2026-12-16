@@ -78,6 +78,20 @@ test('referral attribution is accepted at signup and reward waits for receipt co
   assert.match(referralModuleSource, /REFERRAL_REWARD_COINS = 75/);
 });
 
+test('referral rewards and conversion copy use the centrally managed API configuration', () => {
+  assert.match(cartSource, /tekoApi\('\/v1\/referrals\/config'\)/);
+  assert.match(cartSource, /setInterval\(\(\) => \{[\s\S]*?refreshReferralProgramConfig\(\)/);
+  assert.match(apiSource, /referralProgram\.rewardCoins/);
+  assert.match(apiSource, /coinsDelta: -referralProgram\.conversionCoins/);
+  assert.match(walletSource, /referralProgramConfig\.rewardCoins/);
+  assert.match(walletSource, /referralProgramConfig\.conversionCoins/);
+  assert.match(walletSource, /referralProgramConfig\.conversionXof/);
+  assert.match(profileSource, /referralProgramConfig\.rewardCoins/);
+  const supportSource = readFileSync(new URL('../src/screens/SupportScreen.js', import.meta.url), 'utf8');
+  assert.match(supportSource, /referralProgramConfig\.conversionCoins/);
+  assert.match(supportSource, /referralProgramConfig\.conversionXof/);
+});
+
 test('invite shortcuts open the wallet directly without an intermediate invite page', () => {
   assert.match(appSource, /name="ReferralWallet" component=\{ReferralWalletScreen\}/);
   assert.doesNotMatch(appSource, /name="Invite"/);

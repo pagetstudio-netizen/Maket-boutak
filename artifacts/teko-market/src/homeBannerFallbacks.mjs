@@ -31,7 +31,14 @@ export const OFFICIAL_HOME_BANNER_FALLBACKS = Object.freeze([
   },
 ]);
 
-export function chooseHomeBannersAfterRefresh(result, currentBanners) {
-  if (Array.isArray(result?.items)) return result.items;
-  return currentBanners?.length ? currentBanners : OFFICIAL_HOME_BANNER_FALLBACKS;
+export function chooseHomeBannersAfterRefresh(
+  result,
+  currentBanners,
+  bundledFallbacks = OFFICIAL_HOME_BANNER_FALLBACKS,
+) {
+  if (Array.isArray(result?.items)) {
+    if (result.items.length === 0 && result.hasConfiguredBanners !== true) return bundledFallbacks;
+    return result.items;
+  }
+  return currentBanners?.length ? currentBanners : bundledFallbacks;
 }

@@ -28,5 +28,5 @@ test('reports are associated with the order and admin delivery is not falsely cl
   assert.match(api, /INSERT INTO teko_order_reports/);
   assert.match(api, /teko_order_reports/);
   assert.match(api, /'pending'/);
-  assert.match(ordersScreen, /enregistré sur le serveur et attend son examen par TEKO/);
+  assert.match(ordersScreen, /Votre signalement est transmis à TEKO et attend son examen/);
 });

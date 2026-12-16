@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Location from 'expo-location';
 import { colors } from '../theme';
 import { useCart } from '../cart';
+import { reportClientActionError } from '../tekoApi';
 import { Btn, confirmAction, SelectField } from '../ui';
 import { SellerField, SellerNotice, SellerPage, SellerSectionTitle } from './SellerShared';
 import { formatReverseGeocodeAddress, getReadableAddressLabel } from '../locationDisplay.mjs';
@@ -253,7 +254,7 @@ export function SellerShopDetailsScreen({ navigation }) {
     setShareUrlLoading(true);
     getShopShareUrl(shop.id)
       .then((url) => { if (active) setShopShareUrl(url); })
-      .catch((shareError) => { if (active) setError(shareError.message || 'Le partage n’est pas encore activé.'); })
+      .catch(() => { if (active) setError('Le partage n’est pas encore activé.'); })
       .finally(() => { if (active) setShareUrlLoading(false); });
     return () => { active = false; };
   }, [shop?.id]);
@@ -262,11 +263,11 @@ export function SellerShopDetailsScreen({ navigation }) {
     if (!shop) return;
     const saved = await updateShop({ social: Object.fromEntries(Object.entries(social).map(([key, value]) => [key, value.trim()])) });
     if (!saved) {
-      setError('Le serveur n’a pas pu enregistrer les liens.');
+      setError('Impossible d’enregistrer les liens. Réessayez.');
       setMessage('');
       return;
     }
-    setMessage('Liens enregistrés sur le serveur.');
+    setMessage('Liens enregistrés.');
     setError('');
   };
 
@@ -293,7 +294,8 @@ export function SellerShopDetailsScreen({ navigation }) {
       const result = await Share.share({ title: shop.name, message: url });
       if (result.action === Share.sharedAction) showActionFeedback('Boutique partagée', `Le lien de ${shop.name} a été partagé.`, 'share-social-outline');
     } catch (shareError) {
-      showActionFeedback('Partage indisponible', shareError.message || 'Le lien n’a pas pu être copié ou partagé. Réessayez.', 'alert-circle-outline', 'error');
+      reportClientActionError('share', shareError);
+      showActionFeedback('Partage indisponible', 'Le lien n’a pas pu être copié ou partagé. Réessayez.', 'alert-circle-outline', 'error');
     } finally {
       shareInProgress.current = false;
       setSharing(false);

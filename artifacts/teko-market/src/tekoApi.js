@@ -3,7 +3,7 @@ import { Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import { File } from 'expo-file-system';
 import { fetch as expoFetch } from 'expo/fetch';
-import { getDeviceRequestHeaders } from './deviceSecurity.mjs';
+import { getDeviceRegistrationPayload, getDeviceRequestHeaders } from './deviceSecurity.mjs';
 
 const TOKEN_KEY = 'teko_api_session';
 const API_BASE_URL = String(Constants.expoConfig?.extra?.apiBaseUrl || '').replace(/\/$/, '');
@@ -49,6 +49,46 @@ export async function clearApiSessionToken() {
   await setApiSessionToken(null);
 }
 
+async function reportClientApiError(path, method, error) {
+  const safePath = String(path || '').split(/[?#]/, 1)[0];
+  if (!API_BASE_URL || safePath === '/v1/client-errors') return;
+  if (Number(error?.status) >= 500 || error?.code === 'INVALID_CREDENTIALS') return;
+
+  const device = await getDeviceRegistrationPayload().catch(() => null);
+  const deviceHeaders = await getDeviceRequestHeaders().catch(() => ({}));
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 3_500);
+  try {
+    await fetch(`${API_BASE_URL}/v1/client-errors`, {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...deviceHeaders },
+      body: JSON.stringify({
+        failedPath: safePath,
+        failedMethod: String(method || 'GET').toUpperCase(),
+        status: Number(error?.status) || 0,
+        errorCode: String(error?.code || 'NETWORK_ERROR'),
+        errorName: String(error?.name || 'Error'),
+        technicalMessage: String(error?.message || 'Request failed.'),
+        clientStack: String(error?.stack || ''),
+        platform: Platform.OS,
+        appVersion: device?.appVersion || Constants.expoConfig?.version || null,
+        appBuild: device?.appBuild || null,
+      }),
+      signal: controller.signal,
+    });
+  } catch {
+    // Error reporting is best-effort; never replace the original action result.
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+export function reportClientActionError(action, error) {
+  if (error instanceof TekoApiError) return;
+  const safeAction = new Set(['share', 'export', 'native-action']).has(String(action)) ? String(action) : 'native-action';
+  void reportClientApiError(`/v1/mobile/${safeAction}`, 'POST', error);
+}
+
 export async function tekoApi(path, options = {}) {
   if (!API_BASE_URL) throw new TekoApiError('API base URL is not configured.', 'API_NOT_CONFIGURED', 503);
   const { auth, timeoutMs = 12_000, ...fetchOptions } = options;
@@ -68,14 +108,21 @@ export async function tekoApi(path, options = {}) {
       body: fetchOptions.body === undefined || typeof fetchOptions.body === 'string' ? fetchOptions.body : JSON.stringify(fetchOptions.body),
     });
   } catch (error) {
-    if (error.name === 'AbortError') throw new TekoApiError('The API request timed out.', 'API_TIMEOUT', 408);
+    if (error.name === 'AbortError') {
+      const timeoutError = new TekoApiError('The API request timed out.', 'API_TIMEOUT', 408);
+      void reportClientApiError(path, fetchOptions.method, timeoutError);
+      throw timeoutError;
+    }
+    void reportClientApiError(path, fetchOptions.method, error);
     throw error;
   } finally {
     clearTimeout(timeout);
   }
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new TekoApiError(data.message || data.error || 'The API request failed.', data.error, response.status);
+    const apiError = new TekoApiError(data.message || data.error || 'The API request failed.', data.error, response.status);
+    void reportClientApiError(path, fetchOptions.method, apiError);
+    throw apiError;
   }
   return data;
 }
@@ -104,14 +151,21 @@ export async function tekoApiUpload(path, fileUri, { mimeType, timeoutMs = 90_00
       signal: controller.signal,
     });
   } catch (error) {
-    if (error.name === 'AbortError') throw new TekoApiError('The image upload timed out.', 'API_TIMEOUT', 408);
+    if (error.name === 'AbortError') {
+      const timeoutError = new TekoApiError('The image upload timed out.', 'API_TIMEOUT', 408);
+      void reportClientApiError(path, 'POST', timeoutError);
+      throw timeoutError;
+    }
+    void reportClientApiError(path, 'POST', error);
     throw error;
   } finally {
     clearTimeout(timeout);
   }
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new TekoApiError(data.message || data.error || 'The image could not be uploaded.', data.error, response.status);
+    const apiError = new TekoApiError(data.message || data.error || 'The image could not be uploaded.', data.error, response.status);
+    void reportClientApiError(path, 'POST', apiError);
+    throw apiError;
   }
   return data;
 }

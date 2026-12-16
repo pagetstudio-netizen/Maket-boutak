@@ -1,7 +1,5 @@
 export const SELLER_WITHDRAWAL_OPERATORS = ['mixx', 'moov'];
 export const SELLER_WITHDRAWAL_FEE_RATE = 0.04;
-export const SELLER_WITHDRAWAL_MIN_AMOUNT = 500;
-export const SELLER_WITHDRAWAL_MAX_AMOUNT = 1000000;
 
 export function calculateSellerWithdrawalAmounts(amount, feeRate = SELLER_WITHDRAWAL_FEE_RATE) {
   const grossAmount = Number(amount);
@@ -65,13 +63,21 @@ export function validateSellerWithdrawal({ hasVerifiedKyc, amount, available, ac
   if (!Number.isInteger(value) || value <= 0) {
     return { ok: false, error: 'Saisissez un montant entier supérieur à 0 FCFA.' };
   }
-  const minimum = operator ? operator.minWithdrawalXof : SELLER_WITHDRAWAL_MIN_AMOUNT;
-  const maximum = operator ? operator.maxWithdrawalXof : SELLER_WITHDRAWAL_MAX_AMOUNT;
+  const minimum = operator.minWithdrawalXof;
+  const maximum = operator.maxWithdrawalXof;
   if (minimum != null && Number.isFinite(Number(minimum)) && value < Number(minimum)) {
-    return { ok: false, error: `Le montant minimum est de ${minimum.toLocaleString('fr-FR')} FCFA.` };
+    return {
+      ok: false,
+      code: 'PAYMENT_AMOUNT_BELOW_MINIMUM',
+      error: `Le montant minimum de retrait est de ${Number(minimum).toLocaleString('fr-FR')} FCFA.`,
+    };
   }
   if (maximum != null && Number.isFinite(Number(maximum)) && value > Number(maximum)) {
-    return { ok: false, error: `Le montant maximum est de ${maximum.toLocaleString('fr-FR')} FCFA.` };
+    return {
+      ok: false,
+      code: 'PAYMENT_AMOUNT_ABOVE_MAXIMUM',
+      error: `Le montant maximum de retrait est de ${Number(maximum).toLocaleString('fr-FR')} FCFA.`,
+    };
   }
   if (value > (Number(available) || 0)) {
     return { ok: false, error: 'Le montant dépasse votre solde disponible.' };

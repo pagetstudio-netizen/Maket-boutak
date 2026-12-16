@@ -24,6 +24,7 @@ import Svg, {
 import { colors } from '../theme';
 import { fcfa } from '../demo';
 import { useCart } from '../cart';
+import { reportClientActionError } from '../tekoApi';
 import { getShopProducts } from '../sellerShops.mjs';
 import { getSellerOrders } from './SellerFinanceScreens';
 import { getSellerAnalytics, getSellerAnalyticsRange, parseAnalyticsDate } from '../sellerAnalytics.mjs';
@@ -336,7 +337,8 @@ export default function SellerAnalyticsScreen({ navigation }) {
       }
       showActionFeedback('Export prêt', `${stats.filteredOrders.length} commande(s) ont été exportées.`, 'download-outline');
     } catch (error) {
-      showActionFeedback('Export impossible', error?.message || 'Les données n’ont pas pu être exportées.', 'alert-circle-outline', 'error');
+      reportClientActionError('export', error);
+      showActionFeedback('Export impossible', 'Les données n’ont pas pu être exportées.', 'alert-circle-outline', 'error');
     } finally {
       setExporting(false);
     }

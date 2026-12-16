@@ -40,7 +40,7 @@ export default function HomeBanners({ navigation, clientTabs = false, fallbackIm
       try {
         const result = await tekoApi('/v1/home-banners', { auth: false });
         if (!active || !Array.isArray(result.items)) return;
-        setBanners((current) => chooseHomeBannersAfterRefresh(result, current));
+        setBanners((current) => chooseHomeBannersAfterRefresh(result, current, bundledOfficialBanners));
         setFailedImages({});
         setPage((current) => Math.min(current, Math.max(0, result.items.length - 1)));
       } catch {

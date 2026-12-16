@@ -383,7 +383,7 @@ export function OrdersScreen({ navigation }) {
               textAlignVertical="top"
               accessibilityLabel="Précisions sur le problème"
             />
-            <Text style={s.reportPrivacyNote}>Le signalement est enregistré sur le serveur et attend son examen par TEKO.</Text>
+            <Text style={s.reportPrivacyNote}>Votre signalement est transmis à TEKO et attend son examen.</Text>
             {!!reportError && <Text style={s.reportError}>{reportError}</Text>}
             <Pressable
               style={[s.sendReportButton, !reportIssues.length && s.sendReportDisabled]}

@@ -140,7 +140,7 @@ export default function AppUpdateGate({ children }) {
       {phase === 'checking' ? <>
         <ActivityIndicator size="large" color={colors.black} />
         <Text style={styles.title}>Vérification de TEKO</Text>
-        <Text style={styles.copy}>Nous vérifions la politique de version auprès du serveur.</Text>
+        <Text style={styles.copy}>Nous vérifions les mises à jour disponibles pour TEKO.</Text>
       </> : phase === 'required' ? <>
         <View style={styles.requiredIcon}><Ionicons name="cloud-download-outline" size={28} color={colors.black} /></View>
         <Text style={styles.title}>Mise à jour nécessaire</Text>
