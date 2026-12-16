@@ -105,7 +105,7 @@ const Wrap = ({ title, sub, children, eyebrow, subtitleStyle, contentStyle, back
           resizeMode="contain"
           accessibilityLabel="Logo TEKO"
         />
-        <Text style={[h.tagline, compact && h.taglineCompact]}>La marketplace du Togo</Text>
+        <Text style={[h.tagline, compact && h.taglineCompact]}>Buy Easy, Sell Freely</Text>
       </View>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView
@@ -284,7 +284,7 @@ export function LoginScreen({ navigation, route }) {
         accessibilityLabel="Logo TEKO"
       />
       <Text style={[s.loginTagline, { top: height * 0.186, fontSize: 18 * scale, lineHeight: 22 * scale }]}>
-        La marketplace du Togo
+        Buy Easy, Sell Freely
       </Text>
 
       <Text style={[s.loginTitle, { top: height * 0.257, left: width * 0.047, fontSize: 46 * scale, lineHeight: 54 * scale }]}>

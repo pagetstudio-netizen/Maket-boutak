@@ -10,7 +10,8 @@ const googleGIcon = new URL('../assets/google-g-icon.png', import.meta.url);
 test('login restores the black-and-white screen and top return button', () => {
   assert.match(auth, /<Text style=\{\[s\.loginTitle,[\s\S]*?\]\}>\s*Connexion\s*<\/Text>/);
   assert.match(auth, /require\('\.\.\/\.\.\/assets\/teko-auth-logo\.png'\)/);
-  assert.match(auth, /La marketplace du Togo/);
+  assert.equal((auth.match(/Buy Easy, Sell Freely/g) || []).length, 2);
+  assert.doesNotMatch(auth, /La marketplace du Togo/);
   assert.match(auth, /<BackButton[\s\S]*?inset=\{false\}/);
   assert.match(auth, /goBackOrNavigate\(navigation, 'Client'\)/);
   assert.match(auth, /placeholder="Adresse e-mail"/);
