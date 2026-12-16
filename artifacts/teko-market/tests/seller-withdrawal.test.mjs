@@ -113,7 +113,7 @@ test('withdrawal modal shows the account-linking reminder when no account exists
     readFile(new URL('../src/screens/SellerWithdrawalModal.js', import.meta.url), 'utf8'),
     readFile(new URL('../App.js', import.meta.url), 'utf8'),
   ]);
-  assert.match(modal, /visible=\{visible && accounts\.length === 0\}/);
+  assert.match(modal, /visible=\{visible && accounts\.length === 0 && withdrawalControl\.enabled\}/);
   assert.match(modal, /justifyContent: 'flex-end'/);
   assert.match(modal, /image_1797004403575\.png/);
   assert.match(modal, /image_1797004431703\.png/);
@@ -129,7 +129,8 @@ test('withdrawal modal selects a saved account and requests only the amount', as
     readFile(new URL('../src/screens/SellerWithdrawalModal.js', import.meta.url), 'utf8'),
     readFile(new URL('../src/cart.js', import.meta.url), 'utf8'),
   ]);
-  assert.match(modal, /visible=\{visible && accounts\.length > 0\}/);
+  assert.match(modal, /visible=\{visible && \(accounts\.length > 0 \|\| !withdrawalControl\.enabled\)\}/);
+  assert.match(modal, /withdrawalControl\.reason \|\| 'Les retraits vendeurs sont temporairement suspendus\.'/);
   assert.match(modal, /account\.ownerName\} · \{account\.phone\}/);
   assert.match(modal, /setSelectedAccountId\(account\.id\)/);
   assert.match(modal, /Montant\{"\\n"\}/);

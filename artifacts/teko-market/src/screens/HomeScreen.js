@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { AppState, Linking, View, Text, TextInput, FlatList, ScrollView, Image, StyleSheet, useWindowDimensions, Modal } from 'react-native';
+import { View, Text, TextInput, FlatList, ScrollView, Image, StyleSheet, useWindowDimensions, Modal } from 'react-native';
 import { Pressable } from '../TekoPressable';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -16,9 +16,9 @@ import { chunkSponsoredItems } from '../sponsoredCarousel.mjs';
 import SponsoredShopsSection from '../components/SponsoredShopsSection';
 import SponsoredProductsSection from '../components/SponsoredProductsSection';
 import AccountAvatarButton from '../components/AccountAvatarButton';
+import HomeBanners from '../components/HomeBanners';
 import { useClientTabScroll } from '../clientTabScroll';
 import { customerActionRequiresAuth } from '../customerAccess.mjs';
-import { tekoApi } from '../tekoApi';
 import { remoteVisual } from '../theme';
 import { subscribeVisualUpdates } from '../appVisualIdentity.mjs';
 
@@ -29,38 +29,11 @@ export default function HomeScreen({ navigation }) {
   const onScroll = useClientTabScroll();
   const { width } = useWindowDimensions();
   const [q, setQ] = useState('');
-  const [page, setPage] = useState(0);
-  const [banners, setBanners] = useState([]);
-  const [failedBannerImages, setFailedBannerImages] = useState({});
-  const [failedRemoteHero, setFailedRemoteHero] = useState(false);
   const [, setVisualRevision] = useState(0);
-  const [selectedPromotion, setSelectedPromotion] = useState(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [categoryScrollX, setCategoryScrollX] = useState(0);
   const categoryScrollRef = useRef(null);
-  const viewedBannerIds = useRef(new Set());
-  React.useEffect(() => subscribeVisualUpdates(() => {
-    setFailedRemoteHero(false);
-    setVisualRevision((value) => value + 1);
-  }), []);
-  const bannerViewabilityConfig = useRef({ itemVisiblePercentThreshold: 55 });
-  const recordBannerEvent = (bannerId, eventType) => {
-    const eventId = `evt-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 14)}`;
-    void tekoApi(`/v1/home-banners/${encodeURIComponent(bannerId)}/events`, {
-      method: 'POST',
-      auth: false,
-      body: { eventId, eventType },
-    }).catch(() => {});
-  };
-  const bannerViewabilityHandler = useRef(({ viewableItems }) => {
-    for (const visible of viewableItems || []) {
-      const id = visible.item?.id;
-      if (!id || viewedBannerIds.current.has(id)) continue;
-      viewedBannerIds.current.add(id);
-      recordBannerEvent(id, 'impression');
-    }
-  });
-  const bw = width - 32;
+  React.useEffect(() => subscribeVisualUpdates(() => setVisualRevision((value) => value + 1)), []);
   const categoryItemWidth = (width - 32) / 5;
   const categoryMaxScroll = Math.max(0, categories.length * categoryItemWidth - (width - 32));
   const categoriesAtEnd = isCategoryScrollAtEnd(categoryScrollX, categoryMaxScroll, categoryItemWidth);
@@ -98,59 +71,6 @@ export default function HomeScreen({ navigation }) {
   );
   const hasMoreHomeProducts = hasUnshownProducts(homeProducts, selectedProductIds);
   const go = (p) => navigation.navigate('Category', p);
-  const openBanner = (banner) => {
-    if (!banner?.clickable) return;
-    recordBannerEvent(banner.id, 'click');
-    const target = String(banner.actionTarget || '');
-    if (banner.actionType === 'external') {
-      void Linking.openURL(target).catch(() => {});
-      return;
-    }
-    if (banner.actionType === 'product') {
-      navigation.getParent()?.navigate('Product', { id: target });
-      return;
-    }
-    if (banner.actionType === 'shop') {
-      navigation.getParent()?.navigate('SellerProfile', { id: target });
-      return;
-    }
-    if (banner.actionType === 'category') {
-      go({ cat: target });
-      return;
-    }
-    if (banner.actionType === 'promotion') {
-      setSelectedPromotion(banner);
-      return;
-    }
-    if (banner.actionType === 'page' || banner.actionType === 'internal') {
-      if (target === 'Commandes' || target === 'Profil') navigation.navigate(target);
-      else navigation.getParent()?.navigate(target);
-    }
-  };
-  React.useEffect(() => {
-    let active = true;
-    const refreshBanners = async () => {
-      try {
-        const result = await tekoApi('/v1/home-banners', { auth: false });
-        if (!active || !Array.isArray(result.items)) return;
-        setBanners(result.items);
-        setFailedBannerImages({});
-        setPage((current) => Math.min(current, Math.max(0, result.items.length - 1)));
-      } catch {
-        // Keep the last successful response visible during a temporary outage.
-      }
-    };
-    void refreshBanners();
-    const timer = setInterval(refreshBanners, 60_000);
-    const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active') void refreshBanners();
-    });
-    return () => {
-      active = false;
-      clearInterval(timer);
-      subscription.remove();
-    };
-  }, []);
   const submitSearch = () => go({ q: q.trim() });
   const scrollCategories = () => {
     const nextOffset = getNextCategoryScrollOffset(categoryScrollX, categoryItemWidth, categoryMaxScroll);
@@ -226,63 +146,7 @@ export default function HomeScreen({ navigation }) {
         {!!remoteVisual.homeTagline && <Text style={{ marginTop: 12, color: colors.muted, fontSize: 13, lineHeight: 18 }}>
           {remoteVisual.homeTagline}
         </Text>}
-        {banners.length > 0 ? <>
-          <FlatList
-            data={banners}
-            horizontal
-            pagingEnabled
-            showsHorizontalScrollIndicator={false}
-            keyExtractor={(item) => item.id}
-            style={{ marginTop: 16 }}
-            viewabilityConfig={bannerViewabilityConfig.current}
-            onViewableItemsChanged={bannerViewabilityHandler.current}
-            onMomentumScrollEnd={(e) => setPage(Math.round(e.nativeEvent.contentOffset.x / bw))}
-            renderItem={({ item }) => (
-              <Pressable
-                onPress={() => openBanner(item)}
-                disabled={!item.clickable}
-                accessibilityRole={item.clickable ? 'button' : 'image'}
-                accessibilityLabel={[item.title, item.description].filter(Boolean).join('. ')}
-                testID={`home-banner-${item.id}`}
-              >
-                {failedBannerImages[item.id] || !item.imageUrl
-                  ? <View style={[s.bannerFallback, { width: bw, height: bw * 0.407 }]}><Ionicons name="storefront-outline" size={30} color={colors.forest} /><Text style={s.bannerFallbackText}>TEKO</Text></View>
-                  : <Image
-                    source={{ uri: item.imageUrl }}
-                    style={{ width: bw, height: bw * 0.407, borderRadius: 20 }}
-                    resizeMode="cover"
-                    onError={() => setFailedBannerImages((current) => ({ ...current, [item.id]: true }))}
-                    accessibilityIgnoresInvertColors
-                  />}
-              </Pressable>
-            )}
-          />
-          <View style={s.dots}>{banners.map((item, i) => <View key={item.id} style={[s.dot, i === page && { backgroundColor: colors.black, width: 18 }]} />)}</View>
-        </> : remoteVisual.homeHeroUrl && !failedRemoteHero ? <Image
-          source={{ uri: remoteVisual.homeHeroUrl }}
-          style={{ width: bw, height: bw * 0.407, marginTop: 16, borderRadius: 20 }}
-          resizeMode="cover"
-          onError={() => setFailedRemoteHero(true)}
-          accessibilityLabel="Visuel TEKO"
-        /> : null}
-        <Modal visible={Boolean(selectedPromotion)} transparent animationType="fade" onRequestClose={() => setSelectedPromotion(null)}>
-          <View style={s.promotionOverlay}>
-            <Pressable style={StyleSheet.absoluteFillObject} onPress={() => setSelectedPromotion(null)} accessibilityLabel="Fermer la promotion" />
-            <View style={s.promotionCard}>
-              <Pressable style={s.promotionClose} onPress={() => setSelectedPromotion(null)} accessibilityRole="button" accessibilityLabel="Fermer la promotion">
-                <Ionicons name="close" size={22} color={colors.black} />
-              </Pressable>
-              {selectedPromotion?.imageUrl && !failedBannerImages[selectedPromotion.id] && <Image
-                source={{ uri: selectedPromotion.imageUrl }}
-                style={s.promotionImage}
-                resizeMode="cover"
-                onError={() => setFailedBannerImages((current) => ({ ...current, [selectedPromotion.id]: true }))}
-              />}
-              <Text style={s.promotionTitle}>{selectedPromotion?.title}</Text>
-              {!!selectedPromotion?.description && <Text style={s.promotionDescription}>{selectedPromotion.description}</Text>}
-            </View>
-          </View>
-        </Modal>
+        <HomeBanners navigation={navigation} clientTabs fallbackImageUrl={remoteVisual.homeHeroUrl} />
         <View style={s.categoryHeader}>
           <View style={s.categoryHeaderTitle}>
             <View style={s.bar} />
@@ -392,15 +256,6 @@ const s = StyleSheet.create({
   menuItem: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 52, borderBottomWidth: 1, borderBottomColor: '#EEF0F3' },
   menuLabel: { flex: 1, fontSize: 15, fontWeight: '600', color: colors.black },
   menuAccount: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 52, marginTop: 12, paddingHorizontal: 12, backgroundColor: colors.softGreen, borderRadius: 14 },
-  dots: { flexDirection: 'row', justifyContent: 'center', gap: 6, marginTop: 10 }, dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#D7D4CA' },
-  bannerFallback: { borderRadius: 20, backgroundColor: colors.softGreen, alignItems: 'center', justifyContent: 'center', gap: 5 },
-  bannerFallbackText: { color: colors.forest, fontSize: 13, fontWeight: '900', letterSpacing: 1.3 },
-  promotionOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'center', padding: 22 },
-  promotionCard: { backgroundColor: colors.white, borderRadius: 22, overflow: 'hidden', paddingBottom: 20 },
-  promotionClose: { position: 'absolute', zIndex: 1, right: 12, top: 12, width: 36, height: 36, borderRadius: 18, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center' },
-  promotionImage: { width: '100%', aspectRatio: 1.85 },
-  promotionTitle: { color: colors.black, fontSize: 20, fontWeight: '800', paddingHorizontal: 20, paddingTop: 18 },
-  promotionDescription: { color: colors.muted, fontSize: 14, lineHeight: 20, paddingHorizontal: 20, paddingTop: 8 },
   hr: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 24, marginBottom: 13 }, h2: { fontSize: 19, fontWeight: '800', color: colors.forest },
   cat: { width: 60, height: 60, borderRadius: 30, backgroundColor: colors.black, alignItems: 'center', justifyContent: 'center' },
   seller: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.surface, borderRadius: 16, padding: 12, marginBottom: 10 },

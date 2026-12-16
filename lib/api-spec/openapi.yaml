@@ -735,6 +735,42 @@ paths:
         "403":
           $ref: "#/components/responses/ApiError"
 
+  /admin-proxy/support/contact:
+    get:
+      operationId: getAdminSupportContact
+      tags: [admin]
+      summary: Read the customer service contact details
+      responses:
+        "200":
+          description: Current customer service contact details and audit metadata
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminSupportContactResponse"
+        "403":
+          $ref: "#/components/responses/ApiError"
+    put:
+      operationId: updateAdminSupportContact
+      tags: [admin]
+      summary: Update the public customer service contact details
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminSupportContactInput"
+      responses:
+        "200":
+          description: Updated customer service contact details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminSupportContactResponse"
+        "400":
+          $ref: "#/components/responses/ApiError"
+        "403":
+          $ref: "#/components/responses/ApiError"
+
   /admin-proxy/app-updates/policy:
     get:
       operationId: getAdminAppUpdatePolicy
@@ -900,6 +936,28 @@ paths:
               schema:
                 $ref: "#/components/schemas/AdminHomeBannerMutationResponse"
         "400":
+          $ref: "#/components/responses/ApiError"
+  /admin-proxy/home-banners/import-official:
+    post:
+      operationId: importOfficialHomeBanners
+      tags: [admin]
+      summary: Import the three existing TEKO homepage banners once
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OfficialHomeBannerImportInput"
+      responses:
+        "201":
+          description: Original TEKO banners imported to the Plesk media library
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminHomeBannerList"
+        "400":
+          $ref: "#/components/responses/ApiError"
+        "409":
           $ref: "#/components/responses/ApiError"
   /admin-proxy/home-banners/image:
     post:
@@ -2152,6 +2210,48 @@ components:
       properties:
         services: { $ref: "#/components/schemas/AdminPlatformServices" }
       required: [services]
+    SupportContact:
+      type: object
+      additionalProperties: false
+      properties:
+        configurationVersion: { type: integer, minimum: 1 }
+        displayName: { type: string, minLength: 1, maxLength: 100 }
+        whatsappPhone: { type: string, maxLength: 40 }
+        phoneNumber: { type: string, maxLength: 40 }
+        email: { type: string, maxLength: 254 }
+        websiteUrl: { type: string, maxLength: 2048 }
+        otherContactLabel: { type: string, maxLength: 60 }
+        otherContactUrl: { type: string, maxLength: 2048 }
+        hours: { type: string, maxLength: 120 }
+        message: { type: string, maxLength: 500 }
+      required: [configurationVersion, displayName, whatsappPhone, phoneNumber, email, websiteUrl, otherContactLabel, otherContactUrl, hours, message]
+    SupportContactInput:
+      type: object
+      additionalProperties: false
+      properties:
+        displayName: { type: string, minLength: 1, maxLength: 100 }
+        whatsappPhone: { type: string, maxLength: 40 }
+        phoneNumber: { type: string, maxLength: 40 }
+        email: { type: string, maxLength: 254 }
+        websiteUrl: { type: string, maxLength: 2048 }
+        otherContactLabel: { type: string, maxLength: 60 }
+        otherContactUrl: { type: string, maxLength: 2048 }
+        hours: { type: string, maxLength: 120 }
+        message: { type: string, maxLength: 500 }
+      required: [displayName, whatsappPhone, phoneNumber, email, websiteUrl, otherContactLabel, otherContactUrl, hours, message]
+    AdminSupportContactInput:
+      type: object
+      additionalProperties: false
+      properties:
+        contact: { $ref: "#/components/schemas/SupportContactInput" }
+      required: [contact]
+    AdminSupportContactResponse:
+      type: object
+      properties:
+        contact: { $ref: "#/components/schemas/SupportContact" }
+        updatedAt: { type: ["string", "null"], format: date-time }
+        updatedByName: { type: ["string", "null"] }
+      required: [contact, updatedAt, updatedByName]
     AdminAppUpdatePlatform:
       type: object
       properties:
@@ -2422,6 +2522,21 @@ components:
           uniqueItems: true
           items: { type: string, minLength: 16, maxLength: 100 }
       required: [ids]
+    OfficialHomeBannerImportInput:
+      type: object
+      additionalProperties: false
+      properties:
+        imageAssets:
+          $ref: "#/components/schemas/OfficialHomeBannerImageAssets"
+      required: [imageAssets]
+    OfficialHomeBannerImageAssets:
+      type: object
+      additionalProperties: false
+      properties:
+        mode: { type: string, minLength: 16, maxLength: 100 }
+        electronics: { type: string, minLength: 16, maxLength: 100 }
+        certified: { type: string, minLength: 16, maxLength: 100 }
+      required: [mode, electronics, certified]
     AdminHomeBannerList:
       type: object
       properties:

@@ -8,7 +8,15 @@ const HOME_BANNER_ACTION_TYPES = new Set([
   'external',
   'internal',
 ]);
-const INTERNAL_DESTINATIONS = new Set(['Cart', 'Commandes', 'Profil', 'Favoris', 'Support']);
+const INTERNAL_DESTINATIONS = new Set([
+  'Accueil',
+  'Market',
+  'Cart',
+  'Commandes',
+  'Profil',
+  'Favoris',
+  'Support',
+]);
 const MAX_BANNER_IMAGE_BYTES = 5 * 1024 * 1024;
 
 function bannerError(status, code, message) {

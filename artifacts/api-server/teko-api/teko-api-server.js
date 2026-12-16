@@ -37,6 +37,7 @@ const {
   loadShareConfig,
   recordShareMetric,
 } = require('./teko-share');
+const { publicSupportContact, readSupportContact } = require('./teko-support-contact');
 const {
   documentNumberFingerprint,
   parseKycFiles,
@@ -1310,6 +1311,11 @@ async function handleRequest(req, res) {
     const { config } = await readPaymentConfig(pool);
     res.setHeader('Cache-Control', 'no-store');
     return sendJson(res, 200, publicPaymentConfig(config));
+  }
+
+  if (req.method === 'GET' && route === '/v1/support/contact') {
+    res.setHeader('Cache-Control', 'no-store');
+    return sendJson(res, 200, publicSupportContact(await readSupportContact(pool)));
   }
 
   if (req.method === 'GET' && route === '/v1/bootstrap') {

@@ -10,7 +10,9 @@ const buildSource = readFileSync(new URL('../scripts/build.js', import.meta.url)
 
 test('React Navigation is the only root navigator and owns deep-link handling', () => {
   assert.equal(packageConfig.main, 'index.js');
+  assert.equal(packageConfig.dependencies['expo-router'], undefined);
   assert.equal(appConfig.expo.plugins.includes('expo-router'), false);
+  assert.equal(appConfig.expo.web.output, 'single');
   assert.equal((appSource.match(/<NavigationContainer\b/g) || []).length, 1);
   assert.match(appSource, /<NavigationContainer[\s\S]*?linking=\{linking\}/);
   assert.doesNotMatch(appSource, /<NavigationContainer\s+independent/);

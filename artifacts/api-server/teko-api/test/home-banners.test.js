@@ -22,6 +22,19 @@ test('home banner input accepts safe scheduled category campaigns', () => {
   assert.deepEqual(normalizeHomeBannerInput(validBanner), validBanner);
 });
 
+test('TEKO internal destinations allow only registered client pages', () => {
+  for (const destination of ['Accueil', 'Market', 'Cart', 'Commandes', 'Profil', 'Favoris', 'Support']) {
+    assert.equal(
+      normalizeHomeBannerInput({ ...validBanner, actionType: 'page', actionTarget: destination }).actionTarget,
+      destination,
+    );
+  }
+  assert.throws(
+    () => normalizeHomeBannerInput({ ...validBanner, actionType: 'page', actionTarget: 'AdminPanel' }),
+    { code: 'INVALID_BANNER_INTERNAL_DESTINATION' },
+  );
+});
+
 test('informational banners are normalized to non-clickable without a destination', () => {
   const result = normalizeHomeBannerInput({
     ...validBanner,

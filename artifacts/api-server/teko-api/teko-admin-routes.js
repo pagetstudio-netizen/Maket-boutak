@@ -30,6 +30,11 @@ const {
   persistPlatformControls,
   readPlatformControls,
 } = require('./teko-platform-controls');
+const {
+  DEFAULT_SUPPORT_CONTACT,
+  normalizeSupportContact,
+  readSupportContact,
+} = require('./teko-support-contact');
 
 const NATIVE_SHARE_DOMAIN = 'share.myteko.me';
 
@@ -199,6 +204,60 @@ function createAdminRouteHandler({
   }
 
   return async function handleAdminRoute(req, res, url, route, user) {
+    if (req.method === 'GET' && route === '/v1/admin/support/contact') {
+      ensureAdmin(user, 'admins.manage');
+      return sendJson(res, 200, await readSupportContact(pool));
+    }
+
+    if (req.method === 'PUT' && route === '/v1/admin/support/contact') {
+      ensureAdmin(user, 'admins.manage');
+      const body = await readJson(req);
+      const client = await pool.connect();
+      let saved;
+      try {
+        await client.query('BEGIN');
+        await client.query(
+          `INSERT INTO teko_runtime_settings (setting_key, setting_value)
+           VALUES ('support_contact', $1::jsonb)
+           ON CONFLICT (setting_key) DO NOTHING`,
+          [JSON.stringify(DEFAULT_SUPPORT_CONTACT)],
+        );
+        const previous = await readSupportContact(client, { forUpdate: true });
+        const contact = normalizeSupportContact(body.contact || body, {
+          nextVersion: previous.contact.configurationVersion + 1,
+        });
+        const result = await client.query(
+          `INSERT INTO teko_runtime_settings
+             (setting_key, setting_value, updated_at, updated_by_user_id, updated_by_name)
+           VALUES ('support_contact', $1::jsonb, now(), $2, $3)
+           ON CONFLICT (setting_key)
+           DO UPDATE SET setting_value = EXCLUDED.setting_value,
+                         updated_at = now(),
+                         updated_by_user_id = EXCLUDED.updated_by_user_id,
+                         updated_by_name = EXCLUDED.updated_by_name
+           RETURNING setting_value, updated_at, updated_by_name`,
+          [JSON.stringify(contact), user.id, user.full_name],
+        );
+        saved = {
+          contact: normalizeSupportContact(result.rows[0].setting_value),
+          updatedAt: result.rows[0].updated_at,
+          updatedByName: result.rows[0].updated_by_name,
+        };
+        await writeAdminAudit(client, user.id, 'admin.support_contact_updated', 'support_contact', 'support_contact', {
+          configurationVersion: contact.configurationVersion,
+          changedFields: Object.keys(contact).filter((key) => key !== 'configurationVersion'
+            && contact[key] !== previous.contact[key]),
+        });
+        await client.query('COMMIT');
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw error;
+      } finally {
+        client.release();
+      }
+      return sendJson(res, 200, saved);
+    }
+
     if (req.method === 'GET' && route === '/v1/admin/platform-controls') {
       ensureAdmin(user, 'admins.manage');
       return sendJson(res, 200, await readPlatformControls(pool));
@@ -369,6 +428,97 @@ function createAdminRouteHandler({
     if (req.method === 'GET' && route === '/v1/admin/home-banners') {
       ensureAdmin(user, 'admins.manage');
       return sendJson(res, 200, await listHomeBanners(pool));
+    }
+
+    if (req.method === 'POST' && route === '/v1/admin/home-banners/import-official') {
+      ensureAdmin(user, 'admins.manage');
+      const body = await readJson(req);
+      const imageAssets = body?.imageAssets || {};
+      const officialBanners = [
+        {
+          key: 'mode',
+          id: 'banner-teko-official-mode-v1',
+          title: 'Mode & Pagnes',
+          description: "Jusqu’à -30 % · Voir la collection",
+          actionType: 'category',
+          actionTarget: 'Mode',
+        },
+        {
+          key: 'electronics',
+          id: 'banner-teko-official-electronics-v1',
+          title: 'Électronique',
+          description: 'Livraison en 24 h à Lomé · Découvrir',
+          actionType: 'category',
+          actionTarget: 'Électronique',
+        },
+        {
+          key: 'certified',
+          id: 'banner-teko-official-certified-v1',
+          title: 'Vendeurs certifiés',
+          description: 'Achetez en toute confiance · Explorer',
+          actionType: 'page',
+          actionTarget: 'Market',
+        },
+      ];
+      if (officialBanners.some((banner) => !/^media-[A-Za-z0-9-]{16,100}$/.test(String(imageAssets[banner.key] || '')))) {
+        throw fail(400, 'INVALID_OFFICIAL_BANNER_IMAGES', 'Upload the three official TEKO banner images first.');
+      }
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query("SELECT pg_advisory_xact_lock(hashtext('teko-home-banners-official-v1')::bigint)");
+        const priorImport = await client.query(
+          `SELECT 1 FROM teko_audit_events
+            WHERE event_type = 'admin.home_banners_official_imported'
+              AND entity_type = 'home_banner'
+              AND entity_id = 'teko-official-banners-v1'
+            LIMIT 1`,
+        );
+        if (priorImport.rowCount) {
+          throw fail(409, 'OFFICIAL_BANNERS_ALREADY_IMPORTED', 'The original TEKO banners have already been imported once.');
+        }
+        const existing = await client.query('SELECT count(*)::int AS count FROM teko_home_banners');
+        if (Number(existing.rows[0]?.count || 0) > 0) {
+          throw fail(409, 'BANNERS_ALREADY_CONFIGURED', 'The carousel already has banners. Edit or reorder the existing items instead.');
+        }
+
+        for (const [sortOrder, item] of officialBanners.entries()) {
+          const imageAssetId = String(imageAssets[item.key]);
+          await assertHomeBannerImage(client, imageAssetId);
+          const banner = normalizeHomeBannerInput({
+            title: item.title,
+            description: item.description,
+            imageAssetId,
+            sortOrder,
+            isActive: true,
+            startsAt: null,
+            endsAt: null,
+            clickable: true,
+            actionType: item.actionType,
+            actionTarget: item.actionTarget,
+          });
+          await assertHomeBannerTarget(client, banner);
+          await client.query(
+            `INSERT INTO teko_home_banners
+               (id, title, description, image_asset_id, sort_order, is_active, starts_at, ends_at,
+                clickable, action_type, action_target, created_by, published_at)
+             VALUES ($1, $2, $3, $4, $5, true, NULL, NULL, true, $6, $7, $8, now())`,
+            [item.id, banner.title, banner.description, banner.imageAssetId, sortOrder,
+              banner.actionType, banner.actionTarget, user.id],
+          );
+        }
+        await writeAdminAudit(client, user.id, 'admin.home_banners_official_imported', 'home_banner', 'teko-official-banners-v1', {
+          count: officialBanners.length,
+          ids: officialBanners.map((item) => item.id),
+        });
+        await client.query('COMMIT');
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw error;
+      } finally {
+        client.release();
+      }
+      return sendJson(res, 201, await listHomeBanners(pool));
     }
 
     if (req.method === 'POST' && route === '/v1/admin/home-banners/image') {

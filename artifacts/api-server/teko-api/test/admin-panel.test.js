@@ -35,6 +35,7 @@ test('serves only the configured host and secret path family', () => {
   const panel = getConfiguredAdminPanel('https://admin.example.test/a-long-private-route/login');
   assert.equal(isAdminPanelPagePath('/a-long-private-route/login', panel), true);
   assert.equal(isAdminPanelPagePath('/a-long-private-route/finance', panel), true);
+  assert.equal(isAdminPanelPagePath('/a-long-private-route/platform-controls', panel), true);
   assert.equal(isAdminPanelPagePath('/a-long-private-route/unknown', panel), false);
   assert.equal(isAdminPanelPagePath('/admin', panel), false);
   assert.equal(isAdminPanelPagePath('/admin/login', panel), false);

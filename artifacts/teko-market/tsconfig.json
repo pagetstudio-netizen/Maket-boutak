@@ -3,11 +3,18 @@
   "compilerOptions": {
     "strict": true,
     "paths": {
-      "@/*": ["./*"]
+      "@/*": [
+        "./*"
+      ]
     }
   },
-  "include": ["**/*.ts", "**/*.tsx", ".expo/types/**/*.ts", "expo-env.d.ts"],
-  "exclude": ["components/KeyboardAwareScrollViewCompat.tsx"],
+  "include": [
+    "**/*.ts",
+    "**/*.tsx"
+  ],
+  "exclude": [
+    "components/KeyboardAwareScrollViewCompat.tsx"
+  ],
   "references": [
     {
       "path": "../../lib/api-client-react"

@@ -83,8 +83,8 @@ export default function SupportScreen({ navigation, route }) {
         );
       })}
       <View style={s.help}><Text style={{ color: colors.white, fontWeight: '800', fontSize: 16 }}>Besoin d'une réponse personnalisée ?</Text>
-        <Text style={{ color: colors.muted }}>Écrivez-nous sur WhatsApp ou par email.</Text>
-        <Btn light icon="logo-whatsapp" t="Contacter le support" onPress={() => navigation.navigate('Contact')} /></View>
+        <Text style={{ color: colors.muted }}>Consultez les coordonnées et les moyens de contact disponibles.</Text>
+        <Btn light icon="headset-outline" t="Voir les coordonnées" onPress={() => navigation.navigate('Contact')} /></View>
     </ScrollView>
   );
 }

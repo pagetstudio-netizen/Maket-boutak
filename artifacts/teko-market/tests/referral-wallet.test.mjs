@@ -94,7 +94,8 @@ test('invite shortcuts open the wallet directly without an intermediate invite p
   assert.match(walletSource, /image_1796990289884\.png/);
   assert.match(walletSource, /buildReferralShareMessage\(code\)/);
   assert.match(walletSource, /const result = await convertReferralCoins\(\)/);
-  assert.match(walletSource, /disabled=\{!canConvert\}/);
+  assert.match(walletSource, /disabled=\{!canConvert \|\| !referralControl\.enabled\}/);
+  assert.match(walletSource, /referralControl\.reason \|\| 'Le service de parrainage est temporairement suspendu\.'/);
   assert.match(walletSource, /Convertir maintenant/);
   assert.match(walletSource, /Retrait maintenant/);
   assert.match(walletSource, /Comment ça marche \?/);

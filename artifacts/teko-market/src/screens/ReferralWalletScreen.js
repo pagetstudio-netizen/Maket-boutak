@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Image, Linking, Modal, Platform, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Pressable } from '../TekoPressable';
@@ -23,7 +23,13 @@ export default function ReferralWalletScreen({ navigation }) {
     requestReferralWithdrawal,
     ensureReferralCode,
     showActionFeedback,
+    platformControls,
+    refreshPlatformControls,
   } = useCart();
+  const referralControl = platformControls?.services?.referrals || { enabled: true, reason: '' };
+  useEffect(() => {
+    void refreshPlatformControls();
+  }, [refreshPlatformControls]);
   const [convertVisible, setConvertVisible] = useState(false);
   const [withdrawVisible, setWithdrawVisible] = useState(false);
   const [phone, setPhone] = useState(user?.phone || '');
@@ -70,6 +76,10 @@ export default function ReferralWalletScreen({ navigation }) {
   };
 
   const shareInvitation = async () => {
+    if (!referralControl.enabled) {
+      showActionFeedback('Parrainage suspendu', referralControl.reason || 'Le parrainage est temporairement indisponible.', 'alert-circle-outline', 'warning');
+      return;
+    }
     if (sharing) return;
     const code = user?.inviteCode || await ensureReferralCode();
     if (!code) {
@@ -134,6 +144,10 @@ export default function ReferralWalletScreen({ navigation }) {
             <Ionicons name="gift-outline" size={23} color={colors.forest} />
           </View>
         </View>
+        {!referralControl.enabled && <View style={s.serviceNotice} accessibilityRole="alert">
+          <Ionicons name="alert-circle-outline" size={18} color="#9A5B00" />
+          <Text style={s.serviceNoticeText}>{referralControl.reason || 'Le service de parrainage est temporairement suspendu.'}</Text>
+        </View>}
 
         <View style={s.balanceCard}>
           <Text style={s.balanceLabel}>Commission disponible</Text>
@@ -154,8 +168,8 @@ export default function ReferralWalletScreen({ navigation }) {
         <View style={s.actionsRow}>
           <Pressable
             onPress={shareInvitation}
-            disabled={sharing}
-            style={[s.actionButton, s.shareButton, sharing && s.disabled]}
+            disabled={sharing || !referralControl.enabled}
+            style={[s.actionButton, s.shareButton, (sharing || !referralControl.enabled) && s.disabled]}
             accessibilityRole="button"
             accessibilityLabel="Partager mon code de parrainage"
           >
@@ -164,7 +178,8 @@ export default function ReferralWalletScreen({ navigation }) {
           </Pressable>
           <Pressable
             onPress={hasAvailableBalance ? openWithdrawal : openConversion}
-            style={[s.actionButton, s.withdrawAction]}
+            disabled={!referralControl.enabled}
+            style={[s.actionButton, s.withdrawAction, !referralControl.enabled && s.disabled]}
             accessibilityRole="button"
             accessibilityLabel={hasAvailableBalance ? 'Retrait maintenant' : 'Retrait'}
           >
@@ -238,11 +253,12 @@ export default function ReferralWalletScreen({ navigation }) {
                 Il te manque {REFERRAL_REDEMPTION_COINS - summary.coins} Teko coins pour convertir.
               </Text>
             )}
+            {!referralControl.enabled && <Text style={s.error}>{referralControl.reason || 'Le service de parrainage est temporairement suspendu.'}</Text>}
             {!!error && <Text style={s.error}>{error}</Text>}
             <Pressable
               onPress={confirmConversion}
-              disabled={!canConvert}
-              style={[s.modalPrimary, !canConvert && s.disabled]}
+              disabled={!canConvert || !referralControl.enabled}
+              style={[s.modalPrimary, (!canConvert || !referralControl.enabled) && s.disabled]}
               accessibilityRole="button"
             >
               <Text style={s.modalPrimaryText}>Convertir</Text>
@@ -287,8 +303,9 @@ export default function ReferralWalletScreen({ navigation }) {
               style={s.input}
               accessibilityLabel="Numéro mobile money"
             />
+            {!referralControl.enabled && <Text style={s.error}>{referralControl.reason || 'Le service de parrainage est temporairement suspendu.'}</Text>}
             {!!error && <Text style={s.error}>{error}</Text>}
-            <Pressable onPress={submitWithdrawal} style={s.modalPrimary} accessibilityRole="button">
+            <Pressable onPress={submitWithdrawal} disabled={!referralControl.enabled} style={[s.modalPrimary, !referralControl.enabled && s.disabled]} accessibilityRole="button">
               <Text style={s.modalPrimaryText}>Demander le retrait</Text>
             </Pressable>
             <Pressable onPress={() => setWithdrawVisible(false)} style={s.modalSecondary} accessibilityRole="button">
@@ -321,6 +338,8 @@ const s = StyleSheet.create({
   eyebrow: { color: colors.muted, fontSize: 10, fontWeight: '900', letterSpacing: 1.2 },
   title: { color: colors.black, fontSize: 23, fontWeight: '900', marginTop: 3 },
   coinMark: { width: 48, height: 48, borderRadius: 16, backgroundColor: colors.softGreen, alignItems: 'center', justifyContent: 'center' },
+  serviceNotice: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 12, borderRadius: 12, backgroundColor: '#FFF5DF' },
+  serviceNoticeText: { flex: 1, color: '#775915', fontSize: 12, lineHeight: 17, fontWeight: '700' },
   balanceCard: { borderRadius: 21, backgroundColor: colors.forest, padding: 20, gap: 6 },
   balanceLabel: { color: '#D9E5DF', fontSize: 13, fontWeight: '700' },
   balance: { color: colors.white, fontSize: 32, fontWeight: '900', marginTop: 2 },

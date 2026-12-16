@@ -35,9 +35,9 @@ KYC photos use a separate private directory outside the document root. The app u
 
 ## Homepage banners and promotions
 
-The administrator's **Bannières et promotions** page manages a separate campaign set from seller-paid TEKO Ads. Images are streamed to the existing persistent `public/media` directory and registered in `teko_media_assets`; the database stores campaign metadata and the image asset reference, never image bytes. Only `admins.manage` administrators can upload, edit, reorder, publish, or delete campaigns. External destinations must be HTTPS; internal destinations are restricted to supported TEKO screens.
+The administrator's **Bannières et promotions** page manages homepage banners separately from seller-paid TEKO Ads. The three original TEKO visuals in `assets/ads` are official banners, not sample campaigns; an administrator can import them once into persistent Plesk media and then edit, reorder, enable, or disable them. Images are streamed to `public/media` and registered in `teko_media_assets`; the database stores banner metadata and asset references, never image bytes. Only `admins.manage` administrators can manage banners. External destinations must be HTTPS; internal destinations are restricted to supported TEKO screens.
 
-The mobile app fetches active banners from `/v1/home-banners` on entry, when returning to the foreground, and every 60 seconds while the screen is open. The API filters enabled campaigns by the start/end timestamps at read time, so scheduling does not depend on a separate timer. The last successful list stays visible during a temporary network failure. Public image filenames are immutable and use the existing native image cache. Impressions and clicks are deduplicated by short-lived event IDs; daily aggregates provide per-banner and global CTR. Event IDs are removed after 30 days, while aggregate statistics are retained.
+The mobile app fetches active banners from `/v1/home-banners` on entry, when returning to the foreground, and every 60 seconds while the screen is open. Banners may be informational or link to a supported TEKO page/category/product/shop, open an in-app promotion, or navigate to an HTTPS URL. Start and end dates are optional; scheduled visibility is evaluated at read time. The last successful list stays visible during a temporary network failure. Public image filenames are immutable and use the existing native image cache. Impressions and clicks are deduplicated by short-lived event IDs; daily aggregates provide per-banner and global CTR. Event IDs are removed after 30 days, while aggregate statistics are retained.
 
 Uploaded images that were never attached to a banner or icon preview, or became unreferenced after an asset was replaced, are removed by the existing staged-media cleanup after 24 hours.
 
@@ -63,6 +63,20 @@ Important current limits:
 - Update banners are streamed to public `public/media` storage and referenced by asset ID. Never use this path for KYC or other private material.
 
 Before enabling a required rule, publish a TEKO binary that includes the update gate, confirm its real platform build number, configure the store links and minimum values, and run the v12 migration. Do not infer or guess production build numbers.
+
+## Platform service controls
+
+The **Contrôle de la plateforme** page writes the six service switches to the existing `platform_controls` runtime setting through the authenticated Plesk admin API. Only an administrator with `admins.manage` may change them. Every disabled service requires a reason; the Plesk API returns that reason in its service-unavailable response and blocks the corresponding write operation. Changes are recorded in the administrator audit log.
+
+The mobile app refreshes public controls at startup, on foreground return, and when the relevant screen opens. It shows the configured reason for blocked sign-in, registration, orders, electronic payments, seller withdrawals, and referral actions. The API remains authoritative if an app is offline or has stale controls. Disabling electronic payments leaves cash on delivery separate; disabling purchases blocks new orders. Disabling login blocks new logins but does not revoke existing sessions. Historical records remain readable.
+
+Migration 16 initializes the setting in the existing runtime-settings table. Do not apply a production migration or deploy Plesk API changes without the deployment owner’s approval.
+
+## Customer service contact
+
+The **Service client** page edits the public WhatsApp number, phone, email, optional HTTPS help site, one additional HTTPS contact link, opening hours, display name, and message. It stores the configuration in the existing `teko_runtime_settings` table under `support_contact`; no new database table or migration is required. Until an administrator saves new values, the public API retains the contact details already shown by TEKO.
+
+The authenticated admin endpoints are `/v1/admin/support/contact` (read and update); only `admins.manage` can access them. The mobile contact screen reads `/v1/support/contact` whenever it opens and displays only configured contact methods. Every save is written to the administrator audit log. A Plesk API deployment is needed before these changes reach the live panel or mobile clients.
 
 ## Start and migrate
 

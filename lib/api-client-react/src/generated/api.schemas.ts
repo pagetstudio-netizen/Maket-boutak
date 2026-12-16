@@ -935,6 +935,68 @@ export interface AdminPlatformControlsInput {
   services: AdminPlatformServices;
 }
 
+export interface SupportContact {
+  /** @minimum 1 */
+  configurationVersion: number;
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  displayName: string;
+  /** @maxLength 40 */
+  whatsappPhone: string;
+  /** @maxLength 40 */
+  phoneNumber: string;
+  /** @maxLength 254 */
+  email: string;
+  /** @maxLength 2048 */
+  websiteUrl: string;
+  /** @maxLength 60 */
+  otherContactLabel: string;
+  /** @maxLength 2048 */
+  otherContactUrl: string;
+  /** @maxLength 120 */
+  hours: string;
+  /** @maxLength 500 */
+  message: string;
+}
+
+export interface SupportContactInput {
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  displayName: string;
+  /** @maxLength 40 */
+  whatsappPhone: string;
+  /** @maxLength 40 */
+  phoneNumber: string;
+  /** @maxLength 254 */
+  email: string;
+  /** @maxLength 2048 */
+  websiteUrl: string;
+  /** @maxLength 60 */
+  otherContactLabel: string;
+  /** @maxLength 2048 */
+  otherContactUrl: string;
+  /** @maxLength 120 */
+  hours: string;
+  /** @maxLength 500 */
+  message: string;
+}
+
+export interface AdminSupportContactInput {
+  contact: SupportContactInput;
+}
+
+export interface AdminSupportContactResponse {
+  contact: SupportContact;
+  /** @nullable */
+  updatedAt: string | null;
+  /** @nullable */
+  updatedByName: string | null;
+}
+
 export type AdminAppUpdatePlatformMode = typeof AdminAppUpdatePlatformMode[keyof typeof AdminAppUpdatePlatformMode];
 
 
@@ -1422,6 +1484,28 @@ export interface AdminHomeBannerOrderInput {
      * @items.maxLength 100
      */
   ids: string[];
+}
+
+export interface OfficialHomeBannerImageAssets {
+  /**
+     * @minLength 16
+     * @maxLength 100
+     */
+  mode: string;
+  /**
+     * @minLength 16
+     * @maxLength 100
+     */
+  electronics: string;
+  /**
+     * @minLength 16
+     * @maxLength 100
+     */
+  certified: string;
+}
+
+export interface OfficialHomeBannerImportInput {
+  imageAssets: OfficialHomeBannerImageAssets;
 }
 
 export type AdminHomeBannerListTotals = {

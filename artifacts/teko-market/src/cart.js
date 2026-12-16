@@ -24,6 +24,16 @@ import {
 import { clearApiSessionToken, setApiSessionToken, tekoApi, tekoApiUpload } from './tekoApi';
 import { getDeviceRegistrationPayload } from './deviceSecurity.mjs';
 const Ctx = createContext(null);
+const DEFAULT_PLATFORM_CONTROLS = {
+  services: {
+    registrations: { enabled: true, reason: '' },
+    logins: { enabled: true, reason: '' },
+    purchases: { enabled: true, reason: '' },
+    payments: { enabled: true, reason: '' },
+    sellerWithdrawals: { enabled: true, reason: '' },
+    referrals: { enabled: true, reason: '' },
+  },
+};
 const mapBackendNotifications = (items) => (Array.isArray(items) ? items : []).map((item) => ({
   ...item,
   t: item.title,
@@ -71,6 +81,9 @@ export function CartProvider({ children }) {
   const [paymentConfigLoading, setPaymentConfigLoading] = useState(true);
   const [paymentConfigError, setPaymentConfigError] = useState(false);
   const paymentConfigFetchedAt = useRef(0);
+  const [platformControls, setPlatformControls] = useState(DEFAULT_PLATFORM_CONTROLS);
+  const [platformControlsError, setPlatformControlsError] = useState(false);
+  const platformControlsFetchedAt = useRef(0);
   const [settings, setSettings] = useState({ notifications: true, promotions: true });
   const [actionDialog, setActionDialog] = useState(null);
   const [actionToast, setActionToast] = useState(null);
@@ -110,15 +123,32 @@ export function CartProvider({ children }) {
       setPaymentConfigLoading(false);
     }
   }, []);
+  const refreshPlatformControls = useCallback(async () => {
+    try {
+      const controls = await tekoApi('/v1/platform-controls');
+      if (!controls || typeof controls.services !== 'object') throw new Error('INVALID_PLATFORM_CONTROLS');
+      setPlatformControls(controls);
+      setPlatformControlsError(false);
+      platformControlsFetchedAt.current = Date.now();
+      return controls;
+    } catch {
+      setPlatformControlsError(true);
+      return null;
+    }
+  }, []);
   useEffect(() => {
     void refreshPaymentConfig();
+    void refreshPlatformControls();
     const subscription = AppState.addEventListener('change', (state) => {
       if (state === 'active' && Date.now() - paymentConfigFetchedAt.current > 30_000) {
         void refreshPaymentConfig();
       }
+      if (state === 'active' && Date.now() - platformControlsFetchedAt.current > 30_000) {
+        void refreshPlatformControls();
+      }
     });
     return () => subscription.remove();
-  }, [refreshPaymentConfig]);
+  }, [refreshPaymentConfig, refreshPlatformControls]);
   const hydrateFromBackend = (data) => {
     const shops = Array.isArray(data.shops) ? data.shops.map((shop) => hideExpiredCertification(shop)) : [];
     const accountId = String(data.user?.id || '');
@@ -528,7 +558,11 @@ export function CartProvider({ children }) {
       showActionFeedback('Code de parrainage enregistré', `Votre code est ${code}.`, 'ticket-outline');
       return { ok: true, code };
     } catch (error) {
-      return { ok: false, error: error.code === 'REFERRAL_CODE_IN_USE' ? 'Ce code existe déjà. Choisissez-en un autre.' : 'Le code n’a pas pu être enregistré.' };
+      return { ok: false, error: error.code === 'REFERRAL_CODE_IN_USE'
+        ? 'Ce code existe déjà. Choisissez-en un autre.'
+        : error.code === 'REFERRALS_DISABLED'
+          ? error.message
+          : 'Le code n’a pas pu être enregistré.' };
     }
   };
   const convertReferralCoins = async () => {
@@ -550,7 +584,11 @@ export function CartProvider({ children }) {
       showActionFeedback('Conversion enregistrée', `${REFERRAL_REDEMPTION_COINS} Teko coins convertis en ${REFERRAL_REDEMPTION_XOF} FCFA.`, 'swap-horizontal-outline');
       return { ok: true };
     } catch (error) {
-      return { ok: false, error: error.code === 'INSUFFICIENT_REFERRAL_COINS' ? `Il faut ${REFERRAL_REDEMPTION_COINS} Teko coins pour convertir.` : 'La conversion n’a pas pu être enregistrée.' };
+      return { ok: false, error: error.code === 'INSUFFICIENT_REFERRAL_COINS'
+        ? `Il faut ${REFERRAL_REDEMPTION_COINS} Teko coins pour convertir.`
+        : error.code === 'REFERRALS_DISABLED'
+          ? error.message
+          : 'La conversion n’a pas pu être enregistrée.' };
     } finally {
       referralActionLock.current = false;
     }
@@ -578,8 +616,8 @@ export function CartProvider({ children }) {
       setReferralTransactions((list) => [transaction, ...list]);
       showActionFeedback('Demande enregistrée', 'Votre demande de retrait est enregistrée et reste à traiter manuellement.', 'wallet-outline');
       return { ok: true, transaction };
-    } catch {
-      return { ok: false, error: 'La demande de retrait n’a pas pu être enregistrée.' };
+    } catch (error) {
+      return { ok: false, error: error.code === 'REFERRALS_DISABLED' ? error.message : 'La demande de retrait n’a pas pu être enregistrée.' };
     } finally {
       referralActionLock.current = false;
     }
@@ -1025,7 +1063,9 @@ export function CartProvider({ children }) {
       };
       setSv((current) => ({ ...current, withdrawals: [withdrawal, ...(current.withdrawals || [])] }));
     } catch (error) {
-      const message = error.code === 'KYC_REQUIRED'
+      const message = error.code === 'WITHDRAWALS_DISABLED'
+        ? error.message
+        : error.code === 'KYC_REQUIRED'
         ? 'Le retrait attend l’approbation KYC réelle du vendeur.'
         : error.code === 'INSUFFICIENT_BALANCE'
           ? 'Le montant dépasse le solde disponible sur le serveur.'
@@ -1130,7 +1170,9 @@ export function CartProvider({ children }) {
     } catch (error) {
       showActionFeedback(
         'Connexion impossible',
-        error.code === 'INVALID_CREDENTIALS'
+        error.code === 'LOGIN_DISABLED'
+          ? error.message
+          : error.code === 'INVALID_CREDENTIALS'
           ? 'Vérifiez votre adresse e-mail et votre mot de passe.'
           : 'Le service de connexion est indisponible. Réessayez.',
         'alert-circle-outline',
@@ -1163,6 +1205,8 @@ export function CartProvider({ children }) {
     } catch (error) {
       const message = error.code === 'EMAIL_IN_USE' || error.code === 'ACCOUNT_CONFLICT'
         ? 'Cette adresse e-mail ou ce numéro est déjà utilisé.'
+        : error.code === 'REGISTRATIONS_DISABLED' || error.code === 'REFERRALS_DISABLED'
+          ? error.message
         : error.code === 'INVALID_REFERRAL_CODE'
           ? 'Ce code de parrainage est introuvable.'
           : error.code === 'WEAK_PASSWORD'
@@ -1408,7 +1452,7 @@ export function CartProvider({ children }) {
       return false;
     }
   };
-  const value = { items, favs, followedShops, orders, productReviews, referralTransactions, orderReports, submitOrderReport, confirmReceipt, addProductReview, user, catalog, apiStatus, paymentConfig, paymentConfigLoading, paymentConfigError, refreshPaymentConfig, add, setQty, remove, toggleFav, toggleFollowShop, total, count, login, loginGoogle, register, resetPass, changePassword, logout, updateProfile, getSellerKyc, submitSellerKyc, uploadSellerKycImage, uploadSellerProductImage, getSellerCertificationSubscriptions, prepareSellerCertificationSubscription, getSellerReviews, setSellerReviewVisibility, enableCertificationPushReminders, registerPushDevice, registeredPushToken, checkReferralCode, ensureReferralCode, updateReferralCode, convertReferralCoins, requestReferralWithdrawal, settings, updateSettings, placeOrder, updateOrder, transitionSellerOrder, cancelSellerOrder, sv, hasVerifiedKyc, notifs, notify, refreshNotifications, markNotificationRead, showActionFeedback, showActionModal, saveShop, updateShop, publishShop, publishProduct, unpublishProduct, selectShop, saveWithdrawalAccount, addWithdrawal, addProduct, updateProduct, deleteProduct, promote, stopAd, addCode, updateCode, removeCode };
+  const value = { items, favs, followedShops, orders, productReviews, referralTransactions, orderReports, submitOrderReport, confirmReceipt, addProductReview, user, catalog, apiStatus, paymentConfig, paymentConfigLoading, paymentConfigError, refreshPaymentConfig, platformControls, platformControlsError, refreshPlatformControls, add, setQty, remove, toggleFav, toggleFollowShop, total, count, login, loginGoogle, register, resetPass, changePassword, logout, updateProfile, getSellerKyc, submitSellerKyc, uploadSellerKycImage, uploadSellerProductImage, getSellerCertificationSubscriptions, prepareSellerCertificationSubscription, getSellerReviews, setSellerReviewVisibility, enableCertificationPushReminders, registerPushDevice, registeredPushToken, checkReferralCode, ensureReferralCode, updateReferralCode, convertReferralCoins, requestReferralWithdrawal, settings, updateSettings, placeOrder, updateOrder, transitionSellerOrder, cancelSellerOrder, sv, hasVerifiedKyc, notifs, notify, refreshNotifications, markNotificationRead, showActionFeedback, showActionModal, saveShop, updateShop, publishShop, publishProduct, unpublishProduct, selectShop, saveWithdrawalAccount, addWithdrawal, addProduct, updateProduct, deleteProduct, promote, stopAd, addCode, updateCode, removeCode };
   return (
     <Ctx.Provider value={value}>
       <View style={{ flex: 1 }}>

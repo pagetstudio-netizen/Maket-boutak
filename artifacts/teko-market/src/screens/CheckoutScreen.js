@@ -25,7 +25,10 @@ export default function CheckoutScreen({ navigation, route }) {
   const {
     items, total, placeOrder, updateOrder, sv, showActionFeedback,
     paymentConfig, paymentConfigLoading, paymentConfigError, refreshPaymentConfig,
+    platformControls, refreshPlatformControls,
   } = useCart();
+  const purchaseControl = platformControls?.services?.purchases || { enabled: true, reason: '' };
+  const paymentControl = platformControls?.services?.payments || { enabled: true, reason: '' };
   const availableCodes = useMemo(() => eligibleCouponsForItems(sv.sellerCodes, items), [sv.sellerCodes, items]);
   const [addr, setAddr] = useState(''); const [pay, setPay] = useState(''); const [paymentCountryCode, setPaymentCountryCode] = useState('TG'); const [num, setNum] = useState(''); const [err, setErr] = useState(''); const [done, setDone] = useState(null);
   const [deliveryCoordinates, setDeliveryCoordinates] = useState(null); const [locating, setLocating] = useState(false); const [locationMessage, setLocationMessage] = useState('');
@@ -41,7 +44,7 @@ export default function CheckoutScreen({ navigation, route }) {
     .filter((operator) => operator.status === 'active' && operator.acceptsPayment);
   const maintenanceOperators = (paymentCountry?.operators || [])
     .filter((operator) => operator.status === 'maintenance' && operator.acceptsPayment);
-  const paymentOptions = [
+  const configuredPaymentOptions = [
     ...activeOperators.map((operator) => ({
       key: operator.id,
       name: operator.name,
@@ -53,6 +56,9 @@ export default function CheckoutScreen({ navigation, route }) {
       ? [{ key: 'cash', name: 'Paiement à la livraison', subtitle: 'Selon les modalités du vendeur', icon: 'cash-outline' }]
       : []),
   ];
+  const paymentOptions = paymentControl.enabled
+    ? configuredPaymentOptions
+    : configuredPaymentOptions.filter((option) => option.key === 'cash');
   const deliveryFee = items.reduce((sum, item) => {
     const unitFee = Number(item.p.deliveryFee);
     return sum + (item.p.productType !== 'digital' && item.p.deliveryFee != null && Number.isFinite(unitFee) && unitFee >= 0 ? unitFee * item.q : 0);
@@ -71,7 +77,8 @@ export default function CheckoutScreen({ navigation, route }) {
   }, [items.length, done, locationReady]);
   useFocusEffect(useCallback(() => {
     void refreshPaymentConfig();
-  }, [refreshPaymentConfig]));
+    void refreshPlatformControls();
+  }, [refreshPaymentConfig, refreshPlatformControls]));
   useEffect(() => {
     if (!availableCountries.some((country) => country.code === paymentCountryCode)) {
       setPaymentCountryCode(availableCountries[0]?.code || '');
@@ -219,6 +226,8 @@ export default function CheckoutScreen({ navigation, route }) {
   if (!items.length) return <View style={s.ok}><EmptyStateIllustration variant="default" width={190} height={142} /><Text>Votre panier est vide.</Text></View>;
   const submit = async () => {
     if (submitting) return;
+    if (!purchaseControl.enabled) return setErr(purchaseControl.reason || 'Les achats sont temporairement suspendus.');
+    if (!paymentControl.enabled && pay !== 'cash') return setErr(paymentControl.reason || 'Les paiements électroniques sont temporairement suspendus.');
     if (!locationReady) return setErr('Ajoutez votre localisation pour continuer votre achat.');
     if (!paymentConfig || paymentConfigLoading) return setErr('Les moyens de paiement ne sont pas encore chargés. Réessayez.');
     if (!paymentOptions.some((option) => option.key === pay)) return setErr('Aucun moyen de paiement actif n’est disponible pour ce pays.');
@@ -260,6 +269,8 @@ export default function CheckoutScreen({ navigation, route }) {
       }
     } catch (error) {
       const messages = {
+        PURCHASES_DISABLED: error.message,
+        PAYMENTS_DISABLED: error.message,
         DELIVERY_AREA_UNAVAILABLE: 'Le vendeur ne livre pas dans cette zone ou n’a pas défini de tarif.',
         PRODUCT_UNAVAILABLE: 'Un produit du panier n’est plus disponible.',
         INSUFFICIENT_STOCK: 'La quantité demandée n’est plus disponible.',
@@ -368,6 +379,13 @@ export default function CheckoutScreen({ navigation, route }) {
           <Ionicons name="chevron-forward" size={18} color={colors.forest} />
         </Pressable>
       )}
+      {!purchaseControl.enabled && <View style={{ padding: 11, borderRadius: 9, backgroundColor: '#FFF2F0' }} accessibilityRole="alert">
+        <Text style={{ color: '#A5281B', fontSize: 12, fontWeight: '800' }}>Achats temporairement suspendus</Text>
+        <Text style={{ color: '#A5281B', fontSize: 11, lineHeight: 16, marginTop: 3 }}>{purchaseControl.reason || 'Les commandes sont momentanément indisponibles.'}</Text>
+      </View>}
+      {!paymentControl.enabled && <View style={{ padding: 11, borderRadius: 9, backgroundColor: '#FFF8E8' }} accessibilityRole="alert">
+        <Text style={{ color: '#775915', fontSize: 11, lineHeight: 16 }}>{paymentControl.reason || 'Les paiements électroniques sont temporairement suspendus. Le paiement à la livraison reste disponible lorsqu’il est proposé par la boutique.'}</Text>
+      </View>}
       {paymentConfigError && <View style={s.paymentConfigNotice}>
         <Text style={s.paymentConfigNoticeText}>La configuration des moyens de paiement n’a pas pu être chargée.</Text>
         <Pressable onPress={() => { void refreshPaymentConfig(); }} accessibilityRole="button">
@@ -418,7 +436,7 @@ export default function CheckoutScreen({ navigation, route }) {
         <View style={s.r}><Text style={{ fontWeight: '800' }}>Total</Text><Text style={{ fontWeight: '900', fontSize: 18 }}>{fcfa(payableTotal)}</Text></View>
       </View>
       {!!err && <Text style={{ color: '#E11D48' }}>{err}</Text>}
-      <Btn t={submitting ? 'Préparation du suivi…' : 'Confirmer la commande'} icon="shield-checkmark-outline" style={{ opacity: submitting ? 0.6 : 1 }} onPress={submit} />
+      <Btn t={submitting ? 'Préparation du suivi…' : 'Confirmer la commande'} icon="shield-checkmark-outline" style={{ opacity: submitting || !purchaseControl.enabled ? 0.6 : 1 }} onPress={submit} disabled={submitting || !purchaseControl.enabled} />
       <Modal
         visible={locationModalVisible}
         transparent

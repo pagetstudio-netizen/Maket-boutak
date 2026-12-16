@@ -72,6 +72,8 @@ import type {
   AdminShareConfigResponse,
   AdminShareStats,
   AdminShopPage,
+  AdminSupportContactInput,
+  AdminSupportContactResponse,
   AdminUserPage,
   AdminUserStatusInput,
   AdminVisualIdentityInput,
@@ -107,6 +109,7 @@ import type {
   ListAdminUsersParams,
   ListAdminWithdrawalAccountsParams,
   ListAdminWithdrawalsParams,
+  OfficialHomeBannerImportInput,
   OkResponse,
   UpdateAdminAccountRoleInput
 } from './api.schemas';
@@ -3765,6 +3768,179 @@ export const useUpdateAdminPlatformControls = <TError = ErrorType<ApiErrorRespon
       return useMutation(getUpdateAdminPlatformControlsMutationOptions(options), queryClient);
     }
 
+export const getGetAdminSupportContactUrl = () => {
+
+
+
+
+  return `/api/admin-proxy/support/contact`
+}
+
+/**
+ * @summary Read the customer service contact details
+ */
+export const getAdminSupportContact = async ( options?: Parameters<typeof customFetch>[1]): Promise<AdminSupportContactResponse> => {
+
+  return customFetch<AdminSupportContactResponse>(getGetAdminSupportContactUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminSupportContactQueryKey = () => {
+    return [
+    `/api/admin-proxy/support/contact`
+    ] as const;
+    }
+
+
+export const getGetAdminSupportContactQueryOptions = <TData = Awaited<ReturnType<typeof getAdminSupportContact>>, TError = ErrorType<ApiErrorResponse>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminSupportContact>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminSupportContactQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminSupportContact>>> = ({ signal }) => getAdminSupportContact({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminSupportContact>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAdminSupportContactQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminSupportContact>>>
+export type GetAdminSupportContactQueryError = ErrorType<ApiErrorResponse>
+
+
+/** @summary Read the customer service contact details */
+export function useGetAdminSupportContact<TData = Awaited<ReturnType<typeof getAdminSupportContact>>, TError = ErrorType<ApiErrorResponse>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminSupportContact>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminSupportContact>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminSupportContact>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Read the customer service contact details */
+export function useGetAdminSupportContact<TData = Awaited<ReturnType<typeof getAdminSupportContact>>, TError = ErrorType<ApiErrorResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminSupportContact>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminSupportContact>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminSupportContact>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Read the customer service contact details */
+export function useGetAdminSupportContact<TData = Awaited<ReturnType<typeof getAdminSupportContact>>, TError = ErrorType<ApiErrorResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminSupportContact>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Read the customer service contact details */
+export function useGetAdminSupportContact<TData = Awaited<ReturnType<typeof getAdminSupportContact>>, TError = ErrorType<ApiErrorResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminSupportContact>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetAdminSupportContactQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUpdateAdminSupportContactUrl = () => {
+
+
+
+
+  return `/api/admin-proxy/support/contact`
+}
+
+/**
+ * @summary Update the public customer service contact details
+ */
+export const updateAdminSupportContact = async (adminSupportContactInput: AdminSupportContactInput, options?: Parameters<typeof customFetch>[1]): Promise<AdminSupportContactResponse> => {
+
+  return customFetch<AdminSupportContactResponse>(getUpdateAdminSupportContactUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(adminSupportContactInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateAdminSupportContactMutationKey = () => ['updateAdminSupportContact'] as const;
+
+export const getUpdateAdminSupportContactMutationOptions = <TError = ErrorType<ApiErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAdminSupportContact>>, TError,UpdateAdminSupportContactMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateAdminSupportContact>>, TError,UpdateAdminSupportContactMutationVariables, TContext> => {
+
+const mutationKey = getUpdateAdminSupportContactMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateAdminSupportContact>>, UpdateAdminSupportContactMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  updateAdminSupportContact(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateAdminSupportContactMutationResult = NonNullable<Awaited<ReturnType<typeof updateAdminSupportContact>>>
+    export type UpdateAdminSupportContactMutationBody = BodyType<AdminSupportContactInput>
+    export type UpdateAdminSupportContactMutationError = ErrorType<ApiErrorResponse>
+    export type UpdateAdminSupportContactMutationVariables = {data: BodyType<AdminSupportContactInput>}
+
+    /** @summary Update the public customer service contact details */
+export const useUpdateAdminSupportContact = <TError = ErrorType<ApiErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAdminSupportContact>>, TError,UpdateAdminSupportContactMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateAdminSupportContact>>,
+        TError,
+        UpdateAdminSupportContactMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateAdminSupportContactMutationOptions(options), queryClient);
+    }
+
 export const getGetAdminAppUpdatePolicyUrl = () => {
 
 
@@ -4535,6 +4711,78 @@ export const useCreateAdminHomeBanner = <TError = ErrorType<ApiErrorResponse>,
         TContext
       > => {
       return useMutation(getCreateAdminHomeBannerMutationOptions(options), queryClient);
+    }
+
+export const getImportOfficialHomeBannersUrl = () => {
+
+
+
+
+  return `/api/admin-proxy/home-banners/import-official`
+}
+
+/**
+ * @summary Import the three existing TEKO homepage banners once
+ */
+export const importOfficialHomeBanners = async (officialHomeBannerImportInput: OfficialHomeBannerImportInput, options?: Parameters<typeof customFetch>[1]): Promise<AdminHomeBannerList> => {
+
+  return customFetch<AdminHomeBannerList>(getImportOfficialHomeBannersUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(officialHomeBannerImportInput)
+  }
+);}
+
+
+
+
+
+export const getImportOfficialHomeBannersMutationKey = () => ['importOfficialHomeBanners'] as const;
+
+export const getImportOfficialHomeBannersMutationOptions = <TError = ErrorType<ApiErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof importOfficialHomeBanners>>, TError,ImportOfficialHomeBannersMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof importOfficialHomeBanners>>, TError,ImportOfficialHomeBannersMutationVariables, TContext> => {
+
+const mutationKey = getImportOfficialHomeBannersMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof importOfficialHomeBanners>>, ImportOfficialHomeBannersMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  importOfficialHomeBanners(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ImportOfficialHomeBannersMutationResult = NonNullable<Awaited<ReturnType<typeof importOfficialHomeBanners>>>
+    export type ImportOfficialHomeBannersMutationBody = BodyType<OfficialHomeBannerImportInput>
+    export type ImportOfficialHomeBannersMutationError = ErrorType<ApiErrorResponse>
+    export type ImportOfficialHomeBannersMutationVariables = {data: BodyType<OfficialHomeBannerImportInput>}
+
+    /** @summary Import the three existing TEKO homepage banners once */
+export const useImportOfficialHomeBanners = <TError = ErrorType<ApiErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof importOfficialHomeBanners>>, TError,ImportOfficialHomeBannersMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof importOfficialHomeBanners>>,
+        TError,
+        ImportOfficialHomeBannersMutationVariables,
+        TContext
+      > => {
+      return useMutation(getImportOfficialHomeBannersMutationOptions(options), queryClient);
     }
 
 export const getUploadAdminHomeBannerImageUrl = () => {

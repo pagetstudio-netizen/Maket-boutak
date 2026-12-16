@@ -1699,6 +1699,129 @@ export const UpdateAdminPlatformControlsResponse = zod.object({
 
 
 /**
+ * @summary Read the customer service contact details
+ */
+export const getAdminSupportContactResponseContactConfigurationVersionMin = 1;
+
+export const getAdminSupportContactResponseContactDisplayNameMin = 1;
+export const getAdminSupportContactResponseContactDisplayNameMax = 100;
+
+export const getAdminSupportContactResponseContactWhatsappPhoneMax = 40;
+
+export const getAdminSupportContactResponseContactPhoneNumberMax = 40;
+
+export const getAdminSupportContactResponseContactEmailMax = 254;
+
+export const getAdminSupportContactResponseContactWebsiteUrlMax = 2048;
+
+export const getAdminSupportContactResponseContactOtherContactLabelMax = 60;
+
+export const getAdminSupportContactResponseContactOtherContactUrlMax = 2048;
+
+export const getAdminSupportContactResponseContactHoursMax = 120;
+
+export const getAdminSupportContactResponseContactMessageMax = 500;
+
+
+
+export const GetAdminSupportContactResponse = zod.object({
+  "contact": zod.object({
+  "configurationVersion": zod.int().min(getAdminSupportContactResponseContactConfigurationVersionMin),
+  "displayName": zod.string().min(getAdminSupportContactResponseContactDisplayNameMin).max(getAdminSupportContactResponseContactDisplayNameMax),
+  "whatsappPhone": zod.string().max(getAdminSupportContactResponseContactWhatsappPhoneMax),
+  "phoneNumber": zod.string().max(getAdminSupportContactResponseContactPhoneNumberMax),
+  "email": zod.string().max(getAdminSupportContactResponseContactEmailMax),
+  "websiteUrl": zod.string().max(getAdminSupportContactResponseContactWebsiteUrlMax),
+  "otherContactLabel": zod.string().max(getAdminSupportContactResponseContactOtherContactLabelMax),
+  "otherContactUrl": zod.string().max(getAdminSupportContactResponseContactOtherContactUrlMax),
+  "hours": zod.string().max(getAdminSupportContactResponseContactHoursMax),
+  "message": zod.string().max(getAdminSupportContactResponseContactMessageMax)
+}),
+  "updatedAt": zod.coerce.date().nullable(),
+  "updatedByName": zod.string().nullable()
+})
+
+
+/**
+ * @summary Update the public customer service contact details
+ */
+export const updateAdminSupportContactBodyContactDisplayNameMin = 1;
+export const updateAdminSupportContactBodyContactDisplayNameMax = 100;
+
+export const updateAdminSupportContactBodyContactWhatsappPhoneMax = 40;
+
+export const updateAdminSupportContactBodyContactPhoneNumberMax = 40;
+
+export const updateAdminSupportContactBodyContactEmailMax = 254;
+
+export const updateAdminSupportContactBodyContactWebsiteUrlMax = 2048;
+
+export const updateAdminSupportContactBodyContactOtherContactLabelMax = 60;
+
+export const updateAdminSupportContactBodyContactOtherContactUrlMax = 2048;
+
+export const updateAdminSupportContactBodyContactHoursMax = 120;
+
+export const updateAdminSupportContactBodyContactMessageMax = 500;
+
+
+
+export const UpdateAdminSupportContactBody = zod.object({
+  "contact": zod.object({
+  "displayName": zod.string().min(updateAdminSupportContactBodyContactDisplayNameMin).max(updateAdminSupportContactBodyContactDisplayNameMax),
+  "whatsappPhone": zod.string().max(updateAdminSupportContactBodyContactWhatsappPhoneMax),
+  "phoneNumber": zod.string().max(updateAdminSupportContactBodyContactPhoneNumberMax),
+  "email": zod.string().max(updateAdminSupportContactBodyContactEmailMax),
+  "websiteUrl": zod.string().max(updateAdminSupportContactBodyContactWebsiteUrlMax),
+  "otherContactLabel": zod.string().max(updateAdminSupportContactBodyContactOtherContactLabelMax),
+  "otherContactUrl": zod.string().max(updateAdminSupportContactBodyContactOtherContactUrlMax),
+  "hours": zod.string().max(updateAdminSupportContactBodyContactHoursMax),
+  "message": zod.string().max(updateAdminSupportContactBodyContactMessageMax)
+})
+})
+
+export const updateAdminSupportContactResponseContactConfigurationVersionMin = 1;
+
+export const updateAdminSupportContactResponseContactDisplayNameMin = 1;
+export const updateAdminSupportContactResponseContactDisplayNameMax = 100;
+
+export const updateAdminSupportContactResponseContactWhatsappPhoneMax = 40;
+
+export const updateAdminSupportContactResponseContactPhoneNumberMax = 40;
+
+export const updateAdminSupportContactResponseContactEmailMax = 254;
+
+export const updateAdminSupportContactResponseContactWebsiteUrlMax = 2048;
+
+export const updateAdminSupportContactResponseContactOtherContactLabelMax = 60;
+
+export const updateAdminSupportContactResponseContactOtherContactUrlMax = 2048;
+
+export const updateAdminSupportContactResponseContactHoursMax = 120;
+
+export const updateAdminSupportContactResponseContactMessageMax = 500;
+
+
+
+export const UpdateAdminSupportContactResponse = zod.object({
+  "contact": zod.object({
+  "configurationVersion": zod.int().min(updateAdminSupportContactResponseContactConfigurationVersionMin),
+  "displayName": zod.string().min(updateAdminSupportContactResponseContactDisplayNameMin).max(updateAdminSupportContactResponseContactDisplayNameMax),
+  "whatsappPhone": zod.string().max(updateAdminSupportContactResponseContactWhatsappPhoneMax),
+  "phoneNumber": zod.string().max(updateAdminSupportContactResponseContactPhoneNumberMax),
+  "email": zod.string().max(updateAdminSupportContactResponseContactEmailMax),
+  "websiteUrl": zod.string().max(updateAdminSupportContactResponseContactWebsiteUrlMax),
+  "otherContactLabel": zod.string().max(updateAdminSupportContactResponseContactOtherContactLabelMax),
+  "otherContactUrl": zod.string().max(updateAdminSupportContactResponseContactOtherContactUrlMax),
+  "hours": zod.string().max(updateAdminSupportContactResponseContactHoursMax),
+  "message": zod.string().max(updateAdminSupportContactResponseContactMessageMax)
+}),
+  "updatedAt": zod.coerce.date().nullable(),
+  "updatedByName": zod.string().nullable()
+})
+
+
+/**
  * @summary Read Android and iOS update rules
  */
 export const GetAdminAppUpdatePolicyResponse = zod.object({
@@ -2303,6 +2426,58 @@ export const CreateAdminHomeBannerResponse = zod.object({
   "publishedAt": zod.coerce.date().nullable(),
   "createdAt": zod.coerce.date(),
   "updatedAt": zod.coerce.date()
+})
+})
+
+
+/**
+ * @summary Import the three existing TEKO homepage banners once
+ */
+export const importOfficialHomeBannersBodyImageAssetsModeMin = 16;
+export const importOfficialHomeBannersBodyImageAssetsModeMax = 100;
+
+export const importOfficialHomeBannersBodyImageAssetsElectronicsMin = 16;
+export const importOfficialHomeBannersBodyImageAssetsElectronicsMax = 100;
+
+export const importOfficialHomeBannersBodyImageAssetsCertifiedMin = 16;
+export const importOfficialHomeBannersBodyImageAssetsCertifiedMax = 100;
+
+
+
+export const ImportOfficialHomeBannersBody = zod.object({
+  "imageAssets": zod.object({
+  "mode": zod.string().min(importOfficialHomeBannersBodyImageAssetsModeMin).max(importOfficialHomeBannersBodyImageAssetsModeMax),
+  "electronics": zod.string().min(importOfficialHomeBannersBodyImageAssetsElectronicsMin).max(importOfficialHomeBannersBodyImageAssetsElectronicsMax),
+  "certified": zod.string().min(importOfficialHomeBannersBodyImageAssetsCertifiedMin).max(importOfficialHomeBannersBodyImageAssetsCertifiedMax)
+})
+})
+
+export const ImportOfficialHomeBannersResponse = zod.object({
+  "items": zod.array(zod.object({
+  "id": zod.string(),
+  "title": zod.string(),
+  "description": zod.string(),
+  "imageAssetId": zod.string(),
+  "imageUrl": zod.url(),
+  "sortOrder": zod.int(),
+  "isActive": zod.boolean(),
+  "startsAt": zod.coerce.date().nullable(),
+  "endsAt": zod.coerce.date().nullable(),
+  "clickable": zod.boolean(),
+  "actionType": zod.enum(['none', 'product', 'shop', 'category', 'promotion', 'page', 'external', 'internal']),
+  "actionTarget": zod.string(),
+  "status": zod.enum(['active', 'disabled', 'scheduled', 'expired']),
+  "impressions": zod.int(),
+  "clicks": zod.int(),
+  "ctr": zod.number(),
+  "publishedAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})),
+  "totals": zod.object({
+  "impressions": zod.int(),
+  "clicks": zod.int(),
+  "ctr": zod.number()
 })
 })
 

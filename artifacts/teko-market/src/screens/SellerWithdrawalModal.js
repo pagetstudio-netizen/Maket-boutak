@@ -23,7 +23,8 @@ function OperatorLogo({ operatorId, style = styles.operatorLogo }) {
 }
 
 export function SellerWithdrawalModal({ navigation, visible, onClose }) {
-  const { sv, addWithdrawal, showActionFeedback, paymentConfig, refreshPaymentConfig } = useCart();
+  const { sv, addWithdrawal, showActionFeedback, paymentConfig, refreshPaymentConfig, platformControls, refreshPlatformControls } = useCart();
+  const withdrawalControl = platformControls?.services?.sellerWithdrawals || { enabled: true, reason: '' };
   const insets = useSafeAreaInsets();
   const shopCount = Math.max(sv.shops?.length || 0, 1);
   const accounts = getShopRecords(sv.withdrawalAccounts, sv.shop?.id, shopCount);
@@ -67,8 +68,9 @@ export function SellerWithdrawalModal({ navigation, visible, onClose }) {
       setAmount('');
       setModalToast(null);
       void refreshPaymentConfig();
+      void refreshPlatformControls();
     }
-  }, [visible, refreshPaymentConfig]);
+  }, [visible, refreshPaymentConfig, refreshPlatformControls]);
 
   useEffect(() => {
     if (!modalToast) return undefined;
@@ -107,7 +109,7 @@ export function SellerWithdrawalModal({ navigation, visible, onClose }) {
   return (
     <>
       <Modal
-        visible={visible && accounts.length === 0}
+        visible={visible && accounts.length === 0 && withdrawalControl.enabled}
         transparent
         animationType="slide"
         statusBarTranslucent
@@ -141,7 +143,7 @@ export function SellerWithdrawalModal({ navigation, visible, onClose }) {
       </Modal>
 
       <Modal
-        visible={visible && accounts.length > 0}
+        visible={visible && (accounts.length > 0 || !withdrawalControl.enabled)}
         transparent
         animationType="fade"
         statusBarTranslucent
@@ -169,6 +171,10 @@ export function SellerWithdrawalModal({ navigation, visible, onClose }) {
                 </Pressable>
               </View>
 
+              {!withdrawalControl.enabled && <Text style={styles.controlNotice} accessibilityRole="alert">
+                {withdrawalControl.reason || 'Les retraits vendeurs sont temporairement suspendus.'}
+              </Text>}
+
               <View style={styles.accountList}>
                 {accounts.map((account) => {
                   const selected = account.id === selectedAccountId;
@@ -193,7 +199,7 @@ export function SellerWithdrawalModal({ navigation, visible, onClose }) {
               </View>
               {maintenanceLabels.length > 0 && <Text style={styles.maintenanceMessage}>Retraits temporairement en maintenance : {maintenanceLabels.join(' · ')}</Text>}
 
-              <View style={styles.amountSection}>
+              {withdrawalControl.enabled && <View style={styles.amountSection}>
                 <View style={styles.amountRow}>
                   <Text style={styles.fieldLabel}>
                     Montant{"\n"}({minimumAmount == null ? 'sans minimum' : `Min ${minimumAmount.toLocaleString('fr-FR')} FCFA`} / {maximumAmount == null ? 'sans maximum' : `Max ${maximumAmount.toLocaleString('fr-FR')} FCFA`})
@@ -215,12 +221,12 @@ export function SellerWithdrawalModal({ navigation, visible, onClose }) {
                   <Text style={styles.feeText}>Frais de retrait ({withdrawalFeePercent} %) : {new Intl.NumberFormat('fr-FR').format(withdrawalAmounts.feeAmount)} FCFA</Text>
                   <Text style={styles.netText}>Net à recevoir : {new Intl.NumberFormat('fr-FR').format(withdrawalAmounts.payoutAmount)} FCFA</Text>
                 </View>}
-              </View>
+              </View>}
 
               <Pressable
                 onPress={requestWithdrawal}
-                disabled={!selectedAccount || !selectedOperator}
-                style={[styles.submitButton, (!selectedAccount || !selectedOperator) && styles.submitButtonDisabled]}
+                disabled={!withdrawalControl.enabled || !selectedAccount || !selectedOperator}
+                style={[styles.submitButton, (!withdrawalControl.enabled || !selectedAccount || !selectedOperator) && styles.submitButtonDisabled]}
                 accessibilityRole="button"
               >
                 <Text style={styles.submitButtonText}>CONFIRMER</Text>
@@ -270,6 +276,7 @@ const styles = StyleSheet.create({
   accountName: { color: colors.forest, fontSize: 12, fontWeight: '900' },
   accountDetail: { color: colors.muted, fontSize: 10 },
   maintenanceMessage: { padding: 9, borderRadius: 8, color: '#775915', backgroundColor: '#FFF7E8', fontSize: 10, lineHeight: 15, fontWeight: '700' },
+  controlNotice: { padding: 10, borderRadius: 9, color: '#775915', backgroundColor: '#FFF7E8', fontSize: 11, lineHeight: 16, fontWeight: '700' },
   amountSection: { gap: 8 },
   feeSummary: { gap: 5, padding: 10, borderRadius: 9, backgroundColor: '#F3F7F4' },
   feeText: { color: colors.muted, fontSize: 10, fontWeight: '700' },

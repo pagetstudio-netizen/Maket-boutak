@@ -52,6 +52,7 @@ import {
   GetAdminShareConfigResponse,
   GetAdminPaymentConfigResponse,
   GetAdminPlatformControlsResponse,
+  GetAdminSupportContactResponse,
   GetAdminShareStatsQueryParams,
   GetAdminShareStatsResponse,
   UpdateAdminShareConfigBody,
@@ -60,6 +61,8 @@ import {
   UpdateAdminPaymentConfigResponse,
   UpdateAdminPlatformControlsBody,
   UpdateAdminPlatformControlsResponse,
+  UpdateAdminSupportContactBody,
+  UpdateAdminSupportContactResponse,
   GetAdminAppUpdatePolicyResponse,
   UpdateAdminAppUpdatePolicyBody,
   UpdateAdminAppUpdatePolicyResponse,
@@ -72,6 +75,7 @@ import {
   UploadAdminVisualIdentityIconImageParams,
   UploadAdminVisualIdentityIconImageResponse,
   ListAdminHomeBannersResponse,
+  ImportOfficialHomeBannersBody,
   CreateAdminHomeBannerBody,
   CreateAdminHomeBannerResponse,
   UploadAdminHomeBannerImageResponse,
@@ -939,6 +943,15 @@ router.get(
   }),
 );
 router.post(
+  "/admin-proxy/home-banners/import-official",
+  handle({
+    method: "POST",
+    upstreamPath: "/v1/admin/home-banners/import-official",
+    bodySchema: ImportOfficialHomeBannersBody,
+    responseSchema: ListAdminHomeBannersResponse,
+  }),
+);
+router.post(
   "/admin-proxy/home-banners",
   handle({
     method: "POST",
@@ -1047,6 +1060,23 @@ router.put(
     upstreamPath: "/v1/admin/platform-controls",
     bodySchema: UpdateAdminPlatformControlsBody,
     responseSchema: UpdateAdminPlatformControlsResponse,
+  }),
+);
+router.get(
+  "/admin-proxy/support/contact",
+  handle({
+    method: "GET",
+    upstreamPath: "/v1/admin/support/contact",
+    responseSchema: GetAdminSupportContactResponse,
+  }),
+);
+router.put(
+  "/admin-proxy/support/contact",
+  handle({
+    method: "PUT",
+    upstreamPath: "/v1/admin/support/contact",
+    bodySchema: UpdateAdminSupportContactBody,
+    responseSchema: UpdateAdminSupportContactResponse,
   }),
 );
 router.get(
