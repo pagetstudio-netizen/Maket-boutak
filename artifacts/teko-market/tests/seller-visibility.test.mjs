@@ -91,6 +91,11 @@ test('seller visibility controls persist shop and product changes while retainin
   assert.match(apiSource, /INVALID_SHOP_VISIBILITY/);
 });
 
+test('cart provider exposes a defined action to make a shop private', () => {
+  assert.match(cartSource, /const unpublishShop = \(\) => \{\s*return updateShop\(\{ visibility: 'private' \}\);\s*\};/);
+  assert.match(cartSource, /deleteShop, publishShop, unpublishShop, selectShop/);
+});
+
 test('shop settings replace the extra wizard buttons and explain safe deletion', () => {
   assert.match(sellerShopScreen, /t="Paramètres de la boutique"/);
   assert.doesNotMatch(sellerShopScreen, /Configurer les localisations et les réseaux|Demander la certification/);

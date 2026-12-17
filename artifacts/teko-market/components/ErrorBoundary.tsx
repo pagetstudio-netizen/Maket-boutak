@@ -1,5 +1,6 @@
 import React, { Component, ComponentType, PropsWithChildren } from 'react';
 import { ErrorFallback, ErrorFallbackProps } from '@/components/ErrorFallback';
+import { initialWindowMetrics, SafeAreaProvider } from 'react-native-safe-area-context';
 
 export type ErrorBoundaryProps = PropsWithChildren<{
   FallbackComponent?: ComponentType<ErrorFallbackProps>;
@@ -42,10 +43,12 @@ export class ErrorBoundary extends Component<
     const { FallbackComponent } = this.props;
 
     return this.state.error && FallbackComponent ? (
-      <FallbackComponent
-        error={this.state.error}
-        resetError={this.resetError}
-      />
+      <SafeAreaProvider initialMetrics={initialWindowMetrics}>
+        <FallbackComponent
+          error={this.state.error}
+          resetError={this.resetError}
+        />
+      </SafeAreaProvider>
     ) : (
       this.props.children
     );

@@ -787,6 +787,9 @@ export function CartProvider({ children }) {
   const publishShop = () => {
     return updateShop({ visibility: 'public' });
   };
+  const unpublishShop = () => {
+    return updateShop({ visibility: 'private' });
+  };
   const deleteShop = async (shopId, confirmationName) => {
     const targetId = String(shopId || '');
     if (!targetId || !user) return { ok: false, code: 'SHOP_NOT_FOUND' };
