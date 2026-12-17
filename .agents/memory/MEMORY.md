@@ -1,3 +1,3 @@
 - [TEKO Plesk API boundary](teko-api-boundary.md) — keep TEKO account auth and Supabase PostgreSQL access behind the existing Plesk Node API.
-- [TEKO admin route](teko-admin-route.md) — never remove the `/admin` route.
+- [TEKO admin access](teko-admin-route.md) — keep the admin console on the private `RESPONSABLE_PANEL_URL`; do not expose a Replit preview route.
 - [Bannières officielles TEKO](teko-home-banners.md) — les trois visuels déjà présents dans l’application sont de vraies bannières, pas des exemples.

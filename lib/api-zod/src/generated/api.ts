@@ -1731,6 +1731,183 @@ export const UpdateAdminPaymentConfigResponse = zod.object({
 
 
 /**
+ * @summary Read seller advertising package prices
+ */
+export const getAdminSellerAdsPricingResponseConfigConfigurationVersionMin = 1;
+
+export const getAdminSellerAdsPricingResponseConfigPlansItemPriceXofMin = 1;
+export const getAdminSellerAdsPricingResponseConfigPlansItemPriceXofMax = 50000000;
+
+export const getAdminSellerAdsPricingResponseConfigPlansMin = 3;
+export const getAdminSellerAdsPricingResponseConfigPlansMax = 3;
+
+
+
+export const GetAdminSellerAdsPricingResponse = zod.object({
+  "config": zod.object({
+  "configurationVersion": zod.int().min(getAdminSellerAdsPricingResponseConfigConfigurationVersionMin),
+  "plans": zod.array(zod.object({
+  "days": zod.union([zod.literal(3),zod.literal(7),zod.literal(14)]),
+  "priceXof": zod.int().min(getAdminSellerAdsPricingResponseConfigPlansItemPriceXofMin).max(getAdminSellerAdsPricingResponseConfigPlansItemPriceXofMax)
+})).min(getAdminSellerAdsPricingResponseConfigPlansMin).max(getAdminSellerAdsPricingResponseConfigPlansMax)
+}),
+  "updatedAt": zod.coerce.date().nullable(),
+  "updatedByName": zod.string().nullable()
+})
+
+
+/**
+ * @summary Update seller advertising package prices
+ */
+export const updateAdminSellerAdsPricingBodyConfigConfigurationVersionMin = 1;
+
+export const updateAdminSellerAdsPricingBodyConfigPlansItemPriceXofMin = 1;
+export const updateAdminSellerAdsPricingBodyConfigPlansItemPriceXofMax = 50000000;
+
+export const updateAdminSellerAdsPricingBodyConfigPlansMin = 3;
+export const updateAdminSellerAdsPricingBodyConfigPlansMax = 3;
+
+
+
+export const UpdateAdminSellerAdsPricingBody = zod.object({
+  "config": zod.object({
+  "configurationVersion": zod.int().min(updateAdminSellerAdsPricingBodyConfigConfigurationVersionMin),
+  "plans": zod.array(zod.object({
+  "days": zod.union([zod.literal(3),zod.literal(7),zod.literal(14)]),
+  "priceXof": zod.int().min(updateAdminSellerAdsPricingBodyConfigPlansItemPriceXofMin).max(updateAdminSellerAdsPricingBodyConfigPlansItemPriceXofMax)
+})).min(updateAdminSellerAdsPricingBodyConfigPlansMin).max(updateAdminSellerAdsPricingBodyConfigPlansMax)
+})
+})
+
+export const updateAdminSellerAdsPricingResponseConfigConfigurationVersionMin = 1;
+
+export const updateAdminSellerAdsPricingResponseConfigPlansItemPriceXofMin = 1;
+export const updateAdminSellerAdsPricingResponseConfigPlansItemPriceXofMax = 50000000;
+
+export const updateAdminSellerAdsPricingResponseConfigPlansMin = 3;
+export const updateAdminSellerAdsPricingResponseConfigPlansMax = 3;
+
+
+
+export const UpdateAdminSellerAdsPricingResponse = zod.object({
+  "config": zod.object({
+  "configurationVersion": zod.int().min(updateAdminSellerAdsPricingResponseConfigConfigurationVersionMin),
+  "plans": zod.array(zod.object({
+  "days": zod.union([zod.literal(3),zod.literal(7),zod.literal(14)]),
+  "priceXof": zod.int().min(updateAdminSellerAdsPricingResponseConfigPlansItemPriceXofMin).max(updateAdminSellerAdsPricingResponseConfigPlansItemPriceXofMax)
+})).min(updateAdminSellerAdsPricingResponseConfigPlansMin).max(updateAdminSellerAdsPricingResponseConfigPlansMax)
+}),
+  "updatedAt": zod.coerce.date().nullable(),
+  "updatedByName": zod.string().nullable()
+})
+
+
+/**
+ * @summary List seller advertising requests for manual payment review
+ */
+export const listAdminSellerAdsQuerySearchMax = 120;
+
+export const listAdminSellerAdsQueryPageDefault = 1;
+export const listAdminSellerAdsQueryPageMin = 1;
+
+export const listAdminSellerAdsQueryPageSizeDefault = 25;
+export const listAdminSellerAdsQueryPageSizeMin = 10;
+export const listAdminSellerAdsQueryPageSizeMax = 100;
+
+
+
+export const ListAdminSellerAdsQueryParams = zod.object({
+  "status": zod.enum(['all', 'pending_payment', 'pending_review', 'active', 'stopped', 'rejected', 'expired']).optional(),
+  "search": zod.coerce.string().max(listAdminSellerAdsQuerySearchMax).optional(),
+  "page": zod.coerce.number().int().min(listAdminSellerAdsQueryPageMin).default(listAdminSellerAdsQueryPageDefault),
+  "pageSize": zod.coerce.number().int().min(listAdminSellerAdsQueryPageSizeMin).max(listAdminSellerAdsQueryPageSizeMax).default(listAdminSellerAdsQueryPageSizeDefault)
+})
+
+export const ListAdminSellerAdsResponse = zod.object({
+  "page": zod.int(),
+  "pageSize": zod.int(),
+  "total": zod.int()
+}).and(zod.object({
+  "items": zod.array(zod.object({
+  "id": zod.string(),
+  "ownerId": zod.string(),
+  "ownerName": zod.string(),
+  "ownerEmail": zod.string(),
+  "shopId": zod.string(),
+  "shopName": zod.string(),
+  "productId": zod.string(),
+  "productName": zod.string(),
+  "durationDays": zod.int(),
+  "priceXof": zod.int(),
+  "paymentOperator": zod.string(),
+  "payerPhone": zod.string(),
+  "paymentStatus": zod.string(),
+  "reviewNote": zod.string(),
+  "status": zod.string(),
+  "startsAt": zod.coerce.date().nullable(),
+  "endsAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+}))
+}))
+
+
+/**
+ * @summary Activate a campaign after manually verifying its payment
+ */
+export const activateAdminSellerAdPathIdMin = 1;
+export const activateAdminSellerAdPathIdMax = 100;
+
+
+
+export const ActivateAdminSellerAdParams = zod.object({
+  "id": zod.coerce.string().min(activateAdminSellerAdPathIdMin).max(activateAdminSellerAdPathIdMax)
+})
+
+export const activateAdminSellerAdBodyNoteMin = 3;
+export const activateAdminSellerAdBodyNoteMax = 500;
+
+
+
+export const ActivateAdminSellerAdBody = zod.object({
+  "paymentVerified": zod.literal(true),
+  "note": zod.string().min(activateAdminSellerAdBodyNoteMin).max(activateAdminSellerAdBodyNoteMax)
+})
+
+export const ActivateAdminSellerAdResponse = zod.object({
+  "id": zod.string(),
+  "status": zod.literal("active"),
+  "startsAt": zod.coerce.date(),
+  "endsAt": zod.coerce.date(),
+  "payoutMethod": zod.literal("manual")
+})
+
+
+/**
+ * @summary Read current seller advertising package prices
+ */
+export const getSellerAdsPricingResponseConfigConfigurationVersionMin = 1;
+
+export const getSellerAdsPricingResponseConfigPlansItemPriceXofMin = 1;
+export const getSellerAdsPricingResponseConfigPlansItemPriceXofMax = 50000000;
+
+export const getSellerAdsPricingResponseConfigPlansMin = 3;
+export const getSellerAdsPricingResponseConfigPlansMax = 3;
+
+
+
+export const GetSellerAdsPricingResponse = zod.object({
+  "config": zod.object({
+  "configurationVersion": zod.int().min(getSellerAdsPricingResponseConfigConfigurationVersionMin),
+  "plans": zod.array(zod.object({
+  "days": zod.union([zod.literal(3),zod.literal(7),zod.literal(14)]),
+  "priceXof": zod.int().min(getSellerAdsPricingResponseConfigPlansItemPriceXofMin).max(getSellerAdsPricingResponseConfigPlansItemPriceXofMax)
+})).min(getSellerAdsPricingResponseConfigPlansMin).max(getSellerAdsPricingResponseConfigPlansMax)
+})
+})
+
+
+/**
  * @summary Read platform service availability controls
  */
 export const getAdminPlatformControlsResponseConfigurationVersionMin = 1;

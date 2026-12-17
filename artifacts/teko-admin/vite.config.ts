@@ -29,7 +29,7 @@ if (!basePath) {
 
 const isPleskBuild = process.env.TEKO_ADMIN_PLESK_BUILD === '1';
 const adminAssetBase = isPleskBuild ? '/__teko-admin-assets__/' : basePath;
-const adminRouteBase = isPleskBuild ? '' : basePath.replace(/\/$/, '');
+const adminRouteBase = '';
 
 export default defineConfig({
   base: adminAssetBase,

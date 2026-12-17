@@ -457,9 +457,11 @@ function KycPhoto({ label, image, onPress }) {
   );
 }
 
-const plans = [['3 jours', 2000, 3], ['7 jours', 4000, 7], ['14 jours', 7000, 14]];
 export function SellerAds({ navigation }) {
-  const { sv, promote, stopAd, hasVerifiedKyc } = useCart();
+  const {
+    sv, promote, stopAd, hasVerifiedKyc, sellerAdsPricing, sellerAdsPricingLoading,
+    sellerAdsPricingError, refreshSellerAdsPricing,
+  } = useCart();
   const mine = getShopProducts(sv.products || [], sv.shop?.id, Math.max(sv.shops?.length || 0, 1))
     .filter((product) => product.status === 'published');
   const activeAds = (sv.ads || []).filter((ad) => isSponsoredCampaignActive(ad) && (
@@ -467,7 +469,13 @@ export function SellerAds({ navigation }) {
       ? String(ad.shopId) === String(sv.shop?.id)
       : mine.some((product) => String(product.id) === String(ad.productId || ad.id))
   ));
-  const [pid, setPid] = useState(null); const [plan, setPlan] = useState(1); const [m, setM] = useState('T-Money'); const [n, setN] = useState('');
+  const pendingAds = (sv.ads || []).filter((ad) => ['pending_payment', 'pending_review'].includes(ad.status) && (
+    String(ad.shopId || sv.shop?.id) === String(sv.shop?.id)
+  ));
+  const [pid, setPid] = useState(null); const [planDays, setPlanDays] = useState(null); const [m, setM] = useState('T-Money'); const [n, setN] = useState('');
+  useEffect(() => { void refreshSellerAdsPricing(); }, [refreshSellerAdsPricing]);
+  const plans = sellerAdsPricing?.plans || [];
+  const selectedPlan = plans.find((item) => item.days === planDays) || plans[0] || null;
   if (!sv.shop) return (
     <Page navigation={navigation}>
       <SellerNotice title="Boutique requise" tone="warning">Créez votre boutique avant de préparer une campagne.</SellerNotice>
@@ -477,15 +485,33 @@ export function SellerAds({ navigation }) {
   return (
     <Page navigation={navigation}>
       <View style={[s.hero, s.adsHero]}><Ionicons name="megaphone" size={34} color="#F0B36D" /><Text style={{ color: colors.white, fontSize: 20, fontWeight: '800' }}>TEKO Ads</Text><Text style={{ color: '#DDE9E1', textAlign: 'center' }}>Mettez vos produits en avant sur l'accueil.</Text></View>
+      {pendingAds.length > 0 && <View style={[s.card, { borderColor: '#E9C878', backgroundColor: '#FFF9E9' }]}>
+        <Text style={{ color: colors.forest, fontWeight: '800', fontSize: 14 }}>Demandes en vérification</Text>
+        <Text style={{ color: colors.muted, fontSize: 11, lineHeight: 17 }}>L’équipe TEKO vérifie manuellement le paiement avant de publier chaque campagne.</Text>
+        {pendingAds.map((ad) => <View key={ad.id} style={{ paddingTop: 10, borderTopWidth: 1, borderTopColor: '#E9DDBD', gap: 3 }}>
+          <Text style={{ color: colors.forest, fontWeight: '700', fontSize: 12 }}>{ad.name || 'Campagne publicitaire'}</Text>
+          <Text style={{ color: colors.muted, fontSize: 11 }}>{ad.days} jours · {fcfa(ad.price)} · {ad.paymentOperator || 'Paiement manuel'}</Text>
+          <Text style={{ color: '#8A6500', fontSize: 10, fontWeight: '700' }}>En attente de vérification</Text>
+        </View>)}
+      </View>}
       {!hasVerifiedKyc || sv.shop.status !== 'published'
         ? <SellerNotice title="Vérification requise" tone="warning">Une boutique publique et un KYC approuvé sont nécessaires avant de lancer une publicité.</SellerNotice>
         : mine.length === 0
           ? <View style={{ alignItems: 'center', gap: 8 }}><EmptyStateIllustration variant="default" width={160} height={120} /><Note t="Publiez d'abord un produit pour le promouvoir." /></View>
           : <>
         <SelectField label="Produit à promouvoir" value={pid} options={mine.map((product) => ({ value: product.id, label: product.name }))} onChange={setPid} placeholder="Choisir un produit" searchable />
-        <SelectField label="Durée de la campagne" value={plan} options={plans.map(([duration, price], index) => ({ value: index, label: duration, description: fcfa(price) }))} onChange={setPlan} />
+         {sellerAdsPricingLoading
+           ? <Note t="Chargement des tarifs de publicité…" />
+           : sellerAdsPricingError
+             ? <SellerNotice title="Tarifs indisponibles" tone="warning"><Text onPress={() => { void refreshSellerAdsPricing(); }}>Impossible de charger les tarifs. Touchez ici pour réessayer.</Text></SellerNotice>
+             : plans.length === 0
+               ? <SellerNotice title="Aucune offre disponible" tone="warning">Les campagnes publicitaires ne sont pas configurées pour le moment.</SellerNotice>
+               : <>
+                 <SelectField label="Durée de la campagne" value={selectedPlan?.days} options={plans.map((item) => ({ value: item.days, label: `${item.days} jours`, description: fcfa(item.priceXof) }))} onChange={(value) => setPlanDays(Number(value))} />
         <Pay m={m} setM={setM} n={n} setN={setN} />
-        <Btn tone="orange" t={`Payer ${fcfa(plans[plan][1])}`} icon="rocket-outline" style={{ opacity: pid && n.length >= 8 ? 1 : 0.4 }} onPress={() => pid && n.length >= 8 && promote(pid, plans[plan][2], plans[plan][1])} /></>}
+                  <Btn tone="orange" t={`Soumettre après paiement · ${fcfa(selectedPlan?.priceXof || 0)}`} icon="rocket-outline" style={{ opacity: pid && n.length >= 8 && selectedPlan ? 1 : 0.4 }} onPress={() => pid && n.length >= 8 && selectedPlan && promote(pid, selectedPlan.days, selectedPlan.priceXof, m, n)} />
+               </>}
+         </>}
       {activeAds.length > 0 && <Text style={s.lab}>Campagnes actives</Text>}
       {activeAds.map((a) => <View key={a.id} style={s.card}><Ionicons name="megaphone-outline" size={22} color={colors.forest} /><View style={{ flex: 1 }}><Text style={{ fontWeight: '700', color: colors.forest }}>{a.name}</Text><Text style={{ color: colors.muted }}>{a.days} jours • {fcfa(a.price)}</Text></View><Pressable onPress={() => confirmAction({ title: 'Arrêter cette publicité ?', message: `La campagne « ${a.name} » sera retirée des publicités actives.`, confirmLabel: 'Arrêter', icon: 'megaphone-outline', onConfirm: () => stopAd(a.productId || a.id) })} accessibilityRole="button" accessibilityLabel={`Arrêter la publicité ${a.name}`}><Text style={{ fontWeight: '700', color: '#B33D43' }}>Arrêter</Text></Pressable></View>)}
     </Page>

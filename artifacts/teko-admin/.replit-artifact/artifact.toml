@@ -1,28 +1,7 @@
 kind = "web"
-previewPath = "/admin/"
+previewPath = "/teko-admin-source/"
 title = "TEKO Administration"
-description = "A separate, protected web console for TEKO administrators to review marketplace operations, seller verification, financial records, and audit activity using the existing Plesk API."
+description = "Administration interface source, built and served only by the private Plesk panel URL."
 version = "1.0.0"
 id = "artifacts/teko-admin"
 router = "path"
-
-[[services]]
-name = "web"
-paths = [ "/admin/" ]
-localPort = 19106
-
-[services.development]
-run = "pnpm --filter @workspace/teko-admin run dev"
-
-[services.production]
-build = [ "pnpm", "--filter", "@workspace/teko-admin", "run", "build" ]
-serve = "static"
-publicDir = "artifacts/teko-admin/dist/public"
-
-[[services.production.rewrites]]
-from = "/*"
-to = "/index.html"
-
-[services.env]
-PORT = "19106"
-BASE_PATH = "/admin/"

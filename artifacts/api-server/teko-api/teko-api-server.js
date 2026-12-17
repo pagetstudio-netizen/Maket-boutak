@@ -40,6 +40,7 @@ const {
 } = require('./teko-share');
 const { publicSupportContact, readSupportContact } = require('./teko-support-contact');
 const { publicReferralConfig, readReferralConfig } = require('./teko-referral-config');
+const { readSellerAdsConfig, resolveSellerAdQuote } = require('./teko-seller-ads');
 const {
   documentNumberFingerprint,
   normalizeKycDateOfBirth,
@@ -3491,6 +3492,11 @@ async function handleRequest(req, res) {
     return sendJson(res, 200, { id: result.rows[0].id, status });
   }
 
+  if (route === '/v1/seller/ads/pricing' && req.method === 'GET') {
+    ensureSeller(user);
+    const { config } = await readSellerAdsConfig(pool);
+    return sendJson(res, 200, { config });
+  }
   if (route === '/v1/seller/ads' && req.method === 'GET') {
     ensureSeller(user);
     const result = await pool.query(
@@ -3507,12 +3513,18 @@ async function handleRequest(req, res) {
     const body = await readJson(req);
     const productId = String(body.productId || '').trim();
     const days = Number(body.days);
-    const price = Number(body.price);
-    if (!Number.isInteger(days) || days < 1 || days > 90 || !Number.isSafeInteger(price) || price < 0) {
-      throw fail(400, 'INVALID_AD_CAMPAIGN', 'Choose a duration from 1 to 90 days and a valid amount.');
+    const paymentOperator = String(body.paymentOperator || '').trim();
+    const payerPhone = String(body.payerPhone || '').replace(/\D/g, '').slice(0, 15);
+    const config = await readSellerAdsConfig(pool);
+    const quotedPriceXof = body.quotedPriceXof ?? body.price;
+    const plan = resolveSellerAdQuote(config.config, days, quotedPriceXof);
+    const price = plan.priceXof;
+    const hasPaymentDetails = Boolean(paymentOperator || payerPhone);
+    if (hasPaymentDetails && (!['T-Money', 'Flooz'].includes(paymentOperator) || payerPhone.length < 8)) {
+      throw fail(400, 'INVALID_AD_PAYMENT_DETAILS', 'Select a payment operator and enter the phone number used for the transfer.');
     }
     const product = await pool.query(
-      `SELECT p.id, p.shop_id, s.data AS shop_data
+      `SELECT p.id, p.name AS product_name, p.shop_id, s.name AS shop_name, s.data AS shop_data
          FROM teko_products p JOIN teko_shops s ON s.id = p.shop_id
         WHERE p.id = $1 AND p.owner_id = $2 AND p.status = 'published'
           AND s.status = 'published' AND s.data->>'kycStatus' = 'approved'`,
@@ -3520,13 +3532,48 @@ async function handleRequest(req, res) {
     );
     if (!product.rowCount) throw fail(403, 'AD_NOT_AVAILABLE', 'A published product and approved shop are required.');
     const id = `ad-${randomUUID()}`;
-    const result = await pool.query(
-      `INSERT INTO teko_ads (id, shop_id, owner_id, product_id, status, data)
-       VALUES ($1, $2, $3, $4, 'pending_payment', $5::jsonb)
-       RETURNING id, shop_id, owner_id, product_id, status, data, created_at`,
-      [id, product.rows[0].shop_id, user.id, productId, JSON.stringify({ days, price, paymentStatus: 'pending_manual_review' })],
-    );
-    return sendJson(res, 201, { ad: { ...result.rows[0].data, id: result.rows[0].id, shopId: result.rows[0].shop_id, ownerId: result.rows[0].owner_id, productId: result.rows[0].product_id, status: result.rows[0].status, createdAt: result.rows[0].created_at } });
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const result = await client.query(
+        `INSERT INTO teko_ads (id, shop_id, owner_id, product_id, status, data)
+         VALUES ($1, $2, $3, $4, 'pending_payment', $5::jsonb)
+         RETURNING id, shop_id, owner_id, product_id, status, data, created_at`,
+        [id, product.rows[0].shop_id, user.id, productId, JSON.stringify({
+          days,
+          price,
+          paymentStatus: 'pending_manual_review',
+          paymentOperator,
+          payerPhone,
+        })],
+      );
+      await createAdminNotification(client, {
+        category: 'advertising',
+        title: 'Nouvelle demande de publicité',
+        body: `Demande de publicité pour « ${product.rows[0].product_name} » dans la boutique « ${product.rows[0].shop_name} ». Paiement manuel à vérifier avant traitement.`,
+        entityType: 'ad',
+        entityId: id,
+        data: {
+          ownerId: user.id,
+          ownerName: user.full_name,
+          shopId: product.rows[0].shop_id,
+          shopName: product.rows[0].shop_name,
+          productId,
+          productName: product.rows[0].product_name,
+          amountXof: price,
+          durationDays: days,
+          paymentMethod: paymentOperator,
+          status: 'Paiement à vérifier avant validation',
+        },
+      });
+      await client.query('COMMIT');
+      return sendJson(res, 201, { ad: { ...result.rows[0].data, id: result.rows[0].id, shopId: result.rows[0].shop_id, ownerId: result.rows[0].owner_id, productId: result.rows[0].product_id, status: result.rows[0].status, createdAt: result.rows[0].created_at } });
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw error;
+    } finally {
+      client.release();
+    }
   }
   const sellerAdStop = route.match(/^\/v1\/seller\/ads\/([A-Za-z0-9_-]{1,100})\/stop$/);
   if (sellerAdStop && req.method === 'POST') {
@@ -3546,42 +3593,59 @@ async function handleRequest(req, res) {
     const body = await readJson(req);
     const note = String(body.note || '').trim().slice(0, 500);
     if (body.paymentVerified !== true || note.length < 3) throw fail(400, 'AD_PAYMENT_REVIEW_REQUIRED', 'Confirm the manual payment and add an administrator note.');
-    const result = await pool.query(
-      `UPDATE teko_ads SET status = 'active', starts_at = now(),
-          ends_at = now() + make_interval(days => (data->>'days')::int),
-          data = data || jsonb_build_object('paymentStatus', 'manually_verified', 'reviewNote', $2, 'reviewedBy', $3),
-          updated_at = now()
-        WHERE id = $1 AND status IN ('pending_payment', 'pending_review')
-        RETURNING id, shop_id, owner_id, product_id, starts_at, ends_at`,
-      [adminAdMatch[1], note, user.id],
-    );
-    if (!result.rowCount) throw fail(404, 'AD_NOT_FOUND', 'Campaign not found or already processed.');
-    await pool.query(
-      `INSERT INTO teko_audit_events (id, actor_user_id, event_type, entity_type, entity_id, data)
-       VALUES ($1, $2, 'ad_manually_activated', 'ad', $3, $4::jsonb)`,
-      [`audit-${randomUUID()}`, user.id, result.rows[0].id, JSON.stringify({ note })],
-    );
-    await pool.query(
-      `INSERT INTO teko_notifications (id, user_id, category, title, body, data)
-       VALUES ($1, $2, 'ads', 'Publicité activée', 'Votre campagne sponsorisée est en ligne.', $3::jsonb)`,
-      [
-        `notification-${randomUUID()}`,
-        result.rows[0].owner_id,
-        JSON.stringify({
-          type: 'seller_ad_activated',
-          route: 'SellerAds',
-          adId: result.rows[0].id,
-          status: 'active',
-          icon: 'megaphone-outline',
-        }),
-      ],
-    );
+    const client = await pool.connect();
+    let result;
+    let activated;
+    try {
+      await client.query('BEGIN');
+      result = await client.query(
+        `UPDATE teko_ads SET status = 'active', starts_at = now(),
+            ends_at = now() + make_interval(days => (data->>'days')::int),
+            data = data || jsonb_build_object('paymentStatus', 'manually_verified', 'reviewNote', $2, 'reviewedBy', $3),
+            updated_at = now()
+          WHERE id = $1 AND status IN ('pending_payment', 'pending_review')
+          RETURNING id, shop_id, owner_id, product_id, starts_at, ends_at,
+                    data->>'price' AS price, data->>'days' AS days`,
+        [adminAdMatch[1], note, user.id],
+      );
+      if (!result.rowCount) throw fail(404, 'AD_NOT_FOUND', 'Campaign not found or already processed.');
+      activated = result.rows[0];
+      await writeAdminAudit(client, user.id, 'admin.seller_ad_payment_verified', 'ad', activated.id, {
+        shopId: activated.shop_id,
+        productId: activated.product_id,
+        amountXof: Number(activated.price) || 0,
+        durationDays: Number(activated.days) || 0,
+        paymentVerified: true,
+        note,
+      });
+      await client.query(
+        `INSERT INTO teko_notifications (id, user_id, category, title, body, data)
+         VALUES ($1, $2, 'ads', 'Publicité activée', 'Votre campagne sponsorisée est en ligne.', $3::jsonb)`,
+        [
+          `notification-${randomUUID()}`,
+          activated.owner_id,
+          JSON.stringify({
+            type: 'seller_ad_activated',
+            route: 'SellerAds',
+            adId: activated.id,
+            status: 'active',
+            icon: 'megaphone-outline',
+          }),
+        ],
+      );
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw error;
+    } finally {
+      client.release();
+    }
     dispatchPushNotification(result.rows[0].owner_id, {
       title: 'Publicité activée',
       body: 'Votre campagne sponsorisée est en ligne.',
-      data: { type: 'seller_ad_activated', route: 'SellerAds', adId: result.rows[0].id, status: 'active' },
+      data: { type: 'seller_ad_activated', route: 'SellerAds', adId: activated.id, status: 'active' },
     });
-    return sendJson(res, 200, { id: result.rows[0].id, status: 'active', startsAt: result.rows[0].starts_at, endsAt: result.rows[0].ends_at, payoutMethod: 'manual' });
+    return sendJson(res, 200, { id: activated.id, status: 'active', startsAt: activated.starts_at, endsAt: activated.ends_at, payoutMethod: 'manual' });
   }
 
   if (route === '/v1/seller/withdrawal-accounts' && req.method === 'GET') {

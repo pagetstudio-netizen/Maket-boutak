@@ -45,6 +45,20 @@ test('seller receipt alerts are shop-targeted and only visible to the right acco
   assert.equal(isNotificationVisibleToUser(event, { id: 'seller-1', role: 'Vendeur' }, 'shop-2'), false);
 });
 
+test('persisted seller notifications use the shop ID stored inside their data', () => {
+  const notification = {
+    id: 'notification-1',
+    user_id: 'seller-1',
+    title: 'Nouvelle commande',
+    data: { type: 'seller_order_received', shopId: 'shop-1' },
+  };
+  const seller = { id: 'seller-1', role: 'Vendeur' };
+
+  assert.equal(isNotificationVisibleToUser(notification, seller, 'shop-1'), true);
+  assert.equal(isNotificationVisibleToUser(notification, seller, 'shop-2'), false);
+  assert.equal(isNotificationVisibleToUser(notification, seller, ''), false);
+});
+
 test('review notifications only describe an explicit approval or rejection', () => {
   assert.equal(createSellerReviewNotification({ kind: 'kyc', status: 'pending', shopId: 'shop-1' }), null);
   assert.equal(createSellerReviewNotification({ kind: 'ad', status: 'active', shopId: 'shop-1' }), null);

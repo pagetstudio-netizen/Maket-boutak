@@ -36,6 +36,10 @@ test('serves only the configured host and secret path family', () => {
   assert.equal(isAdminPanelPagePath('/a-long-private-route/login', panel), true);
   assert.equal(isAdminPanelPagePath('/a-long-private-route/finance', panel), true);
   assert.equal(isAdminPanelPagePath('/a-long-private-route/platform-controls', panel), true);
+  assert.equal(isAdminPanelPagePath('/a-long-private-route/seller-ads', panel), true);
+  assert.equal(isAdminPanelPagePath('/a-long-private-route/sharing', panel), true);
+  assert.equal(isAdminPanelPagePath('/a-long-private-route/payments', panel), true);
+  assert.equal(isAdminPanelPagePath('/a-long-private-route/referral-wallets', panel), true);
   assert.equal(isAdminPanelPagePath('/a-long-private-route/unknown', panel), false);
   assert.equal(isAdminPanelPagePath('/admin', panel), false);
   assert.equal(isAdminPanelPagePath('/admin/login', panel), false);

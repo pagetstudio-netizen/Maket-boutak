@@ -40,6 +40,7 @@ const {
   normalizeReferralConfig,
   readReferralConfig,
 } = require('./teko-referral-config');
+const { getDefaultSellerAdsConfig, normalizeSellerAdsConfig, readSellerAdsConfig } = require('./teko-seller-ads');
 
 const NATIVE_SHARE_DOMAIN = 'share.myteko.me';
 
@@ -857,6 +858,126 @@ function createAdminRouteHandler({
     if (req.method === 'GET' && route === '/v1/admin/payments/config') {
       ensureAdmin(user, 'finance.read');
       return sendJson(res, 200, await readPaymentConfig(pool));
+    }
+
+    if (req.method === 'GET' && route === '/v1/admin/seller-ads/pricing') {
+      ensureAdmin(user, 'finance.read');
+      return sendJson(res, 200, await readSellerAdsConfig(pool));
+    }
+
+    if (req.method === 'PUT' && route === '/v1/admin/seller-ads/pricing') {
+      ensureAdmin(user, 'finance.manage');
+      const body = await readJson(req);
+      const client = await pool.connect();
+      let saved;
+      try {
+        await client.query('BEGIN');
+        await client.query(
+          `INSERT INTO teko_runtime_settings (setting_key, setting_value)
+           VALUES ('seller_ads_config', $1::jsonb)
+           ON CONFLICT (setting_key) DO NOTHING`,
+          [JSON.stringify(getDefaultSellerAdsConfig())],
+        );
+        const current = await readSellerAdsConfig(client, { forUpdate: true });
+        const config = normalizeSellerAdsConfig(body.config || body, {
+          nextVersion: current.config.configurationVersion + 1,
+        });
+        const result = await client.query(
+          `INSERT INTO teko_runtime_settings
+             (setting_key, setting_value, updated_at, updated_by_user_id, updated_by_name)
+           VALUES ('seller_ads_config', $1::jsonb, now(), $2, $3)
+           ON CONFLICT (setting_key)
+           DO UPDATE SET setting_value = EXCLUDED.setting_value,
+                         updated_at = now(),
+                         updated_by_user_id = EXCLUDED.updated_by_user_id,
+                         updated_by_name = EXCLUDED.updated_by_name
+           RETURNING setting_value, updated_at, updated_by_name`,
+          [JSON.stringify(config), user.id, user.full_name],
+        );
+        saved = {
+          config: normalizeSellerAdsConfig(result.rows[0].setting_value),
+          updatedAt: result.rows[0].updated_at,
+          updatedByName: result.rows[0].updated_by_name,
+        };
+        await writeAdminAudit(client, user.id, 'admin.seller_ads_pricing_updated', 'seller_ads_config', 'seller_ads_config', {
+          configurationVersion: config.configurationVersion,
+          plans: config.plans,
+        });
+        await client.query('COMMIT');
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw error;
+      } finally {
+        client.release();
+      }
+      return sendJson(res, 200, saved);
+    }
+
+    if (req.method === 'GET' && route === '/v1/admin/seller-ads') {
+      ensureAdmin(user, 'finance.read');
+      const options = adminListOptions(url);
+      const status = options.status || 'pending_payment';
+      if (!['all', 'pending_payment', 'pending_review', 'active', 'stopped', 'rejected', 'expired'].includes(status)) {
+        throw fail(400, 'INVALID_AD_STATUS', 'Choose a supported advertising request status.');
+      }
+      const params = [];
+      let where = 'WHERE true';
+      if (status !== 'all') {
+        params.push(status);
+        where += ` AND a.status = $${params.length}`;
+      }
+      if (options.search) {
+        params.push(`%${options.search}%`);
+        where += ` AND (a.id ILIKE $${params.length} OR owner.full_name ILIKE $${params.length}
+          OR owner.email ILIKE $${params.length} OR shop.name ILIKE $${params.length}
+          OR product.name ILIKE $${params.length})`;
+      }
+      const count = await pool.query(
+        `SELECT count(*)::int AS total
+           FROM teko_ads a
+           JOIN teko_users owner ON owner.id = a.owner_id
+           JOIN teko_shops shop ON shop.id = a.shop_id
+           JOIN teko_products product ON product.id = a.product_id
+          ${where}`,
+        params,
+      );
+      const rows = await pool.query(
+        `SELECT a.id, a.owner_id, owner.full_name AS owner_name, COALESCE(owner.email, '') AS owner_email,
+                a.shop_id, shop.name AS shop_name, a.product_id, product.name AS product_name,
+                a.data->>'paymentOperator' AS payment_operator, a.data->>'payerPhone' AS payer_phone,
+                a.status, a.data, a.starts_at, a.ends_at, a.created_at, a.updated_at
+           FROM teko_ads a
+           JOIN teko_users owner ON owner.id = a.owner_id
+           JOIN teko_shops shop ON shop.id = a.shop_id
+           JOIN teko_products product ON product.id = a.product_id
+          ${where}
+          ORDER BY CASE WHEN a.status IN ('pending_payment', 'pending_review') THEN 0 ELSE 1 END,
+                   a.created_at DESC
+          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+        [...params, options.pageSize, (options.page - 1) * options.pageSize],
+      );
+      const items = rows.rows.map((row) => ({
+        id: row.id,
+        ownerId: row.owner_id,
+        ownerName: row.owner_name,
+        ownerEmail: row.owner_email,
+        shopId: row.shop_id,
+        shopName: row.shop_name,
+        productId: row.product_id,
+        productName: row.product_name,
+        paymentOperator: String(row.payment_operator || ''),
+        payerPhone: String(row.payer_phone || ''),
+        durationDays: Number(row.data?.days) || 0,
+        priceXof: Number(row.data?.price) || 0,
+        paymentStatus: String(row.data?.paymentStatus || 'pending_manual_review'),
+        reviewNote: String(row.data?.reviewNote || ''),
+        status: row.status,
+        startsAt: row.starts_at,
+        endsAt: row.ends_at,
+        createdAt: row.created_at,
+        updatedAt: row.updated_at,
+      }));
+      return sendJson(res, 200, pagedResponse(items, count.rows[0]?.total, options));
     }
 
     if (req.method === 'PUT' && route === '/v1/admin/payments/config') {

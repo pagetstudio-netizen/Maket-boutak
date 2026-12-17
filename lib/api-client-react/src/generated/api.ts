@@ -70,6 +70,11 @@ import type {
   AdminSecurityDevicePage,
   AdminSecurityEventPage,
   AdminSecurityRiskPage,
+  AdminSellerAdActivationInput,
+  AdminSellerAdActivationResponse,
+  AdminSellerAdPage,
+  AdminSellerAdsPricingInput,
+  AdminSellerAdsPricingResponse,
   AdminSellerBalanceAdjustmentInput,
   AdminSellerBalanceAdjustmentResponse,
   AdminSession,
@@ -115,12 +120,14 @@ import type {
   ListAdminSecurityDevicesParams,
   ListAdminSecurityEventsParams,
   ListAdminSecurityRisksParams,
+  ListAdminSellerAdsParams,
   ListAdminShopsParams,
   ListAdminUsersParams,
   ListAdminWithdrawalAccountsParams,
   ListAdminWithdrawalsParams,
   OfficialHomeBannerImportInput,
   OkResponse,
+  SellerAdsPricingResponse,
   UpdateAdminAccountRoleInput
 } from './api.schemas';
 
@@ -3966,6 +3973,461 @@ export const useUpdateAdminPaymentConfig = <TError = ErrorType<ApiErrorResponse>
       > => {
       return useMutation(getUpdateAdminPaymentConfigMutationOptions(options), queryClient);
     }
+
+export const getGetAdminSellerAdsPricingUrl = () => {
+
+
+
+
+  return `/api/admin-proxy/seller-ads/pricing`
+}
+
+/**
+ * @summary Read seller advertising package prices
+ */
+export const getAdminSellerAdsPricing = async ( options?: Parameters<typeof customFetch>[1]): Promise<AdminSellerAdsPricingResponse> => {
+
+  return customFetch<AdminSellerAdsPricingResponse>(getGetAdminSellerAdsPricingUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminSellerAdsPricingQueryKey = () => {
+    return [
+    `/api/admin-proxy/seller-ads/pricing`
+    ] as const;
+    }
+
+
+export const getGetAdminSellerAdsPricingQueryOptions = <TData = Awaited<ReturnType<typeof getAdminSellerAdsPricing>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminSellerAdsPricing>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminSellerAdsPricingQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminSellerAdsPricing>>> = ({ signal }) => getAdminSellerAdsPricing({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminSellerAdsPricing>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAdminSellerAdsPricingQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminSellerAdsPricing>>>
+export type GetAdminSellerAdsPricingQueryError = ErrorType<unknown>
+
+
+/** @summary Read seller advertising package prices */
+export function useGetAdminSellerAdsPricing<TData = Awaited<ReturnType<typeof getAdminSellerAdsPricing>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminSellerAdsPricing>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminSellerAdsPricing>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminSellerAdsPricing>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Read seller advertising package prices */
+export function useGetAdminSellerAdsPricing<TData = Awaited<ReturnType<typeof getAdminSellerAdsPricing>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminSellerAdsPricing>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminSellerAdsPricing>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminSellerAdsPricing>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Read seller advertising package prices */
+export function useGetAdminSellerAdsPricing<TData = Awaited<ReturnType<typeof getAdminSellerAdsPricing>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminSellerAdsPricing>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Read seller advertising package prices */
+export function useGetAdminSellerAdsPricing<TData = Awaited<ReturnType<typeof getAdminSellerAdsPricing>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminSellerAdsPricing>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetAdminSellerAdsPricingQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUpdateAdminSellerAdsPricingUrl = () => {
+
+
+
+
+  return `/api/admin-proxy/seller-ads/pricing`
+}
+
+/**
+ * @summary Update seller advertising package prices
+ */
+export const updateAdminSellerAdsPricing = async (adminSellerAdsPricingInput: AdminSellerAdsPricingInput, options?: Parameters<typeof customFetch>[1]): Promise<AdminSellerAdsPricingResponse> => {
+
+  return customFetch<AdminSellerAdsPricingResponse>(getUpdateAdminSellerAdsPricingUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(adminSellerAdsPricingInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateAdminSellerAdsPricingMutationKey = () => ['updateAdminSellerAdsPricing'] as const;
+
+export const getUpdateAdminSellerAdsPricingMutationOptions = <TError = ErrorType<ApiErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAdminSellerAdsPricing>>, TError,UpdateAdminSellerAdsPricingMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateAdminSellerAdsPricing>>, TError,UpdateAdminSellerAdsPricingMutationVariables, TContext> => {
+
+const mutationKey = getUpdateAdminSellerAdsPricingMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateAdminSellerAdsPricing>>, UpdateAdminSellerAdsPricingMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  updateAdminSellerAdsPricing(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateAdminSellerAdsPricingMutationResult = NonNullable<Awaited<ReturnType<typeof updateAdminSellerAdsPricing>>>
+    export type UpdateAdminSellerAdsPricingMutationBody = BodyType<AdminSellerAdsPricingInput>
+    export type UpdateAdminSellerAdsPricingMutationError = ErrorType<ApiErrorResponse>
+    export type UpdateAdminSellerAdsPricingMutationVariables = {data: BodyType<AdminSellerAdsPricingInput>}
+
+    /** @summary Update seller advertising package prices */
+export const useUpdateAdminSellerAdsPricing = <TError = ErrorType<ApiErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAdminSellerAdsPricing>>, TError,UpdateAdminSellerAdsPricingMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateAdminSellerAdsPricing>>,
+        TError,
+        UpdateAdminSellerAdsPricingMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateAdminSellerAdsPricingMutationOptions(options), queryClient);
+    }
+
+export const getListAdminSellerAdsUrl = (params?: ListAdminSellerAdsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin-proxy/seller-ads?${stringifiedParams}` : `/api/admin-proxy/seller-ads`
+}
+
+/**
+ * @summary List seller advertising requests for manual payment review
+ */
+export const listAdminSellerAds = async (params?: ListAdminSellerAdsParams, options?: Parameters<typeof customFetch>[1]): Promise<AdminSellerAdPage> => {
+
+  return customFetch<AdminSellerAdPage>(getListAdminSellerAdsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListAdminSellerAdsQueryKey = (params?: ListAdminSellerAdsParams,) => {
+    return [
+    `/api/admin-proxy/seller-ads`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListAdminSellerAdsQueryOptions = <TData = Awaited<ReturnType<typeof listAdminSellerAds>>, TError = ErrorType<unknown>>(params?: ListAdminSellerAdsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminSellerAds>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListAdminSellerAdsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listAdminSellerAds>>> = ({ signal }) => listAdminSellerAds(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listAdminSellerAds>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListAdminSellerAdsQueryResult = NonNullable<Awaited<ReturnType<typeof listAdminSellerAds>>>
+export type ListAdminSellerAdsQueryError = ErrorType<unknown>
+
+
+/** @summary List seller advertising requests for manual payment review */
+export function useListAdminSellerAds<TData = Awaited<ReturnType<typeof listAdminSellerAds>>, TError = ErrorType<unknown>>(
+ params: undefined |  ListAdminSellerAdsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminSellerAds>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAdminSellerAds>>,
+          TError,
+          Awaited<ReturnType<typeof listAdminSellerAds>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List seller advertising requests for manual payment review */
+export function useListAdminSellerAds<TData = Awaited<ReturnType<typeof listAdminSellerAds>>, TError = ErrorType<unknown>>(
+ params?: ListAdminSellerAdsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminSellerAds>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAdminSellerAds>>,
+          TError,
+          Awaited<ReturnType<typeof listAdminSellerAds>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List seller advertising requests for manual payment review */
+export function useListAdminSellerAds<TData = Awaited<ReturnType<typeof listAdminSellerAds>>, TError = ErrorType<unknown>>(
+ params?: ListAdminSellerAdsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminSellerAds>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List seller advertising requests for manual payment review */
+export function useListAdminSellerAds<TData = Awaited<ReturnType<typeof listAdminSellerAds>>, TError = ErrorType<unknown>>(
+ params?: ListAdminSellerAdsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminSellerAds>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListAdminSellerAdsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getActivateAdminSellerAdUrl = (id: string,) => {
+
+
+
+
+  return `/api/admin-proxy/seller-ads/${id}/activate`
+}
+
+/**
+ * @summary Activate a campaign after manually verifying its payment
+ */
+export const activateAdminSellerAd = async (id: string,
+    adminSellerAdActivationInput: AdminSellerAdActivationInput, options?: Parameters<typeof customFetch>[1]): Promise<AdminSellerAdActivationResponse> => {
+
+  return customFetch<AdminSellerAdActivationResponse>(getActivateAdminSellerAdUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(adminSellerAdActivationInput)
+  }
+);}
+
+
+
+
+
+export const getActivateAdminSellerAdMutationKey = () => ['activateAdminSellerAd'] as const;
+
+export const getActivateAdminSellerAdMutationOptions = <TError = ErrorType<ApiErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof activateAdminSellerAd>>, TError,ActivateAdminSellerAdMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof activateAdminSellerAd>>, TError,ActivateAdminSellerAdMutationVariables, TContext> => {
+
+const mutationKey = getActivateAdminSellerAdMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof activateAdminSellerAd>>, ActivateAdminSellerAdMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  activateAdminSellerAd(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ActivateAdminSellerAdMutationResult = NonNullable<Awaited<ReturnType<typeof activateAdminSellerAd>>>
+    export type ActivateAdminSellerAdMutationBody = BodyType<AdminSellerAdActivationInput>
+    export type ActivateAdminSellerAdMutationError = ErrorType<ApiErrorResponse>
+    export type ActivateAdminSellerAdMutationVariables = {id: string;data: BodyType<AdminSellerAdActivationInput>}
+
+    /** @summary Activate a campaign after manually verifying its payment */
+export const useActivateAdminSellerAd = <TError = ErrorType<ApiErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof activateAdminSellerAd>>, TError,ActivateAdminSellerAdMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof activateAdminSellerAd>>,
+        TError,
+        ActivateAdminSellerAdMutationVariables,
+        TContext
+      > => {
+      return useMutation(getActivateAdminSellerAdMutationOptions(options), queryClient);
+    }
+
+export const getGetSellerAdsPricingUrl = () => {
+
+
+
+
+  return `/api/v1/seller/ads/pricing`
+}
+
+/**
+ * @summary Read current seller advertising package prices
+ */
+export const getSellerAdsPricing = async ( options?: Parameters<typeof customFetch>[1]): Promise<SellerAdsPricingResponse> => {
+
+  return customFetch<SellerAdsPricingResponse>(getGetSellerAdsPricingUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetSellerAdsPricingQueryKey = () => {
+    return [
+    `/api/v1/seller/ads/pricing`
+    ] as const;
+    }
+
+
+export const getGetSellerAdsPricingQueryOptions = <TData = Awaited<ReturnType<typeof getSellerAdsPricing>>, TError = ErrorType<ApiErrorResponse>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSellerAdsPricing>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetSellerAdsPricingQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getSellerAdsPricing>>> = ({ signal }) => getSellerAdsPricing({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getSellerAdsPricing>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetSellerAdsPricingQueryResult = NonNullable<Awaited<ReturnType<typeof getSellerAdsPricing>>>
+export type GetSellerAdsPricingQueryError = ErrorType<ApiErrorResponse>
+
+
+/** @summary Read current seller advertising package prices */
+export function useGetSellerAdsPricing<TData = Awaited<ReturnType<typeof getSellerAdsPricing>>, TError = ErrorType<ApiErrorResponse>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSellerAdsPricing>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getSellerAdsPricing>>,
+          TError,
+          Awaited<ReturnType<typeof getSellerAdsPricing>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Read current seller advertising package prices */
+export function useGetSellerAdsPricing<TData = Awaited<ReturnType<typeof getSellerAdsPricing>>, TError = ErrorType<ApiErrorResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSellerAdsPricing>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getSellerAdsPricing>>,
+          TError,
+          Awaited<ReturnType<typeof getSellerAdsPricing>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Read current seller advertising package prices */
+export function useGetSellerAdsPricing<TData = Awaited<ReturnType<typeof getSellerAdsPricing>>, TError = ErrorType<ApiErrorResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSellerAdsPricing>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Read current seller advertising package prices */
+export function useGetSellerAdsPricing<TData = Awaited<ReturnType<typeof getSellerAdsPricing>>, TError = ErrorType<ApiErrorResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSellerAdsPricing>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetSellerAdsPricingQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getGetAdminPlatformControlsUrl = () => {
 

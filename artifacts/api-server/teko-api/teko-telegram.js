@@ -132,7 +132,32 @@ function formatAdminNotification({ category, title, entityType, entityId, data =
     'orderReference', 'transactionReference', 'paymentReference', 'refundReference',
     'amountXof', 'payoutXof', 'role', 'documentType', 'shopId', 'providerReference',
     'ownerName', 'userName', 'userId', 'ownerId', 'buyerId', 'status', 'reporterId', 'paymentMethod',
+    'productId', 'productName', 'shopName', 'durationDays',
   ];
+  const labels = {
+    orderReference: 'Commande',
+    transactionReference: 'Transaction',
+    paymentReference: 'Référence paiement',
+    refundReference: 'Référence remboursement',
+    amountXof: 'Montant',
+    payoutXof: 'Montant à verser',
+    role: 'Rôle',
+    documentType: 'Type de document',
+    shopId: 'ID boutique',
+    providerReference: 'Référence opérateur',
+    ownerName: 'Vendeur',
+    userName: 'Utilisateur',
+    userId: 'ID compte',
+    ownerId: 'ID vendeur',
+    buyerId: 'ID acheteur',
+    status: 'Statut',
+    reporterId: 'ID déclarant',
+    paymentMethod: 'Mode de paiement',
+    productId: 'ID produit',
+    productName: 'Produit',
+    shopName: 'Boutique',
+    durationDays: 'Durée',
+  };
   const lines = [`[TEKO] ${safeText(title, 180)}`, `Catégorie : ${safeText(category, 50)}`];
   if (entityType || entityId) lines.push(`Référence : ${safeText(`${entityType || ''} ${entityId || ''}`, 180)}`);
   for (const key of allowedFields) {
@@ -140,7 +165,7 @@ function formatAdminNotification({ category, title, entityType, entityId, data =
     const value = key.toLowerCase().includes('amount') || key.toLowerCase().includes('xof')
       ? formatMoney(data[key])
       : safeText(data[key], 180);
-    lines.push(`${key} : ${value}`);
+    lines.push(`${labels[key] || key} : ${key === 'durationDays' ? `${value} jours` : value}`);
   }
   return lines.join('\n').slice(0, 4000);
 }
@@ -194,7 +219,7 @@ async function enqueueTelegramMessage(client, eventType, message, dedupeKey = nu
     `INSERT INTO teko_telegram_outbox (id, dedupe_key, event_type, message)
      VALUES ($1, $2, $3, $4)
      ON CONFLICT (dedupe_key) DO NOTHING`,
-    [`telegram-${randomUUID()}`, dedupeKey, safeMessage(message), safeText(eventType, 100) || 'event'],
+    [`telegram-${randomUUID()}`, dedupeKey, safeText(eventType, 100) || 'event', safeMessage(message)],
   );
 }
 

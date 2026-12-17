@@ -25,6 +25,10 @@ const ADMIN_ROUTE_SUFFIXES = new Set([
   '/certifications',
   '/activity',
   '/admins',
+  '/seller-ads',
+  '/sharing',
+  '/payments',
+  '/referral-wallets',
 ]);
 
 function normalizePath(value) {

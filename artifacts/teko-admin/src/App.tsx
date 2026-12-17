@@ -14,6 +14,7 @@ import PlatformControlsPage from './components/PlatformControlsPage';
 import SupportContactSettingsPage from './components/SupportContactSettingsPage';
 import ReferralSettingsPage from './components/ReferralSettingsPage';
 import ReferralWalletsPage from './components/ReferralWalletsPage';
+import SellerAdsManagementPage from './components/SellerAdsManagementPage';
 import {
   useAdminLogin, useGetAdminSession, useAdminLogout, useGetAdminDashboard,
   useListAdminUsers, useSetAdminUserStatus, useSetAdminUserReferralCode, useListAdminShops, useSetAdminShopStatus,
@@ -73,6 +74,7 @@ const navItems: NavItem[] = [
   { title: 'Boutiques', href: '/shops', icon: Store, group: 'Marketplace' },
   { title: 'Produits', href: '/products', icon: ShoppingBag, group: 'Marketplace' },
   { title: 'Bannières et promotions', href: '/promotions', icon: Megaphone, group: 'Marketplace' },
+  { title: 'Publicité vendeurs', href: '/seller-ads', icon: Megaphone, group: 'Marketplace' },
   { title: 'Commandes', href: '/orders', icon: PanelTop, group: 'Marketplace' },
   { title: 'Finance', href: '/finance', icon: BarChart3, group: 'Trésorerie' },
   { title: 'Remboursements', href: '/refunds', icon: CreditCard, group: 'Trésorerie' },
@@ -103,6 +105,7 @@ const pageReadPermission: Record<string, string> = {
   '/notifications': 'dashboard.read', '/users': 'users.read', '/shops': 'shops.read',
   '/products': 'products.read', '/orders': 'orders.read', '/finance': 'finance.read',
   '/promotions': 'admins.manage',
+  '/seller-ads': 'finance.read',
   '/refunds': 'finance.read', '/withdrawals': 'withdrawals.read', '/reports': 'reports.read', '/kyc': 'kyc.read',
   '/certifications': 'certifications.read', '/activity': 'audit.read', '/admins': 'admins.manage',
   '/security': 'security.read',
@@ -118,6 +121,7 @@ const pageReadPermission: Record<string, string> = {
 const pageManagePermission: Record<string, string> = {
   '/users': 'users.manage', '/shops': 'shops.manage', '/products': 'products.manage',
   '/promotions': 'admins.manage',
+  '/seller-ads': 'finance.manage',
   '/orders': 'finance.manage', '/finance': 'finance.manage', '/withdrawals': 'withdrawals.manage',
   '/refunds': 'finance.manage', '/reports': 'reports.manage', '/kyc': 'kyc.manage', '/certifications': 'certifications.manage', '/admins': 'admins.manage',
   '/security': 'security.manage',
@@ -151,6 +155,7 @@ const pageMeta: Record<string, { title: string; subtitle: string; kicker: string
   '/referral-wallets': { title: 'Wallets de parrainage', subtitle: 'Consulter et ajuster les soldes en Teko coins et en FCFA des clients et vendeurs.', kicker: 'Soldes de parrainage' },
   '/payments': { title: 'Pays, opérateurs et frais', subtitle: 'Configurer les moyens déclarés, leurs limites et les frais de la marketplace.', kicker: 'Configuration des paiements' },
   '/promotions': { title: 'Gestion des bannières et promotions', subtitle: 'Gérer les visuels, les destinations et l’ordre du carrousel d’accueil mobile.', kicker: 'Carrousel de l’accueil' },
+  '/seller-ads': { title: 'Publicité vendeurs', subtitle: 'Ajuster les tarifs et traiter les demandes après vérification manuelle du paiement.', kicker: 'Campagnes sponsorisées' },
   '/refunds': { title: 'Remboursements', subtitle: 'Traiter les demandes après vérification effective de l’opération.', kicker: 'Revue financière manuelle' },
   '/withdrawals': { title: 'Retraits', subtitle: 'Traiter les demandes de versement avec confirmation opérateur.', kicker: 'File de paiement manuelle' },
   '/reports': { title: 'Signalements', subtitle: 'Qualifier les problèmes remontés par les clients.', kicker: 'Assistance & litiges' },
@@ -509,7 +514,7 @@ function Console() {
           {location === '/users' && referralCodeResult && <div className="form-success" role="status" style={{ marginBottom: 14 }}>{referralCodeResult}</div>}
           {location === '/finance' && finance.data && <FinanceTotals totals={finance.data.totals} />}
            {location === '/admins' && <CreateAdminAccountForm />}
-              {location === '/referral-wallets' ? <ReferralWalletsPage /> : location === '/payments' ? <PaymentSettingsPage canManage={canManagePage(adminRole, '/payments')} /> : location === '/promotions' ? <PromotionsPage canManage={canManagePage(adminRole, '/promotions')} /> : location === '/visual-identity' ? <VisualIdentityPage /> : location === '/platform-controls' ? <PlatformControlsPage canManage={canManagePage(adminRole, '/platform-controls')} /> : location === '/support-settings' ? <SupportContactSettingsPage canManage={canManagePage(adminRole, '/support-settings')} /> : location === '/referral-settings' ? <ReferralSettingsPage canManage={canManagePage(adminRole, '/referral-settings')} /> : location === '/versions' ? <AppUpdatesSettingsPage /> : location === '/sharing' ? <ShareSettingsPage /> : location === '/security' ? <SecurityCenter search={pageSearch} page={page} setPage={setPage} canManage={canManagePage(adminRole, '/security')} /> : <>
+               {location === '/seller-ads' ? <SellerAdsManagementPage canManage={canManagePage(adminRole, '/seller-ads')} /> : location === '/referral-wallets' ? <ReferralWalletsPage /> : location === '/payments' ? <PaymentSettingsPage canManage={canManagePage(adminRole, '/payments')} /> : location === '/promotions' ? <PromotionsPage canManage={canManagePage(adminRole, '/promotions')} /> : location === '/visual-identity' ? <VisualIdentityPage /> : location === '/platform-controls' ? <PlatformControlsPage canManage={canManagePage(adminRole, '/platform-controls')} /> : location === '/support-settings' ? <SupportContactSettingsPage canManage={canManagePage(adminRole, '/support-settings')} /> : location === '/referral-settings' ? <ReferralSettingsPage canManage={canManagePage(adminRole, '/referral-settings')} /> : location === '/versions' ? <AppUpdatesSettingsPage /> : location === '/sharing' ? <ShareSettingsPage /> : location === '/security' ? <SecurityCenter search={pageSearch} page={page} setPage={setPage} canManage={canManagePage(adminRole, '/security')} /> : <>
            <div className="toolbar">
              <div className="search-field"><Search size={14} /><input className="field" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={location === '/kyc' ? 'Nom, e-mail ou téléphone' : 'Rechercher dans les résultats…'} aria-label="Rechercher" data-testid={`input-search-${location.slice(1)}`} /></div>
              {statusFilters[location] && <select className="select" aria-label="Filtrer par statut" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option value="all">Tous les statuts</option>{statusFilters[location].map((option) => <option value={option.value} key={option.value}>{option.label}</option>)}</select>}
@@ -1445,8 +1450,6 @@ function Router() {
 function App() {
   const fallbackBase = String(import.meta.env.VITE_ADMIN_ROUTE_BASE || '').replace(/\/$/, '');
   const pathname = typeof window === 'undefined' ? fallbackBase : window.location.pathname.replace(/\/+$/, '') || '/';
-  const isPublicAdminRoot = fallbackBase === '/admin' && pathname === '/admin';
-  if (isPublicAdminRoot) return <NotFoundPage />;
 
   let routeBase = fallbackBase;
   if (typeof window !== 'undefined') {

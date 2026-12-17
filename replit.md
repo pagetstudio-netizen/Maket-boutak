@@ -11,7 +11,7 @@ TEKO is a marketplace with a customer mobile app, a seller workspace, a Plesk-ho
 - `pnpm run build` — typecheck + build all packages
 - `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from the OpenAPI spec
 - The admin console needs the server-side `TEKO_PLESK_API_BASE_URL` to reach the Plesk API. Without it, the console reports the service as unavailable.
-- Keep `RESPONSABLE_PANEL_URL` in Replit Secrets; the API proxy checks its HTTPS host, and the login page must match its configured path. The value never reaches browser code. Do not rename it with a `VITE_` prefix.
+- Keep `RESPONSABLE_PANEL_URL` in Replit Secrets; administration is served only on its configured HTTPS host and private path. Do not expose an admin route in the Replit preview, and never put the private path in browser code. Do not rename it with a `VITE_` prefix.
 - Never put database connection strings, admin passwords, or session secrets in client code or committed files.
 
 ## Stack
@@ -26,7 +26,7 @@ TEKO is a marketplace with a customer mobile app, a seller workspace, a Plesk-ho
 ## Where things live
 
 - `artifacts/teko-market/` — customer and seller mobile experience.
-- `artifacts/teko-admin/` — administrator console; Replit preview is mounted at `/admin/`, while production serves the built console from Plesk only at the host and private path in `RESPONSABLE_PANEL_URL`.
+- `artifacts/teko-admin/` — administrator console source; its production build is served from Plesk only at the host and private path in `RESPONSABLE_PANEL_URL`.
 - `artifacts/api-server/src/routes/admin-proxy.ts` — allowlisted server-to-server bridge to the Plesk API.
 - `artifacts/api-server/teko-api/` — Plesk API source, additive SQL schema, migration and operational notes.
 - `lib/api-spec/openapi.yaml` — source contract; regenerate shared clients after changes.

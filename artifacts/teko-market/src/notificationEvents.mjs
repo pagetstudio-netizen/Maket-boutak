@@ -116,9 +116,15 @@ export function createAdExpiryNotification(campaign = {}) {
 }
 
 export function isNotificationVisibleToUser(notification, user, activeShopId) {
-  if (!notification?.recipientRole) return true;
-  if (!user || notification.recipientRole !== user.role) return false;
-  if (notification.recipientId && String(notification.recipientId) !== String(getBuyerIdentity(user) || '')) return false;
-  if (notification.shopId && String(notification.shopId) !== String(activeShopId || '')) return false;
+  const data = notification?.data && typeof notification.data === 'object' ? notification.data : {};
+  const recipientRole = notification?.recipientRole || notification?.recipient_role
+    || data.recipientRole || data.recipient_role;
+  const recipientId = notification?.recipientId || notification?.recipient_id
+    || data.recipientId || data.recipient_id;
+  const shopId = notification?.shopId || notification?.shop_id || data.shopId || data.shop_id;
+  if (!recipientRole) return !shopId || String(shopId) === String(activeShopId || '');
+  if (!user || recipientRole !== user.role) return false;
+  if (recipientId && String(recipientId) !== String(getBuyerIdentity(user) || '')) return false;
+  if (shopId && String(shopId) !== String(activeShopId || '')) return false;
   return true;
 }

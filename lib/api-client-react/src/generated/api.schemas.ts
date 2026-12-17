@@ -910,6 +910,95 @@ export interface AdminPaymentConfigResponse {
   updatedByName: string | null;
 }
 
+export type SellerAdsPlanDays = typeof SellerAdsPlanDays[keyof typeof SellerAdsPlanDays];
+
+
+export const SellerAdsPlanDays = {
+  NUMBER_3: 3,
+  NUMBER_7: 7,
+  NUMBER_14: 14,
+} as const;
+
+export interface SellerAdsPlan {
+  days: SellerAdsPlanDays;
+  /**
+     * @minimum 1
+     * @maximum 50000000
+     */
+  priceXof: number;
+}
+
+export interface SellerAdsConfig {
+  /** @minimum 1 */
+  configurationVersion: number;
+  /**
+     * @minItems 3
+     * @maxItems 3
+     */
+  plans: SellerAdsPlan[];
+}
+
+export interface AdminSellerAdsPricingInput {
+  config: SellerAdsConfig;
+}
+
+export interface AdminSellerAdsPricingResponse {
+  config: SellerAdsConfig;
+  /** @nullable */
+  updatedAt: string | null;
+  /** @nullable */
+  updatedByName: string | null;
+}
+
+export interface SellerAdsPricingResponse {
+  config: SellerAdsConfig;
+}
+
+export interface AdminSellerAd {
+  id: string;
+  ownerId: string;
+  ownerName: string;
+  ownerEmail: string;
+  shopId: string;
+  shopName: string;
+  productId: string;
+  productName: string;
+  durationDays: number;
+  priceXof: number;
+  paymentOperator: string;
+  payerPhone: string;
+  paymentStatus: string;
+  reviewNote: string;
+  status: string;
+  /** @nullable */
+  startsAt: string | null;
+  /** @nullable */
+  endsAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type AdminSellerAdPage = AdminPageInfo & {
+  items: AdminSellerAd[];
+};
+
+export interface AdminSellerAdActivationInput {
+  paymentVerified: true;
+  /**
+     * @minLength 3
+     * @maxLength 500
+     */
+  note: string;
+}
+
+export interface AdminSellerAdActivationResponse {
+  id: string;
+  status: 'active';
+  startsAt: string;
+  endsAt: string;
+  payoutMethod: 'manual';
+}
+
 export interface AdminPlatformServiceControl {
   enabled: boolean;
   /** @maxLength 500 */
@@ -2111,6 +2200,19 @@ export const CertificationStatusParameter = {
   cancelled: 'cancelled',
 } as const;
 
+export type SellerAdStatusParameter = typeof SellerAdStatusParameter[keyof typeof SellerAdStatusParameter];
+
+
+export const SellerAdStatusParameter = {
+  all: 'all',
+  pending_payment: 'pending_payment',
+  pending_review: 'pending_review',
+  active: 'active',
+  stopped: 'stopped',
+  rejected: 'rejected',
+  expired: 'expired',
+} as const;
+
 export type NotificationReadStatusParameter = typeof NotificationReadStatusParameter[keyof typeof NotificationReadStatusParameter];
 
 
@@ -2411,6 +2513,19 @@ export type ListAdminIpBlocksParams = {
   /** @maxLength 120 */
   search?: SearchParameter;
   state?: IpBlockStateParameter;
+  /** @minimum 1 */
+  page?: PageParameter;
+  /**
+   * @minimum 10
+   * @maximum 100
+   */
+  pageSize?: PageSizeParameter;
+};
+
+export type ListAdminSellerAdsParams = {
+  status?: SellerAdStatusParameter;
+  /** @maxLength 120 */
+  search?: SearchParameter;
   /** @minimum 1 */
   page?: PageParameter;
   /**

@@ -81,6 +81,9 @@ export function CartProvider({ children }) {
   const [paymentConfigLoading, setPaymentConfigLoading] = useState(true);
   const [paymentConfigError, setPaymentConfigError] = useState(false);
   const paymentConfigFetchedAt = useRef(0);
+  const [sellerAdsPricing, setSellerAdsPricing] = useState(null);
+  const [sellerAdsPricingLoading, setSellerAdsPricingLoading] = useState(false);
+  const [sellerAdsPricingError, setSellerAdsPricingError] = useState(false);
   const [referralProgramConfig, setReferralProgramConfig] = useState(DEFAULT_REFERRAL_PROGRAM_CONFIG);
   const referralProgramConfigFetchedAt = useRef(0);
   const [platformControls, setPlatformControls] = useState(DEFAULT_PLATFORM_CONTROLS);
@@ -123,6 +126,24 @@ export function CartProvider({ children }) {
       return null;
     } finally {
       setPaymentConfigLoading(false);
+    }
+  }, []);
+  const refreshSellerAdsPricing = useCallback(async () => {
+    setSellerAdsPricingLoading(true);
+    try {
+      const response = await tekoApi('/v1/seller/ads/pricing');
+      const config = response?.config;
+      if (!config || !Array.isArray(config.plans) || !config.plans.length) {
+        throw new Error('INVALID_SELLER_ADS_PRICING');
+      }
+      setSellerAdsPricing(config);
+      setSellerAdsPricingError(false);
+      return config;
+    } catch {
+      setSellerAdsPricingError(true);
+      return null;
+    } finally {
+      setSellerAdsPricingLoading(false);
     }
   }, []);
   const refreshPlatformControls = useCallback(async () => {
@@ -930,7 +951,7 @@ export function CartProvider({ children }) {
       return false;
     }
   };
-  const promote = async (id, days, price) => {
+  const promote = async (id, days, quotedPriceXof, paymentOperator, payerPhone) => {
     const sellerProduct = sv.products.find((item) => String(item.id) === String(id));
     const product = sellerProduct;
     if (!product) return false;
@@ -949,14 +970,28 @@ export function CartProvider({ children }) {
     try {
       const response = await tekoApi('/v1/seller/ads', {
         method: 'POST',
-        body: { productId: String(id), days: Number(days), price: Number(price) },
+        body: {
+          productId: String(id),
+          days: Number(days),
+          quotedPriceXof: Number(quotedPriceXof),
+          paymentOperator: String(paymentOperator || ''),
+          payerPhone: String(payerPhone || ''),
+        },
       });
       const campaign = { ...response.ad, name: product.name };
       setSv((current) => ({ ...current, ads: [campaign, ...current.ads.filter((ad) => ad.id !== campaign.id)] }));
       showActionFeedback('Demande publicitaire enregistrée', 'La campagne attend la vérification manuelle du paiement.', 'megaphone-outline', 'warning');
       return true;
-    } catch {
-      showActionFeedback('Publicité non enregistrée', 'Impossible de créer cette campagne. Réessayez.', 'alert-circle-outline', 'error');
+    } catch (error) {
+      if (error?.code === 'AD_PRICE_CHANGED') void refreshSellerAdsPricing();
+      showActionFeedback(
+        'Publicité non enregistrée',
+        error?.code === 'AD_PRICE_CHANGED'
+          ? 'Le tarif a changé. Actualisez les prix affichés avant de soumettre la demande.'
+          : 'Impossible de créer cette campagne. Réessayez.',
+        'alert-circle-outline',
+        'error',
+      );
       return false;
     }
   };
@@ -1557,7 +1592,7 @@ export function CartProvider({ children }) {
       return false;
     }
   };
-  const value = { items, favs, followedShops, orders, productReviews, referralTransactions, referralProgramConfig, refreshReferralProgramConfig, orderReports, submitOrderReport, confirmReceipt, addProductReview, user, catalog, apiStatus, paymentConfig, paymentConfigLoading, paymentConfigError, refreshPaymentConfig, platformControls, platformControlsError, refreshPlatformControls, add, setQty, remove, toggleFav, toggleFollowShop, total, count, login, loginGoogle, register, resetPass, changePassword, logout, updateProfile, getSellerKyc, submitSellerKyc, uploadSellerKycImage, uploadSellerProductImage, getSellerCertificationSubscriptions, prepareSellerCertificationSubscription, getSellerReviews, setSellerReviewVisibility, enableCertificationPushReminders, registerPushDevice, registeredPushToken, checkReferralCode, ensureReferralCode, updateReferralCode, convertReferralCoins, requestReferralWithdrawal, settings, updateSettings, placeOrder, updateOrder, transitionSellerOrder, cancelSellerOrder, sv, hasVerifiedKyc, notifs, notify, refreshNotifications, markNotificationRead, showActionFeedback, showActionModal, saveShop, updateShop, deleteShop, publishShop, publishProduct, unpublishProduct, selectShop, saveWithdrawalAccount, addWithdrawal, addProduct, updateProduct, deleteProduct, promote, stopAd, refreshSellerCodes, addCode, updateCode, removeCode };
+  const value = { items, favs, followedShops, orders, productReviews, referralTransactions, referralProgramConfig, refreshReferralProgramConfig, orderReports, submitOrderReport, confirmReceipt, addProductReview, user, catalog, apiStatus, paymentConfig, paymentConfigLoading, paymentConfigError, refreshPaymentConfig, sellerAdsPricing, sellerAdsPricingLoading, sellerAdsPricingError, refreshSellerAdsPricing, platformControls, platformControlsError, refreshPlatformControls, add, setQty, remove, toggleFav, toggleFollowShop, total, count, login, loginGoogle, register, resetPass, changePassword, logout, updateProfile, getSellerKyc, submitSellerKyc, uploadSellerKycImage, uploadSellerProductImage, getSellerCertificationSubscriptions, prepareSellerCertificationSubscription, getSellerReviews, setSellerReviewVisibility, enableCertificationPushReminders, registerPushDevice, registeredPushToken, checkReferralCode, ensureReferralCode, updateReferralCode, convertReferralCoins, requestReferralWithdrawal, settings, updateSettings, placeOrder, updateOrder, transitionSellerOrder, cancelSellerOrder, sv, hasVerifiedKyc, notifs, notify, refreshNotifications, markNotificationRead, showActionFeedback, showActionModal, saveShop, updateShop, deleteShop, publishShop, unpublishShop, selectShop, saveWithdrawalAccount, addWithdrawal, addProduct, updateProduct, deleteProduct, promote, stopAd, refreshSellerCodes, addCode, updateCode, removeCode };
   return (
     <Ctx.Provider value={value}>
       <View style={{ flex: 1 }}>

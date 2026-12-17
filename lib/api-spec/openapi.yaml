@@ -802,6 +802,100 @@ paths:
         "403":
           $ref: "#/components/responses/ApiError"
 
+  /admin-proxy/seller-ads/pricing:
+    get:
+      operationId: getAdminSellerAdsPricing
+      tags: [admin]
+      summary: Read seller advertising package prices
+      responses:
+        "200":
+          description: Current seller advertising prices and update metadata
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminSellerAdsPricingResponse"
+    put:
+      operationId: updateAdminSellerAdsPricing
+      tags: [admin]
+      summary: Update seller advertising package prices
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminSellerAdsPricingInput"
+      responses:
+        "200":
+          description: Updated seller advertising prices
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminSellerAdsPricingResponse"
+        "400":
+          $ref: "#/components/responses/ApiError"
+        "403":
+          $ref: "#/components/responses/ApiError"
+
+  /admin-proxy/seller-ads:
+    get:
+      operationId: listAdminSellerAds
+      tags: [admin]
+      summary: List seller advertising requests for manual payment review
+      parameters:
+        - $ref: "#/components/parameters/SellerAdStatus"
+        - $ref: "#/components/parameters/Search"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: Seller advertising requests
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminSellerAdPage"
+
+  /admin-proxy/seller-ads/{id}/activate:
+    post:
+      operationId: activateAdminSellerAd
+      tags: [admin]
+      summary: Activate a campaign after manually verifying its payment
+      parameters:
+        - $ref: "#/components/parameters/EntityId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminSellerAdActivationInput"
+      responses:
+        "200":
+          description: Payment review and campaign activation recorded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminSellerAdActivationResponse"
+        "400":
+          $ref: "#/components/responses/ApiError"
+        "403":
+          $ref: "#/components/responses/ApiError"
+        "404":
+          $ref: "#/components/responses/ApiError"
+
+  /v1/seller/ads/pricing:
+    get:
+      operationId: getSellerAdsPricing
+      tags: [admin]
+      summary: Read current seller advertising package prices
+      responses:
+        "200":
+          description: Seller advertising packages
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SellerAdsPricingResponse"
+        "403":
+          $ref: "#/components/responses/ApiError"
+
   /admin-proxy/platform-controls:
     get:
       operationId: getAdminPlatformControls
@@ -1497,6 +1591,12 @@ components:
       schema:
         type: string
         enum: [all, pending_payment, active, expired, cancelled]
+    SellerAdStatus:
+      name: status
+      in: query
+      schema:
+        type: string
+        enum: [all, pending_payment, pending_review, active, stopped, rejected, expired]
     NotificationReadStatus:
       name: readStatus
       in: query
@@ -2319,6 +2419,90 @@ components:
         updatedAt: { type: ["string", "null"], format: date-time }
         updatedByName: { type: ["string", "null"] }
       required: [config, updatedAt, updatedByName]
+    SellerAdsPlan:
+      type: object
+      additionalProperties: false
+      properties:
+        days: { type: integer, enum: [3, 7, 14] }
+        priceXof: { type: integer, minimum: 1, maximum: 50000000 }
+      required: [days, priceXof]
+    SellerAdsConfig:
+      type: object
+      additionalProperties: false
+      properties:
+        configurationVersion: { type: integer, minimum: 1 }
+        plans:
+          type: array
+          minItems: 3
+          maxItems: 3
+          items: { $ref: "#/components/schemas/SellerAdsPlan" }
+      required: [configurationVersion, plans]
+    AdminSellerAdsPricingInput:
+      type: object
+      additionalProperties: false
+      properties:
+        config: { $ref: "#/components/schemas/SellerAdsConfig" }
+      required: [config]
+    AdminSellerAdsPricingResponse:
+      type: object
+      properties:
+        config: { $ref: "#/components/schemas/SellerAdsConfig" }
+        updatedAt: { type: ["string", "null"], format: date-time }
+        updatedByName: { type: ["string", "null"] }
+      required: [config, updatedAt, updatedByName]
+    SellerAdsPricingResponse:
+      type: object
+      properties:
+        config: { $ref: "#/components/schemas/SellerAdsConfig" }
+      required: [config]
+    AdminSellerAd:
+      type: object
+      properties:
+        id: { type: string }
+        ownerId: { type: string }
+        ownerName: { type: string }
+        ownerEmail: { type: string }
+        shopId: { type: string }
+        shopName: { type: string }
+        productId: { type: string }
+        productName: { type: string }
+        durationDays: { type: integer }
+        priceXof: { type: integer }
+        paymentOperator: { type: string }
+        payerPhone: { type: string }
+        paymentStatus: { type: string }
+        reviewNote: { type: string }
+        status: { type: string }
+        startsAt: { type: ["string", "null"], format: date-time }
+        endsAt: { type: ["string", "null"], format: date-time }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+      required: [id, ownerId, ownerName, ownerEmail, shopId, shopName, productId, productName, durationDays, priceXof, paymentOperator, payerPhone, paymentStatus, reviewNote, status, startsAt, endsAt, createdAt, updatedAt]
+    AdminSellerAdPage:
+      allOf:
+        - $ref: "#/components/schemas/AdminPageInfo"
+        - type: object
+          properties:
+            items:
+              type: array
+              items: { $ref: "#/components/schemas/AdminSellerAd" }
+          required: [items]
+    AdminSellerAdActivationInput:
+      type: object
+      additionalProperties: false
+      properties:
+        paymentVerified: { type: boolean, const: true }
+        note: { type: string, minLength: 3, maxLength: 500 }
+      required: [paymentVerified, note]
+    AdminSellerAdActivationResponse:
+      type: object
+      properties:
+        id: { type: string }
+        status: { type: string, const: active }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        payoutMethod: { type: string, const: manual }
+      required: [id, status, startsAt, endsAt, payoutMethod]
     AdminPlatformServiceControl:
       type: object
       additionalProperties: false

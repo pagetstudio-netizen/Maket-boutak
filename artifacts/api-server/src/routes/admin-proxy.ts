@@ -51,6 +51,14 @@ import {
   ListAdminIpBlocksResponse,
   GetAdminShareConfigResponse,
   GetAdminPaymentConfigResponse,
+  GetAdminSellerAdsPricingResponse,
+  ListAdminSellerAdsQueryParams,
+  ListAdminSellerAdsResponse,
+  UpdateAdminSellerAdsPricingBody,
+  UpdateAdminSellerAdsPricingResponse,
+  ActivateAdminSellerAdParams,
+  ActivateAdminSellerAdBody,
+  ActivateAdminSellerAdResponse,
   GetAdminPlatformControlsResponse,
   GetAdminSupportContactResponse,
   GetAdminReferralConfigResponse,
@@ -163,6 +171,8 @@ function configuredPanelUrl(): URL | null {
   try {
     const url = new URL(raw);
     if (url.protocol !== "https:" || url.username || url.password) return null;
+    const configuredPath = url.pathname.replace(/\/+$/, "") || "/";
+    if (configuredPath === "/" || configuredPath.toLowerCase() === "/login") return null;
     return url;
   } catch {
     return null;
@@ -217,9 +227,7 @@ function isConfiguredPanelRequest(
     if (!requireLoginPath && !requirePanelPath) return true;
 
     const configuredPath = configuredUrl.pathname.replace(/\/+$/, "") || "/";
-    const expectedLoginPath = configuredPath === "/"
-      ? "/admin/login"
-      : configuredPath.toLowerCase().endsWith("/login")
+      const expectedLoginPath = configuredPath.toLowerCase().endsWith("/login")
         ? configuredPath
         : `${configuredPath}/login`;
     const sourcePath = sourceUrl.pathname.replace(/\/+$/, "") || "/";
@@ -1122,6 +1130,55 @@ router.put(
     bodySchema: UpdateAdminPaymentConfigBody,
     responseSchema: UpdateAdminPaymentConfigResponse,
   }),
+);
+router.get(
+  "/admin-proxy/seller-ads/pricing",
+  handle({
+    method: "GET",
+    upstreamPath: "/v1/admin/seller-ads/pricing",
+    responseSchema: GetAdminSellerAdsPricingResponse,
+  }),
+);
+router.put(
+  "/admin-proxy/seller-ads/pricing",
+  handle({
+    method: "PUT",
+    upstreamPath: "/v1/admin/seller-ads/pricing",
+    bodySchema: UpdateAdminSellerAdsPricingBody,
+    responseSchema: UpdateAdminSellerAdsPricingResponse,
+  }),
+);
+router.get(
+  "/admin-proxy/seller-ads",
+  (req, res, next) => {
+    try {
+      const query = queryString(req.query, ListAdminSellerAdsQueryParams);
+      void proxyRequest(req, res, {
+        method: "GET",
+        upstreamPath: "/v1/admin/seller-ads",
+        query,
+        responseSchema: ListAdminSellerAdsResponse,
+      }).catch(next);
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+router.post(
+  "/admin-proxy/seller-ads/:id/activate",
+  (req, res, next) => {
+    try {
+      const { id } = ActivateAdminSellerAdParams.parse(req.params);
+      void proxyRequest(req, res, {
+        method: "POST",
+        upstreamPath: `/v1/admin/ads/${validatedId(id)}/activate`,
+        bodySchema: ActivateAdminSellerAdBody,
+        responseSchema: ActivateAdminSellerAdResponse,
+      }).catch(next);
+    } catch (error) {
+      next(error);
+    }
+  },
 );
 router.get(
   "/admin-proxy/platform-controls",

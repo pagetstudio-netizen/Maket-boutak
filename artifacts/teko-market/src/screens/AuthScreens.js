@@ -107,16 +107,21 @@ const Wrap = ({ title, sub, children, eyebrow, subtitleStyle, contentStyle, back
         />
         <Text style={[h.tagline, compact && h.taglineCompact]}>Buy Easy, Sell Freely</Text>
       </View>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={0}
+      >
         <ScrollView
           style={h.sheet}
           contentContainerStyle={[
             h.content,
             compact && h.compactContent,
+            { flexGrow: 1 },
             { paddingBottom: compact ? Math.max(12, insets.bottom + 8) : Math.max(18, insets.bottom + 12) },
             contentStyle,
           ]}
-          keyboardShouldPersistTaps="handled"
+          keyboardShouldPersistTaps="always"
           keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'none'}
           showsVerticalScrollIndicator={false}
         >
@@ -237,15 +242,20 @@ export function LoginScreen({ navigation, route }) {
     } catch {}
   };
   return (
-    <ScrollView
-      style={s.loginViewport}
-      contentContainerStyle={{ minHeight: height }}
-      keyboardShouldPersistTaps="handled"
-      keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'none'}
-      showsVerticalScrollIndicator={false}
-      bounces={false}
+    <KeyboardAvoidingView
+      style={{ flex: 1, backgroundColor: authBlack }}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      keyboardVerticalOffset={0}
     >
-    <View style={[s.loginScreen, { height }]}>
+      <ScrollView
+        style={s.loginViewport}
+        contentContainerStyle={{ minHeight: height, flexGrow: 1, paddingBottom: 28 }}
+        keyboardShouldPersistTaps="always"
+        keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'none'}
+        showsVerticalScrollIndicator={false}
+        bounces={false}
+      >
+      <View style={[s.loginScreen, { height }]}>
       <StatusBar hidden />
       <View style={s.loginHeader} />
       <View style={[s.loginSheet, { borderTopLeftRadius: 36 * scale, borderTopRightRadius: 36 * scale }]} />
@@ -373,8 +383,9 @@ export function LoginScreen({ navigation, route }) {
           Pas de compte ? <Text style={s.loginSignupLink}>S’inscrire</Text>
         </Text>
       </Pressable>
-    </View>
-    </ScrollView>
+      </View>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
