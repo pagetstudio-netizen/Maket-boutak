@@ -983,7 +983,7 @@ const routeFields: Record<string, { key: string; label: string }[]> = {
   '/finance': [{ key: 'orderReference', label: 'Commande / transaction' }, { key: 'buyerName', label: 'Acheteur' }, { key: 'paymentMethod', label: 'Canal' }, { key: 'totalXof', label: 'Montant' }, { key: 'platformFeesXof', label: 'Commission' }, { key: 'paymentStatus', label: 'Paiement' }],
   '/withdrawals': [{ key: 'sellerName', label: 'Vendeur' }, { key: 'shopName', label: 'Boutique' }, { key: 'maskedPhone', label: 'Téléphone' }, { key: 'amountXof', label: 'Demandé' }, { key: 'payoutXof', label: 'Versement net' }, { key: 'status', label: 'Statut' }],
   '/reports': [{ key: 'orderReference', label: 'Commande' }, { key: 'reporterName', label: 'Signalant' }, { key: 'issues', label: 'Motifs' }, { key: 'status', label: 'Statut' }, { key: 'createdAt', label: 'Reçu le' }],
-  '/kyc': [{ key: 'accountName', label: 'Compte' }, { key: 'fullName', label: 'Identité déclarée' }, { key: 'documentType', label: 'Document' }, { key: 'phone', label: 'Téléphone' }, { key: 'status', label: 'Statut' }, { key: 'createdAt', label: 'Déposé le' }],
+  '/kyc': [{ key: 'accountName', label: 'Compte' }, { key: 'fullName', label: 'Identité déclarée' }, { key: 'dateOfBirth', label: 'Date de naissance' }, { key: 'documentType', label: 'Document' }, { key: 'phone', label: 'Téléphone' }, { key: 'status', label: 'Statut' }, { key: 'createdAt', label: 'Déposé le' }],
   '/certifications': [{ key: 'sellerName', label: 'Vendeur' }, { key: 'shopName', label: 'Boutique' }, { key: 'amountXof', label: 'Montant' }, { key: 'paymentMethod', label: 'Canal' }, { key: 'paymentStatus', label: 'Paiement' }, { key: 'status', label: 'Abonnement' }],
   '/admins': [{ key: 'name', label: 'Administrateur' }, { key: 'email', label: 'E-mail' }, { key: 'adminRole', label: 'Rôle' }, { key: 'active', label: 'Accès' }, { key: 'createdAt', label: 'Ajouté le' }],
 };
@@ -995,6 +995,10 @@ function RecordsTable({ route, items, adminRole, canViewReferralDetails, onActio
   const actionEntity: Record<string, string> = { '/users': 'user', '/shops': 'shop', '/products': 'product', '/orders': 'order', '/refunds': 'order', '/finance': 'order', '/withdrawals': 'withdrawal', '/reports': 'report', '/kyc': 'kyc', '/certifications': 'certification', '/admins': 'admin' };
   const format = (key: string, value: unknown) => {
     if (key.toLowerCase().includes('xof')) return money(value);
+    if (key === 'dateOfBirth' && typeof value === 'string') {
+      const match = value.slice(0, 10).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      return match ? `${match[3]}/${match[2]}/${match[1]}` : '—';
+    }
     if (key.endsWith('At')) return date(value);
     if (key === 'issues' && Array.isArray(value)) return value.join(', ');
     if (['status', 'paymentStatus', 'refundStatus', 'kycStatus', 'role', 'adminRole', 'paymentMethod', 'documentType'].includes(key)) return statusLabel(value);

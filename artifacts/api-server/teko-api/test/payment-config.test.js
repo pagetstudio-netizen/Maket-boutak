@@ -101,7 +101,7 @@ test('a country without operators can be saved in setup while preserving an acti
   assert.equal(publicPaymentConfig(normalized).countries.some(({ code }) => code === 'GH'), false);
 });
 
-test('admin limits are per operator and migration 17 applies the one-time payment default', () => {
+test('admin limits are per operator and later additive migrations preserve existing payment defaults', () => {
   const adminPage = fs.readFileSync(
     path.join(__dirname, '../../../teko-admin/src/components/PaymentSettingsPage.tsx'),
     'utf8',
@@ -116,5 +116,6 @@ test('admin limits are per operator and migration 17 applies the one-time paymen
   assert.match(adminPage, /maxPaymentXof: limitTemplate\.maxPaymentXof/);
   assert.match(schema, /maxPaymentXof":1000000/);
   assert.match(schema, /WHERE version = 17/);
-  assert.match(migrationRunner, /const MIGRATION_VERSION = 17/);
+  assert.match(schema, /ADD COLUMN IF NOT EXISTS date_of_birth date/);
+  assert.match(migrationRunner, /const MIGRATION_VERSION = 18/);
 });

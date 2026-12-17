@@ -254,6 +254,8 @@ export interface AdminKycSubmission {
   email: string;
   documentType: string;
   fullName: string;
+  /** @nullable */
+  dateOfBirth: string | null;
   phone: string;
   address: string;
   status: string;

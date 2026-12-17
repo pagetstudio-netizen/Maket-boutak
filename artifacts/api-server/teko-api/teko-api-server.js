@@ -41,6 +41,7 @@ const { publicSupportContact, readSupportContact } = require('./teko-support-con
 const { publicReferralConfig, readReferralConfig } = require('./teko-referral-config');
 const {
   documentNumberFingerprint,
+  normalizeKycDateOfBirth,
   parseKycFiles,
   removeKycFiles,
   resolveKycFilePath,
@@ -1465,6 +1466,7 @@ async function handleRequest(req, res) {
     const body = await readJson(req, MAX_KYC_BODY_BYTES);
     const documentType = String(body.documentType || '');
     const fullName = String(body.fullName || '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
+    const dateOfBirth = normalizeKycDateOfBirth(body.dateOfBirth);
     const phone = String(body.phone || '').trim().replace(/[^\d+]/g, '');
     const address = String(body.address || '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
     if (fullName.length < 3 || fullName.length > 120) throw fail(400, 'INVALID_KYC_NAME', 'Enter the full name shown on your identity document.');
@@ -1535,9 +1537,9 @@ async function handleRequest(req, res) {
       }
       await client.query(
         `INSERT INTO teko_seller_kyc_submissions
-          (id, owner_id, document_type, document_number_hmac, full_name, phone, address, status, consent_at, consent_version)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, 'pending', now(), 'seller-kyc-v1')`,
-        [id, user.id, documentType, documentNumberHash, fullName, phone, address],
+          (id, owner_id, document_type, document_number_hmac, full_name, date_of_birth, phone, address, status, consent_at, consent_version)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'pending', now(), 'seller-kyc-v1')`,
+        [id, user.id, documentType, documentNumberHash, fullName, dateOfBirth, phone, address],
       );
       for (const file of storedFiles) {
         await client.query(

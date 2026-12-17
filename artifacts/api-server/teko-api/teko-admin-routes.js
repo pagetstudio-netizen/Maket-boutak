@@ -2693,7 +2693,7 @@ function createAdminRouteHandler({
       );
       const rows = await pool.query(
         `SELECT k.id, k.owner_id, u.full_name AS account_name, u.email, k.document_type,
-                k.full_name, k.phone, k.address, k.status, k.review_note, k.consent_at, k.created_at,
+                k.full_name, k.date_of_birth, k.phone, k.address, k.status, k.review_note, k.consent_at, k.created_at,
                 k.reviewed_at, COALESCE(array_agg(f.file_kind) FILTER (WHERE f.file_kind IS NOT NULL), ARRAY[]::text[]) AS file_kinds
            FROM teko_seller_kyc_submissions k JOIN teko_users u ON u.id = k.owner_id
            LEFT JOIN teko_seller_kyc_files f ON f.submission_id = k.id ${where}
@@ -2703,7 +2703,8 @@ function createAdminRouteHandler({
       );
       const items = rows.rows.map((row) => ({
         id: row.id, ownerId: row.owner_id, accountName: row.account_name, email: row.email,
-        documentType: row.document_type, fullName: row.full_name, phone: row.phone || '',
+        documentType: row.document_type, fullName: row.full_name, dateOfBirth: row.date_of_birth,
+        phone: row.phone || '',
         address: row.address || '', status: row.status, reviewNote: row.review_note,
         consentAt: row.consent_at, createdAt: row.created_at, reviewedAt: row.reviewed_at,
         fileKinds: row.file_kinds || [],

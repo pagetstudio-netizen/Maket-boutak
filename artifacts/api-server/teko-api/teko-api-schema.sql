@@ -449,6 +449,7 @@ CREATE TABLE IF NOT EXISTS teko_seller_kyc_submissions (
   document_type text NOT NULL CHECK (document_type IN ('national_id', 'passport', 'voter_card')),
   document_number_hmac text NOT NULL,
   full_name text NOT NULL,
+  date_of_birth date,
   phone text NOT NULL,
   address text NOT NULL,
   status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
@@ -460,6 +461,8 @@ CREATE TABLE IF NOT EXISTS teko_seller_kyc_submissions (
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
+ALTER TABLE teko_seller_kyc_submissions
+  ADD COLUMN IF NOT EXISTS date_of_birth date;
 CREATE UNIQUE INDEX IF NOT EXISTS teko_seller_kyc_active_document_uq
   ON teko_seller_kyc_submissions (document_number_hmac)
   WHERE status IN ('pending', 'approved');

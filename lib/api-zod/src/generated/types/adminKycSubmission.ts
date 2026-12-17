@@ -14,6 +14,8 @@ export interface AdminKycSubmission {
   email: string;
   documentType: string;
   fullName: string;
+  /** @nullable */
+  dateOfBirth: Date | null;
   phone: string;
   address: string;
   status: string;

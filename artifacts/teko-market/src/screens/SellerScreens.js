@@ -29,6 +29,43 @@ const Pay = ({ m, setM, n, setN }) => (
     <In placeholder={`Numéro ${m}`} keyboardType="phone-pad" value={n} onChangeText={setN} /></View>
 );
 
+function parseKycBirthDate(value) {
+  const match = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const date = new Date(year, month - 1, day, 12);
+  if (year < 1900 || date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) return null;
+  if (date > new Date()) return null;
+  return date;
+}
+
+function formatKycBirthDate(date) {
+  return `${String(date.getFullYear()).padStart(4, '0')}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+function displayKycBirthDate(value) {
+  const date = parseKycBirthDate(value);
+  if (!date) return '';
+  return `${String(date.getDate()).padStart(2, '0')}/${String(date.getMonth() + 1).padStart(2, '0')}/${date.getFullYear()}`;
+}
+
+function IosKycBirthDatePicker({ value, onValueChange }) {
+  const DateTimePicker = require('@react-native-community/datetimepicker').default;
+  return (
+    <DateTimePicker
+      testID="kyc-birth-date-picker"
+      value={value}
+      mode="date"
+      display="spinner"
+      minimumDate={new Date(1900, 0, 1)}
+      maximumDate={new Date()}
+      onValueChange={onValueChange}
+    />
+  );
+}
+
 export function SellerKyc({ navigation, route }) {
   const { hasVerifiedKyc, user, getSellerKyc, submitSellerKyc, uploadSellerKycImage } = useCart();
   const fromRegistration = route?.params?.entry === 'signup';
@@ -37,6 +74,10 @@ export function SellerKyc({ navigation, route }) {
   const [statusError, setStatusError] = useState('');
   const [documentType, setDocumentType] = useState('national_id');
   const [fullName, setFullName] = useState(user?.name || user?.fullName || '');
+  const [dateOfBirth, setDateOfBirth] = useState(user?.birthDate || '');
+  const [birthDatePickerVisible, setBirthDatePickerVisible] = useState(false);
+  const [birthDatePickerDraft, setBirthDatePickerDraft] = useState(() => parseKycBirthDate(user?.birthDate) || new Date());
+  const [birthDatePickerChanged, setBirthDatePickerChanged] = useState(false);
   const [documentNumber, setDocumentNumber] = useState('');
   const [phone, setPhone] = useState(user?.phone || '');
   const [address, setAddress] = useState('');
@@ -70,7 +111,37 @@ export function SellerKyc({ navigation, route }) {
   useEffect(() => {
     if (user?.name) setFullName((current) => current || user.name);
     if (user?.phone) setPhone((current) => current || user.phone);
+    if (user?.birthDate) setDateOfBirth((current) => current || user.birthDate);
   }, [user?.id]);
+
+  const openBirthDatePicker = () => {
+    setError('');
+    const initialDate = parseKycBirthDate(dateOfBirth) || new Date();
+    if (Platform.OS === 'android') {
+      const { DateTimePickerAndroid } = require('@react-native-community/datetimepicker');
+      DateTimePickerAndroid.open({
+        value: initialDate,
+        mode: 'date',
+        display: 'default',
+        minimumDate: new Date(1900, 0, 1),
+        maximumDate: new Date(),
+        onChange: (_event, selectedDate) => {
+          if (selectedDate) setDateOfBirth(formatKycBirthDate(selectedDate));
+        },
+      });
+      return;
+    }
+    setBirthDatePickerDraft(initialDate);
+    setBirthDatePickerChanged(false);
+    setBirthDatePickerVisible(true);
+  };
+
+  const closeBirthDatePicker = (saveSelection) => {
+    if (saveSelection && birthDatePickerChanged) {
+      setDateOfBirth(formatKycBirthDate(birthDatePickerDraft));
+    }
+    setBirthDatePickerVisible(false);
+  };
 
   const choosePhoto = async (key) => {
     setError('');
@@ -115,6 +186,7 @@ export function SellerKyc({ navigation, route }) {
       ? ['documentFront', 'selfieWithDocument']
       : ['documentFront', 'documentBack', 'selfieWithDocument'];
     if (fullName.trim().length < 3) return setError('Saisissez le nom complet indiqué sur votre pièce.');
+    if (!parseKycBirthDate(dateOfBirth)) return setError('Choisissez une date de naissance valide.');
     if (documentNumber.trim().length < 4) return setError('Saisissez le numéro de votre pièce.');
     if (phone.replace(/\D/g, '').length < 8) return setError('Saisissez un numéro de téléphone valide.');
     if (address.trim().length < 5) return setError('Saisissez votre adresse complète.');
@@ -130,11 +202,15 @@ export function SellerKyc({ navigation, route }) {
           MEDIA_FILE_TOO_LARGE: 'Chaque photo doit faire 3 Mo maximum. Choisissez une image plus légère.',
           INVALID_MEDIA_FILE: 'La photo ne correspond pas à son format. Choisissez une image JPEG, PNG ou WebP.',
           UNSUPPORTED_MEDIA_TYPE: 'Choisissez une photo JPEG, PNG ou WebP.',
-          KYC_STORAGE_NOT_CONFIGURED: 'L’envoi sécurisé des justificatifs est momentanément indisponible. Réessayez plus tard.',
-          KYC_STORAGE_NOT_PRIVATE: 'Le stockage des justificatifs doit être placé hors du dossier public du site.',
+          KYC_STORAGE_NOT_CONFIGURED: 'La vérification est momentanément indisponible. Réessayez plus tard ou contactez l’assistance TEKO.',
+          KYC_STORAGE_NOT_PRIVATE: 'La vérification est momentanément indisponible. Réessayez plus tard ou contactez l’assistance TEKO.',
           UPLOAD_BUSY: 'Plusieurs photos sont en cours de traitement. Attendez quelques secondes puis réessayez.',
+          UPLOAD_FILE_NOT_FOUND: 'La photo n’est plus disponible. Sélectionnez-la de nouveau.',
+          UPLOAD_INTERRUPTED: 'L’envoi de la photo a été interrompu. Vérifiez votre connexion puis réessayez.',
+          API_TIMEOUT: 'L’envoi de la photo prend trop de temps. Vérifiez votre connexion puis réessayez.',
+          AUTH_REQUIRED: 'Votre session a expiré. Reconnectez-vous puis envoyez de nouveau votre dossier.',
         };
-        setError(uploadMessages[upload.code] || 'Une photo n’a pas pu être envoyée. Vérifiez votre connexion puis réessayez.');
+        setError(uploadMessages[upload.code] || 'Une photo n’a pas pu être envoyée. Vérifiez votre connexion ou sélectionnez une photo moins lourde, puis réessayez.');
         return;
       }
       uploadedFiles[key] = upload.asset.id;
@@ -143,6 +219,7 @@ export function SellerKyc({ navigation, route }) {
       documentType,
       documentNumber: documentNumber.trim(),
       fullName: fullName.trim(),
+      dateOfBirth,
       phone: phone.trim(),
       address: address.trim(),
       consent,
@@ -160,6 +237,7 @@ export function SellerKyc({ navigation, route }) {
         UPLOAD_BUSY: 'Plusieurs photos sont en cours de traitement. Attendez quelques secondes puis réessayez.',
         INVALID_DOCUMENT_NUMBER: 'Vérifiez le numéro inscrit sur votre pièce.',
         INVALID_KYC_NAME: 'Saisissez le nom complet indiqué sur votre pièce.',
+        INVALID_KYC_BIRTH_DATE: 'Choisissez une date de naissance valide.',
         INVALID_KYC_PHONE: 'Vérifiez le numéro de téléphone saisi.',
         INVALID_KYC_ADDRESS: 'Saisissez une adresse complète.',
         KYC_CONSENT_REQUIRED: 'Confirmez l’utilisation de ces informations pour la vérification.',
@@ -240,7 +318,69 @@ export function SellerKyc({ navigation, route }) {
               </Pressable>
             )}
             <Text style={k.sectionTitle}>Vos informations</Text>
-            <In label="Nom complet *" placeholder="Comme indiqué sur la pièce" value={fullName} onChangeText={setFullName} autoCapitalize="words" maxLength={120} />
+            <In label="Nom de famille et prénom(s) *" placeholder="Nom complet, comme indiqué sur la pièce" value={fullName} onChangeText={setFullName} autoCapitalize="words" maxLength={120} />
+            <View style={k.birthDateField}>
+              <Text style={s.lab}>Date de naissance *</Text>
+              {Platform.OS === 'web' ? (
+                <input
+                  type="date"
+                  aria-label="Date de naissance"
+                  data-testid="kyc-birth-date-web-picker"
+                  value={parseKycBirthDate(dateOfBirth) ? dateOfBirth : ''}
+                  min="1900-01-01"
+                  max={formatKycBirthDate(new Date())}
+                  onChange={(event) => setDateOfBirth(event.currentTarget.value)}
+                  style={{
+                    width: '100%',
+                    minHeight: 54,
+                    boxSizing: 'border-box',
+                    padding: '0 14px',
+                    border: `1px solid ${colors.line}`,
+                    borderRadius: 14,
+                    backgroundColor: colors.white,
+                    color: colors.forest,
+                    fontSize: 15,
+                    fontFamily: 'inherit',
+                  }}
+                />
+              ) : (
+                <>
+                  <Pressable
+                    testID="kyc-birth-date-trigger"
+                    onPress={openBirthDatePicker}
+                    style={k.birthDateInput}
+                    accessibilityRole="button"
+                    accessibilityLabel={dateOfBirth ? `Date de naissance : ${displayKycBirthDate(dateOfBirth)}. Modifier` : 'Choisir la date de naissance'}
+                  >
+                    <Text style={[k.birthDateValue, !dateOfBirth && k.birthDatePlaceholder]}>
+                      {displayKycBirthDate(dateOfBirth) || 'JJ/MM/AAAA'}
+                    </Text>
+                    <Ionicons name="calendar-outline" size={19} color={colors.muted} />
+                  </Pressable>
+                  {Platform.OS === 'ios' && birthDatePickerVisible && (
+                    <View style={k.birthDatePickerPanel}>
+                      <View style={k.birthDatePickerActions}>
+                        <Pressable onPress={() => closeBirthDatePicker(false)} accessibilityRole="button">
+                          <Text style={k.birthDatePickerCancel}>Annuler</Text>
+                        </Pressable>
+                        <Pressable onPress={() => closeBirthDatePicker(true)} accessibilityRole="button">
+                          <Text style={k.birthDatePickerDone}>Valider</Text>
+                        </Pressable>
+                      </View>
+                      <IosKycBirthDatePicker
+                        value={birthDatePickerDraft}
+                        onValueChange={(_event, selectedDate) => {
+                          if (selectedDate) {
+                            setBirthDatePickerDraft(selectedDate);
+                            setBirthDatePickerChanged(true);
+                          }
+                        }}
+                      />
+                    </View>
+                  )}
+                </>
+              )}
+            </View>
             <View style={k.field}>
               <Text style={s.lab}>Type de pièce *</Text>
               <View style={k.choiceRow}>
@@ -681,6 +821,14 @@ const k = StyleSheet.create({
   statusRefreshButton: { alignSelf: 'flex-start', paddingVertical: 5 },
   statusRefreshText: { color: colors.forest, fontSize: 12, fontWeight: '800' },
   sectionTitle: { color: colors.forest, fontSize: 16, fontWeight: '900', marginTop: 3 },
+  birthDateField: { gap: 7 },
+  birthDateInput: { minHeight: 54, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingHorizontal: 15, borderRadius: 14, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
+  birthDateValue: { flex: 1, color: colors.forest, fontSize: 15, fontWeight: '600' },
+  birthDatePlaceholder: { color: colors.muted },
+  birthDatePickerPanel: { padding: 10, borderRadius: 16, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
+  birthDatePickerActions: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 6, paddingBottom: 4 },
+  birthDatePickerCancel: { color: colors.muted, fontSize: 14, fontWeight: '700' },
+  birthDatePickerDone: { color: colors.forest, fontSize: 14, fontWeight: '800' },
   field: { gap: 7 },
   choiceRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
   choice: { minHeight: 42, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 11, borderWidth: 1, borderColor: '#DDD7CD', borderRadius: 14, backgroundColor: colors.white },

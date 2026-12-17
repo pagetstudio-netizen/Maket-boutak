@@ -21,6 +21,25 @@ function normalizeDocumentNumber(value) {
   return String(value || '').normalize('NFKC').toUpperCase().replace(/[^A-Z0-9]/g, '');
 }
 
+function normalizeKycDateOfBirth(value) {
+  const normalized = String(value || '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(normalized)) {
+    throw kycError(400, 'INVALID_KYC_BIRTH_DATE', 'Enter a valid date of birth.');
+  }
+  const [year, month, day] = normalized.split('-').map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  const validDate = year >= 1900
+    && date.getUTCFullYear() === year
+    && date.getUTCMonth() === month - 1
+    && date.getUTCDate() === day;
+  const now = new Date();
+  const today = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}-${String(now.getUTCDate()).padStart(2, '0')}`;
+  if (!validDate || normalized > today) {
+    throw kycError(400, 'INVALID_KYC_BIRTH_DATE', 'Enter a valid date of birth.');
+  }
+  return normalized;
+}
+
 function documentNumberFingerprint(value) {
   const secret = String(process.env.KYC_DEDUP_SECRET || '');
   if (secret.length < 32) {
@@ -147,6 +166,7 @@ module.exports = {
   decodeImage,
   documentNumberFingerprint,
   normalizeDocumentNumber,
+  normalizeKycDateOfBirth,
   parseKycFiles,
   removeKycFiles,
   resolveKycFilePath,

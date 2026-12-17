@@ -5,6 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 import {
   documentNumberFingerprint,
+  normalizeKycDateOfBirth,
   normalizeDocumentNumber,
   parseKycFiles,
   removeKycFiles,
@@ -15,6 +16,14 @@ import { purgeRejectedKycPhotos, REJECTED_PHOTO_RETENTION_DAYS } from '../../api
 
 const validJpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x54, 0x45, 0x4b, 0x4f]);
 const photo = { mimeType: 'image/jpeg', base64: validJpeg.toString('base64') };
+
+test('KYC date of birth accepts valid past dates and rejects invalid or future dates', () => {
+  assert.equal(normalizeKycDateOfBirth('1990-04-23'), '1990-04-23');
+  assert.throws(() => normalizeKycDateOfBirth('2023-02-29'), (error) => error.code === 'INVALID_KYC_BIRTH_DATE');
+  assert.throws(() => normalizeKycDateOfBirth('1899-12-31'), (error) => error.code === 'INVALID_KYC_BIRTH_DATE');
+  assert.throws(() => normalizeKycDateOfBirth('2100-01-01'), (error) => error.code === 'INVALID_KYC_BIRTH_DATE');
+  assert.throws(() => normalizeKycDateOfBirth(''), (error) => error.code === 'INVALID_KYC_BIRTH_DATE');
+});
 
 test('KYC document numbers are normalized and keyed before comparison', () => {
   const previousSecret = process.env.KYC_DEDUP_SECRET;

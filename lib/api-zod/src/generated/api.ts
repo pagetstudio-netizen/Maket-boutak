@@ -3024,6 +3024,7 @@ export const ListAdminKycResponse = zod.object({
   "email": zod.string(),
   "documentType": zod.string(),
   "fullName": zod.string(),
+  "dateOfBirth": zod.coerce.date().nullable(),
   "phone": zod.string(),
   "address": zod.string(),
   "status": zod.string(),

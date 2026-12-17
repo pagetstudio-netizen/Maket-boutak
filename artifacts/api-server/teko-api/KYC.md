@@ -2,7 +2,7 @@
 
 The seller submission flow accepts a national identity card, passport, or voter card; the required photos depend on the selected document. It collects the seller's legal name, phone number, address, and document number, plus a photo holding the document.
 
-The raw document number is sent over HTTPS to the API only long enough to calculate a keyed HMAC fingerprint for duplicate detection. The raw number is not written to PostgreSQL, application logs, or a public image URL. The seller app uploads each KYC photo as a separate binary stream to private staging, then submits upload IDs with the form. The API moves those references into the KYC submission records. Document photos stay in a dedicated private directory; the database stores private storage keys and file metadata, never a public URL. Never put KYC documents under `httpdocs`, `public_html`, `public`, or `wwwroot`, and never use the public media host for them.
+The raw document number is sent over HTTPS to the API only long enough to calculate a keyed HMAC fingerprint for duplicate detection. The raw number is not written to PostgreSQL, application logs, or a public image URL. The seller app submits the legal name and date of birth with the KYC form; the date is stored as a private calendar date on the submission. The seller app uploads each KYC photo as a separate binary stream to private staging, then submits upload IDs with the form. The API moves those references into the KYC submission records. Document photos stay in a dedicated private directory; the database stores private storage keys and file metadata, never a public URL. Never put KYC documents under `httpdocs`, `public_html`, `public`, or `wwwroot`, and never use the public media host for them.
 
 ## Required Plesk environment
 

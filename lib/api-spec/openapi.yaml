@@ -1750,6 +1750,7 @@ components:
         email: { type: string }
         documentType: { type: string }
         fullName: { type: string }
+        dateOfBirth: { type: ["string", "null"], format: date }
         phone: { type: string }
         address: { type: string }
         status: { type: string }
@@ -1762,7 +1763,7 @@ components:
           items:
             type: string
             enum: [documentFront, documentBack, selfieWithDocument]
-      required: [id, ownerId, accountName, email, documentType, fullName, phone, address, status, consentAt, createdAt, fileKinds]
+      required: [id, ownerId, accountName, email, documentType, fullName, dateOfBirth, phone, address, status, consentAt, createdAt, fileKinds]
     AdminCertification:
       type: object
       properties:
