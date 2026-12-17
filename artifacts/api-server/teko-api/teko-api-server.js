@@ -30,6 +30,7 @@ const {
 } = require('./teko-admin-utils');
 const { createAdminRouteHandler } = require('./teko-admin-routes');
 const { nextTekoReference } = require('./teko-reference-codes');
+const { listSellerCodes } = require('./teko-seller-codes');
 const { activateCertificationSubscription } = require('./teko-certification-subscriptions');
 const {
   getPublicShareShop,
@@ -121,10 +122,10 @@ const pool = createDatabasePool();
 let cachedAdminPanelHtml;
 const ADMIN_ROLE_PERMISSIONS = {
   super_admin: ['*'],
-  operations: ['admin.read', 'dashboard.read', 'users.read', 'shops.read', 'shops.manage', 'products.read', 'products.manage', 'orders.read', 'reports.read', 'reports.manage', 'audit.read', 'security.read'],
-  finance: ['admin.read', 'dashboard.read', 'orders.read', 'finance.read', 'finance.manage', 'withdrawals.read', 'withdrawals.manage', 'certifications.read', 'certifications.manage', 'audit.read'],
-  kyc_reviewer: ['admin.read', 'dashboard.read', 'kyc.read', 'kyc.manage', 'audit.read'],
-  auditor: ['admin.read', 'dashboard.read', 'users.read', 'shops.read', 'products.read', 'orders.read', 'finance.read', 'withdrawals.read', 'reports.read', 'kyc.read', 'certifications.read', 'audit.read', 'security.read'],
+  operations: ['admin.read', 'dashboard.read', 'users.read', 'shops.read', 'shops.manage', 'products.read', 'products.manage', 'orders.read', 'reports.read', 'reports.manage', 'audit.read', 'security.read', 'referral_wallets.manage'],
+  finance: ['admin.read', 'dashboard.read', 'orders.read', 'finance.read', 'finance.manage', 'withdrawals.read', 'withdrawals.manage', 'certifications.read', 'certifications.manage', 'audit.read', 'referral_wallets.manage'],
+  kyc_reviewer: ['admin.read', 'dashboard.read', 'kyc.read', 'kyc.manage', 'audit.read', 'referral_wallets.manage'],
+  auditor: ['admin.read', 'dashboard.read', 'users.read', 'shops.read', 'products.read', 'orders.read', 'finance.read', 'withdrawals.read', 'reports.read', 'kyc.read', 'certifications.read', 'audit.read', 'security.read', 'referral_wallets.manage'],
 };
 
 function dispatchPushNotification(userId, { title, body, data = {}, channelId = 'teko-notifications' } = {}) {
@@ -844,6 +845,21 @@ async function handleRequest(req, res) {
     && await handleShareHttpRequest(pool, req, res, url, getRequestHost(req))
   ) return;
 
+  if (route === '/' && ['GET', 'HEAD'].includes(req.method)) {
+    if (req.method === 'HEAD') {
+      res.writeHead(404, {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff',
+        'Referrer-Policy': 'no-referrer',
+      });
+      res.end();
+    } else {
+      sendJson(res, 404, { error: 'NOT_FOUND' });
+    }
+    return;
+  }
+
   if (req.method === 'POST' && route === TELEGRAM_WEBHOOK_PATH) {
     const result = await handleTelegramWebhook(pool, req, readJson);
     sendJson(res, 200, result);
@@ -1406,13 +1422,7 @@ async function handleRequest(req, res) {
       ),
       pool.query('SELECT id, order_id, issues, details, status, created_at, updated_at FROM teko_order_reports WHERE reporter_id = $1 ORDER BY created_at DESC LIMIT 200', [user.id]),
       pool.query('SELECT id, type, coins_delta, amount_xof, status, data, created_at FROM teko_referral_transactions WHERE user_id = $1 ORDER BY created_at DESC LIMIT 500', [user.id]),
-      pool.query(
-        `SELECT c.id, c.shop_id, c.code, c.status, c.data, c.created_at, c.updated_at
-           FROM teko_seller_codes c JOIN teko_shops s ON s.id = c.shop_id
-          WHERE c.owner_id = $1 AND s.status <> 'deleted'
-          ORDER BY c.updated_at DESC LIMIT 300`,
-        [user.id],
-      ),
+      listSellerCodes(pool, user.id),
       pool.query(
         `SELECT a.id, a.shop_id, a.product_id, a.status, a.starts_at, a.ends_at, a.data, a.created_at, a.updated_at
            FROM teko_ads a JOIN teko_shops s ON s.id = a.shop_id
@@ -1441,7 +1451,7 @@ async function handleRequest(req, res) {
       notifications: notifications.rows,
       orderReports: reports.rows,
       referralTransactions: referrals.rows.map((row) => ({ ...row.data, id: row.id, type: row.type, coinsDelta: row.coins_delta, xofDelta: Number(row.amount_xof), status: row.status, createdAt: row.created_at })),
-      sellerCodes: codes.rows.map((row) => ({ ...row.data, id: row.id, shopId: row.shop_id, code: row.code, status: row.status, createdAt: row.created_at, updatedAt: row.updated_at })),
+      sellerCodes: codes,
       ads: ads.rows.map((row) => ({ ...row.data, id: row.id, shopId: row.shop_id, productId: row.product_id, status: row.status, startsAt: row.starts_at, endsAt: row.ends_at, createdAt: row.created_at, updatedAt: row.updated_at })),
       withdrawalAccounts: withdrawalAccounts.rows.map((row) => ({ ...row.data, id: row.id, shopId: row.shop_id, operatorId: row.operator_id, ownerName: row.owner_name, phone: row.phone, createdAt: row.created_at, updatedAt: row.updated_at })),
       withdrawals: withdrawals.rows.map((row) => ({ ...row.data, id: row.id, shopId: row.shop_id, accountId: row.account_id, amount: Number(row.amount), feeAmount: Number(row.fee_amount), payoutAmount: Number(row.payout_amount), status: row.status, createdAt: row.created_at, updatedAt: row.updated_at })),
@@ -2110,6 +2120,8 @@ async function handleRequest(req, res) {
     const deliveryFee = [...deliveryByShop.values()].reduce((sum, fee) => sum + fee, 0);
     let discount = 0;
     const promoCode = String(body.promoCode || '').trim().toUpperCase();
+    let promoCodeId = null;
+    let promoShopId = null;
     if (promoCode) {
       const shopIds = [...new Set(itemRows.map((product) => product.shop_id))];
       const codeResult = await pool.query(
@@ -2123,6 +2135,8 @@ async function handleRequest(req, res) {
       );
       if (!codeResult.rowCount) throw fail(400, 'PROMO_CODE_INVALID', 'This discount code is not active for your cart.');
       const coupon = codeResult.rows[0];
+      promoCodeId = coupon.id;
+      promoShopId = coupon.shop_id;
       const couponData = coupon.data || {};
       const eligibleProducts = itemRows.filter((product) => {
         if (product.shop_id !== coupon.shop_id) return false;
@@ -2221,6 +2235,8 @@ async function handleRequest(req, res) {
           JSON.stringify({
             deliveryRequired: !hasDigital || itemRows.some((product) => product.product_type !== 'digital'),
             promoCode: promoCode || null,
+            promoCodeId,
+            promoShopId,
             paymentCountryCode,
             paymentConfigVersion: paymentSettings.config.configurationVersion,
             protectionFeePercent: paymentSettings.config.protectionFeePercent,
@@ -2992,7 +3008,7 @@ async function handleRequest(req, res) {
     }
     const result = await pool.query(
       `SELECT k.id, k.owner_id, u.full_name AS account_name, u.email,
-              k.document_type, k.full_name, k.phone, k.address, k.status,
+              k.document_type, k.full_name, k.date_of_birth, k.phone, k.address, k.status,
               k.review_note, k.consent_at, k.created_at, k.updated_at,
               COALESCE(array_agg(f.file_kind ORDER BY f.file_kind) FILTER (WHERE f.id IS NOT NULL AND f.deleted_at IS NULL), '{}') AS file_kinds
          FROM teko_seller_kyc_submissions k
@@ -3359,26 +3375,7 @@ async function handleRequest(req, res) {
   if (route === '/v1/seller/codes' && req.method === 'GET') {
     ensureSeller(user);
     const shopId = String(url.searchParams.get('shopId') || '');
-    const result = await pool.query(
-      `SELECT c.id, c.shop_id, c.owner_id, c.code, c.status, c.data, c.created_at, c.updated_at
-         FROM teko_seller_codes c
-         JOIN teko_shops s ON s.id = c.shop_id
-        WHERE c.owner_id = $1 AND s.status <> 'deleted' AND ($2 = '' OR c.shop_id = $2)
-        ORDER BY c.updated_at DESC LIMIT 300`,
-      [user.id, shopId],
-    );
-    return sendJson(res, 200, {
-      codes: result.rows.map((row) => ({
-        ...(row.data || {}),
-        id: row.id,
-        shopId: row.shop_id,
-        ownerId: row.owner_id,
-        code: row.code,
-        status: row.status,
-        createdAt: row.created_at,
-        updatedAt: row.updated_at,
-      })),
-    });
+    return sendJson(res, 200, { codes: await listSellerCodes(pool, user.id, shopId) });
   }
   if (route === '/v1/seller/codes' && req.method === 'POST') {
     ensureSeller(user);

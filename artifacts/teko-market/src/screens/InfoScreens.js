@@ -184,10 +184,7 @@ export function SettingsScreen({ navigation }) {
         ? { notifications: true, promotions: true }
         : { notifications: true });
       if (saved === false) return;
-      if (Platform.OS === 'web') {
-        setPermissionMessage('Les notifications push à distance sont disponibles dans l’application mobile TEKO.');
-        return;
-      }
+      if (Platform.OS === 'web') return;
       if (!(await registerPushDevice())) {
         setPermissionMessage('L’autorisation est active, mais cet appareil n’a pas pu être enregistré pour recevoir les notifications push.');
       }

@@ -976,6 +976,28 @@ export function CartProvider({ children }) {
       return false;
     }
   };
+  const refreshSellerCodes = useCallback(async () => {
+    const shopId = String(sv.shop?.id || '');
+    if (!shopId) return [];
+    const response = await tekoApi(`/v1/seller/codes?shopId=${encodeURIComponent(shopId)}`);
+    const codes = Array.isArray(response.codes) ? response.codes : [];
+    if (codes.some((code) => (
+      !code.stats
+      || !Number.isFinite(Number(code.stats.uses))
+      || !Number.isFinite(Number(code.stats.paidUses))
+      || !Number.isFinite(Number(code.stats.discountTotalXof))
+    ))) {
+      throw new Error('SELLER_CODE_STATS_UNAVAILABLE');
+    }
+    setSv((current) => ({
+      ...current,
+      sellerCodes: [
+        ...(current.sellerCodes || []).filter((code) => String(code.shopId || current.shop?.id || '') !== shopId),
+        ...codes,
+      ],
+    }));
+    return codes;
+  }, [sv.shop?.id]);
   const addCode = async (code) => {
     try {
       const response = await tekoApi('/v1/seller/codes', {
@@ -986,9 +1008,13 @@ export function CartProvider({ children }) {
           status: 'draft',
         },
       });
-      setSv((current) => ({ ...current, sellerCodes: [response.code, ...current.sellerCodes] }));
+      const savedCode = {
+        ...response.code,
+        stats: response.code.stats || { uses: 0, paidUses: 0, discountTotalXof: 0, lastUsedAt: null },
+      };
+      setSv((current) => ({ ...current, sellerCodes: [savedCode, ...current.sellerCodes] }));
       showActionFeedback('Code enregistré', `${response.code.code} a été enregistré.`, 'pricetag-outline');
-      return response.code;
+      return savedCode;
     } catch {
       showActionFeedback('Code non enregistré', 'Impossible d’enregistrer ce code. Réessayez.', 'alert-circle-outline', 'error');
       return null;
@@ -1004,7 +1030,11 @@ export function CartProvider({ children }) {
       const response = await tekoApi(`/v1/seller/codes/${encodeURIComponent(id)}`, { method: 'PATCH', body: apiPatch });
       setSv((current) => ({
         ...current,
-        sellerCodes: current.sellerCodes.map((code) => code.id === id ? response.code : code),
+        sellerCodes: current.sellerCodes.map((code) => code.id === id ? {
+          ...code,
+          ...response.code,
+          stats: response.code.stats || code.stats,
+        } : code),
       }));
       if (requestedActivation) {
         showActionFeedback('Validation requise', 'Le code est envoyé pour examen et ne s’applique pas encore au paiement.', 'pricetag-outline', 'warning');
@@ -1527,7 +1557,7 @@ export function CartProvider({ children }) {
       return false;
     }
   };
-  const value = { items, favs, followedShops, orders, productReviews, referralTransactions, referralProgramConfig, refreshReferralProgramConfig, orderReports, submitOrderReport, confirmReceipt, addProductReview, user, catalog, apiStatus, paymentConfig, paymentConfigLoading, paymentConfigError, refreshPaymentConfig, platformControls, platformControlsError, refreshPlatformControls, add, setQty, remove, toggleFav, toggleFollowShop, total, count, login, loginGoogle, register, resetPass, changePassword, logout, updateProfile, getSellerKyc, submitSellerKyc, uploadSellerKycImage, uploadSellerProductImage, getSellerCertificationSubscriptions, prepareSellerCertificationSubscription, getSellerReviews, setSellerReviewVisibility, enableCertificationPushReminders, registerPushDevice, registeredPushToken, checkReferralCode, ensureReferralCode, updateReferralCode, convertReferralCoins, requestReferralWithdrawal, settings, updateSettings, placeOrder, updateOrder, transitionSellerOrder, cancelSellerOrder, sv, hasVerifiedKyc, notifs, notify, refreshNotifications, markNotificationRead, showActionFeedback, showActionModal, saveShop, updateShop, deleteShop, publishShop, publishProduct, unpublishProduct, selectShop, saveWithdrawalAccount, addWithdrawal, addProduct, updateProduct, deleteProduct, promote, stopAd, addCode, updateCode, removeCode };
+  const value = { items, favs, followedShops, orders, productReviews, referralTransactions, referralProgramConfig, refreshReferralProgramConfig, orderReports, submitOrderReport, confirmReceipt, addProductReview, user, catalog, apiStatus, paymentConfig, paymentConfigLoading, paymentConfigError, refreshPaymentConfig, platformControls, platformControlsError, refreshPlatformControls, add, setQty, remove, toggleFav, toggleFollowShop, total, count, login, loginGoogle, register, resetPass, changePassword, logout, updateProfile, getSellerKyc, submitSellerKyc, uploadSellerKycImage, uploadSellerProductImage, getSellerCertificationSubscriptions, prepareSellerCertificationSubscription, getSellerReviews, setSellerReviewVisibility, enableCertificationPushReminders, registerPushDevice, registeredPushToken, checkReferralCode, ensureReferralCode, updateReferralCode, convertReferralCoins, requestReferralWithdrawal, settings, updateSettings, placeOrder, updateOrder, transitionSellerOrder, cancelSellerOrder, sv, hasVerifiedKyc, notifs, notify, refreshNotifications, markNotificationRead, showActionFeedback, showActionModal, saveShop, updateShop, deleteShop, publishShop, publishProduct, unpublishProduct, selectShop, saveWithdrawalAccount, addWithdrawal, addProduct, updateProduct, deleteProduct, promote, stopAd, refreshSellerCodes, addCode, updateCode, removeCode };
   return (
     <Ctx.Provider value={value}>
       <View style={{ flex: 1 }}>

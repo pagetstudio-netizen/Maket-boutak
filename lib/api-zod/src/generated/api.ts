@@ -474,6 +474,84 @@ export const GetAdminUserReferralsResponse = zod.object({
 
 
 /**
+ * @summary List customer and seller referral wallet balances
+ */
+export const listAdminReferralWalletsQuerySearchMax = 120;
+
+export const listAdminReferralWalletsQueryPageDefault = 1;
+export const listAdminReferralWalletsQueryPageMin = 1;
+
+export const listAdminReferralWalletsQueryPageSizeDefault = 25;
+export const listAdminReferralWalletsQueryPageSizeMin = 10;
+export const listAdminReferralWalletsQueryPageSizeMax = 100;
+
+
+
+export const ListAdminReferralWalletsQueryParams = zod.object({
+  "search": zod.coerce.string().max(listAdminReferralWalletsQuerySearchMax).optional(),
+  "page": zod.coerce.number().int().min(listAdminReferralWalletsQueryPageMin).default(listAdminReferralWalletsQueryPageDefault),
+  "pageSize": zod.coerce.number().int().min(listAdminReferralWalletsQueryPageSizeMin).max(listAdminReferralWalletsQueryPageSizeMax).default(listAdminReferralWalletsQueryPageSizeDefault)
+})
+
+export const ListAdminReferralWalletsResponse = zod.object({
+  "page": zod.int(),
+  "pageSize": zod.int(),
+  "total": zod.int()
+}).and(zod.object({
+  "totalPages": zod.int(),
+  "items": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "email": zod.string(),
+  "role": zod.enum(['Client', 'Vendeur']),
+  "coinsBalance": zod.int(),
+  "xofBalance": zod.number(),
+  "createdAt": zod.coerce.date()
+}))
+}))
+
+
+/**
+ * @summary Set a user's referral coin or commission balance
+ */
+export const adjustAdminReferralWalletPathIdMin = 1;
+export const adjustAdminReferralWalletPathIdMax = 100;
+
+
+export const adjustAdminReferralWalletPathIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+
+export const AdjustAdminReferralWalletParams = zod.object({
+  "id": zod.coerce.string().min(adjustAdminReferralWalletPathIdMin).max(adjustAdminReferralWalletPathIdMax).regex(adjustAdminReferralWalletPathIdRegExp)
+})
+
+export const adjustAdminReferralWalletBodyNewBalanceMin = 0;
+export const adjustAdminReferralWalletBodyNewBalanceMax = 1000000000;
+
+export const adjustAdminReferralWalletBodyNoteMin = 5;
+export const adjustAdminReferralWalletBodyNoteMax = 500;
+
+
+
+export const AdjustAdminReferralWalletBody = zod.object({
+  "walletType": zod.enum(['coins', 'xof']),
+  "newBalance": zod.int().min(adjustAdminReferralWalletBodyNewBalanceMin).max(adjustAdminReferralWalletBodyNewBalanceMax),
+  "note": zod.string().min(adjustAdminReferralWalletBodyNoteMin).max(adjustAdminReferralWalletBodyNoteMax)
+})
+
+export const AdjustAdminReferralWalletResponse = zod.object({
+  "userId": zod.string(),
+  "walletType": zod.enum(['coins', 'xof']),
+  "previousBalance": zod.number(),
+  "newBalance": zod.number(),
+  "delta": zod.number(),
+  "changed": zod.boolean(),
+  "transactionId": zod.string().nullable(),
+  "updatedAt": zod.coerce.date()
+})
+
+
+/**
  * @summary Review marketplace shops
  */
 export const listAdminShopsQuerySearchMax = 120;

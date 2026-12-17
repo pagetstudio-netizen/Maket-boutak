@@ -2105,6 +2105,150 @@ function createAdminRouteHandler({
       }
     }
 
+    if (req.method === 'GET' && route === '/v1/admin/referral-wallets') {
+      ensureAdmin(user, 'referral_wallets.manage');
+      const options = adminListOptions(url);
+      const params = [];
+      let where = "u.role IN ('Client', 'Vendeur')";
+      if (options.search) {
+        params.push(`%${options.search}%`);
+        where += ` AND (u.id ILIKE $${params.length} OR u.full_name ILIKE $${params.length} OR u.email ILIKE $${params.length} OR COALESCE(u.phone, '') ILIKE $${params.length})`;
+      }
+      const count = await pool.query(
+        `SELECT count(*)::int AS total FROM teko_users u WHERE ${where}`,
+        params,
+      );
+      const result = await pool.query(
+        `SELECT u.id, u.full_name, u.email, u.role, u.created_at,
+                GREATEST(0, COALESCE(wallet.coins_balance, 0)) AS coins_balance,
+                GREATEST(0, COALESCE(wallet.xof_balance, 0)) AS xof_balance
+           FROM teko_users u
+           LEFT JOIN LATERAL (
+             SELECT COALESCE(sum(t.coins_delta), 0)::bigint AS coins_balance,
+                    COALESCE(sum(t.amount_xof), 0)::numeric AS xof_balance
+               FROM teko_referral_transactions t
+              WHERE t.user_id = u.id
+           ) wallet ON true
+          WHERE ${where}
+          ORDER BY u.created_at DESC, u.id
+          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+        [...params, options.pageSize, (options.page - 1) * options.pageSize],
+      );
+      const items = result.rows.map((row) => ({
+        id: row.id,
+        name: row.full_name || '',
+        email: row.email || '',
+        role: row.role,
+        coinsBalance: Number(row.coins_balance) || 0,
+        xofBalance: Number(row.xof_balance) || 0,
+        createdAt: row.created_at,
+      }));
+      return sendJson(res, 200, pagedResponse(items, count.rows[0]?.total, options));
+    }
+
+    const referralWalletMatch = route.match(/^\/v1\/admin\/users\/([A-Za-z0-9_-]{1,100})\/referral-wallet$/);
+    if (req.method === 'PATCH' && referralWalletMatch) {
+      ensureAdmin(user, 'referral_wallets.manage');
+      const body = await readJson(req);
+      const walletType = String(body.walletType || '');
+      const newBalance = Number(body.newBalance);
+      const note = String(body.note || '').trim().slice(0, 500);
+      const maximumBalance = 1_000_000_000;
+      if (!['coins', 'xof'].includes(walletType)) {
+        throw fail(400, 'INVALID_REFERRAL_WALLET', 'Choose a supported referral wallet.');
+      }
+      if (!Number.isSafeInteger(newBalance) || newBalance < 0 || newBalance > maximumBalance) {
+        throw fail(400, 'INVALID_REFERRAL_BALANCE', 'Enter a whole-number balance between 0 and 1,000,000,000.');
+      }
+      if (note.length < 5) {
+        throw fail(400, 'INVALID_REFERRAL_WALLET_NOTE', 'Provide a reason of at least five characters.');
+      }
+
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const account = await client.query(
+          'SELECT id, role FROM teko_users WHERE id = $1 FOR UPDATE',
+          [referralWalletMatch[1]],
+        );
+        if (!account.rowCount) throw fail(404, 'USER_NOT_FOUND', 'Account not found.');
+        if (!['Client', 'Vendeur'].includes(account.rows[0].role)) {
+          throw fail(403, 'REFERRAL_WALLET_ACCOUNT_NOT_SUPPORTED', 'Only customer and seller referral wallets can be changed.');
+        }
+
+        const amountColumn = walletType === 'coins' ? 'coins_delta' : 'amount_xof';
+        const balance = await client.query(
+          `SELECT COALESCE(sum(${amountColumn}), 0)::numeric AS current_balance
+             FROM teko_referral_transactions
+            WHERE user_id = $1`,
+          [referralWalletMatch[1]],
+        );
+        const previousBalance = Number(balance.rows[0]?.current_balance) || 0;
+        const delta = Math.round((newBalance - previousBalance) * 100) / 100;
+        if (delta === 0) {
+          await client.query('COMMIT');
+          return sendJson(res, 200, {
+            userId: account.rows[0].id,
+            walletType,
+            previousBalance,
+            newBalance,
+            delta: 0,
+            changed: false,
+            transactionId: null,
+            updatedAt: new Date().toISOString(),
+          });
+        }
+
+        const transactionId = `referral-admin-adjustment-${randomUUID()}`;
+        const coinsDelta = walletType === 'coins' ? delta : 0;
+        const xofDelta = walletType === 'xof' ? delta : 0;
+        const transaction = await client.query(
+          `INSERT INTO teko_referral_transactions
+             (id, user_id, type, coins_delta, amount_xof, status, data)
+           VALUES ($1, $2, 'admin_adjustment', $3, $4, 'available', $5::jsonb)
+           RETURNING created_at`,
+          [
+            transactionId,
+            account.rows[0].id,
+            coinsDelta,
+            xofDelta,
+            JSON.stringify({
+              walletType,
+              previousBalance,
+              newBalance,
+              delta,
+              note,
+              adjustedBy: user.id,
+            }),
+          ],
+        );
+        await writeAdminAudit(
+          client,
+          user.id,
+          'admin.referral_wallet_adjusted',
+          'referral_wallet',
+          account.rows[0].id,
+          { walletType, previousBalance, newBalance, delta, transactionId, note },
+        );
+        await client.query('COMMIT');
+        return sendJson(res, 200, {
+          userId: account.rows[0].id,
+          walletType,
+          previousBalance,
+          newBalance,
+          delta,
+          changed: true,
+          transactionId,
+          updatedAt: transaction.rows[0].created_at,
+        });
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw error;
+      } finally {
+        client.release();
+      }
+    }
+
     if (req.method === 'GET' && route === '/v1/admin/user-referrals') {
       ensureAdmin(user, 'finance.read');
       const referrerId = String(url.searchParams.get('userId') || '').trim();

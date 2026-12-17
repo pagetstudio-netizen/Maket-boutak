@@ -61,6 +61,9 @@ import type {
   AdminProductPage,
   AdminReferralConfigInput,
   AdminReferralConfigResponse,
+  AdminReferralWalletAdjustmentInput,
+  AdminReferralWalletAdjustmentResponse,
+  AdminReferralWalletsResponse,
   AdminReportPage,
   AdminReportReviewInput,
   AdminSecurityDeviceEventPage,
@@ -105,6 +108,7 @@ import type {
   ListAdminNotificationsParams,
   ListAdminOrdersParams,
   ListAdminProductsParams,
+  ListAdminReferralWalletsParams,
   ListAdminRefundsParams,
   ListAdminReportsParams,
   ListAdminSecurityDeviceEventsParams,
@@ -1630,6 +1634,187 @@ export function useGetAdminUserReferrals<TData = Awaited<ReturnType<typeof getAd
 
 
 
+
+export const getListAdminReferralWalletsUrl = (params?: ListAdminReferralWalletsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin-proxy/referral-wallets?${stringifiedParams}` : `/api/admin-proxy/referral-wallets`
+}
+
+/**
+ * @summary List customer and seller referral wallet balances
+ */
+export const listAdminReferralWallets = async (params?: ListAdminReferralWalletsParams, options?: Parameters<typeof customFetch>[1]): Promise<AdminReferralWalletsResponse> => {
+
+  return customFetch<AdminReferralWalletsResponse>(getListAdminReferralWalletsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListAdminReferralWalletsQueryKey = (params?: ListAdminReferralWalletsParams,) => {
+    return [
+    `/api/admin-proxy/referral-wallets`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListAdminReferralWalletsQueryOptions = <TData = Awaited<ReturnType<typeof listAdminReferralWallets>>, TError = ErrorType<ApiErrorResponse>>(params?: ListAdminReferralWalletsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminReferralWallets>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListAdminReferralWalletsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listAdminReferralWallets>>> = ({ signal }) => listAdminReferralWallets(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listAdminReferralWallets>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListAdminReferralWalletsQueryResult = NonNullable<Awaited<ReturnType<typeof listAdminReferralWallets>>>
+export type ListAdminReferralWalletsQueryError = ErrorType<ApiErrorResponse>
+
+
+/** @summary List customer and seller referral wallet balances */
+export function useListAdminReferralWallets<TData = Awaited<ReturnType<typeof listAdminReferralWallets>>, TError = ErrorType<ApiErrorResponse>>(
+ params: undefined |  ListAdminReferralWalletsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminReferralWallets>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAdminReferralWallets>>,
+          TError,
+          Awaited<ReturnType<typeof listAdminReferralWallets>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List customer and seller referral wallet balances */
+export function useListAdminReferralWallets<TData = Awaited<ReturnType<typeof listAdminReferralWallets>>, TError = ErrorType<ApiErrorResponse>>(
+ params?: ListAdminReferralWalletsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminReferralWallets>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAdminReferralWallets>>,
+          TError,
+          Awaited<ReturnType<typeof listAdminReferralWallets>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List customer and seller referral wallet balances */
+export function useListAdminReferralWallets<TData = Awaited<ReturnType<typeof listAdminReferralWallets>>, TError = ErrorType<ApiErrorResponse>>(
+ params?: ListAdminReferralWalletsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminReferralWallets>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List customer and seller referral wallet balances */
+export function useListAdminReferralWallets<TData = Awaited<ReturnType<typeof listAdminReferralWallets>>, TError = ErrorType<ApiErrorResponse>>(
+ params?: ListAdminReferralWalletsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminReferralWallets>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListAdminReferralWalletsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getAdjustAdminReferralWalletUrl = (id: string,) => {
+
+
+
+
+  return `/api/admin-proxy/users/${id}/referral-wallet`
+}
+
+/**
+ * @summary Set a user's referral coin or commission balance
+ */
+export const adjustAdminReferralWallet = async (id: string,
+    adminReferralWalletAdjustmentInput: AdminReferralWalletAdjustmentInput, options?: Parameters<typeof customFetch>[1]): Promise<AdminReferralWalletAdjustmentResponse> => {
+
+  return customFetch<AdminReferralWalletAdjustmentResponse>(getAdjustAdminReferralWalletUrl(id),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(adminReferralWalletAdjustmentInput)
+  }
+);}
+
+
+
+
+
+export const getAdjustAdminReferralWalletMutationKey = () => ['adjustAdminReferralWallet'] as const;
+
+export const getAdjustAdminReferralWalletMutationOptions = <TError = ErrorType<ApiErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adjustAdminReferralWallet>>, TError,AdjustAdminReferralWalletMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof adjustAdminReferralWallet>>, TError,AdjustAdminReferralWalletMutationVariables, TContext> => {
+
+const mutationKey = getAdjustAdminReferralWalletMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof adjustAdminReferralWallet>>, AdjustAdminReferralWalletMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  adjustAdminReferralWallet(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AdjustAdminReferralWalletMutationResult = NonNullable<Awaited<ReturnType<typeof adjustAdminReferralWallet>>>
+    export type AdjustAdminReferralWalletMutationBody = BodyType<AdminReferralWalletAdjustmentInput>
+    export type AdjustAdminReferralWalletMutationError = ErrorType<ApiErrorResponse>
+    export type AdjustAdminReferralWalletMutationVariables = {id: string;data: BodyType<AdminReferralWalletAdjustmentInput>}
+
+    /** @summary Set a user's referral coin or commission balance */
+export const useAdjustAdminReferralWallet = <TError = ErrorType<ApiErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adjustAdminReferralWallet>>, TError,AdjustAdminReferralWalletMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof adjustAdminReferralWallet>>,
+        TError,
+        AdjustAdminReferralWalletMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAdjustAdminReferralWalletMutationOptions(options), queryClient);
+    }
 
 export const getListAdminShopsUrl = (params?: ListAdminShopsParams,) => {
   const normalizedParams = new URLSearchParams();

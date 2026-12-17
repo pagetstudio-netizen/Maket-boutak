@@ -1907,6 +1907,71 @@ export type AdminReferralTeamPage = AdminPageInfo & {
   items: AdminReferralTeamMember[];
 };
 
+export type AdminReferralWalletRole = typeof AdminReferralWalletRole[keyof typeof AdminReferralWalletRole];
+
+
+export const AdminReferralWalletRole = {
+  Client: 'Client',
+  Vendeur: 'Vendeur',
+} as const;
+
+export interface AdminReferralWallet {
+  id: string;
+  name: string;
+  email: string;
+  role: AdminReferralWalletRole;
+  coinsBalance: number;
+  xofBalance: number;
+  createdAt: string;
+}
+
+export type AdminReferralWalletsResponse = AdminPageInfo & {
+  totalPages: number;
+  items: AdminReferralWallet[];
+};
+
+export type AdminReferralWalletAdjustmentInputWalletType = typeof AdminReferralWalletAdjustmentInputWalletType[keyof typeof AdminReferralWalletAdjustmentInputWalletType];
+
+
+export const AdminReferralWalletAdjustmentInputWalletType = {
+  coins: 'coins',
+  xof: 'xof',
+} as const;
+
+export interface AdminReferralWalletAdjustmentInput {
+  walletType: AdminReferralWalletAdjustmentInputWalletType;
+  /**
+     * @minimum 0
+     * @maximum 1000000000
+     */
+  newBalance: number;
+  /**
+     * @minLength 5
+     * @maxLength 500
+     */
+  note: string;
+}
+
+export type AdminReferralWalletAdjustmentResponseWalletType = typeof AdminReferralWalletAdjustmentResponseWalletType[keyof typeof AdminReferralWalletAdjustmentResponseWalletType];
+
+
+export const AdminReferralWalletAdjustmentResponseWalletType = {
+  coins: 'coins',
+  xof: 'xof',
+} as const;
+
+export interface AdminReferralWalletAdjustmentResponse {
+  userId: string;
+  walletType: AdminReferralWalletAdjustmentResponseWalletType;
+  previousBalance: number;
+  newBalance: number;
+  delta: number;
+  changed: boolean;
+  /** @nullable */
+  transactionId: string | null;
+  updatedAt: string;
+}
+
 export interface AdminUserReferralsResponse {
   account: AdminReferralAccount;
   summary: AdminReferralSummary;
@@ -2175,6 +2240,18 @@ export type GetAdminUserReferralsParams = {
    * @pattern ^[A-Za-z0-9_-]+$
    */
   userId: string;
+  /** @maxLength 120 */
+  search?: SearchParameter;
+  /** @minimum 1 */
+  page?: PageParameter;
+  /**
+   * @minimum 10
+   * @maximum 100
+   */
+  pageSize?: PageSizeParameter;
+};
+
+export type ListAdminReferralWalletsParams = {
   /** @maxLength 120 */
   search?: SearchParameter;
   /** @minimum 1 */

@@ -317,6 +317,55 @@ paths:
         "404":
           $ref: "#/components/responses/ApiError"
 
+  /admin-proxy/referral-wallets:
+    get:
+      operationId: listAdminReferralWallets
+      tags: [admin]
+      summary: List customer and seller referral wallet balances
+      parameters:
+        - $ref: "#/components/parameters/Search"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: Paginated customer and seller referral wallet balances
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminReferralWalletsResponse"
+        "403":
+          $ref: "#/components/responses/ApiError"
+
+  /admin-proxy/users/{id}/referral-wallet:
+    patch:
+      operationId: adjustAdminReferralWallet
+      tags: [admin]
+      summary: Set a user's referral coin or commission balance
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 100, pattern: "^[A-Za-z0-9_-]+$" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminReferralWalletAdjustmentInput"
+      responses:
+        "200":
+          description: Updated referral wallet balance
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminReferralWalletAdjustmentResponse"
+        "400":
+          $ref: "#/components/responses/ApiError"
+        "403":
+          $ref: "#/components/responses/ApiError"
+        "404":
+          $ref: "#/components/responses/ApiError"
+
   /admin-proxy/shops:
     get:
       operationId: listAdminShops
@@ -2922,6 +2971,47 @@ components:
               type: array
               items: { $ref: "#/components/schemas/AdminReferralTeamMember" }
           required: [items, totalPages]
+    AdminReferralWallet:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        email: { type: string }
+        role: { type: string, enum: [Client, Vendeur] }
+        coinsBalance: { type: integer }
+        xofBalance: { type: number }
+        createdAt: { type: string, format: date-time }
+      required: [id, name, email, role, coinsBalance, xofBalance, createdAt]
+    AdminReferralWalletsResponse:
+      allOf:
+        - $ref: "#/components/schemas/AdminPageInfo"
+        - type: object
+          properties:
+            totalPages: { type: integer }
+            items:
+              type: array
+              items: { $ref: "#/components/schemas/AdminReferralWallet" }
+          required: [items, totalPages]
+    AdminReferralWalletAdjustmentInput:
+      type: object
+      additionalProperties: false
+      properties:
+        walletType: { type: string, enum: [coins, xof] }
+        newBalance: { type: integer, minimum: 0, maximum: 1000000000 }
+        note: { type: string, minLength: 5, maxLength: 500 }
+      required: [walletType, newBalance, note]
+    AdminReferralWalletAdjustmentResponse:
+      type: object
+      properties:
+        userId: { type: string }
+        walletType: { type: string, enum: [coins, xof] }
+        previousBalance: { type: number }
+        newBalance: { type: number }
+        delta: { type: number }
+        changed: { type: boolean }
+        transactionId: { type: ["string", "null"] }
+        updatedAt: { type: string, format: date-time }
+      required: [userId, walletType, previousBalance, newBalance, delta, changed, transactionId, updatedAt]
     AdminUserReferralsResponse:
       type: object
       properties:

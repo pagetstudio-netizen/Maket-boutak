@@ -101,6 +101,11 @@ import {
   SetAdminUserReferralCodeResponse,
   GetAdminUserReferralsQueryParams,
   GetAdminUserReferralsResponse,
+  ListAdminReferralWalletsQueryParams,
+  ListAdminReferralWalletsResponse,
+  AdjustAdminReferralWalletParams,
+  AdjustAdminReferralWalletBody,
+  AdjustAdminReferralWalletResponse,
   SetAdminShopStatusBody,
   SetAdminProductStatusBody,
   SetAdminOrderPaymentBody,
@@ -593,6 +598,38 @@ router.get(
         upstreamPath: "/v1/admin/user-referrals",
         query,
         responseSchema: GetAdminUserReferralsResponse,
+      }).catch(next);
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+router.get(
+  "/admin-proxy/referral-wallets",
+  (req, res, next) => {
+    try {
+      const query = queryString(req.query, ListAdminReferralWalletsQueryParams);
+      void proxyRequest(req, res, {
+        method: "GET",
+        upstreamPath: "/v1/admin/referral-wallets",
+        query,
+        responseSchema: ListAdminReferralWalletsResponse,
+      }).catch(next);
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+router.patch(
+  "/admin-proxy/users/:id/referral-wallet",
+  (req, res, next) => {
+    try {
+      const { id } = AdjustAdminReferralWalletParams.parse(req.params);
+      void proxyRequest(req, res, {
+        method: "PATCH",
+        upstreamPath: `/v1/admin/users/${validatedId(id)}/referral-wallet`,
+        bodySchema: AdjustAdminReferralWalletBody,
+        responseSchema: AdjustAdminReferralWalletResponse,
       }).catch(next);
     } catch (error) {
       next(error);
