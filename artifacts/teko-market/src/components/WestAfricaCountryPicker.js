@@ -75,7 +75,24 @@ function FlagArtwork({ iso2 }) {
   }
 }
 
-export function CountryFlag({ iso2, size = 32 }) {
+export function CountryFlag({ iso2, size = 32, circular = false }) {
+  if (circular) {
+    return (
+      <Svg width={size} height={size} viewBox="0 0 40 40" accessibilityLabel={`Drapeau ${iso2}`}>
+        <Defs>
+          <ClipPath id={`flag-circle-${iso2}`}>
+            <Circle cx="20" cy="20" r="19.5" />
+          </ClipPath>
+        </Defs>
+        <G clipPath={`url(#flag-circle-${iso2})`}>
+          <G transform="scale(0.6667, 1)">
+            <FlagArtwork iso2={iso2} />
+          </G>
+        </G>
+        <Circle cx="20" cy="20" r="19.5" fill="none" stroke="#000000" strokeOpacity="0.14" strokeWidth="1" />
+      </Svg>
+    );
+  }
   return (
     <Svg width={size} height={size * (2 / 3)} viewBox="0 0 60 40" accessibilityLabel={`Drapeau ${iso2}`}>
       <Defs><ClipPath id={`flag-${iso2}`}><Rect width="60" height="40" rx="4" /></ClipPath></Defs>
@@ -154,7 +171,7 @@ export function WestAfricaCountryPickerModal({ visible, selectedCountry, onSelec
                   accessibilityLabel={`${item.name}, indicatif ${item.dialCode}`}
                   testID={`country-option-${item.iso2}`}
                 >
-                  <CountryFlag iso2={item.iso2} size={36} />
+                  <CountryFlag iso2={item.iso2} size={34} circular />
                   <Text style={[pickerStyles.countryName, selected && pickerStyles.countryNameSelected]}>{item.name}</Text>
                   <Text style={pickerStyles.dialCode}>{item.dialCode}</Text>
                   {selected && <Ionicons name="checkmark-circle" size={19} color={colors.forest} />}
