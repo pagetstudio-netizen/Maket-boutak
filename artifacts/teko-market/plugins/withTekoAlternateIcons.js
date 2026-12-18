@@ -5,11 +5,11 @@ const { withAndroidManifest, withDangerousMod, withInfoPlist } = require('expo/c
 const sharp = require('sharp');
 
 const ICONS = [
-  { id: 'classic-green', title: 'TEKO', alias: 'TekoLauncherClassicGreen' },
-  { id: 'black', title: 'TEKO Black', alias: 'TekoLauncherBlack' },
-  { id: 'white', title: 'TEKO White', alias: 'TekoLauncherWhite' },
-  { id: 'special', title: 'TEKO Special', alias: 'TekoLauncherSpecial' },
-  { id: 'promotional', title: 'TEKO Promotion', alias: 'TekoLauncherPromotional' },
+  { id: 'classic-green', title: 'Teko Market', alias: 'TekoLauncherClassicGreen' },
+  { id: 'black', title: 'Teko Market', alias: 'TekoLauncherBlack' },
+  { id: 'white', title: 'Teko Market', alias: 'TekoLauncherWhite' },
+  { id: 'special', title: 'Teko Market', alias: 'TekoLauncherSpecial' },
+  { id: 'promotional', title: 'Teko Market', alias: 'TekoLauncherPromotional' },
 ];
 const ANDROID_DENSITIES = [
   ['mdpi', 48], ['hdpi', 72], ['xhdpi', 96], ['xxhdpi', 144], ['xxxhdpi', 192],
