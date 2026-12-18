@@ -122,7 +122,7 @@ export default function MarketScreen({ navigation, route }) {
           <TextInput
             value={searchText}
             onChangeText={setSearchText}
-            placeholder="Rechercher un produit"
+            placeholder="Que cherchez-vous ?"
             placeholderTextColor="#858D88"
             style={s.searchInput}
             returnKeyType="search"

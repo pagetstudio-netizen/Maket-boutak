@@ -92,7 +92,7 @@ export function SellerCodes({ navigation }) {
   };
 
   const toggleCodeStatus = async (coupon) => {
-    if (statusBusyId || coupon.status === 'pending_review') return;
+    if (statusBusyId) return;
     setStatusBusyId(coupon.id);
     try {
       await updateCode(coupon.id, { status: coupon.status === 'active' ? 'draft' : 'active' });
@@ -293,12 +293,8 @@ export function SellerCodes({ navigation }) {
           ? (selectedNames.length ? selectedNames.join(', ') : 'Sélection à corriger')
           : 'Toute la boutique';
         const status = coupon.status === 'active'
-          ? { label: 'Actif', tone: s.statusActive, description: 'Les acheteurs peuvent l’utiliser.' }
-          : coupon.status === 'pending_review'
-            ? { label: 'En validation', tone: s.statusPending, description: 'L’équipe TEKO examine votre demande.' }
-            : coupon.status === 'rejected'
-              ? { label: 'À corriger', tone: s.statusRejected, description: 'Modifiez le code avant de demander son activation.' }
-              : { label: 'Brouillon', tone: s.statusDraft, description: 'Visible uniquement dans votre espace.' };
+          ? { label: 'Actif', tone: s.statusActive, description: 'Les acheteurs peuvent l’utiliser immédiatement.' }
+          : { label: 'En pause', tone: s.statusDraft, description: 'Désactivé — réactivez-le quand vous le souhaitez.' };
         const couponStatsReady = Boolean(coupon.stats)
           && Number.isFinite(Number(coupon.stats?.uses))
           && Number.isFinite(Number(coupon.stats?.paidUses))
@@ -334,21 +330,21 @@ export function SellerCodes({ navigation }) {
             <View style={s.couponActions}>
               <Pressable
                 onPress={() => toggleCodeStatus(coupon)}
-                disabled={coupon.status === 'pending_review' || statusBusyId === coupon.id}
+                disabled={statusBusyId === coupon.id}
                 style={[
                   s.statusButton,
                   coupon.status === 'active' ? s.statusButtonActive : s.statusButtonDraft,
-                  (coupon.status === 'pending_review' || statusBusyId === coupon.id) && s.buttonDisabled,
+                  statusBusyId === coupon.id && s.buttonDisabled,
                 ]}
                 accessibilityRole="button"
-                accessibilityLabel={coupon.status === 'active' ? `Désactiver le code ${coupon.code}` : coupon.status === 'pending_review' ? `Le code ${coupon.code} est en validation` : `Demander l’activation du code ${coupon.code}`}
+                accessibilityLabel={coupon.status === 'active' ? `Désactiver le code ${coupon.code}` : `Activer le code ${coupon.code}`}
                 testID={`button-toggle-code-${coupon.id}`}
               >
                 {statusBusyId === coupon.id
                   ? <ActivityIndicator size="small" color={coupon.status === 'active' ? colors.forest : colors.white} />
-                  : <Ionicons name={coupon.status === 'active' ? 'pause-outline' : coupon.status === 'pending_review' ? 'time-outline' : 'paper-plane-outline'} size={16} color={coupon.status === 'active' ? colors.forest : colors.white} />}
+                  : <Ionicons name={coupon.status === 'active' ? 'pause-outline' : 'play-outline'} size={16} color={coupon.status === 'active' ? colors.forest : colors.white} />}
                 <Text style={[s.statusButtonText, coupon.status === 'active' && s.statusButtonTextActive]}>
-                  {coupon.status === 'active' ? 'Désactiver' : coupon.status === 'pending_review' ? 'En validation' : 'Demander l’activation'}
+                  {coupon.status === 'active' ? 'Désactiver' : 'Activer'}
                 </Text>
               </Pressable>
               <Pressable
@@ -360,10 +356,10 @@ export function SellerCodes({ navigation }) {
               >
                 <Ionicons name="create-outline" size={19} color={colors.forest} />
               </Pressable>
-              {coupon.status !== 'active' && <Pressable
+              <Pressable
                 onPress={() => confirmAction({
                   title: 'Supprimer ce code ?',
-                  message: `${coupon.code} sera retiré de vos brouillons.`,
+                  message: `${coupon.code} sera définitivement retiré de vos codes de réduction.`,
                   confirmLabel: 'Supprimer',
                   icon: 'pricetag-outline',
                   onConfirm: () => removeCode(coupon.id),
@@ -374,7 +370,7 @@ export function SellerCodes({ navigation }) {
                 testID={`button-delete-code-${coupon.id}`}
               >
                 <Ionicons name="trash-outline" size={18} color={accent.coral} />
-              </Pressable>}
+              </Pressable>
             </View>
           </View>
         );

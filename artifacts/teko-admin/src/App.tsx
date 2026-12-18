@@ -515,6 +515,7 @@ function Console() {
           {location === '/finance' && finance.data && <FinanceTotals totals={finance.data.totals} />}
            {location === '/admins' && <CreateAdminAccountForm />}
                {location === '/seller-ads' ? <SellerAdsManagementPage canManage={canManagePage(adminRole, '/seller-ads')} /> : location === '/referral-wallets' ? <ReferralWalletsPage /> : location === '/payments' ? <PaymentSettingsPage canManage={canManagePage(adminRole, '/payments')} /> : location === '/promotions' ? <PromotionsPage canManage={canManagePage(adminRole, '/promotions')} /> : location === '/visual-identity' ? <VisualIdentityPage /> : location === '/platform-controls' ? <PlatformControlsPage canManage={canManagePage(adminRole, '/platform-controls')} /> : location === '/support-settings' ? <SupportContactSettingsPage canManage={canManagePage(adminRole, '/support-settings')} /> : location === '/referral-settings' ? <ReferralSettingsPage canManage={canManagePage(adminRole, '/referral-settings')} /> : location === '/versions' ? <AppUpdatesSettingsPage /> : location === '/sharing' ? <ShareSettingsPage /> : location === '/security' ? <SecurityCenter search={pageSearch} page={page} setPage={setPage} canManage={canManagePage(adminRole, '/security')} /> : <>
+           {location === '/notifications' && canManagePage(adminRole, '/users') && <AdminPushBroadcastPanel />}
            <div className="toolbar">
              <div className="search-field"><Search size={14} /><input className="field" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={location === '/kyc' ? 'Nom, e-mail ou téléphone' : 'Rechercher dans les résultats…'} aria-label="Rechercher" data-testid={`input-search-${location.slice(1)}`} /></div>
              {statusFilters[location] && <select className="select" aria-label="Filtrer par statut" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option value="all">Tous les statuts</option>{statusFilters[location].map((option) => <option value={option.value} key={option.value}>{option.label}</option>)}</select>}
@@ -928,6 +929,113 @@ function downloadFinanceCsv(payments: unknown[]) {
   link.download = `teko-finance-${new Date().toISOString().slice(0, 10)}.csv`;
   link.click();
   URL.revokeObjectURL(url);
+}
+
+function AdminPushBroadcastPanel() {
+  const [audience, setAudience] = useState<'all' | 'Client' | 'Vendeur' | 'kyc_unverified' | 'kyc_verified'>('all');
+  const [title, setTitle] = useState('');
+  const [body, setBody] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState('');
+  const [error, setError] = useState('');
+
+  const submit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setError('');
+    setResult('');
+    const cleanTitle = title.trim();
+    const cleanBody = body.trim();
+    if (cleanTitle.length < 3) {
+      setError('Saisissez un titre d’au moins 3 caractères.');
+      return;
+    }
+    if (cleanBody.length < 3) {
+      setError('Saisissez un message d’au moins 3 caractères.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const token = window.sessionStorage.getItem(ADMIN_TOKEN_KEY);
+      const response = await fetch('/api/admin-proxy/notifications/broadcast', {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ audience, title: cleanTitle, body: cleanBody }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(payload?.message || payload?.error || 'Impossible d’envoyer la notification.');
+      }
+      setTitle('');
+      setBody('');
+      setResult(
+        `Notification diffusée : ${payload.recipients ?? 0} utilisateur(s) notifié(s), `
+        + `${payload.accepted ?? 0} push envoyé(s) sur ${payload.targetedTokens ?? 0} appareil(s) enregistré(s).`,
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Impossible d’envoyer la notification.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className="surface section-card" style={{ marginBottom: 16 }}>
+      <div className="section-title">
+        <div>
+          <h2>Diffuser une notification push</h2>
+          <p>Envoie une notification push (même application fermée) ainsi qu’une alerte dans l’application aux utilisateurs ciblés.</p>
+        </div>
+      </div>
+      <form onSubmit={submit} style={{ display: 'grid', gap: 12 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(220px, 280px) 1fr', gap: 12 }}>
+          <select
+            className="select"
+            aria-label="Destinataires"
+            value={audience}
+            onChange={(event) => setAudience(event.target.value as 'all' | 'Client' | 'Vendeur' | 'kyc_unverified' | 'kyc_verified')}
+            disabled={busy}
+          >
+            <option value="all">Tous les utilisateurs (Clients & Vendeurs)</option>
+            <option value="Client">Clients uniquement</option>
+            <option value="Vendeur">Vendeurs uniquement</option>
+            <option value="kyc_unverified">Vendeurs sans vérification KYC</option>
+            <option value="kyc_verified">Vendeurs avec KYC validé</option>
+          </select>
+          <input
+            className="field"
+            type="text"
+            value={title}
+            onChange={(event) => setTitle(event.target.value)}
+            placeholder="Titre (ex. 🎉 Promo Flash Teko Market)"
+            maxLength={100}
+            disabled={busy}
+          />
+        </div>
+        <textarea
+          className="field"
+          rows={3}
+          value={body}
+          onChange={(event) => setBody(event.target.value)}
+          placeholder="Message envoyé sur les téléphones des utilisateurs…"
+          maxLength={400}
+          disabled={busy}
+          style={{ height: 'auto', padding: '10px 12px', resize: 'vertical' }}
+        />
+        {error && <p style={{ color: '#b42318', margin: 0, fontSize: 13 }}>{error}</p>}
+        {result && <p style={{ color: '#067647', margin: 0, fontSize: 13 }}>{result}</p>}
+        <div className="action-row">
+          <button className="btn btn-primary" type="submit" disabled={busy}>
+            <Bell size={14} /> {busy ? 'Envoi en cours…' : 'Envoyer la notification push'}
+          </button>
+        </div>
+      </form>
+    </section>
+  );
 }
 
 function AdminNotificationsList({ items, busy, onMarkRead }: { items: AdminNotification[]; busy: boolean; onMarkRead: (id: string) => void }) {

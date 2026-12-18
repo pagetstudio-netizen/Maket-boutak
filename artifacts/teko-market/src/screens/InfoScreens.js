@@ -18,6 +18,8 @@ import { getNotificationDestination } from '../notificationNavigation.mjs';
 import { remoteVisual } from '../theme';
 import { subscribeVisualUpdates } from '../appVisualIdentity.mjs';
 
+const clientAvatarImage = require('../../assets/client-avatar.png');
+
 const Empty = ({ icon, t }) => <View style={s.c}><Ionicons name={icon} size={60} color={colors.muted} /><Text style={{ color: colors.muted, marginTop: 10 }}>{t}</Text></View>;
 const Top = ({ t, children }) => <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.canvas }}><Text style={s.h1}>{t}</Text>{children}</SafeAreaView>;
 
@@ -413,7 +415,7 @@ export function ProfileScreen({ navigation }) {
   const onScroll = useClientTabScroll();
   const go = (n, p) => () => navigation.navigate(n, p);
   return <Top t="Mon profil"><ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 132 }} onScroll={onScroll} scrollEventThrottle={16}>
-    <View style={s.head}><View style={[s.av, { backgroundColor: user?.avatar?.color || colors.green }]}><Ionicons name={user?.avatar?.icon || 'person'} size={32} color={colors.black} /></View>
+    <View style={s.head}><View style={[s.av, { backgroundColor: user?.avatar?.color || colors.green }]}><Image source={clientAvatarImage} style={s.avImage} resizeMode="cover" accessibilityLabel="Avatar du compte" /></View>
       <View><Text style={{ color: colors.white, fontSize: 18, fontWeight: '800' }}>{user ? user.name : 'Invité'}</Text><Text style={{ color: colors.green }}>{user ? `${user.role} • ${user.phone || user.email}` : 'Non connecté'}</Text></View></View>
     <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
       {[['Commandes', orders.length, 'receipt-outline'], ['Favoris', favs.length, 'heart-outline']].map(([l, n, ic]) => (
@@ -576,7 +578,8 @@ const s = StyleSheet.create({
   favEmptyText: { color: colors.muted, textAlign: 'center', lineHeight: 20, marginTop: 7, marginBottom: 16 },
   card: { backgroundColor: colors.white, borderRadius: 18, borderWidth: 1, borderColor: colors.line, padding: 14, marginBottom: 10, gap: 6 }, r: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   head: { flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: colors.forest, borderRadius: 22, padding: 18 },
-  av: { width: 62, height: 62, borderRadius: 22, backgroundColor: colors.green, alignItems: 'center', justifyContent: 'center' },
+  av: { width: 62, height: 62, borderRadius: 31, overflow: 'hidden', backgroundColor: colors.green, alignItems: 'center', justifyContent: 'center' },
+  avImage: { width: '100%', height: '100%' },
   section: { color: colors.forest, fontSize: 15, fontWeight: '900', marginTop: 8, marginBottom: 10 },
   settingsRoot: { flex: 1, backgroundColor: colors.canvas },
   settingsHeaderSafe: { backgroundColor: colors.forest, borderBottomLeftRadius: 24, borderBottomRightRadius: 24, overflow: 'hidden' },

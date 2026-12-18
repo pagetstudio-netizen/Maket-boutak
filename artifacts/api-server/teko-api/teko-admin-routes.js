@@ -41,6 +41,7 @@ const {
   readReferralConfig,
 } = require('./teko-referral-config');
 const { getDefaultSellerAdsConfig, normalizeSellerAdsConfig, readSellerAdsConfig } = require('./teko-seller-ads');
+const { sendPushBroadcast } = require('./teko-api-push');
 
 const NATIVE_SHARE_DOMAIN = 'share.myteko.me';
 
@@ -2172,6 +2173,40 @@ function createAdminRouteHandler({
       } finally {
         client.release();
       }
+    }
+
+    if (req.method === 'POST' && route === '/v1/admin/notifications/broadcast') {
+      ensureAdmin(user, 'users.write');
+      const body = await readJson(req);
+      const title = String(body.title || '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
+      const message = String(body.body || '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
+      const allowedAudiences = ['all', 'Client', 'Vendeur', 'kyc_unverified', 'kyc_verified'];
+      const audience = allowedAudiences.includes(String(body.audience || 'all'))
+        ? String(body.audience || 'all')
+        : 'all';
+      if (title.length < 3 || title.length > 100) {
+        throw fail(400, 'INVALID_BROADCAST_TITLE', 'Le titre doit contenir entre 3 et 100 caractères.');
+      }
+      if (message.length < 3 || message.length > 400) {
+        throw fail(400, 'INVALID_BROADCAST_BODY', 'Le message doit contenir entre 3 et 400 caractères.');
+      }
+      const delivery = await sendPushBroadcast(pool, { audience, title, body: message });
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await writeAdminAudit(client, user.id, 'admin_push_broadcast', 'notification', `broadcast-${randomUUID()}`, {
+          audience,
+          title,
+          ...delivery,
+        });
+        await client.query('COMMIT');
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw error;
+      } finally {
+        client.release();
+      }
+      return sendJson(res, 200, { ok: true, audience, ...delivery });
     }
 
     if (req.method === 'GET' && route === '/v1/admin/notifications') {

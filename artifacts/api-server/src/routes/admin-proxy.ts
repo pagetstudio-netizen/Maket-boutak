@@ -519,6 +519,52 @@ router.get(
   },
 );
 router.post(
+  "/admin-proxy/notifications/broadcast",
+  (req, res, next) => {
+    try {
+      const broadcastBodySchema: Schema<{ title: string; body: string; audience: "all" | "Client" | "Vendeur" | "kyc_unverified" | "kyc_verified" }> = {
+        parse(input: unknown) {
+          const record = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
+          const title = String(record.title || "").trim();
+          const body = String(record.body || "").trim();
+          const rawAudience = String(record.audience || "all");
+          const audience = (
+            rawAudience === "Client"
+            || rawAudience === "Vendeur"
+            || rawAudience === "kyc_unverified"
+            || rawAudience === "kyc_verified"
+          ) ? rawAudience : "all";
+          if (title.length < 3 || title.length > 100 || body.length < 3 || body.length > 400) {
+            throw new Error("Invalid broadcast payload.");
+          }
+          return { title, body, audience };
+        },
+      };
+      const broadcastResponseSchema: Schema<Record<string, unknown>> = {
+        parse(input: unknown) {
+          const record = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
+          return {
+            ok: Boolean(record.ok),
+            audience: String(record.audience || "all"),
+            recipients: Number(record.recipients || 0),
+            targetedTokens: Number(record.targetedTokens || 0),
+            accepted: Number(record.accepted || 0),
+            failed: Number(record.failed || 0),
+          };
+        },
+      };
+      void proxyRequest(req, res, {
+        method: "POST",
+        upstreamPath: "/v1/admin/notifications/broadcast",
+        bodySchema: broadcastBodySchema,
+        responseSchema: broadcastResponseSchema,
+      }).catch(next);
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+router.post(
   "/admin-proxy/notifications/:id/read",
   (req, res, next) => {
     try {

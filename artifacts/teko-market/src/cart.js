@@ -625,6 +625,10 @@ export function CartProvider({ children }) {
       return false;
     }
   }, [user?.id]);
+  useEffect(() => {
+    if (!user?.id || settings?.notifications === false) return;
+    void registerPushDevice({ requestPermission: false });
+  }, [user?.id, settings?.notifications, registerPushDevice]);
   const enableCertificationPushReminders = async () => {
     if (!user) return false;
     try {
@@ -1118,7 +1122,7 @@ export function CartProvider({ children }) {
         body: {
           ...code,
           shopId: code.shopId || sv.shop?.id,
-          status: 'draft',
+          status: 'active',
         },
       });
       const savedCode = {
@@ -1126,7 +1130,7 @@ export function CartProvider({ children }) {
         stats: response.code.stats || { uses: 0, paidUses: 0, discountTotalXof: 0, lastUsedAt: null },
       };
       setSv((current) => ({ ...current, sellerCodes: [savedCode, ...current.sellerCodes] }));
-      showActionFeedback('Code enregistré', `${response.code.code} a été enregistré.`, 'pricetag-outline');
+      showActionFeedback('Code activé', `${response.code.code} est maintenant actif pour vos clients.`, 'pricetag-outline');
       return savedCode;
     } catch {
       showActionFeedback('Code non enregistré', 'Impossible d’enregistrer ce code. Réessayez.', 'alert-circle-outline', 'error');
@@ -1134,11 +1138,7 @@ export function CartProvider({ children }) {
     }
   };
   const updateCode = async (id, patch) => {
-    const requestedActivation = patch.status === 'active';
-    const apiPatch = {
-      ...patch,
-      status: requestedActivation ? 'pending_review' : patch.status || 'draft',
-    };
+    const apiPatch = { ...patch };
     try {
       const response = await tekoApi(`/v1/seller/codes/${encodeURIComponent(id)}`, { method: 'PATCH', body: apiPatch });
       setSv((current) => ({
@@ -1149,10 +1149,10 @@ export function CartProvider({ children }) {
           stats: response.code.stats || code.stats,
         } : code),
       }));
-      if (requestedActivation) {
-        showActionFeedback('Validation requise', 'Le code est envoyé pour examen et ne s’applique pas encore au paiement.', 'pricetag-outline', 'warning');
-      } else if (Object.prototype.hasOwnProperty.call(patch, 'status')) {
-        showActionFeedback('Code désactivé', 'Le code ne s’affiche plus sur les produits.', 'pricetag-outline', 'warning');
+      if (patch.status === 'active') {
+        showActionFeedback('Code activé', 'Vos clients peuvent désormais utiliser ce code de réduction.', 'pricetag-outline');
+      } else if (patch.status === 'draft') {
+        showActionFeedback('Code désactivé', 'Le code ne s’applique plus au paiement.', 'pricetag-outline', 'warning');
       } else showActionFeedback('Code mis à jour', 'Les modifications ont été enregistrées.', 'pricetag-outline');
       return response.code;
     } catch {

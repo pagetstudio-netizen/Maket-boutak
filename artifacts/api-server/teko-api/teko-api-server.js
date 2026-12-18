@@ -3384,14 +3384,15 @@ async function handleRequest(req, res) {
       if (!productIds.length || productsInShop.rowCount !== productIds.length) throw fail(400, 'INVALID_PRODUCT_SCOPE', 'Choose products belonging to this shop.');
     }
     const id = `code-${randomUUID()}`;
+    const initialStatus = body.status === 'draft' ? 'draft' : 'active';
     const data = { type, value, pct: type === 'percent' ? value : null, scope, productIds, shopId };
     try {
       const result = await pool.query(
         `INSERT INTO teko_seller_codes (id, shop_id, owner_id, code, status, data)
-         VALUES ($1, $2, $3, $4, 'draft', $5::jsonb) RETURNING *`,
-        [id, shopId, user.id, code, JSON.stringify(data)],
+         VALUES ($1, $2, $3, $4, $5, $6::jsonb) RETURNING *`,
+        [id, shopId, user.id, code, initialStatus, JSON.stringify(data)],
       );
-      return sendJson(res, 201, { code: { ...data, id: result.rows[0].id, code, status: 'draft' } });
+      return sendJson(res, 201, { code: { ...data, id: result.rows[0].id, code, status: initialStatus } });
     } catch (error) {
       if (error.code === '23505') throw fail(409, 'SELLER_CODE_EXISTS', 'This code already exists for the shop.');
       throw error;
@@ -3423,7 +3424,11 @@ async function handleRequest(req, res) {
       );
       if (!productIds.length || productsInShop.rowCount !== productIds.length) throw fail(400, 'INVALID_PRODUCT_SCOPE', 'Choose products belonging to this shop.');
     }
-    const status = body.status === 'pending_review' ? 'pending_review' : 'draft';
+    const status = body.status === 'active'
+      ? 'active'
+      : body.status === 'draft'
+        ? 'draft'
+        : (row.status === 'draft' ? 'draft' : 'active');
     try {
       const data = { ...current, type, value, pct: type === 'percent' ? value : null, scope, productIds };
       const result = await pool.query(
@@ -3440,10 +3445,10 @@ async function handleRequest(req, res) {
   if (sellerCodeMatch && req.method === 'DELETE') {
     ensureSeller(user);
     const result = await pool.query(
-      `DELETE FROM teko_seller_codes WHERE id = $1 AND owner_id = $2 AND status <> 'active' RETURNING id`,
+      `DELETE FROM teko_seller_codes WHERE id = $1 AND owner_id = $2 RETURNING id`,
       [sellerCodeMatch[1], user.id],
     );
-    if (!result.rowCount) throw fail(409, 'SELLER_CODE_CANNOT_DELETE', 'Only inactive codes can be deleted.');
+    if (!result.rowCount) throw fail(404, 'SELLER_CODE_NOT_FOUND', 'Discount code not found.');
     return sendJson(res, 200, { ok: true });
   }
   const adminCodeMatch = route.match(/^\/v1\/admin\/codes\/([A-Za-z0-9_-]{1,100})\/status$/);
