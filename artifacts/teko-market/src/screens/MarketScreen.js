@@ -24,6 +24,7 @@ import SponsoredShopsSection from '../components/SponsoredShopsSection';
 import { getSponsoredShopCards } from '../sponsoredShops.mjs';
 import { useClientTabScroll } from '../clientTabScroll';
 import { PCard } from '../ui';
+import EmptyStateIllustration from '../components/EmptyStateIllustration';
 import { getHomeProductCatalog } from '../homeProducts.mjs';
 import { filterMarketProducts } from '../marketProducts.mjs';
 
@@ -220,7 +221,7 @@ export default function MarketScreen({ navigation, route }) {
           ))}
           {visibleProducts.length === 0 ? (
             <View style={s.empty}>
-              <View style={s.emptyMark}><Ionicons name="cube-outline" size={28} color={colors.forest} /></View>
+              <EmptyStateIllustration variant="lost" width={190} height={140} />
               <Text style={s.emptyTitle}>Aucun produit trouvé</Text>
               <Text style={s.emptyCopy}>Modifiez votre recherche ou choisissez une autre catégorie.</Text>
               {(query || activeCategory !== 'Tout' || activeDiscoveryCategory) && (
