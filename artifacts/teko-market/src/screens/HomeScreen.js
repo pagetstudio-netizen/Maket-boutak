@@ -183,7 +183,7 @@ export default function HomeScreen({ navigation }) {
           {categories.map((c) => {
             const categoryImage = icons[c.name];
             return (
-              <Pressable key={c.name} style={[s.categoryItem, { width: categoryItemWidth }]} onPress={() => go({ cat: c.name })}>
+              <Pressable key={c.name} style={[s.categoryItem, { width: categoryItemWidth }]} onPress={() => navigation.navigate('Market', { category: c.name, selectionId: Date.now() })}>
                 <View style={[s.categoryTile, { backgroundColor: catTint[c.name] }]}>
                   {categoryImage
                     ? <Image source={categoryImage} style={s.categoryIcon} resizeMode="contain" />

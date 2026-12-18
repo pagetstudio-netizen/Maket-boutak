@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Image,
   ScrollView,
@@ -47,14 +47,23 @@ const discoveryCategories = [
   { label: 'Jeux vidéo', filter: ['Produits digitaux', 'Électronique'], image: require('../../attached_assets/0e6683c898fca05fbb5297fa271367dc@resize_w214_nl_1797283615680.webp') },
 ];
 
-export default function MarketScreen({ navigation }) {
+export default function MarketScreen({ navigation, route }) {
   const { catalog, productReviews } = useCart();
   const { width } = useWindowDimensions();
   const onScroll = useClientTabScroll();
   const [query, setQuery] = useState('');
   const [searchText, setSearchText] = useState('');
-  const [activeCategory, setActiveCategory] = useState('Tout');
+  const requestedCategory = route?.params?.category;
+  const [activeCategory, setActiveCategory] = useState(
+    requestedCategory && allCategories.includes(requestedCategory) ? requestedCategory : 'Tout',
+  );
   const [activeDiscoveryCategory, setActiveDiscoveryCategory] = useState(null);
+  useEffect(() => {
+    if (requestedCategory && allCategories.includes(requestedCategory)) {
+      setActiveCategory(requestedCategory);
+      setActiveDiscoveryCategory(null);
+    }
+  }, [requestedCategory, route?.params?.selectionId]);
   const selectedDiscoveryCategory = discoveryCategories.find((category) => category.label === activeDiscoveryCategory);
   const activeProductCategory = selectedDiscoveryCategory?.filter || activeCategory;
   const products = useMemo(
