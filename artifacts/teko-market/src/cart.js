@@ -12,7 +12,7 @@ import { getShopProducts } from './sellerShops.mjs';
 import { canPublishSellerProduct, canPublishSellerShop } from './sellerKyc.mjs';
 import { getSellerWalletSummary } from './sellerLedger.mjs';
 import { calculateSellerWithdrawalAmounts, prepareWithdrawalAccount, validateSellerWithdrawal } from './sellerWithdrawal.mjs';
-import { addRemotePushReceivedListener, getExpoPushToken } from './remotePushNotifications';
+import { addRemotePushReceivedListener, getExpoPushToken, presentDevicePushNotification } from './remotePushNotifications';
 import {
   generateUniqueReferralCode,
   getReferralWalletSummary,
@@ -94,6 +94,7 @@ export function CartProvider({ children }) {
   const [actionDialog, setActionDialog] = useState(null);
   const [actionToast, setActionToast] = useState(null);
   const toastTimer = useRef(null);
+  const unpaidOrderReminderSentRef = useRef('');
   const toastSequence = useRef(0);
   const referralActionLock = useRef(false);
   const [notifs, setNotifs] = useState([]);
@@ -239,6 +240,39 @@ export function CartProvider({ children }) {
       withdrawals: Array.isArray(data.withdrawals) ? data.withdrawals : [],
       withdrawalAccounts: Array.isArray(data.withdrawalAccounts) ? data.withdrawalAccounts : [],
     }));
+    const unpaidBuyerOrders = orders.filter((order) => {
+      const orderBuyerId = String(order.buyerId || order.buyer_id || order.userId || '');
+      if (orderBuyerId && accountId && orderBuyerId !== accountId) return false;
+      const orderStatus = String(order.status || '');
+      if (orderStatus === 'Annulée' || orderStatus === 'Livrée') return false;
+      const paymentStatus = String(order.paymentStatus || order.payment?.status || '').toLowerCase();
+      return ['pending', 'unpaid', 'created', 'initiated', 'awaiting_payment', 'failed'].includes(paymentStatus);
+    });
+    if (
+      accountId
+      && unpaidBuyerOrders.length > 0
+      && data.settings?.notifications !== false
+    ) {
+      const reminderKey = `${accountId}:${unpaidBuyerOrders.map((item) => item.id).sort().join(',')}`;
+      if (unpaidOrderReminderSentRef.current !== reminderKey) {
+        unpaidOrderReminderSentRef.current = reminderKey;
+        const clientName = String(data.user?.name || '').trim() || 'client';
+        if (unpaidBuyerOrders.length === 1) {
+          const orderRef = unpaidBuyerOrders[0].reference || unpaidBuyerOrders[0].id || '';
+          void presentDevicePushNotification({
+            title: '⏳ Finalisez votre commande sur Teko Market',
+            body: `Bonjour ${clientName}, votre commande${orderRef ? ` ${orderRef}` : ''} est en attente de paiement. Finalisez votre règlement pour valider votre achat ! 💳`,
+            data: { route: 'Orders', orderId: unpaidBuyerOrders[0].id },
+          });
+        } else {
+          void presentDevicePushNotification({
+            title: `⏳ ${unpaidBuyerOrders.length} commandes en attente de paiement`,
+            body: `Bonjour ${clientName}, vous avez ${unpaidBuyerOrders.length} commandes non finalisées sur Teko Market. Finalisez votre paiement pour confirmer vos achats ! 💳`,
+            data: { route: 'Orders' },
+          });
+        }
+      }
+    }
   };
   const showActionToast = (toast) => {
     const dialog = { kind: 'result', ...toast };
@@ -694,6 +728,7 @@ export function CartProvider({ children }) {
     const existingShops = Array.isArray(sv.shops) && sv.shops.length
       ? sv.shops
       : sv.shop ? [sv.shop] : [];
+    const isNewShop = !shop.id;
     let saved;
     try {
       const response = shop.id
@@ -734,6 +769,15 @@ export function CartProvider({ children }) {
       };
     });
     if (!silent) showActionFeedback('Boutique enregistrée', 'Les informations de votre boutique ont été mises à jour.', 'storefront-outline');
+    if (isNewShop && settings?.notifications !== false) {
+      const sellerName = String(user?.name || '').trim() || 'vendeur';
+      const shopLabel = String(draft.name || shop.name || 'Votre boutique').trim();
+      void presentDevicePushNotification({
+        title: `🎉 Félicitations ${sellerName} !`,
+        body: `Votre boutique « ${shopLabel} » est opérationnelle sur Teko Market. Ajoutez vos produits et commencez à vendre ! 🚀`,
+        data: { route: 'SellerShop', shopId: draft.id },
+      });
+    }
     return draft;
   };
   const updateShop = async (patch) => {
@@ -1318,7 +1362,18 @@ export function CartProvider({ children }) {
       await setApiSessionToken(response.token);
       const bootstrap = await tekoApi('/v1/bootstrap');
       hydrateFromBackend(bootstrap);
-      showActionFeedback('Connexion réussie', `Bienvenue ${bootstrap.user?.name || normalizedEmail}.`, 'log-in-outline');
+      const displayName = String(bootstrap.user?.name || normalizedEmail).trim();
+      showActionFeedback('Connexion réussie', `Bienvenue ${displayName}.`, 'log-in-outline');
+      if (bootstrap.settings?.notifications !== false) {
+        const isSeller = bootstrap.user?.role === 'Vendeur';
+        void presentDevicePushNotification({
+          title: `👋 Bonjour ${displayName} !`,
+          body: isSeller
+            ? 'Vous êtes connecté à votre compte Teko Market avec succès. Gérez vos boutiques, commandes et produits ! 🚀'
+            : 'Vous êtes connecté à votre compte Teko Market avec succès. Découvrez les meilleures offres et boutiques du moment ! 🛍️',
+          data: { route: isSeller ? 'Vendeur' : 'Client' },
+        });
+      }
       return bootstrap.user;
     } catch (error) {
       showActionFeedback(
@@ -1350,6 +1405,17 @@ export function CartProvider({ children }) {
       const bootstrap = await tekoApi('/v1/bootstrap');
       hydrateFromBackend(bootstrap);
       showActionFeedback('Compte créé', 'Votre compte TEKO est enregistré.', 'person-add-outline');
+      if (bootstrap.settings?.notifications !== false) {
+        const displayName = String(bootstrap.user?.name || account.name || email).trim();
+        const isSeller = bootstrap.user?.role === 'Vendeur';
+        void presentDevicePushNotification({
+          title: `🎉 Bienvenue sur Teko Market, ${displayName} !`,
+          body: isSeller
+            ? 'Votre compte vendeur est créé avec succès. Finalisez votre vérification et lancez votre boutique ! 🚀'
+            : 'Votre compte client est prêt. Découvrez les meilleures boutiques et produits dès maintenant ! 🛍️',
+          data: { route: isSeller ? 'Vendeur' : 'Client' },
+        });
+      }
       return bootstrap.user;
     } catch (error) {
       const message = error.code === 'EMAIL_IN_USE' || error.code === 'ACCOUNT_CONFLICT'

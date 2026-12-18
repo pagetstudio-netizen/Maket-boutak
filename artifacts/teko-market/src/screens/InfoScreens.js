@@ -451,9 +451,6 @@ const avatarColors = [
 
 export function ProfileEditScreen({ navigation }) {
   const { user, updateProfile } = useCart();
-  const [name, setName] = useState(user?.name || '');
-  const [phone, setPhone] = useState(user?.phone || '');
-  const [email, setEmail] = useState(user?.email || '');
   const [avatarIcon, setAvatarIcon] = useState(user?.avatar?.icon || 'person');
   const [avatarColor, setAvatarColor] = useState(user?.avatar?.color || avatarColors[0].value);
   const [error, setError] = useState('');
@@ -463,13 +460,10 @@ export function ProfileEditScreen({ navigation }) {
   const save = async () => {
     setError('');
     setSuccess('');
-    if (!name.trim()) return setError('Saisissez votre nom complet.');
-    if (phone.replace(/\D/g, '').length < 8) return setError('Saisissez un numéro de téléphone valide.');
-    if (email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return setError('Vérifiez le format de votre adresse e-mail.');
-    if (await updateProfile({ name: name.trim(), phone: phone.trim(), email: email.trim(), avatar: { icon: avatarIcon, color: avatarColor } })) {
+    if (await updateProfile({ avatar: { icon: avatarIcon, color: avatarColor } })) {
       setSuccess('Profil enregistré sur votre compte.');
     } else {
-      setError('Ce numéro ou cette adresse e-mail est déjà associé à un autre compte.');
+      setError('Impossible d’enregistrer votre profil. Réessayez.');
     }
   };
 
@@ -481,7 +475,7 @@ export function ProfileEditScreen({ navigation }) {
   return <ScrollView style={{ flex: 1, backgroundColor: colors.canvas }} contentContainerStyle={s.editPage} keyboardShouldPersistTaps="handled">
     <View style={s.profilePreview}>
       <View style={[s.av, { backgroundColor: avatarColor }]}><Ionicons name={avatarIcon} size={32} color={colors.black} /></View>
-      <View style={{ flex: 1 }}><Text style={s.settingTitle}>{name.trim() || 'Votre profil'}</Text><Text style={s.settingHelp}>Personnalisez votre avatar et vos coordonnées.</Text></View>
+      <View style={{ flex: 1 }}><Text style={s.settingTitle}>{user?.name || 'Votre profil'}</Text><Text style={s.settingHelp}>Personnalisez votre avatar.</Text></View>
     </View>
     <SelectField
       label="Avatar"
@@ -499,11 +493,12 @@ export function ProfileEditScreen({ navigation }) {
     <Text style={s.section}>Informations personnelles</Text>
     <View style={s.formGroup}>
       <Text style={s.fieldLabel}>Nom complet</Text>
-      <TextInput style={s.formInput} value={name} onChangeText={(value) => updateField(setName, value)} placeholder="Votre nom" placeholderTextColor={colors.muted} autoCapitalize="words" />
+      <TextInput style={[s.formInput, s.formInputReadOnly]} value={user?.name || ''} editable={false} selectTextOnFocus={false} />
       <Text style={s.fieldLabel}>Téléphone</Text>
-      <TextInput style={s.formInput} value={phone} onChangeText={(value) => updateField(setPhone, value)} placeholder="Numéro de téléphone" placeholderTextColor={colors.muted} keyboardType="phone-pad" />
-      <Text style={s.fieldLabel}>Adresse e-mail (facultatif)</Text>
-      <TextInput style={s.formInput} value={email} onChangeText={(value) => updateField(setEmail, value)} placeholder="nom@exemple.com" placeholderTextColor={colors.muted} keyboardType="email-address" autoCapitalize="none" />
+      <TextInput style={[s.formInput, s.formInputReadOnly]} value={user?.phone || ''} editable={false} selectTextOnFocus={false} />
+      <Text style={s.fieldLabel}>Adresse e-mail</Text>
+      <TextInput style={[s.formInput, s.formInputReadOnly]} value={user?.email || ''} editable={false} selectTextOnFocus={false} />
+      <Text style={s.settingHelp}>Votre nom, numéro de téléphone et adresse e-mail ne sont pas modifiables.</Text>
     </View>
     {!!error && <Text style={s.formError} accessibilityRole="alert">{error}</Text>}
     {success ? <Btn light t="Terminer" icon="chevron-back" onPress={() => goBackOrNavigate(navigation, 'Client')} /> : <Btn t="Enregistrer les modifications" icon="checkmark" onPress={save} />}
@@ -642,6 +637,7 @@ const s = StyleSheet.create({
   formGroup: { backgroundColor: colors.white, padding: 14, borderRadius: 18, borderWidth: 1, borderColor: colors.line, gap: 8 },
   fieldLabel: { color: colors.forest, fontSize: 12, fontWeight: '800', marginTop: 3 },
   formInput: { height: 48, borderRadius: 12, backgroundColor: colors.canvas, borderWidth: 1, borderColor: colors.line, paddingHorizontal: 13, color: colors.black, fontSize: 14 },
+  formInputReadOnly: { backgroundColor: '#F3F5F4', color: colors.muted },
   formError: { color: '#B42318', fontSize: 13, fontWeight: '700' },
   legalPage: { padding: 16, paddingBottom: 32, gap: 12 },
   legalIntro: { backgroundColor: colors.forest, borderRadius: 20, padding: 18, gap: 9 },

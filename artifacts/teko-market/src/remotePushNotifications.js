@@ -60,3 +60,38 @@ export async function clearLastRemotePushResponse() {
   if (Platform.OS === 'web') return;
   await Notifications.clearLastNotificationResponseAsync();
 }
+
+export async function presentDevicePushNotification({ title, body, data = {} }) {
+  if (!title || !body) return false;
+  try {
+    if (Platform.OS === 'web') {
+      if (typeof window !== 'undefined' && 'Notification' in window && window.Notification.permission === 'granted') {
+        new window.Notification(String(title), { body: String(body) });
+        return true;
+      }
+      return false;
+    }
+    const permission = await Notifications.getPermissionsAsync();
+    if (!permission.granted) return false;
+    if (Platform.OS === 'android') {
+      await Notifications.setNotificationChannelAsync('teko-notifications', {
+        name: 'Notifications TEKO',
+        importance: Notifications.AndroidImportance.HIGH,
+        sound: 'default',
+      });
+    }
+    await Notifications.scheduleNotificationAsync({
+      content: {
+        title: String(title),
+        body: String(body),
+        sound: 'default',
+        data,
+        ...(Platform.OS === 'android' ? { channelId: 'teko-notifications' } : {}),
+      },
+      trigger: null,
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}

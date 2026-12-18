@@ -1340,29 +1340,17 @@ async function handleRequest(req, res) {
   if (req.method === 'PATCH' && route === '/v1/me') {
     ensureAuth(user);
     const body = await readJson(req);
-    const fullName = String(body.fullName || body.name || user.full_name).trim().slice(0, 120);
-    const email = normalizedEmail(body.email || user.email);
-    const phone = String(body.phone ?? user.phone ?? '').trim().slice(0, 40) || null;
-    if (fullName.length < 2 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      throw fail(400, 'INVALID_PROFILE', 'A valid name and email address are required.');
-    }
     const suppliedProfile = body.profile && typeof body.profile === 'object' ? body.profile : {};
     const profilePatch = { ...suppliedProfile };
     delete profilePatch.kycStatus;
     delete profilePatch.kycApprovedAt;
     delete profilePatch.kycApprovedBy;
-    try {
-      const result = await pool.query(
-        `UPDATE teko_users SET full_name = $2, email = $3, phone = $4,
-           profile = profile || $5::jsonb, updated_at = now()
-         WHERE id = $1 RETURNING *`,
-        [user.id, fullName, email, phone, JSON.stringify(profilePatch)],
-      );
-      return sendJson(res, 200, { user: publicUser(result.rows[0]) });
-    } catch (error) {
-      if (error.code === '23505') throw fail(409, 'PROFILE_CONFLICT', 'Email or phone is already in use.');
-      throw error;
-    }
+    const result = await pool.query(
+      `UPDATE teko_users SET profile = profile || $2::jsonb, updated_at = now()
+       WHERE id = $1 RETURNING *`,
+      [user.id, JSON.stringify(profilePatch)],
+    );
+    return sendJson(res, 200, { user: publicUser(result.rows[0]) });
   }
 
   if (req.method === 'POST' && route === '/v1/auth/password') {

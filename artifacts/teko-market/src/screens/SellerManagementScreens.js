@@ -77,14 +77,11 @@ function IOSBirthDatePicker({ value, onValueChange }) {
 
 export function SellerPersonalInfoScreen({ navigation }) {
   const { user, updateProfile } = useCart();
-  const [name, setName] = useState(user?.name || '');
   const [gender, setGender] = useState(user?.gender || '');
   const [birthDate, setBirthDate] = useState(displayBirthDate(user?.birthDate || ''));
   const [birthDatePickerVisible, setBirthDatePickerVisible] = useState(false);
   const [birthDatePickerDraft, setBirthDatePickerDraft] = useState(() => birthDateToDate(user?.birthDate || ''));
   const [birthDatePickerChanged, setBirthDatePickerChanged] = useState(false);
-  const [phone, setPhone] = useState(user?.phone || '');
-  const [email, setEmail] = useState(user?.email || '');
   const [error, setError] = useState('');
   const setField = (setter, value) => {
     setter(value);
@@ -120,22 +117,14 @@ export function SellerPersonalInfoScreen({ navigation }) {
 
   const save = async () => {
     setError('');
-    if (name.trim().length < 2) return setError('Saisissez votre nom complet.');
     if (!gender) return setError('Sélectionnez votre genre.');
     const normalizedBirthDate = parseBirthDate(birthDate);
     if (!normalizedBirthDate) return setError('Saisissez une date de naissance valide au format JJ/MM/AAAA.');
-    if (phone.replace(/\D/g, '').length < 8) return setError('Saisissez un numéro de téléphone valide.');
-    if (email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      return setError('Vérifiez le format de votre adresse e-mail.');
-    }
     const saved = await updateProfile({
-      name: name.trim(),
       gender,
       birthDate: normalizedBirthDate,
-      phone: phone.trim(),
-      email: email.trim(),
     });
-    if (!saved) return setError('Ce numéro ou cette adresse e-mail est déjà associé à un autre compte.');
+    if (!saved) return setError('Impossible d’enregistrer vos informations. Réessayez.');
   };
 
   return (
@@ -152,7 +141,7 @@ export function SellerPersonalInfoScreen({ navigation }) {
         </>
       ) : (
         <>
-          <SellerField label="Nom complet *" placeholder="Votre nom" value={name} onChangeText={(value) => setField(setName, value)} autoCapitalize="words" maxLength={90} />
+          <SellerField label="Nom complet" value={user?.name || ''} editable={false} selectTextOnFocus={false} style={s.readOnlyInput} />
           <SelectField
             label="Genre *"
             value={gender}
@@ -222,8 +211,9 @@ export function SellerPersonalInfoScreen({ navigation }) {
               </>
             )}
           </View>
-          <SellerField label="Numéro de téléphone *" placeholder="+228…" value={phone} onChangeText={(value) => setField(setPhone, value)} keyboardType="phone-pad" />
-          <SellerField label="Adresse e-mail (facultative)" placeholder="nom@exemple.tg" value={email} onChangeText={(value) => setField(setEmail, value)} keyboardType="email-address" autoCapitalize="none" />
+          <SellerField label="Numéro de téléphone" value={user?.phone || ''} editable={false} selectTextOnFocus={false} style={s.readOnlyInput} />
+          <SellerField label="Adresse e-mail" value={user?.email || ''} editable={false} selectTextOnFocus={false} style={s.readOnlyInput} />
+          <Text style={s.readOnlyNote}>Votre nom, numéro de téléphone et adresse e-mail ne sont pas modifiables.</Text>
           {!!error && <Text style={s.error} accessibilityRole="alert">{error}</Text>}
           <Btn t="Enregistrer les informations" icon="checkmark" tone="blue" onPress={save} />
         </>
@@ -612,5 +602,7 @@ const s = StyleSheet.create({
   miniButtonBlue: { backgroundColor: '#E2EEF0' },
   miniButtonRed: { backgroundColor: '#FCE8E9' },
   helperText: { color: colors.muted, fontSize: 11, lineHeight: 16 },
+  readOnlyInput: { backgroundColor: '#F3F5F4', color: colors.muted },
+  readOnlyNote: { color: colors.muted, fontSize: 11, lineHeight: 16 },
   buttonRow: { flexDirection: 'row', gap: 8 },
 });
