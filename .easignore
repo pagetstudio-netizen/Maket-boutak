@@ -1,0 +1,25 @@
+# Exclude non-mobile assets, backups, and build outputs from EAS uploads
+# Keep workspace package.json files so pnpm-lock.yaml resolves cleanly on EAS
+/attached_assets/
+/dist/
+/generated-artifacts/
+/.migration-backup/
+/.agents/
+/.local/
+/artifacts/mockup-sandbox/src/
+/artifacts/mockup-sandbox/public/
+/artifacts/mockup-sandbox/dist/
+/artifacts/mockup-sandbox/node_modules/
+/artifacts/teko-admin/src/
+/artifacts/teko-admin/public/
+/artifacts/teko-admin/dist/
+/artifacts/teko-admin/node_modules/
+/artifacts/api-server/src/
+/artifacts/api-server/teko-api/
+/artifacts/api-server/dist/
+/artifacts/api-server/node_modules/
+/artifacts/teko-market/tests/
+/artifacts/teko-market/dist/
+/artifacts/teko-market/android/
+/artifacts/teko-market/ios/
+*.log

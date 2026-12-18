@@ -6,7 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors } from '../theme';
 import { fcfa } from '../demo';
 import { useCart } from '../cart';
-import { EmptyStateIllustration, Img, Btn, Rating, confirmAction } from '../ui';
+import { EmptyStateIllustration, Img, Btn, PCard, Rating, confirmAction } from '../ui';
 import { couponLabel, eligibleCouponsForProduct } from '../coupons';
 import { hasProductDiscount, productDiscountLabel } from '../productPricing';
 import { getBuyerIdentity, getEligibleReviewOrder, getReceiptPendingOrder } from '../productReviews.mjs';
@@ -18,7 +18,7 @@ import { getShopDeliveryDisplayInfo } from '../sellerShopSetup.mjs';
 import { tekoApi } from '../tekoApi';
 
 export default function ProductScreen({ route, navigation }) {
-  const { sv, catalog, favs, toggleFav, add, user, orders, productReviews, addProductReview } = useCart();
+  const { sv, catalog, favs, toggleFav, add, user, orders, productReviews, addProductReview, recordProductView } = useCart();
   const sellerShopRecords = [...new Map([
     ...(catalog.shops || []),
     ...(sv.shops?.length ? sv.shops : sv.shop ? [sv.shop] : []),
@@ -26,6 +26,22 @@ export default function ProductScreen({ route, navigation }) {
   const publicSellerProducts = getPublicSellerProducts(sv.products || [], sellerShopRecords, sv.shop);
   const allProducts = [...(catalog.products || []), ...publicSellerProducts];
   const p = allProducts.find((item) => String(item.id) === String(route.params.id));
+  const similarProducts = useMemo(() => {
+    if (!p?.id) return [];
+    const seen = new Set([String(p.id)]);
+    const targetCategory = String(p.cat || p.category || '').trim().toLowerCase();
+    return allProducts.filter((item) => {
+      const id = String(item?.id || '');
+      if (!id || seen.has(id)) return false;
+      const itemCategory = String(item?.cat || item?.category || '').trim().toLowerCase();
+      if (targetCategory && itemCategory !== targetCategory) return false;
+      seen.add(id);
+      return true;
+    }).slice(0, 8);
+  }, [allProducts, p?.id, p?.cat, p?.category]);
+  useEffect(() => {
+    if (p?.id) recordProductView(p.id);
+  }, [p?.id, recordProductView]);
   const [serverReviews, setServerReviews] = useState([]);
   useEffect(() => {
     let current = true;
@@ -316,6 +332,19 @@ export default function ProductScreen({ route, navigation }) {
                   ? 'Votre avis vérifié sur ce produit est déjà publié.'
                   : 'Pour donner votre avis ou publier un commentaire sur ce produit, vous devez l’acheter puis confirmer que vous l’avez bien reçu.'}
               </Text>
+            </View>
+          )}
+          {similarProducts.length > 0 && (
+            <View style={{ marginTop: 18 }}>
+              <Text style={s.h}>Produits similaires</Text>
+              <FlatList
+                horizontal
+                data={similarProducts}
+                keyExtractor={(item) => `similar-${item.id}`}
+                showsHorizontalScrollIndicator={false}
+                ItemSeparatorComponent={() => <View style={{ width: 12 }} />}
+                renderItem={({ item }) => <PCard p={item} w={160} />}
+              />
             </View>
           )}
         </View>

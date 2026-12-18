@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { View, Text, TextInput, FlatList, ScrollView, Image, StyleSheet, useWindowDimensions, Modal } from 'react-native';
+import { View, Text, TextInput, FlatList, ScrollView, Image, StyleSheet, useWindowDimensions, Modal, RefreshControl } from 'react-native';
 import { Pressable } from '../TekoPressable';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -25,21 +25,35 @@ import { subscribeVisualUpdates } from '../appVisualIdentity.mjs';
 const MAX_HOME_PRODUCTS = 30;
 
 export default function HomeScreen({ navigation }) {
-  const { user, followedShops, productReviews, catalog } = useCart();
+  const { user, followedShops, productReviews, catalog, refreshCatalog, recentlyViewedIds } = useCart();
   const onScroll = useClientTabScroll();
   const { width } = useWindowDimensions();
   const [q, setQ] = useState('');
+  const [refreshing, setRefreshing] = useState(false);
   const [, setVisualRevision] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
   const [categoryScrollX, setCategoryScrollX] = useState(0);
   const categoryScrollRef = useRef(null);
   React.useEffect(() => subscribeVisualUpdates(() => setVisualRevision((value) => value + 1)), []);
+  const onRefresh = async () => {
+    setRefreshing(true);
+    try {
+      await refreshCatalog();
+    } finally {
+      setRefreshing(false);
+    }
+  };
   const menuBannerWidth = Math.max(180, Math.min(width * 0.82, 320) - 40);
   const categoryItemWidth = (width - 32) / 5;
   const categoryMaxScroll = Math.max(0, categories.length * categoryItemWidth - (width - 32));
   const categoriesAtEnd = isCategoryScrollAtEnd(categoryScrollX, categoryMaxScroll, categoryItemWidth);
   const followedIds = followedShops;
   const homeProducts = getHomeProductCatalog(catalog.products || [], []);
+  const homeProductsById = new Map(homeProducts.map((product) => [String(product.id), product]));
+  const recentlyViewedProducts = (recentlyViewedIds || [])
+    .map((id) => homeProductsById.get(String(id)))
+    .filter(Boolean)
+    .slice(0, 8);
   const sponsoredShops = getSponsoredShopCards({
     campaigns: catalog.ads || [],
     demoProducts: catalog.products || [],
@@ -105,7 +119,14 @@ export default function HomeScreen({ navigation }) {
   );
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.canvas }}>
-      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 132 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" onScroll={onScroll} scrollEventThrottle={16}>
+      <ScrollView
+        contentContainerStyle={{ padding: 16, paddingBottom: 132 }}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        onScroll={onScroll}
+        scrollEventThrottle={16}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.green]} tintColor={colors.green} />}
+      >
         <View style={s.top}>
           <Pressable style={s.menuButton} onPress={() => setMenuOpen(true)} accessibilityRole="button" accessibilityLabel="Ouvrir le menu">
             <Ionicons name="menu-outline" size={28} color={colors.black} />
@@ -198,6 +219,19 @@ export default function HomeScreen({ navigation }) {
           shops={sponsoredShopBatches[0] || []}
           onOpenShop={(id) => navigation.navigate('SellerProfile', { id })}
         />
+        {recentlyViewedProducts.length > 0 && (
+          <>
+            <H t="Consultés récemment" />
+            <FlatList
+              horizontal
+              data={recentlyViewedProducts}
+              keyExtractor={(p) => `recent-${p.id}`}
+              showsHorizontalScrollIndicator={false}
+              ItemSeparatorComponent={() => <View style={{ width: 12 }} />}
+              renderItem={({ item }) => <PCard p={item} w={160} />}
+            />
+          </>
+        )}
         {followedProducts.length > 0 && (
           <>
             <H t="Produits de vos boutiques suivies" />

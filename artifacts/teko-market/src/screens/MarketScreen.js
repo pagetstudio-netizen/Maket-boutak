@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Image,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -49,10 +50,19 @@ const discoveryCategories = [
 ];
 
 export default function MarketScreen({ navigation, route }) {
-  const { catalog, productReviews } = useCart();
+  const { catalog, productReviews, refreshCatalog } = useCart();
   const { width } = useWindowDimensions();
   const onScroll = useClientTabScroll();
+  const [refreshing, setRefreshing] = useState(false);
   const [query, setQuery] = useState('');
+  const onRefresh = async () => {
+    setRefreshing(true);
+    try {
+      await refreshCatalog();
+    } finally {
+      setRefreshing(false);
+    }
+  };
   const [searchText, setSearchText] = useState('');
   const requestedCategory = route?.params?.category;
   const [activeCategory, setActiveCategory] = useState(
@@ -151,6 +161,7 @@ export default function MarketScreen({ navigation, route }) {
         keyboardShouldPersistTaps="handled"
         onScroll={onScroll}
         scrollEventThrottle={16}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.green]} tintColor={colors.green} />}
         contentContainerStyle={{ paddingBottom: 122, backgroundColor: '#FFFFFF' }}
       >
         {stickyControls}
