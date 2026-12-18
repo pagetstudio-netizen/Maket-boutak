@@ -34,6 +34,7 @@ export default function HomeScreen({ navigation }) {
   const [categoryScrollX, setCategoryScrollX] = useState(0);
   const categoryScrollRef = useRef(null);
   React.useEffect(() => subscribeVisualUpdates(() => setVisualRevision((value) => value + 1)), []);
+  const menuBannerWidth = Math.max(180, Math.min(width * 0.82, 320) - 40);
   const categoryItemWidth = (width - 32) / 5;
   const categoryMaxScroll = Math.max(0, categories.length * categoryItemWidth - (width - 32));
   const categoriesAtEnd = isCategoryScrollAtEnd(categoryScrollX, categoryMaxScroll, categoryItemWidth);
@@ -129,17 +130,27 @@ export default function HomeScreen({ navigation }) {
                   <Ionicons name="close" size={26} color={colors.black} />
                 </Pressable>
               </View>
-              {menuItems.map(([icon, label, onPress]) => (
-                <Pressable key={label} style={s.menuItem} onPress={onPress} accessibilityRole="button">
-                  <Ionicons name={icon} size={21} color={colors.black} />
-                  <Text style={s.menuLabel}>{label}</Text>
-                  <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+              <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={s.menuScrollContent}>
+                {menuItems.map(([icon, label, onPress]) => (
+                  <Pressable key={label} style={s.menuItem} onPress={onPress} accessibilityRole="button">
+                    <Ionicons name={icon} size={21} color={colors.black} />
+                    <Text style={s.menuLabel}>{label}</Text>
+                    <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+                  </Pressable>
+                ))}
+                <Pressable style={s.menuAccount} onPress={goToAccount} accessibilityRole="button">
+                  <Ionicons name="person-circle-outline" size={22} color={colors.black} />
+                  <Text style={s.menuLabel}>{user ? 'Mon compte' : 'Se connecter'}</Text>
                 </Pressable>
-              ))}
-              <Pressable style={s.menuAccount} onPress={goToAccount} accessibilityRole="button">
-                <Ionicons name="person-circle-outline" size={22} color={colors.black} />
-                <Text style={s.menuLabel}>{user ? 'Mon compte' : 'Se connecter'}</Text>
-              </Pressable>
+                <HomeBanners
+                  navigation={navigation}
+                  clientTabs
+                  fallbackImageUrl={remoteVisual.homeHeroUrl}
+                  containerWidth={menuBannerWidth}
+                  onNavigate={() => setMenuOpen(false)}
+                  testIDPrefix="home-menu-banner"
+                />
+              </ScrollView>
             </View>
           </View>
         </Modal>
@@ -251,6 +262,7 @@ const s = StyleSheet.create({
   avatar: { width: 44, height: 44, borderRadius: 16 },
   menuOverlay: { flex: 1, flexDirection: 'row', backgroundColor: 'rgba(0,0,0,0.45)' },
   menuPanel: { width: '82%', maxWidth: 320, backgroundColor: colors.canvas, paddingHorizontal: 20, paddingTop: 48, borderTopRightRadius: 26, borderBottomRightRadius: 26 },
+  menuScrollContent: { paddingBottom: 32 },
   menuHeading: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
   menuTitle: { fontSize: 22, fontWeight: '800', color: colors.black },
   menuItem: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 52, borderBottomWidth: 1, borderBottomColor: '#EEF0F3' },

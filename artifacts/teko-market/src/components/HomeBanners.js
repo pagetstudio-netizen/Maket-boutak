@@ -18,7 +18,14 @@ const bundledOfficialBanners = OFFICIAL_HOME_BANNER_FALLBACKS.map((banner) => ({
   imageSource: officialBannerImages[banner.imageKey],
 }));
 
-export default function HomeBanners({ navigation, clientTabs = false, fallbackImageUrl, testIDPrefix = 'home-banner' }) {
+export default function HomeBanners({
+  navigation,
+  clientTabs = false,
+  fallbackImageUrl,
+  testIDPrefix = 'home-banner',
+  containerWidth,
+  onNavigate,
+}) {
   const { width } = useWindowDimensions();
   const isFocused = useIsFocused();
   const [banners, setBanners] = useState(bundledOfficialBanners);
@@ -30,7 +37,7 @@ export default function HomeBanners({ navigation, clientTabs = false, fallbackIm
   const focusedRef = useRef(isFocused);
   focusedRef.current = isFocused;
   const viewabilityConfig = useRef({ itemVisiblePercentThreshold: 55 });
-  const bannerWidth = width - 32;
+  const bannerWidth = Number.isFinite(containerWidth) && containerWidth > 0 ? containerWidth : width - 32;
   const rootNavigation = clientTabs ? navigation?.getParent?.() || navigation : navigation;
 
   useEffect(() => {
@@ -85,6 +92,7 @@ export default function HomeBanners({ navigation, clientTabs = false, fallbackIm
     if (!destination) return;
     if (!banner.isBundledFallback) recordEvent(banner.id, 'click');
     if (destination.type === 'external') {
+      onNavigate?.();
       void Linking.openURL(destination.url).catch(() => {});
       return;
     }
@@ -92,6 +100,7 @@ export default function HomeBanners({ navigation, clientTabs = false, fallbackIm
       setSelectedPromotion(banner);
       return;
     }
+    onNavigate?.();
     rootNavigation?.navigate(destination.route, destination.params);
   };
 
