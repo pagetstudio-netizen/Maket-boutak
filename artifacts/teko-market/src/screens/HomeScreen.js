@@ -96,7 +96,6 @@ export default function HomeScreen({ navigation }) {
     ['grid-outline', 'Explorer les catégories', () => { setMenuOpen(false); go({}); }],
     ['options-outline', 'Filtres de produits', () => { setMenuOpen(false); go({ q, filter: true }); }],
     ['heart-outline', 'Mes favoris', () => runAuthenticatedMenuAction('favorites', () => navigation.getParent()?.navigate('Favoris'))],
-    ['receipt-outline', 'Mes commandes', () => runAuthenticatedMenuAction('orders', () => navigation.navigate('Commandes'))],
     ['cart-outline', 'Mon panier', () => runAuthenticatedMenuAction('cart', () => navigation.getParent()?.navigate('Cart'))],
     ['share-social-outline', 'Inviter des amis', () => runAuthenticatedMenuAction('referrals', () => navigation.getParent()?.navigate('ReferralWallet'))],
     ['help-circle-outline', 'Assistance', () => goRoot('Support')],
