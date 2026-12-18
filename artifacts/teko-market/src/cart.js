@@ -75,6 +75,7 @@ export function CartProvider({ children }) {
   const [referralTransactions, setReferralTransactions] = useState([]);
   const [orderReports, setOrderReports] = useState([]);
   const [user, setUser] = useState(null);
+  const [sessionChecked, setSessionChecked] = useState(false);
   const [apiStatus, setApiStatus] = useState('checking');
   const [catalog, setCatalog] = useState({ shops: [], products: [], ads: [] });
   const [paymentConfig, setPaymentConfig] = useState(null);
@@ -276,7 +277,7 @@ export function CartProvider({ children }) {
   }, []);
   useEffect(() => {
     let active = true;
-    const initializeBackend = async () => {
+    const loadCatalog = async () => {
       try {
         const [health, publicCatalog] = await Promise.all([
           tekoApi('/health', { auth: false }),
@@ -293,7 +294,8 @@ export function CartProvider({ children }) {
       } catch {
         if (active) setApiStatus('unavailable');
       }
-
+    };
+    const loadSession = async () => {
       try {
         await tekoApi('/v1/auth/me');
         const device = await getDeviceRegistrationPayload();
@@ -308,9 +310,11 @@ export function CartProvider({ children }) {
         if (active) hydrateFromBackend(bootstrap);
       } catch (error) {
         if (error.status === 401) await clearApiSessionToken().catch(() => {});
+      } finally {
+        if (active) setSessionChecked(true);
       }
     };
-    void initializeBackend();
+    void Promise.all([loadCatalog(), loadSession()]);
     return () => { active = false; };
   }, []);
   useEffect(() => {
@@ -793,10 +797,12 @@ export function CartProvider({ children }) {
   const deleteShop = async (shopId, confirmationName) => {
     const targetId = String(shopId || '');
     if (!targetId || !user) return { ok: false, code: 'SHOP_NOT_FOUND' };
+    const normalizedConfirmation = String(confirmationName || '').trim();
+    const query = new URLSearchParams({ confirmationName: normalizedConfirmation }).toString();
     try {
-      await tekoApi(`/v1/shops/${encodeURIComponent(targetId)}`, {
+      await tekoApi(`/v1/shops/${encodeURIComponent(targetId)}?${query}`, {
         method: 'DELETE',
-        body: { confirmationName },
+        body: { confirmationName: normalizedConfirmation },
       });
     } catch (error) {
       return { ok: false, code: error?.code || 'SHOP_DELETE_FAILED' };
@@ -1595,7 +1601,7 @@ export function CartProvider({ children }) {
       return false;
     }
   };
-  const value = { items, favs, followedShops, orders, productReviews, referralTransactions, referralProgramConfig, refreshReferralProgramConfig, orderReports, submitOrderReport, confirmReceipt, addProductReview, user, catalog, apiStatus, paymentConfig, paymentConfigLoading, paymentConfigError, refreshPaymentConfig, sellerAdsPricing, sellerAdsPricingLoading, sellerAdsPricingError, refreshSellerAdsPricing, platformControls, platformControlsError, refreshPlatformControls, add, setQty, remove, toggleFav, toggleFollowShop, total, count, login, loginGoogle, register, resetPass, changePassword, logout, updateProfile, getSellerKyc, submitSellerKyc, uploadSellerKycImage, uploadSellerProductImage, getSellerCertificationSubscriptions, prepareSellerCertificationSubscription, getSellerReviews, setSellerReviewVisibility, enableCertificationPushReminders, registerPushDevice, registeredPushToken, checkReferralCode, ensureReferralCode, updateReferralCode, convertReferralCoins, requestReferralWithdrawal, settings, updateSettings, placeOrder, updateOrder, transitionSellerOrder, cancelSellerOrder, sv, hasVerifiedKyc, notifs, notify, refreshNotifications, markNotificationRead, showActionFeedback, showActionModal, saveShop, updateShop, deleteShop, publishShop, unpublishShop, selectShop, saveWithdrawalAccount, addWithdrawal, addProduct, updateProduct, deleteProduct, promote, stopAd, refreshSellerCodes, addCode, updateCode, removeCode };
+  const value = { items, favs, followedShops, orders, productReviews, referralTransactions, referralProgramConfig, refreshReferralProgramConfig, orderReports, submitOrderReport, confirmReceipt, addProductReview, user, sessionChecked, catalog, apiStatus, paymentConfig, paymentConfigLoading, paymentConfigError, refreshPaymentConfig, sellerAdsPricing, sellerAdsPricingLoading, sellerAdsPricingError, refreshSellerAdsPricing, platformControls, platformControlsError, refreshPlatformControls, add, setQty, remove, toggleFav, toggleFollowShop, total, count, login, loginGoogle, register, resetPass, changePassword, logout, updateProfile, getSellerKyc, submitSellerKyc, uploadSellerKycImage, uploadSellerProductImage, getSellerCertificationSubscriptions, prepareSellerCertificationSubscription, getSellerReviews, setSellerReviewVisibility, enableCertificationPushReminders, registerPushDevice, registeredPushToken, checkReferralCode, ensureReferralCode, updateReferralCode, convertReferralCoins, requestReferralWithdrawal, settings, updateSettings, placeOrder, updateOrder, transitionSellerOrder, cancelSellerOrder, sv, hasVerifiedKyc, notifs, notify, refreshNotifications, markNotificationRead, showActionFeedback, showActionModal, saveShop, updateShop, deleteShop, publishShop, unpublishShop, selectShop, saveWithdrawalAccount, addWithdrawal, addProduct, updateProduct, deleteProduct, promote, stopAd, refreshSellerCodes, addCode, updateCode, removeCode };
   return (
     <Ctx.Provider value={value}>
       <View style={{ flex: 1 }}>

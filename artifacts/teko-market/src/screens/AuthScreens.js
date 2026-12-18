@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Dimensions,
@@ -31,15 +31,16 @@ const authWindowHeight = Dimensions.get('window').height;
 const useCompactAuth = () => authWindowHeight < 780;
 
 // Authentification locale : aucun SMS n'est envoyé et rien n'est stocké en ligne.
-const Field = ({ icon, iconSize = 19, secureTextEntry, containerStyle, inputStyle, onFocus, onBlur, ...props }) => {
+const Field = ({ icon, iconSize = 19, secureTextEntry, containerStyle, inputStyle, inputRef, onFocus, onBlur, autoComplete, ...props }) => {
   const [hide, setHide] = useState(!!secureTextEntry);
-  const [focused, setFocused] = useState(false);
   const compact = useCompactAuth();
+  const isAndroid = Platform.OS === 'android';
   return (
-    <View style={[s.f, compact && s.fCompact, focused && s.fFocused, containerStyle]}>
+    <View style={[s.f, compact && s.fCompact, containerStyle]}>
       <Ionicons name={icon} size={iconSize} color={colors.muted} />
       <TextInput
         {...props}
+        ref={inputRef}
         style={[s.input, compact && s.inputCompact, inputStyle]}
         accessibilityLabel={props.accessibilityLabel || props.placeholder}
         placeholderTextColor={colors.muted}
@@ -48,11 +49,13 @@ const Field = ({ icon, iconSize = 19, secureTextEntry, containerStyle, inputStyl
         underlineColorAndroid="transparent"
         textAlignVertical="center"
         showSoftInputOnFocus
-        secureTextEntry={secureTextEntry ? hide : false}
+        importantForAutofill="no"
+        autoComplete={isAndroid ? 'off' : autoComplete}
+        {...(secureTextEntry ? { secureTextEntry: hide } : {})}
         autoCapitalize={props.autoCapitalize || 'none'}
         autoCorrect={false}
-        onFocus={(event) => { setFocused(true); onFocus?.(event); }}
-        onBlur={(event) => { setFocused(false); onBlur?.(event); }}
+        onFocus={onFocus}
+        onBlur={onBlur}
       />
       {secureTextEntry && (
         <Pressable
@@ -109,8 +112,7 @@ const Wrap = ({ title, sub, children, eyebrow, subtitleStyle, contentStyle, back
       </View>
       <KeyboardAvoidingView
         style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        keyboardVerticalOffset={0}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <ScrollView
           style={h.sheet}
@@ -118,10 +120,10 @@ const Wrap = ({ title, sub, children, eyebrow, subtitleStyle, contentStyle, back
             h.content,
             compact && h.compactContent,
             { flexGrow: 1 },
-            { paddingBottom: compact ? Math.max(12, insets.bottom + 8) : Math.max(18, insets.bottom + 12) },
+            { paddingBottom: compact ? Math.max(24, insets.bottom + 16) : Math.max(32, insets.bottom + 20) },
             contentStyle,
           ]}
-          keyboardShouldPersistTaps="always"
+          keyboardShouldPersistTaps="handled"
           keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'none'}
           showsVerticalScrollIndicator={false}
         >
@@ -225,11 +227,14 @@ const g = StyleSheet.create({
 
 export function LoginScreen({ navigation, route }) {
   const { login, showActionFeedback } = useCart();
+  const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const height = Math.max(Dimensions.get('screen').height, authWindowHeight);
   const scale = Math.min(width / 512, height / 1024);
   const [email, setEmail] = useState('');
   const [pass, setPass] = useState('');
+  const emailRef = useRef(null);
+  const passRef = useRef(null);
   const submit = async () => {
     const normalizedEmail = email.trim().toLowerCase();
     if (!isValidEmail(normalizedEmail)) {
@@ -243,147 +248,158 @@ export function LoginScreen({ navigation, route }) {
   };
   return (
     <KeyboardAvoidingView
-      style={{ flex: 1, backgroundColor: authBlack }}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      keyboardVerticalOffset={0}
+      style={s.loginScreen}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
+      <StatusBar style="light" />
       <ScrollView
         style={s.loginViewport}
-        contentContainerStyle={{ minHeight: height, flexGrow: 1, paddingBottom: 28 }}
-        keyboardShouldPersistTaps="always"
+        contentContainerStyle={{ minHeight: height, flexGrow: 1 }}
+        keyboardShouldPersistTaps="handled"
         keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'none'}
         showsVerticalScrollIndicator={false}
         bounces={false}
       >
-      <View style={[s.loginScreen, { height }]}>
-      <StatusBar hidden />
-      <View style={s.loginHeader} />
-      <View style={[s.loginSheet, { borderTopLeftRadius: 36 * scale, borderTopRightRadius: 36 * scale }]} />
+        <View style={[s.loginHeroWrap, { paddingTop: Math.max(insets.top + 12, height * 0.055), paddingBottom: Math.max(18, height * 0.025) }]}>
+          <View style={s.loginHeader} />
+          <BackButton
+            onPress={() => goBackOrNavigate(navigation, 'Client')}
+            color={colors.white}
+            size={23 * scale}
+            inset={false}
+            style={{
+              position: 'absolute',
+              zIndex: 5,
+              left: width * 0.047,
+              top: Math.max(insets.top + 14, height * 0.068),
+              width: 56 * scale,
+              height: 56 * scale,
+              borderRadius: 28 * scale,
+              alignItems: 'center',
+              justifyContent: 'center',
+              backgroundColor: '#18252B',
+              borderWidth: 1,
+              borderColor: '#303C42',
+            }}
+          />
+          <Image
+            source={require('../../assets/teko-auth-logo.png')}
+            style={[
+              s.loginLogo,
+              {
+                width: width * 0.42,
+                height: width * 0.42 * 788 / 1400,
+              },
+            ]}
+            resizeMode="contain"
+            accessibilityLabel="Logo TEKO"
+          />
+          <Text style={[s.loginTagline, { fontSize: 18 * scale, lineHeight: 22 * scale }]}>
+            Buy Easy, Sell Freely
+          </Text>
+        </View>
 
-      <BackButton
-        onPress={() => goBackOrNavigate(navigation, 'Client')}
-        color={colors.white}
-        size={23 * scale}
-        inset={false}
-        style={{
-          position: 'absolute',
-          zIndex: 5,
-          left: width * 0.047,
-          top: height * 0.088,
-          width: 56 * scale,
-          height: 56 * scale,
-          borderRadius: 28 * scale,
-          alignItems: 'center',
-          justifyContent: 'center',
-          backgroundColor: '#18252B',
-          borderWidth: 1,
-          borderColor: '#303C42',
-        }}
-      />
-      <Image
-        source={require('../../assets/teko-auth-logo.png')}
-        style={[
-          s.loginLogo,
-          {
-            top: height * 0.062,
-            width: width * 0.42,
-            height: width * 0.42 * 788 / 1400,
-          },
-        ]}
-        resizeMode="contain"
-        accessibilityLabel="Logo TEKO"
-      />
-      <Text style={[s.loginTagline, { top: height * 0.186, fontSize: 18 * scale, lineHeight: 22 * scale }]}>
-        Buy Easy, Sell Freely
-      </Text>
+        <View
+          style={[
+            s.loginSheet,
+            {
+              borderTopLeftRadius: 36 * scale, borderTopRightRadius: 36 * scale,
+              paddingHorizontal: width * 0.047,
+              paddingTop: Math.max(22, height * 0.03),
+              paddingBottom: Math.max(32, insets.bottom + 24),
+              gap: Math.max(12, height * 0.016),
+            },
+          ]}
+        >
+          <Text style={[s.loginTitle, { fontSize: 46 * scale, lineHeight: 54 * scale }]}>
+            Connexion
+          </Text>
 
-      <Text style={[s.loginTitle, { top: height * 0.257, left: width * 0.047, fontSize: 46 * scale, lineHeight: 54 * scale }]}>
-        Connexion
-      </Text>
+          <Field
+            inputRef={emailRef}
+            icon="mail-outline"
+            iconSize={22 * scale}
+            placeholder="Adresse e-mail"
+            keyboardType="email-address"
+            textContentType="emailAddress"
+            autoComplete="email"
+            value={email}
+            onChangeText={setEmail}
+            returnKeyType="next"
+            submitBehavior="submit"
+            onSubmitEditing={() => passRef.current?.focus()}
+            containerStyle={[
+              s.loginField,
+              { height: Math.max(54, height * 0.074), borderRadius: 22 * scale, paddingHorizontal: 20 * scale },
+            ]}
+            inputStyle={{ height: '100%', fontSize: 22 * scale }}
+          />
 
-      <Field
-        icon="mail-outline"
-        iconSize={22 * scale}
-        placeholder="Adresse e-mail"
-        keyboardType="email-address"
-        textContentType="emailAddress"
-        autoComplete="email"
-        value={email}
-        onChangeText={setEmail}
-        returnKeyType="next"
-        containerStyle={[
-          s.loginField,
-          { top: height * 0.343, left: width * 0.047, width: width * 0.906, height: height * 0.078, borderRadius: 22 * scale, paddingHorizontal: 20 * scale },
-        ]}
-        inputStyle={{ height: '100%', fontSize: 22 * scale }}
-      />
+          <Field
+            inputRef={passRef}
+            icon="lock-closed-outline"
+            iconSize={22 * scale}
+            placeholder="Mot de passe"
+            secureTextEntry
+            autoComplete="current-password"
+            textContentType="password"
+            value={pass}
+            onChangeText={setPass}
+            returnKeyType="done"
+            onSubmitEditing={submit}
+            containerStyle={[
+              s.loginField,
+              { height: Math.max(54, height * 0.074), borderRadius: 22 * scale, paddingHorizontal: 20 * scale },
+            ]}
+            inputStyle={{ height: '100%', fontSize: 22 * scale }}
+          />
 
-      <Field
-        icon="lock-closed-outline"
-        iconSize={22 * scale}
-        placeholder="Mot de passe"
-        secureTextEntry
-        autoComplete="current-password"
-        textContentType="password"
-        value={pass}
-        onChangeText={setPass}
-        returnKeyType="done"
-        onSubmitEditing={submit}
-        containerStyle={[
-          s.loginField,
-          { top: height * 0.434, left: width * 0.047, width: width * 0.906, height: height * 0.078, borderRadius: 22 * scale, paddingHorizontal: 20 * scale },
-        ]}
-        inputStyle={{ height: '100%', fontSize: 22 * scale }}
-      />
+          <Pressable
+            style={[
+              s.loginSubmit,
+              { height: Math.max(54, height * 0.072), borderRadius: 20 * scale, marginTop: 4 },
+            ]}
+            onPress={submit}
+            accessibilityRole="button"
+          >
+            <Text style={s.loginSubmitText}>Se connecter</Text>
+          </Pressable>
 
-      <Pressable
-        style={[
-          s.loginSubmit,
-          { top: height * 0.529, left: width * 0.047, width: width * 0.906, height: height * 0.074, borderRadius: 20 * scale },
-        ]}
-        onPress={submit}
-        accessibilityRole="button"
-      >
-        <Text style={s.loginSubmitText}>Se connecter</Text>
-      </Pressable>
+          <View style={s.loginDivider}>
+            <View style={s.loginDividerLine} />
+            <Text style={s.loginDividerText}>ou</Text>
+            <View style={s.loginDividerLine} />
+          </View>
 
-      <View
-        style={[s.loginDivider, { top: height * 0.632, left: width * 0.047, width: width * 0.906 }]}
-      >
-        <View style={s.loginDividerLine} />
-        <Text style={s.loginDividerText}>ou</Text>
-        <View style={s.loginDividerLine} />
-      </View>
+          <GoogleButton
+            navigation={navigation}
+            style={[
+              s.loginGoogleButton,
+              { height: Math.max(52, height * 0.07), borderRadius: 20 * scale },
+            ]}
+          />
 
-      <GoogleButton
-        navigation={navigation}
-        style={[
-          s.loginGoogleButton,
-          { top: height * 0.67, left: width * 0.047, width: width * 0.906, height: height * 0.071, borderRadius: 20 * scale },
-        ]}
-      />
+          <Pressable
+            style={s.loginForgotLink}
+            onPress={() => navigation.navigate('Forgot')}
+            accessibilityRole="button"
+          >
+            <Text style={[s.loginForgotText, { fontSize: 23 * scale, lineHeight: 28 * scale }]}>
+              Mot de passe oublié ?
+            </Text>
+          </Pressable>
 
-      <Pressable
-        style={[s.loginForgotLink, { top: height * 0.756 }]}
-        onPress={() => navigation.navigate('Forgot')}
-        accessibilityRole="button"
-      >
-        <Text style={[s.loginForgotText, { fontSize: 23 * scale, lineHeight: 28 * scale }]}>
-          Mot de passe oublié ?
-        </Text>
-      </Pressable>
-
-      <Pressable
-        style={[s.loginSignup, { top: height * 0.819 }]}
-        onPress={() => navigation.navigate('Role')}
-        accessibilityRole="button"
-        accessibilityLabel="Pas de compte ? S’inscrire"
-      >
-        <Text style={[s.loginSignupText, { fontSize: 23 * scale, lineHeight: 28 * scale }]}>
-          Pas de compte ? <Text style={s.loginSignupLink}>S’inscrire</Text>
-        </Text>
-      </Pressable>
-      </View>
+          <Pressable
+            style={s.loginSignup}
+            onPress={() => navigation.navigate('Role')}
+            accessibilityRole="button"
+            accessibilityLabel="Pas de compte ? S’inscrire"
+          >
+            <Text style={[s.loginSignupText, { fontSize: 23 * scale, lineHeight: 28 * scale }]}>
+              Pas de compte ? <Text style={s.loginSignupLink}>S’inscrire</Text>
+            </Text>
+          </Pressable>
+        </View>
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -407,10 +423,15 @@ export function RegisterScreen({ navigation, route }) {
   const [phone, setPhone] = useState('');
   const [phoneCountry, setPhoneCountry] = useState(DEFAULT_PHONE_COUNTRY);
   const [countryPickerVisible, setCountryPickerVisible] = useState(false);
-  const [phoneFocused, setPhoneFocused] = useState(false);
   const [referralCode, setReferralCode] = useState('');
   const [pass, setPass] = useState('');
   const [pass2, setPass2] = useState('');
+  const nameRef = useRef(null);
+  const emailRef = useRef(null);
+  const phoneRef = useRef(null);
+  const passRef = useRef(null);
+  const pass2Ref = useRef(null);
+  const referralRef = useRef(null);
   useEffect(() => {
     if (hasChosenRole) return;
     const params = route?.params?.returnTo ? { returnTo: route.params.returnTo } : {};
@@ -479,24 +500,32 @@ export function RegisterScreen({ navigation, route }) {
       {step === 0 && (
         <>
           <Field
+            inputRef={nameRef}
             icon="person-outline"
             placeholder="Nom complet"
             autoCapitalize="words"
             textContentType="name"
             autoComplete="name"
+            returnKeyType="next"
+            submitBehavior="submit"
+            onSubmitEditing={() => emailRef.current?.focus()}
             value={name}
             onChangeText={setName}
           />
           <Field
+            inputRef={emailRef}
             icon="mail-outline"
             placeholder="Adresse e-mail"
             keyboardType="email-address"
             textContentType="emailAddress"
             autoComplete="email"
+            returnKeyType="next"
+            submitBehavior="submit"
+            onSubmitEditing={() => phoneRef.current?.focus()}
             value={email}
             onChangeText={setEmail}
           />
-          <View style={[s.f, compact && s.fCompact, phoneFocused && s.fFocused, s.phoneField]}>
+          <View style={[s.f, compact && s.fCompact, s.phoneField]}>
             <Ionicons name="call-outline" size={19} color={colors.muted} />
             <Pressable
               onPress={() => setCountryPickerVisible(true)}
@@ -511,6 +540,7 @@ export function RegisterScreen({ navigation, route }) {
             </Pressable>
             <View style={s.phoneFieldDivider} />
             <TextInput
+              ref={phoneRef}
               style={[s.input, compact && s.inputCompact, s.phoneInput]}
               placeholder="Numéro local"
               placeholderTextColor={colors.muted}
@@ -519,16 +549,16 @@ export function RegisterScreen({ navigation, route }) {
               underlineColorAndroid="transparent"
               textAlignVertical="center"
               showSoftInputOnFocus
+              importantForAutofill="no"
+              autoComplete={Platform.OS === 'android' ? 'off' : 'tel-national'}
               autoCapitalize="none"
               autoCorrect={false}
               keyboardType="phone-pad"
-              autoComplete="tel-national"
               textContentType="telephoneNumber"
+              returnKeyType="done"
               maxLength={15 - phoneCountry.dialCode.replace(/\D/g, '').length}
               value={phone}
               onChangeText={(value) => setPhone(value.replace(/\D/g, ''))}
-              onFocus={() => setPhoneFocused(true)}
-              onBlur={() => setPhoneFocused(false)}
               accessibilityLabel="Numéro local sans indicatif"
               testID="registration-phone"
             />
@@ -548,28 +578,39 @@ export function RegisterScreen({ navigation, route }) {
       {step === 1 && (
         <>
           <Field
+            inputRef={passRef}
             icon="lock-closed-outline"
             placeholder="Mot de passe"
             secureTextEntry
             autoComplete="new-password"
             textContentType="newPassword"
+            returnKeyType="next"
+            submitBehavior="submit"
+            onSubmitEditing={() => pass2Ref.current?.focus()}
             value={pass}
             onChangeText={setPass}
           />
           <Strength pass={pass} />
           <Field
+            inputRef={pass2Ref}
             icon="lock-closed-outline"
             placeholder="Confirmer le mot de passe"
             secureTextEntry
             autoComplete="new-password"
             textContentType="newPassword"
+            returnKeyType="next"
+            submitBehavior="submit"
+            onSubmitEditing={() => referralRef.current?.focus()}
             value={pass2}
             onChangeText={setPass2}
           />
           <Field
+            inputRef={referralRef}
             icon="ticket-outline"
             placeholder="Code de parrainage (facultatif)"
             autoCapitalize="characters"
+            returnKeyType="done"
+            onSubmitEditing={next}
             maxLength={12}
             value={referralCode}
             onChangeText={setReferralCode}
@@ -650,24 +691,25 @@ const h = StyleSheet.create({
 
 const s = StyleSheet.create({
   loginViewport: { flex: 1, backgroundColor: authBlack },
-  loginScreen: { flex: 1, overflow: 'hidden', backgroundColor: authBlack },
-  loginHeader: { position: 'absolute', top: 0, left: 0, right: 0, height: '23.2%', backgroundColor: authBlack },
-  loginSheet: { position: 'absolute', top: '23.2%', left: 0, right: 0, bottom: 0, backgroundColor: colors.white },
-  loginLogo: { position: 'absolute', left: '30%', resizeMode: 'contain' },
-  loginTagline: { position: 'absolute', left: 0, width: '100%', color: colors.white, textAlign: 'center', fontWeight: '600' },
-  loginTitle: { position: 'absolute', color: authBlack, fontWeight: '800' },
-  loginField: { position: 'absolute', minHeight: 0, borderWidth: 0, borderColor: '#F2F3F5', backgroundColor: '#F2F3F5' },
-  loginForgotLink: { position: 'absolute', left: 0, right: 0, alignItems: 'center', justifyContent: 'center', minHeight: 30 },
+  loginScreen: { flex: 1, backgroundColor: authBlack },
+  loginHeroWrap: { width: '100%', alignItems: 'center', justifyContent: 'center', backgroundColor: authBlack },
+  loginHeader: { ...StyleSheet.absoluteFillObject, backgroundColor: authBlack },
+  loginSheet: { flex: 1, width: '100%', backgroundColor: colors.white },
+  loginLogo: { resizeMode: 'contain', marginTop: 8 },
+  loginTagline: { width: '100%', color: colors.white, textAlign: 'center', fontWeight: '600', marginTop: 6 },
+  loginTitle: { color: authBlack, fontWeight: '800', marginBottom: 4 },
+  loginField: { width: '100%', minHeight: 0, borderWidth: 0, borderColor: '#F2F3F5', backgroundColor: '#F2F3F5' },
+  loginForgotLink: { width: '100%', alignItems: 'center', justifyContent: 'center', minHeight: 34, marginTop: 4 },
   loginForgotText: { color: authBlack, fontWeight: '700', textAlign: 'center' },
-  loginSubmit: { position: 'absolute', alignItems: 'center', justifyContent: 'center', backgroundColor: authBlack },
+  loginSubmit: { width: '100%', alignItems: 'center', justifyContent: 'center', backgroundColor: authBlack },
   loginSubmitText: { color: authGreen, fontSize: 25, lineHeight: 31, fontWeight: '700' },
-  loginSignup: { position: 'absolute', left: 0, width: '100%', alignItems: 'center', justifyContent: 'center', minHeight: 32 },
+  loginSignup: { width: '100%', alignItems: 'center', justifyContent: 'center', minHeight: 36 },
   loginSignupText: { color: authBlack, fontWeight: '700', textAlign: 'center' },
   loginSignupLink: { fontWeight: '700' },
-  loginDivider: { position: 'absolute', flexDirection: 'row', alignItems: 'center', gap: 10 },
+  loginDivider: { width: '100%', flexDirection: 'row', alignItems: 'center', gap: 10, marginVertical: 4 },
   loginDividerLine: { height: 1, flex: 1, backgroundColor: '#D9DEDC' },
   loginDividerText: { color: '#7A817F', fontSize: 20, lineHeight: 30, fontWeight: '700' },
-  loginGoogleButton: { position: 'absolute', minHeight: 0, alignItems: 'center', justifyContent: 'center', borderRadius: 20 },
+  loginGoogleButton: { width: '100%', minHeight: 0, alignItems: 'center', justifyContent: 'center', borderRadius: 20 },
   t: { margin: 0, color: authBlack, fontSize: 32, fontWeight: '900', letterSpacing: -0.8, lineHeight: 38 },
   f: { width: '100%', minHeight: 68, flexDirection: 'row', alignItems: 'center', gap: 11, paddingHorizontal: 16, borderWidth: 1, borderColor: '#F2F3F5', borderRadius: 16, backgroundColor: '#F2F3F5' },
   fCompact: { minHeight: 60, paddingHorizontal: 13, gap: 9 },

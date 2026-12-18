@@ -2,6 +2,9 @@ import { Linking, Platform } from 'react-native';
 import { getDeviceRegistrationPayload } from './deviceSecurity.mjs';
 import { tekoApi } from './tekoApi.js';
 
+let primedUpdateCheck = null;
+let primedUpdateResult = null;
+
 export async function checkAppUpdatePolicy({ record = true } = {}) {
   if (Platform.OS !== 'android' && Platform.OS !== 'ios') {
     return { status: 'disabled', platform: null };
@@ -23,6 +26,27 @@ export async function checkAppUpdatePolicy({ record = true } = {}) {
     }).catch(() => {});
   }
   return policy;
+}
+
+export function primeAppUpdatePolicy() {
+  if (primedUpdateCheck) return primedUpdateCheck;
+  primedUpdateCheck = checkAppUpdatePolicy()
+    .then((policy) => {
+      primedUpdateResult = { policy, error: null };
+      return primedUpdateResult;
+    })
+    .catch((error) => {
+      primedUpdateResult = { policy: null, error };
+      return primedUpdateResult;
+    });
+  return primedUpdateCheck;
+}
+
+export function consumePrimedAppUpdatePolicy() {
+  const result = primedUpdateResult;
+  primedUpdateResult = null;
+  primedUpdateCheck = null;
+  return result;
 }
 
 export async function openUpdateStore(storeUrl) {

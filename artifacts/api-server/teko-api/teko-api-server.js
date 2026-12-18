@@ -215,14 +215,6 @@ function sendHtml(res, status, html, { cacheControl = 'no-store', headOnly = fal
   res.end(headOnly ? undefined : html);
 }
 
-function adminPanelNotFound(res) {
-  sendHtml(
-    res,
-    404,
-    '<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>TEKO</title></head><body style="font:16px system-ui,sans-serif;background:#f7f8f7;color:#17231d;min-height:100vh;display:grid;place-items:center;margin:0"><main><h1 style="font-size:24px">Cet écran n’existe pas.</h1><a href="/">Retour à l’écran d’accueil</a></main></body></html>',
-  );
-}
-
 function adminAssetContentType(filePath) {
   const extension = path.extname(filePath).toLowerCase();
   return ({
@@ -1689,7 +1681,8 @@ async function handleRequest(req, res) {
         throw fail(410, 'SHOP_DELETED', 'This shop is no longer available.');
       }
       const normalizeConfirmation = (value) => String(value || '').trim().normalize('NFC').toLocaleLowerCase('fr');
-      if (normalizeConfirmation(body.confirmationName) !== normalizeConfirmation(shop.name)) {
+      const requestedConfirmationName = body?.confirmationName || url.searchParams.get('confirmationName') || '';
+      if (normalizeConfirmation(requestedConfirmationName) !== normalizeConfirmation(shop.name)) {
         throw fail(400, 'SHOP_NAME_CONFIRMATION_MISMATCH', 'The confirmation name does not match this shop.');
       }
       const blockingOrders = await client.query(
@@ -4213,14 +4206,6 @@ async function handleRequest(req, res) {
 
   if (route.startsWith('/v1/')) {
     await recordSecurityEvent(pool, req, { eventType: 'request.not_found', severity: 'low' }).catch(() => {});
-  }
-  if (
-    req.method === 'GET'
-    && String(req.headers.accept || '').includes('text/html')
-    && !route.startsWith('/api/')
-    && !route.startsWith('/v1/')
-  ) {
-    return adminPanelNotFound(res);
   }
   return sendJson(res, 404, { error: 'NOT_FOUND' });
 }

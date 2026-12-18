@@ -14,7 +14,11 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Pressable } from '../TekoPressable';
 import { accent, colors } from '../theme';
-import { checkAppUpdatePolicy, openUpdateStore } from '../appUpdateManager.mjs';
+import {
+  checkAppUpdatePolicy,
+  consumePrimedAppUpdatePolicy,
+  openUpdateStore,
+} from '../appUpdateManager.mjs';
 
 const ALLOWED_STATES = new Set(['disabled', 'current', 'recommended', 'required']);
 
@@ -22,23 +26,62 @@ function decisionKey(policy) {
   return `${policy?.platform || ''}:${policy?.currentVersion || ''}:${policy?.currentBuild || ''}`;
 }
 
+function getInitialGateState() {
+  if (Platform.OS !== 'android' && Platform.OS !== 'ios') {
+    return { primed: true, phase: 'ready', policy: null, recommendedVisible: false, storeError: '' };
+  }
+  const primed = consumePrimedAppUpdatePolicy();
+  if (!primed) {
+    return { primed: false, phase: 'checking', policy: null, recommendedVisible: false, storeError: '' };
+  }
+  if (primed.error) {
+    return {
+      primed: true,
+      phase: 'error',
+      policy: null,
+      recommendedVisible: false,
+      storeError: primed.error?.code === 'API_NOT_CONFIGURED'
+        ? 'Le service de mise à jour n’est pas configuré.'
+        : 'Vérifiez votre connexion internet puis réessayez.',
+    };
+  }
+  if (!ALLOWED_STATES.has(primed.policy?.status)) {
+    return {
+      primed: true,
+      phase: 'error',
+      policy: null,
+      recommendedVisible: false,
+      storeError: 'Vérifiez votre connexion internet puis réessayez.',
+    };
+  }
+  return {
+    primed: true,
+    phase: primed.policy.status === 'required' ? 'required' : 'ready',
+    policy: primed.policy,
+    recommendedVisible: primed.policy.status === 'recommended',
+    storeError: '',
+  };
+}
+
 export default function AppUpdateGate({ children }) {
   const insets = useSafeAreaInsets();
-  const [phase, setPhase] = useState('checking');
-  const [policy, setPolicy] = useState(null);
-  const [recommendedVisible, setRecommendedVisible] = useState(false);
-  const [storeError, setStoreError] = useState('');
+  const initial = useRef(null);
+  if (initial.current === null) initial.current = getInitialGateState();
+  const [phase, setPhase] = useState(initial.current.phase);
+  const [policy, setPolicy] = useState(initial.current.policy);
+  const [recommendedVisible, setRecommendedVisible] = useState(initial.current.recommendedVisible);
+  const [storeError, setStoreError] = useState(initial.current.storeError);
   const [retrying, setRetrying] = useState(false);
-  const currentPhase = useRef('checking');
+  const currentPhase = useRef(initial.current.phase);
   const dismissedRecommendation = useRef('');
   const mounted = useRef(true);
   const requestSequence = useRef(0);
 
-  const check = useCallback(async ({ showLoader = true } = {}) => {
+  const check = useCallback(async ({ showLoader = false } = {}) => {
     const requestId = requestSequence.current + 1;
     requestSequence.current = requestId;
-    if (showLoader || currentPhase.current === 'checking') {
-      setRetrying(true);
+    setRetrying(true);
+    if (showLoader && currentPhase.current === 'checking') {
       currentPhase.current = 'checking';
       setPhase('checking');
     }
@@ -58,6 +101,7 @@ export default function AppUpdateGate({ children }) {
       }
     } catch (error) {
       if (!mounted.current || requestId !== requestSequence.current) return;
+      if (!showLoader && currentPhase.current === 'ready') return;
       currentPhase.current = 'error';
       setPhase('error');
       setStoreError(error?.code === 'API_NOT_CONFIGURED'
@@ -70,7 +114,9 @@ export default function AppUpdateGate({ children }) {
 
   useEffect(() => {
     mounted.current = true;
-    void check();
+    if (!initial.current.primed) {
+      void check({ showLoader: true });
+    }
     return () => { mounted.current = false; };
   }, [check]);
 
@@ -78,7 +124,7 @@ export default function AppUpdateGate({ children }) {
     let previousState = AppState.currentState;
     const subscription = AppState.addEventListener('change', (nextState) => {
       if (previousState !== 'active' && nextState === 'active') {
-        void check({ showLoader: true });
+        void check({ showLoader: false });
       }
       previousState = nextState;
     });
@@ -132,16 +178,30 @@ export default function AppUpdateGate({ children }) {
     </>;
   }
 
+  if (phase === 'checking') {
+    return (
+      <View style={styles.splashScreen}>
+        <Image
+          source={require('../../assets/icon.png')}
+          style={styles.splashLogo}
+          resizeMode="contain"
+          accessibilityLabel="Logo de TEKO"
+        />
+        <View style={styles.splashLoading}>
+          <View style={styles.splashProgressTrack}>
+            <View style={styles.splashProgressFill} />
+          </View>
+        </View>
+      </View>
+    );
+  }
+
   return <View style={[styles.screen, { paddingTop: Math.max(insets.top, 24), paddingBottom: Math.max(insets.bottom, 24) }]}>
     <ScrollView contentContainerStyle={styles.content} bounces={false}>
       <View style={styles.brandMark}>
         <Image source={require('../../assets/icon.png')} style={styles.logo} resizeMode="contain" accessibilityLabel="TEKO" />
       </View>
-      {phase === 'checking' ? <>
-        <ActivityIndicator size="large" color={colors.black} />
-        <Text style={styles.title}>Vérification de TEKO</Text>
-        <Text style={styles.copy}>Nous vérifions les mises à jour disponibles pour TEKO.</Text>
-      </> : phase === 'required' ? <>
+      {phase === 'required' ? <>
         <View style={styles.requiredIcon}><Ionicons name="cloud-download-outline" size={28} color={colors.black} /></View>
         <Text style={styles.title}>Mise à jour nécessaire</Text>
         {policy?.bannerUrl ? <Image source={{ uri: policy.bannerUrl }} style={styles.banner} resizeMode="cover" /> : null}
@@ -157,7 +217,7 @@ export default function AppUpdateGate({ children }) {
         <View style={styles.requiredIcon}><Ionicons name="cloud-offline-outline" size={26} color={colors.black} /></View>
         <Text style={styles.title}>Vérification impossible</Text>
         <Text style={styles.copy}>{storeError || 'TEKO ne peut pas confirmer la règle de version pour le moment.'}</Text>
-        <Pressable style={styles.primaryButton} onPress={() => void check()} disabled={retrying} accessibilityRole="button" testID="button-update-retry">
+        <Pressable style={styles.primaryButton} onPress={() => void check({ showLoader: false })} disabled={retrying} accessibilityRole="button" testID="button-update-retry">
           {retrying ? <ActivityIndicator size="small" color={colors.white} /> : <Ionicons name="refresh-outline" size={17} color={colors.white} />}
           <Text style={styles.primaryButtonText}>{retrying ? 'Vérification…' : 'Réessayer'}</Text>
         </Pressable>
@@ -167,6 +227,11 @@ export default function AppUpdateGate({ children }) {
 }
 
 const styles = StyleSheet.create({
+  splashScreen: { flex: 1, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center' },
+  splashLogo: { width: 144, height: 144 },
+  splashLoading: { position: 'absolute', left: 28, right: 28, bottom: 48 },
+  splashProgressTrack: { height: 5, overflow: 'hidden', borderRadius: 3, backgroundColor: '#E7E9E7' },
+  splashProgressFill: { width: '92%', height: '100%', borderRadius: 3, backgroundColor: colors.green },
   screen: { flex: 1, backgroundColor: colors.canvas, justifyContent: 'center' },
   content: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 28, paddingVertical: 28 },
   brandMark: { width: 74, height: 74, borderRadius: 22, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center', marginBottom: 26, borderWidth: 1, borderColor: colors.line },

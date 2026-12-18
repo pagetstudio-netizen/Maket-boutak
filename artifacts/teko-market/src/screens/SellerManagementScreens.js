@@ -342,7 +342,7 @@ export function SellerShopDetailsScreen({ navigation }) {
               Ajoutez les lieux de vente de votre boutique pour qu’ils apparaissent ici.
             </SellerNotice>
           )}
-          <Pressable style={s.actionCard} onPress={() => navigation.navigate('SellerLocations')} accessibilityRole="button">
+          <Pressable style={s.actionCard} onPress={() => navigation.navigate('SellerShop', { initialStep: 4 })} accessibilityRole="button">
             <View style={s.actionIcon}><Ionicons name="location-outline" size={22} color={colors.forest} /></View>
             <View style={{ flex: 1, gap: 3 }}>
               <Text style={s.actionTitle}>Gérer les lieux de la boutique</Text>

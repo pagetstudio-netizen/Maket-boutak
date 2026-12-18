@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Animated,
   Image,
@@ -14,6 +14,7 @@ import {
 import * as ImagePicker from 'expo-image-picker';
 import * as FileSystem from 'expo-file-system/legacy';
 import { Pressable } from '../TekoPressable';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, accent } from '../theme';
 import { useCart } from '../cart';
@@ -51,6 +52,7 @@ const storeCategoryOptions = [
 
 export function SellerShop({ navigation, route }) {
   const { sv, saveShop, updateShop, deleteShop, user, hasVerifiedKyc, showActionModal } = useCart();
+  const insets = useSafeAreaInsets();
   const shop = route?.params?.createNew ? null : sv.shop;
   const shopIsPublished = shop?.status === 'published';
   const shopIsPublic = shopIsPublished && shop.visibility !== 'private';
@@ -83,7 +85,15 @@ export function SellerShop({ navigation, route }) {
   const [deleteConfirmationName, setDeleteConfirmationName] = useState('');
   const [settingsError, setSettingsError] = useState('');
   const [settingsBusy, setSettingsBusy] = useState(false);
-  const [stepIndex, setStepIndex] = useState(0);
+  const requestedInitialStep = Number.isInteger(route?.params?.initialStep)
+    ? Math.max(0, Math.min(6, route.params.initialStep))
+    : 0;
+  const [stepIndex, setStepIndex] = useState(requestedInitialStep);
+  useEffect(() => {
+    if (Number.isInteger(route?.params?.initialStep)) {
+      setStepIndex(Math.max(0, Math.min(6, route.params.initialStep)));
+    }
+  }, [route?.params?.initialStep]);
   const transition = useRef(new Animated.Value(1)).current;
   const [transitioning, setTransitioning] = useState(false);
   const saveInProgress = useRef(false);
@@ -613,24 +623,6 @@ export function SellerShop({ navigation, route }) {
       return (
         <View style={s.stepBody}>
           <Text style={s.sectionLead}>Vérifiez les informations de votre boutique avant de l’enregistrer.</Text>
-          <View style={[s.finalPreview, { borderColor: selectedTheme.accentColor }]}>
-            <ShopBanner
-              shop={{ name }}
-              bannerUri={bannerUri}
-              logoUri={logoUri}
-              logoIcon={icon}
-              logoColor={logoColor}
-              height={116}
-              logoSize={50}
-              style={s.finalBanner}
-            />
-            <View style={s.finalPreviewCopy}>
-              <Text style={s.finalPreviewEyebrow}>APERÇU DE LA BOUTIQUE</Text>
-              <Text style={s.finalPreviewName}>{name.trim() || 'Nom de la boutique'}</Text>
-              <Text style={s.finalPreviewCategories} numberOfLines={2}>{selectedCategories.join(' · ') || 'Catégories à choisir'}</Text>
-              <Text style={s.finalPreviewDescription} numberOfLines={3}>{description.trim() || 'Description à compléter après la création.'}</Text>
-            </View>
-          </View>
           <View style={s.reviewLine}>
             <Ionicons name="color-palette-outline" size={18} color={selectedTheme.primaryColor} />
             <Text style={s.reviewLineText}>Thème · {selectedTheme.name}</Text>
@@ -752,7 +744,12 @@ export function SellerShop({ navigation, route }) {
             accessibilityRole="button"
             accessibilityLabel="Fermer les paramètres de la boutique"
           />
-          <View style={s.settingsModal}>
+          <View
+            style={[
+              s.settingsModal,
+              { paddingBottom: Math.max(insets.bottom, Platform.OS === 'android' ? 48 : 20) + 18 },
+            ]}
+          >
             <View style={s.settingsHeader}>
               <Text style={s.settingsTitle}>
                 {settingsView === 'main' ? 'Paramètres de la boutique' : 'Confirmer la suppression'}
@@ -812,7 +809,8 @@ export function SellerShop({ navigation, route }) {
                   disabled={settingsBusy}
                   onPress={() => {
                     setSettingsOpen(false);
-                    navigation.navigate('SellerShopDetails');
+                    setSettingsView('main');
+                    setStepIndex(4);
                   }}
                 />
                 <View style={s.settingsDivider} />
@@ -894,7 +892,7 @@ const s = StyleSheet.create({
   settingsModal: { backgroundColor: colors.white, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 20, paddingTop: 20, paddingBottom: 28, gap: 16, maxHeight: '85%' },
   settingsHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   settingsTitle: { color: colors.forest, fontSize: 18, fontWeight: '900', flex: 1 },
-  settingsBody: { gap: 12 },
+  settingsBody: { gap: 12, paddingBottom: 12 },
   settingsScroll: { flexShrink: 1 },
   settingsShopName: { color: colors.forest, fontSize: 15, fontWeight: '800' },
   settingsDescription: { color: colors.muted, fontSize: 13, lineHeight: 19 },

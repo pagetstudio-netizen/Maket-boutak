@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Animated, Image, Linking, Modal, ScrollView, Text, TextInput, View, StyleSheet, useWindowDimensions } from 'react-native';
+import { Animated, Image, Linking, Modal, Platform, ScrollView, StatusBar, Text, TextInput, View, StyleSheet, useWindowDimensions } from 'react-native';
 import { Pressable } from '../TekoPressable';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -116,6 +116,10 @@ export function SellerPage({ children, navigation, active, user, shop, shops = [
       Linking.openURL('https://myteko.africa/tarifs.html');
       return;
     }
+    if (route === 'SellerLocations') {
+      navigation?.navigate('SellerShop', { initialStep: 4 });
+      return;
+    }
     if (route === 'Support') navigation?.navigate(route, { topic: 'Vendeurs' });
     else navigation?.navigate(route);
   };
@@ -226,6 +230,7 @@ export function SellerPage({ children, navigation, active, user, shop, shops = [
         <Modal
           visible={drawerOpen}
           transparent
+          statusBarTranslucent
           animationType="none"
           onRequestClose={closeDrawer}
           onShow={() => Animated.spring(drawerX, {
@@ -242,7 +247,17 @@ export function SellerPage({ children, navigation, active, user, shop, shops = [
               accessibilityRole="button"
               accessibilityLabel="Fermer le menu vendeur"
             />
-            <Animated.View style={[s.drawerPanel, { width: drawerWidth, transform: [{ translateX: drawerX }] }]}>
+            <Animated.View
+              style={[
+                s.drawerPanel,
+                {
+                  width: drawerWidth,
+                  paddingTop: Math.max(insets.top, Platform.OS === 'android' ? (StatusBar.currentHeight || 28) : 0) + 12,
+                  paddingBottom: Math.max(insets.bottom, 12),
+                  transform: [{ translateX: drawerX }],
+                },
+              ]}
+            >
               <View style={s.drawerBrandBar}>
                 <Image source={require('../../assets/teko-logo.png')} style={s.drawerLogo} resizeMode="contain" accessibilityLabel="TEKO MARKET" />
                 <Pressable style={s.drawerCloseButton} onPress={closeDrawer} accessibilityRole="button" accessibilityLabel="Fermer le menu">

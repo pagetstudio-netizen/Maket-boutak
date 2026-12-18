@@ -12,6 +12,7 @@ import { colors } from './src/theme';
 import { BackButton } from './src/components/BackButton';
 import NetworkBoundary from './src/components/NetworkBoundary';
 import AppUpdateGate from './src/components/AppUpdateGate';
+import { primeAppUpdatePolicy } from './src/appUpdateManager.mjs';
 import { getAuthStartRoute } from './src/authStartRoute.mjs';
 import { ClientTabScrollProvider } from './src/clientTabScroll';
 import ClientTabBar from './src/ClientTabBar';
@@ -38,7 +39,7 @@ import { SellerTools, SellerTransactions, SellerWallet } from './src/screens/Sel
 import SellerAnalyticsScreen from './src/screens/SellerAnalyticsScreen';
 import { SellerWithdrawalAccount } from './src/screens/SellerWithdrawalScreens';
 import { ClientTransactionsScreen } from './src/screens/ClientTransactionsScreen';
-import { SellerLocationsScreen, SellerPersonalInfoScreen, SellerShopDetailsScreen } from './src/screens/SellerManagementScreens';
+import { SellerPersonalInfoScreen, SellerShopDetailsScreen } from './src/screens/SellerManagementScreens';
 import SellerStorageScreen from './src/screens/SellerStorageScreen';
 import CheckoutScreen from './src/screens/CheckoutScreen';
 import { LoginScreen, RegisterScreen, ForgotScreen } from './src/screens/AuthScreens';
@@ -116,7 +117,7 @@ const linking = {
 
 const MIN_SPLASH_DURATION_MS = 1000;
 
-function Splash({ onDone }) {
+function Splash({ sessionChecked, onDone }) {
   const progress = useRef(new Animated.Value(0)).current;
   const [progressValue, setProgressValue] = useState(0);
   const [progressWidth, setProgressWidth] = useState(0);
@@ -124,26 +125,34 @@ function Splash({ onDone }) {
 
   useEffect(() => {
     const startedAt = Date.now();
+    const totalTasks = startupImageSources.length + 2;
     let completed = 0;
     let failed = 0;
     let cancelled = false;
     let completionTimer;
 
-    Promise.all(startupImageSources.map(async (source) => {
+    const advanceProgress = () => {
+      completed += 1;
+      if (!cancelled) setProgressValue(Math.min(0.95, completed / totalTasks));
+    };
+
+    const imageTasks = startupImageSources.map(async (source) => {
       try {
         await Asset.fromModule(source).downloadAsync();
       } catch (error) {
         failed += 1;
       } finally {
-        completed += 1;
-        if (!cancelled) setProgressValue(completed / startupImageSources.length);
+        advanceProgress();
       }
-    })).then(() => {
+    });
+
+    const updateTask = primeAppUpdatePolicy().finally(advanceProgress);
+
+    Promise.all([...imageTasks, updateTask]).then(() => {
       if (failed) console.warn(`TEKO n’a pas pu précharger ${failed} image(s).`);
       const remaining = Math.max(0, MIN_SPLASH_DURATION_MS - (Date.now() - startedAt));
       completionTimer = setTimeout(() => {
         if (!cancelled) {
-          setProgressValue(1);
           setAssetsLoaded(true);
         }
       }, remaining);
@@ -156,6 +165,12 @@ function Splash({ onDone }) {
   }, []);
 
   useEffect(() => {
+    if (assetsLoaded && sessionChecked) {
+      setProgressValue(1);
+    }
+  }, [assetsLoaded, sessionChecked]);
+
+  useEffect(() => {
     const animation = Animated.timing(progress, {
       toValue: progressValue,
       duration: 160,
@@ -166,10 +181,10 @@ function Splash({ onDone }) {
   }, [progress, progressValue]);
 
   useEffect(() => {
-    if (!assetsLoaded) return undefined;
+    if (!assetsLoaded || !sessionChecked) return undefined;
     const openingTimer = setTimeout(onDone, 220);
     return () => clearTimeout(openingTimer);
-  }, [assetsLoaded, onDone]);
+  }, [assetsLoaded, sessionChecked, onDone]);
 
   const fillWidth = progress.interpolate({
     inputRange: [0, 1],
@@ -306,7 +321,7 @@ function AppNavigation() {
           <Stack.Screen name="SellerKyc" component={SellerKyc} options={NH} />
           <Stack.Screen name="SellerShop" component={SellerShop} options={T('Ma boutique')} />
           <Stack.Screen name="SellerShopDetails" component={SellerShopDetailsScreen} options={T('Compléter ma boutique')} />
-          <Stack.Screen name="SellerLocations" component={SellerLocationsScreen} options={T('Localisations')} />
+          <Stack.Screen name="SellerLocations" component={SellerShop} initialParams={{ initialStep: 4 }} options={T('Ma boutique')} />
           <Stack.Screen name="SellerStorage" component={SellerStorageScreen} options={T('Stockage et médias')} />
           <Stack.Screen name="SellerPersonalInfo" component={SellerPersonalInfoScreen} options={T('Informations personnelles')} />
           <Stack.Screen name="SellerProducts" component={SellerProducts} options={T('Mes produits')} />
@@ -331,7 +346,6 @@ function AppNavigation() {
 }
 
 export default function App() {
-  const [ready, setReady] = useState(false);
   useEffect(() => {
     void syncAppVisualIdentity();
     const interval = setInterval(() => void syncAppVisualIdentity(), 30 * 60 * 1000);
@@ -343,14 +357,29 @@ export default function App() {
       subscription.remove();
     };
   }, []);
-  if (!ready) return <><StatusBar style="light" /><Splash onDone={() => setReady(true)} /></>;
   return (
     <SafeAreaProvider initialMetrics={initialWindowMetrics}>
       <CartProvider>
-        <AppUpdateGate>
-          <AppNavigation />
-        </AppUpdateGate>
+        <AppContent />
       </CartProvider>
     </SafeAreaProvider>
+  );
+}
+
+function AppContent() {
+  const { sessionChecked } = useCart();
+  const [ready, setReady] = useState(false);
+  if (!ready) {
+    return (
+      <>
+        <StatusBar style="light" />
+        <Splash sessionChecked={sessionChecked} onDone={() => setReady(true)} />
+      </>
+    );
+  }
+  return (
+    <AppUpdateGate>
+      <AppNavigation />
+    </AppUpdateGate>
   );
 }
