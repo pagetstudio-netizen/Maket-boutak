@@ -82,8 +82,7 @@
         }
       ],
       "./plugins/withTransparentNavigationBarDivider",
-      "./plugins/withTekoAlternateIcons",
-      "./plugins/withPatchedGradleWrapper"
+      "./plugins/withTekoAlternateIcons"
     ],
     "extra": {
       "eas": {
