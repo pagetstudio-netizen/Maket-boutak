@@ -739,7 +739,7 @@ ON CONFLICT (setting_key) DO NOTHING;
 INSERT INTO teko_runtime_settings (setting_key, setting_value)
 VALUES (
   'share_config',
-  '{"enabled":false,"shareDomain":"share.myteko.me","googlePlayUrl":"","appleAppStoreUrl":"","androidPackageName":"tg.teko.app","androidSha256CertFingerprint":"","iosTeamId":"","iosBundleId":"tg.teko.app","defaultDestination":""}'::jsonb
+  '{"enabled":false,"shareDomain":"share.myteko.africa","googlePlayUrl":"","appleAppStoreUrl":"","androidPackageName":"tg.teko.app","androidSha256CertFingerprint":"","iosTeamId":"","iosBundleId":"tg.teko.app","defaultDestination":""}'::jsonb
 )
 ON CONFLICT (setting_key) DO NOTHING;
 

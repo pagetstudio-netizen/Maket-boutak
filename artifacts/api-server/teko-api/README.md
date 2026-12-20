@@ -129,15 +129,15 @@ The latest additive migration is version 18. Version 8 added certification subsc
 
 ## Shop sharing and mobile deep links
 
-The existing Expo app uses the Android package and iOS bundle ID `tg.teko.app`. It is configured to open verified HTTPS links on `share.myteko.me/boutique/<shop-id>` directly on the public shop screen. The same Node API serves the lightweight public page, `/.well-known/assetlinks.json`, and `/.well-known/apple-app-site-association`; it returns only shops with `status = 'published'` and `visibility = 'public'`.
+The existing Expo app uses the Android package and iOS bundle ID `tg.teko.app`. It is configured to open verified HTTPS links on `share.myteko.africa/boutique/<shop-id>` directly on the public shop screen. The same Node API serves the lightweight public page, `/.well-known/assetlinks.json`, and `/.well-known/apple-app-site-association`; it returns only shops with `status = 'published'` and `visibility = 'public'`.
 
 Before enabling sharing:
 
-1. Point the `share` subdomain to the existing Plesk Node.js API application and configure a valid HTTPS certificate for `share.myteko.me`. Route requests for that hostname to the same application root and startup file. DNS and the Plesk host mapping are external hosting settings; the API cannot create them.
+1. Point the `share` subdomain to the existing Plesk Node.js API application and configure a valid HTTPS certificate for `share.myteko.africa`. Route requests for that hostname to the same application root and startup file. DNS and the Plesk host mapping are external hosting settings; the API cannot create them.
 2. Deploy the API code and run `npm run migrate` from `artifacts/api-server/teko-api` on Plesk to apply the latest migration (currently version 17).
 3. In the administrator console, open **Partage et liens** and enter the actual Google Play and Apple App Store URLs, the Android app-signing SHA-256 fingerprint, and the Apple Developer Team ID. Use the Play App Signing certificate fingerprint, not an upload certificate. The existing package/bundle IDs should remain `tg.teko.app`.
 4. Save the settings and enable sharing after the readiness checks pass. The Android and iOS association documents are generated from these saved values. Store URLs are not compiled into the mobile app. The optional default destination remains empty until the public TEKO website URL is known.
-5. Build and publish the updated Android and iOS application. Associated-domain declarations are native build settings, so changing the share subdomain or app identifiers later requires a corresponding new mobile build. The current build is set to `share.myteko.me`.
+5. Build and publish the updated Android and iOS application. Associated-domain declarations are native build settings, so changing the share subdomain or app identifiers later requires a corresponding new mobile build. The current build is set to `share.myteko.africa`.
 
 Generated share links use the shared HTTPS URL for both sellers and customers. If the app is not installed, the page offers the correct configured store. TEKO does not use an external deferred-link provider: after a manual installation, the person returns to and opens the original share link again. Share statistics are stored as daily aggregate counts per shop; raw visitor IP addresses are not stored for these counts.
 

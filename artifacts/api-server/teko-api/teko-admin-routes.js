@@ -49,7 +49,7 @@ const {
 const { getDefaultSellerAdsConfig, normalizeSellerAdsConfig, readSellerAdsConfig } = require('./teko-seller-ads');
 const { sendPushBroadcast } = require('./teko-api-push');
 
-const NATIVE_SHARE_DOMAIN = 'share.myteko.me';
+const NATIVE_SHARE_DOMAIN = 'share.myteko.africa';
 
 function createAdminRouteHandler({
   pool,

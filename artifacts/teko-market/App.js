@@ -107,7 +107,7 @@ function ClientTabs() {
 const T = (title) => ({ title });
 const NH = { headerShown: false };
 const linking = {
-  prefixes: ['teko://', 'https://share.myteko.me'],
+  prefixes: ['teko://', 'https://share.myteko.africa'],
   config: {
     screens: {
       SellerProfile: 'boutique/:id',

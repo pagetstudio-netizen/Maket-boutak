@@ -15,7 +15,7 @@
     "ios": {
       "bundleIdentifier": "tg.teko.app",
       "associatedDomains": [
-        "applinks:share.myteko.me"
+        "applinks:share.myteko.africa"
       ]
     },
     "android": {
@@ -28,7 +28,7 @@
           "data": [
             {
               "scheme": "https",
-              "host": "share.myteko.me",
+              "host": "share.myteko.africa",
               "pathPrefix": "/boutique"
             }
           ],

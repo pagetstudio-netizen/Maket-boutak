@@ -21,7 +21,7 @@ test('share configuration accepts store links and normalizes Android fingerprint
     iosTeamId: 'ABCDEFGHIJ',
   });
   assert.equal(config.androidSha256CertFingerprint, 'AB:'.repeat(31) + 'AB');
-  assert.equal(config.shareDomain, 'share.myteko.me');
+  assert.equal(config.shareDomain, 'share.myteko.africa');
 });
 
 test('share configuration rejects non-store links and incomplete enabled setup', () => {
@@ -137,8 +137,8 @@ test('share hostname serves only published public shops and increments landing c
     pool,
     { method: 'GET', headers: { 'user-agent': 'TEKO Mobile' } },
     response,
-    new URL('https://share.myteko.me/boutique/shop-123?source=share'),
-    'share.myteko.me',
+    new URL('https://share.myteko.africa/boutique/shop-123?source=share'),
+    'share.myteko.africa',
   );
   assert.equal(handled, true);
   assert.equal(response.statusCode, 200);
@@ -174,8 +174,8 @@ test('share hostname does not serve a shop that is not public', async () => {
     pool,
     { method: 'GET', headers: { 'user-agent': 'TEKO Mobile' } },
     response,
-    new URL('https://share.myteko.me/boutique/private-shop'),
-    'share.myteko.me',
+    new URL('https://share.myteko.africa/boutique/private-shop'),
+    'share.myteko.africa',
   );
   assert.equal(response.statusCode, 404);
   assert.equal(response.body.includes('private-shop'), false);

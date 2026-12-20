@@ -555,7 +555,7 @@ function NavLink({ item, current, onClick }: { item: NavItem; current: string; o
 
 const emptyShareConfig: AdminShareConfig = {
   enabled: false,
-  shareDomain: 'share.myteko.me',
+  shareDomain: 'share.myteko.africa',
   googlePlayUrl: '',
   appleAppStoreUrl: '',
   androidPackageName: 'tg.teko.app',

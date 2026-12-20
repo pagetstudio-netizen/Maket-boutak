@@ -2,7 +2,7 @@
 
 const DEFAULT_SHARE_CONFIG = Object.freeze({
   enabled: false,
-  shareDomain: 'share.myteko.me',
+  shareDomain: 'share.myteko.africa',
   googlePlayUrl: '',
   appleAppStoreUrl: '',
   androidPackageName: 'tg.teko.app',
@@ -122,7 +122,7 @@ function validateShareConfig(input = {}) {
     );
   }
   if (enabled && (
-    config.shareDomain !== 'share.myteko.me'
+    config.shareDomain !== 'share.myteko.africa'
     || config.androidPackageName !== 'tg.teko.app'
     || config.iosBundleId !== 'tg.teko.app'
   )) {

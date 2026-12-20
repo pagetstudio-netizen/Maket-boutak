@@ -225,7 +225,7 @@ test('shop profiles support certification details, following, sharing and catalo
   assert.match(shopProfileSource, /Rechercher un produit/);
   assert.match(shopProfileSource, /getShopShareUrl\(x\.id\)/);
   assert.match(shopProfileSource, /recordShopShareEvent\(x\.id, 'link_generated'/);
-  assert.match(appSource, /https:\/\/share\.myteko\.me/);
+  assert.match(appSource, /https:\/\/share\.myteko\.africa/);
   assert.match(cartSource, /followedShops/);
   assert.match(homeSource, /Produits de vos boutiques suivies/);
 });

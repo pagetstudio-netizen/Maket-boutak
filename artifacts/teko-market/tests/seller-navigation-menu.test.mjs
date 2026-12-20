@@ -29,7 +29,7 @@ test('seller menu preserves every navigation button and destination in the same 
     .map((match) => [match[1], match[2], match[3]]);
   assert.deepEqual(links, expectedLinks);
   assert.match(source, /'Localisations', 'SellerLocations'/);
-  assert.match(source, /if \(route === 'Tarifs'\) \{\s*Linking\.openURL\('https:\/\/myteko\.me\/tarifs\.html'\)/);
+  assert.match(source, /if \(route === 'Tarifs'\) \{\s*Linking\.openURL\('https:\/\/myteko\.africa\/tarifs\.html'\)/);
   assert.match(source, /if \(route === 'Support'\) navigation\?\.navigate\(route, \{ topic: 'Vendeurs' \}\)/);
   assert.match(source, /else navigation\?\.navigate\(route\)/);
 });

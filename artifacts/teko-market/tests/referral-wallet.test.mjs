@@ -101,7 +101,7 @@ test('invite shortcuts open the wallet directly without an intermediate invite p
   assert.match(sellerToolsSource, /\['Inviter des amis', 'person-add-outline', 'ReferralWallet'\]/);
   assert.match(profileSource, /navigation\.navigate\('ReferralWallet'\).*?settingsInvite/);
   assert.match(profileSource, /t="Inviter des amis" onPress=\{go\('ReferralWallet'\)\}/);
-  assert.equal(APP_DOWNLOAD_LINK, 'https://myteko.me/app/teko.html');
+  assert.equal(APP_DOWNLOAD_LINK, 'https://myteko.africa/app/teko.html');
   assert.doesNotMatch(homeSource, /goRoot\('Invite'\)/);
   assert.doesNotMatch(sellerMenuSource, /navigate\('Invite'\)/);
   assert.match(walletSource, /Partager mon code de parrainage/);
@@ -120,7 +120,7 @@ test('invite shortcuts open the wallet directly without an intermediate invite p
 test('the wallet share message includes the referral code and download link without the old reward sentence', () => {
   const message = buildReferralShareMessage('TEKO2026');
   assert.match(message, /TEKO2026/);
-  assert.match(message, /https:\/\/myteko\.me\/app\/teko\.html/);
+  assert.match(message, /https:\/\/myteko\.africa\/app\/teko\.html/);
   assert.doesNotMatch(message, /Après ton premier achat payé et la confirmation de réception/);
   assert.doesNotMatch(message, /75 Teko coins/);
 });
