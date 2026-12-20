@@ -1,0 +1,30 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "hGlBNuTqcPK8pGdz-yEHZ"
+uri = "file://attached_assets/generated_images/teko-fidelite-roue-mockup.png"
+type = "image"
+title = "Maquette — Page Fidélité et Roue Teko coins"
+description = "Aperçu visuel de l’écran client Fidélité TEKO avec solde Teko coins, roue de récompenses après achat confirmé, conversion en F CFA et historique."
+logical_id = "3f8c0b9d-8730-46d1-ba77-36f8d6faa368"
+content_hash = "sha256:f24e25c35aaa6fb14389878d002b9c7f678b15b93ea6eb4b6a55cbec983be6c0"
+size = 4313304
+mtime_ms = 1797808842513
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:8edd7473-4578-48e7-8bd6-2f26d2a6bffd/3f8c0b9d-8730-46d1-ba77-36f8d6faa368/e5e5339f-910e-40d4-ad77-fbae8437057c"
+storage_version_token = "1797808843022364"
+content_type = "image/png"
+
+[[outputs]]
+id = "TvabrOZZVoVekf9B2T8MJ"
+uri = "file://attached_assets/generated_images/teko-negociation-chat-mockup.png"
+type = "image"
+title = "Maquette — Discussion et Négociation de prix"
+description = "Aperçu visuel du fil de discussion client-vendeur avec produit épinglé, proposition de prix, contre-offre et bouton d’achat au prix validé."
+logical_id = "472c44c7-bd39-488a-ad88-99d4f0760f37"
+content_hash = "sha256:eb7f61c3aedb5f4a3e896d8bcacda24043520aef6c387398ab8aaa91f085b3a3"
+size = 4157186
+mtime_ms = 1797808838125
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:8edd7473-4578-48e7-8bd6-2f26d2a6bffd/472c44c7-bd39-488a-ad88-99d4f0760f37/8296da53-bf5f-49ae-80e8-553b6d825864"
+storage_version_token = "1797808843580123"
+content_type = "image/png"
