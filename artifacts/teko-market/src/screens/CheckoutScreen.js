@@ -64,9 +64,29 @@ export default function CheckoutScreen({ navigation, route }) {
     return sum + (item.p.productType !== 'digital' && item.p.deliveryFee != null && Number.isFinite(unitFee) && unitFee >= 0 ? unitFee * item.q : 0);
   }, 0);
   const [code, setCode] = useState(null); const [inp, setInp] = useState(route?.params?.promoCode || ''); const [show, setShow] = useState(false); const [cerr, setCerr] = useState('');
+  const negotiationOffer = route?.params?.negotiationOffer || null;
+  const negotiationSavings = useMemo(() => {
+    if (!negotiationOffer?.id || !negotiationOffer?.productId) return 0;
+    const matched = items.find((item) => String(item.p.id) === String(negotiationOffer.productId));
+    if (!matched) return 0;
+    const originalUnit = Number(matched.p.price) || 0;
+    const negotiatedUnit = Number(negotiationOffer.proposedPrice) || 0;
+    if (negotiatedUnit <= 0 || negotiatedUnit >= originalUnit) return 0;
+    return (originalUnit - negotiatedUnit) * matched.q;
+  }, [items, negotiationOffer]);
+  const effectiveItems = useMemo(() => {
+    if (!negotiationOffer?.id || !negotiationOffer?.productId || negotiationSavings <= 0) return items;
+    const negotiatedUnit = Number(negotiationOffer.proposedPrice) || 0;
+    return items.map((item) => (
+      String(item.p.id) === String(negotiationOffer.productId)
+        ? { ...item, p: { ...item.p, price: negotiatedUnit } }
+        : item
+    ));
+  }, [items, negotiationOffer, negotiationSavings]);
+  const effectiveSubtotal = Math.max(0, total - negotiationSavings);
   const appliedCode = availableCodes.find((item) => item.code === code?.code) || null;
-  const discount = discountForCoupon(appliedCode, items);
-  const amountBeforeProtection = Math.max(0, total - discount + deliveryFee);
+  const discount = discountForCoupon(appliedCode, effectiveItems);
+  const amountBeforeProtection = Math.max(0, effectiveSubtotal - discount + deliveryFee);
   const protectionFee = pay === 'cash' ? 0 : calculatePaymentProtectionFee(
     amountBeforeProtection,
     paymentConfig?.protectionFeePercent ?? 0,
@@ -120,7 +140,7 @@ export default function CheckoutScreen({ navigation, route }) {
       showActionFeedback('Code invalide', 'Vérifiez le code de réduction et réessayez.', 'alert-circle-outline', 'error');
       return;
     }
-    if (!discountForCoupon(c, items)) {
+    if (!discountForCoupon(c, effectiveItems)) {
       setCerr("Ce code ne s'applique pas à votre panier.");
       showActionFeedback('Code non applicable', 'Ce code ne concerne aucun article de votre panier.', 'pricetag-outline', 'warning');
       return;
@@ -331,6 +351,7 @@ export default function CheckoutScreen({ navigation, route }) {
         INSUFFICIENT_STOCK: 'La quantité demandée n’est plus disponible.',
         PROMO_CODE_INVALID: 'Le code de réduction n’est plus valide.',
         PROMO_CODE_NOT_APPLICABLE: 'Le code ne s’applique pas aux articles du panier.',
+        NEGOTIATION_OFFER_UNAVAILABLE: 'Cette offre négociée a expiré ou a déjà été utilisée.',
         AUTH_REQUIRED: 'Reconnectez-vous pour enregistrer la commande.',
       };
       if (error.code === 'PAYMENT_AMOUNT_BELOW_MINIMUM' || error.code === 'PAYMENT_AMOUNT_ABOVE_MAXIMUM') {
@@ -495,6 +516,7 @@ export default function CheckoutScreen({ navigation, route }) {
       {pay && pay !== 'cash' && <View style={s.f}><Ionicons name="call-outline" size={20} color={colors.muted} /><TextInput style={{ flex: 1 }} placeholder={`Numéro ${paymentOptions.find((option) => option.key === pay)?.name || 'Mobile Money'}`} keyboardType="phone-pad" value={num} onChangeText={setNum} /></View>}
       <View style={s.sum}>
         <View style={s.r}><Text>Articles</Text><Text>{fcfa(total)}</Text></View>
+        {negotiationSavings > 0 && <View style={s.r}><Text style={{ color: '#16844A', fontWeight: '700' }}>Prix négocié appliqué</Text><Text style={{ color: '#16844A', fontWeight: '700' }}>-{fcfa(negotiationSavings)}</Text></View>}
         {deliveryFee > 0 && <View style={s.r}><Text>Frais indiqués par la boutique</Text><Text>{fcfa(deliveryFee)}</Text></View>}
         {discount > 0 && <View style={s.r}><Text style={{ color: '#0BBE55', fontWeight: '700' }}>Réduction {appliedCode.code}</Text><Text style={{ color: '#0BBE55', fontWeight: '700' }}>-{fcfa(discount)}</Text></View>}
         {protectionFee > 0 && <View style={s.r}><Text>Frais de protection ({paymentConfig?.protectionFeePercent ?? 0} %)</Text><Text>{fcfa(protectionFee)}</Text></View>}

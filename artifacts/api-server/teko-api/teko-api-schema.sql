@@ -1217,7 +1217,11 @@ ALTER TABLE teko_negotiation_messages ENABLE ROW LEVEL SECURITY;
 
 CREATE TABLE IF NOT EXISTS teko_conversation_reports (
   id text PRIMARY KEY,
-  conversation_id text NOT NULL REFERENCES teko_negotiation_conversations(id) ON DELETE CASCADE,
+  conversation_id text REFERENCES teko_negotiation_conversations(id) ON DELETE SET NULL,
+  product_id text,
+  product_name text NOT NULL DEFAULT '',
+  shop_id text,
+  shop_name text NOT NULL DEFAULT '',
   reporter_id text NOT NULL REFERENCES teko_users(id) ON DELETE CASCADE,
   reported_user_id text NOT NULL REFERENCES teko_users(id) ON DELETE CASCADE,
   reason text NOT NULL,
@@ -1231,7 +1235,11 @@ ALTER TABLE teko_conversation_reports ENABLE ROW LEVEL SECURITY;
 
 CREATE TABLE IF NOT EXISTS teko_negotiation_moderation_logs (
   id text PRIMARY KEY,
-  conversation_id text NOT NULL REFERENCES teko_negotiation_conversations(id) ON DELETE CASCADE,
+  conversation_id text REFERENCES teko_negotiation_conversations(id) ON DELETE SET NULL,
+  product_id text,
+  product_name text NOT NULL DEFAULT '',
+  shop_id text,
+  shop_name text NOT NULL DEFAULT '',
   sender_id text NOT NULL REFERENCES teko_users(id) ON DELETE CASCADE,
   sender_role text NOT NULL CHECK (sender_role IN ('buyer', 'seller')),
   detected_types text[] NOT NULL DEFAULT '{}',
@@ -1245,3 +1253,29 @@ CREATE INDEX IF NOT EXISTS teko_neg_mod_logs_created_idx
 CREATE INDEX IF NOT EXISTS teko_neg_mod_logs_sender_idx
   ON teko_negotiation_moderation_logs (sender_id, created_at DESC);
 ALTER TABLE teko_negotiation_moderation_logs ENABLE ROW LEVEL SECURITY;
+
+ALTER TABLE teko_conversation_reports
+  ADD COLUMN IF NOT EXISTS product_id text,
+  ADD COLUMN IF NOT EXISTS product_name text NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS shop_id text,
+  ADD COLUMN IF NOT EXISTS shop_name text NOT NULL DEFAULT '';
+ALTER TABLE teko_conversation_reports
+  ALTER COLUMN conversation_id DROP NOT NULL;
+ALTER TABLE teko_conversation_reports
+  DROP CONSTRAINT IF EXISTS teko_conversation_reports_conversation_id_fkey;
+ALTER TABLE teko_conversation_reports
+  ADD CONSTRAINT teko_conversation_reports_conversation_id_fkey
+  FOREIGN KEY (conversation_id) REFERENCES teko_negotiation_conversations(id) ON DELETE SET NULL;
+
+ALTER TABLE teko_negotiation_moderation_logs
+  ADD COLUMN IF NOT EXISTS product_id text,
+  ADD COLUMN IF NOT EXISTS product_name text NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS shop_id text,
+  ADD COLUMN IF NOT EXISTS shop_name text NOT NULL DEFAULT '';
+ALTER TABLE teko_negotiation_moderation_logs
+  ALTER COLUMN conversation_id DROP NOT NULL;
+ALTER TABLE teko_negotiation_moderation_logs
+  DROP CONSTRAINT IF EXISTS teko_negotiation_moderation_logs_conversation_id_fkey;
+ALTER TABLE teko_negotiation_moderation_logs
+  ADD CONSTRAINT teko_negotiation_moderation_logs_conversation_id_fkey
+  FOREIGN KEY (conversation_id) REFERENCES teko_negotiation_conversations(id) ON DELETE SET NULL;

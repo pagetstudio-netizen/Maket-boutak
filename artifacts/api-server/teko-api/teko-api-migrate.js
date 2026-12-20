@@ -2,7 +2,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { createDatabasePool } = require('./teko-api-db');
 
-const MIGRATION_VERSION = 21;
+const MIGRATION_VERSION = 22;
 
 async function migrate() {
   const pool = createDatabasePool();

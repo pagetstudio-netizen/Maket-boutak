@@ -4,7 +4,6 @@ import {
   FlatList,
   Image,
   KeyboardAvoidingView,
-  Linking,
   Modal,
   Platform,
   StyleSheet,
@@ -168,15 +167,6 @@ export default function NegotiationChatScreen({ navigation, route }) {
     setMenuVisible(false);
     if (!conversation?.productId) return;
     navigation.navigate('Product', { id: conversation.productId });
-  };
-
-  const callSeller = () => {
-    const phone = conversation?.shop?.phone;
-    if (phone) {
-      void Linking.openURL(`tel:${String(phone).replace(/\s+/g, '')}`);
-      return;
-    }
-    openSellerProfile();
   };
 
   const sendMessage = async () => {
@@ -421,11 +411,6 @@ export default function NegotiationChatScreen({ navigation, route }) {
             </View>
           </View>
         </Pressable>
-        {isBuyer && (
-          <Pressable onPress={callSeller} style={s.iconBtn} accessibilityRole="button" accessibilityLabel="Contacter le vendeur">
-            <Ionicons name="call-outline" size={21} color={colors.black} />
-          </Pressable>
-        )}
         <Pressable onPress={() => setMenuVisible(true)} style={s.iconBtn} accessibilityRole="button" accessibilityLabel="Options de la discussion">
           <Ionicons name="ellipsis-horizontal" size={22} color={colors.black} />
         </Pressable>

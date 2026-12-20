@@ -336,26 +336,27 @@ function createAdminRouteHandler({
         `SELECT l.id, l.conversation_id, l.sender_id, l.sender_role, l.detected_types,
                 l.warning_level, l.attempt_number, l.blocked_content, l.created_at,
                 u.full_name AS sender_name, u.email AS sender_email,
-                p.name AS product_name, s.name AS shop_name,
+                COALESCE(p.name, l.product_name, '') AS product_name,
+                COALESCE(s.name, l.shop_name, '') AS shop_name,
                 (SELECT COUNT(*)::int FROM teko_negotiation_moderation_logs x WHERE x.sender_id = l.sender_id) AS total_user_attempts
            FROM teko_negotiation_moderation_logs l
            JOIN teko_users u ON u.id = l.sender_id
-           JOIN teko_negotiation_conversations c ON c.id = l.conversation_id
-           JOIN teko_products p ON p.id = c.product_id
-           JOIN teko_shops s ON s.id = c.shop_id
+           LEFT JOIN teko_negotiation_conversations c ON c.id = l.conversation_id
+           LEFT JOIN teko_products p ON p.id = COALESCE(l.product_id, c.product_id)
+           LEFT JOIN teko_shops s ON s.id = COALESCE(l.shop_id, c.shop_id)
           ORDER BY l.created_at DESC
           LIMIT 100`,
       );
       return sendJson(res, 200, {
         items: result.rows.map((row) => ({
           id: row.id,
-          conversationId: row.conversation_id,
+          conversationId: row.conversation_id || '',
           senderId: row.sender_id,
           senderName: row.sender_name,
           senderEmail: row.sender_email || '',
           senderRole: row.sender_role,
-          productName: row.product_name,
-          shopName: row.shop_name,
+          productName: row.product_name || 'Produit supprimé',
+          shopName: row.shop_name || 'Boutique',
           detectedTypes: Array.isArray(row.detected_types) ? row.detected_types : [],
           warningLevel: row.warning_level,
           attemptNumber: Number(row.attempt_number) || 1,

@@ -5437,7 +5437,6 @@ async function handleRequest(req, res) {
           id: conv.shop_id,
           name: conv.shop_name,
           logo: conv.shop_data?.logo || null,
-          phone: conv.shop_data?.phone || null,
           verified: Boolean(conv.shop_data?.verified || conv.shop_data?.certified),
         },
       },
@@ -5461,9 +5460,11 @@ async function handleRequest(req, res) {
     const body = await readJson(req);
     const text = validateMessageBody(body.body || body.text);
     const convResult = await pool.query(
-      `SELECT c.id, c.buyer_id, c.seller_id, c.product_id, p.name AS product_name
+      `SELECT c.id, c.buyer_id, c.seller_id, c.product_id, c.shop_id,
+              p.name AS product_name, s.name AS shop_name
          FROM teko_negotiation_conversations c
          JOIN teko_products p ON p.id = c.product_id
+         JOIN teko_shops s ON s.id = c.shop_id
         WHERE c.id = $1`,
       [conversationId],
     );
@@ -5482,11 +5483,15 @@ async function handleRequest(req, res) {
       const warningLevel = computeWarningLevel(attemptNumber);
       await pool.query(
         `INSERT INTO teko_negotiation_moderation_logs
-           (id, conversation_id, sender_id, sender_role, detected_types, warning_level, attempt_number, blocked_content)
-         VALUES ($1, $2, $3, $4, $5::text[], $6, $7, $8)`,
+           (id, conversation_id, product_id, product_name, shop_id, shop_name, sender_id, sender_role, detected_types, warning_level, attempt_number, blocked_content)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::text[], $10, $11, $12)`,
         [
           `neg-mod-${randomUUID()}`,
           conversationId,
+          conv.product_id,
+          conv.product_name || '',
+          conv.shop_id,
+          conv.shop_name || '',
           user.id,
           senderRole,
           moderation.detectedTypes,
@@ -5548,9 +5553,11 @@ async function handleRequest(req, res) {
     try {
       await client.query('BEGIN');
       const convResult = await client.query(
-        `SELECT c.id, c.product_id, c.buyer_id, c.seller_id, p.name AS product_name, p.price AS product_price
+        `SELECT c.id, c.product_id, c.shop_id, c.buyer_id, c.seller_id,
+                p.name AS product_name, p.price AS product_price, s.name AS shop_name
            FROM teko_negotiation_conversations c
            JOIN teko_products p ON p.id = c.product_id
+           JOIN teko_shops s ON s.id = c.shop_id
           WHERE c.id = $1
           FOR UPDATE OF c`,
         [conversationId],
@@ -5573,11 +5580,15 @@ async function handleRequest(req, res) {
           const warningLevel = computeWarningLevel(attemptNumber);
           await client.query(
             `INSERT INTO teko_negotiation_moderation_logs
-               (id, conversation_id, sender_id, sender_role, detected_types, warning_level, attempt_number, blocked_content)
-             VALUES ($1, $2, $3, $4, $5::text[], $6, $7, $8)`,
+               (id, conversation_id, product_id, product_name, shop_id, shop_name, sender_id, sender_role, detected_types, warning_level, attempt_number, blocked_content)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::text[], $10, $11, $12)`,
             [
               `neg-mod-${randomUUID()}`,
               conversationId,
+              conv.product_id,
+              conv.product_name || '',
+              conv.shop_id,
+              conv.shop_name || '',
               user.id,
               proposerRole,
               noteModeration.detectedTypes,
@@ -5805,7 +5816,12 @@ async function handleRequest(req, res) {
     const body = await readJson(req);
     const { reason, details } = validateReportPayload(body);
     const convResult = await pool.query(
-      `SELECT id, buyer_id, seller_id FROM teko_negotiation_conversations WHERE id = $1`,
+      `SELECT c.id, c.buyer_id, c.seller_id, c.product_id, c.shop_id,
+              p.name AS product_name, s.name AS shop_name
+         FROM teko_negotiation_conversations c
+         JOIN teko_products p ON p.id = c.product_id
+         JOIN teko_shops s ON s.id = c.shop_id
+        WHERE c.id = $1`,
       [conversationId],
     );
     const conv = convResult.rows[0];
@@ -5815,9 +5831,21 @@ async function handleRequest(req, res) {
     const reportedUserId = conv.buyer_id === user.id ? conv.seller_id : conv.buyer_id;
     const reportId = `conv-report-${randomUUID()}`;
     await pool.query(
-      `INSERT INTO teko_conversation_reports (id, conversation_id, reporter_id, reported_user_id, reason, details)
-       VALUES ($1, $2, $3, $4, $5, $6)`,
-      [reportId, conversationId, user.id, reportedUserId, reason, details],
+      `INSERT INTO teko_conversation_reports
+         (id, conversation_id, product_id, product_name, shop_id, shop_name, reporter_id, reported_user_id, reason, details)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+      [
+        reportId,
+        conversationId,
+        conv.product_id,
+        conv.product_name || '',
+        conv.shop_id,
+        conv.shop_name || '',
+        user.id,
+        reportedUserId,
+        reason,
+        details,
+      ],
     );
     return sendJson(res, 201, { ok: true, id: reportId });
   }
