@@ -21,6 +21,7 @@ import {
   normalizeReferralCode,
   DEFAULT_REFERRAL_PROGRAM_CONFIG,
 } from './referrals.mjs';
+import { DEFAULT_LOYALTY_WHEEL_STATE } from './loyaltyWheel.mjs';
 import { clearApiSessionToken, setApiSessionToken, tekoApi, tekoApiUpload } from './tekoApi';
 import { getDeviceRegistrationPayload } from './deviceSecurity.mjs';
 import { getLoginErrorMessage } from './authErrorMessages.mjs';
@@ -74,6 +75,7 @@ export function CartProvider({ children }) {
   const [orders, setOrders] = useState([]);
   const [productReviews, setProductReviews] = useState([]);
   const [referralTransactions, setReferralTransactions] = useState([]);
+  const [loyaltyWheel, setLoyaltyWheel] = useState(DEFAULT_LOYALTY_WHEEL_STATE);
   const [orderReports, setOrderReports] = useState([]);
   const [user, setUser] = useState(null);
   const [sessionChecked, setSessionChecked] = useState(false);
@@ -721,6 +723,74 @@ export function CartProvider({ children }) {
       referralActionLock.current = false;
     }
   };
+  const refreshLoyaltyWheel = useCallback(async () => {
+    try {
+      const response = await tekoApi('/v1/loyalty/wheel');
+      const next = {
+        config: response?.config || DEFAULT_LOYALTY_WHEEL_STATE.config,
+        availableSpinsCount: Number(response?.availableSpinsCount) || 0,
+        availableSpins: Array.isArray(response?.availableSpins) ? response.availableSpins : [],
+        history: Array.isArray(response?.history) ? response.history : [],
+        totalCoinsWon: Number(response?.totalCoinsWon) || 0,
+      };
+      setLoyaltyWheel(next);
+      return next;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  const spinLoyaltyWheel = async () => {
+    if (!user) return { ok: false, error: 'Connectez-vous pour tourner la roue de fidélité.' };
+    if (referralActionLock.current) return { ok: false, error: 'Une opération est déjà en cours. Réessayez.' };
+    referralActionLock.current = true;
+    try {
+      const response = await tekoApi('/v1/loyalty/wheel/spin', { method: 'POST', body: {} });
+      if (response?.transaction) {
+        const transaction = {
+          ...response.transaction,
+          userId: user.id,
+          xofDelta: response.transaction.xofDelta ?? 0,
+          createdAt: response.transaction.createdAt || new Date().toISOString(),
+        };
+        setReferralTransactions((list) => [transaction, ...list]);
+      }
+      setLoyaltyWheel((current) => {
+        const nextSpin = response?.spin;
+        const nextHistory = nextSpin ? [nextSpin, ...(current.history || [])] : (current.history || []);
+        const remainingSpins = nextSpin
+          ? (current.availableSpins || []).filter((item) => item.id !== nextSpin.id)
+          : (current.availableSpins || []);
+        return {
+          ...current,
+          availableSpinsCount: Number(response?.availableSpinsCount ?? remainingSpins.length),
+          availableSpins: remainingSpins,
+          history: nextHistory,
+          totalCoinsWon: (Number(current.totalCoinsWon) || 0) + (Number(response?.coinsWon) || 0),
+        };
+      });
+      return {
+        ok: true,
+        spin: response?.spin,
+        segment: response?.segment,
+        segmentIndex: Number(response?.segmentIndex) || 0,
+        coinsWon: Number(response?.coinsWon) || 0,
+        availableSpinsCount: Number(response?.availableSpinsCount) || 0,
+      };
+    } catch (error) {
+      return {
+        ok: false,
+        error: error.code === 'NO_LOYALTY_SPIN_AVAILABLE'
+          ? 'Confirmez la réception d’une commande payée pour débloquer un tour de roue.'
+          : error.code === 'LOYALTY_WHEEL_DISABLED'
+            ? 'La roue de fidélité est temporairement désactivée.'
+            : (error.message || 'Le tirage n’a pas pu être effectué.'),
+      };
+    } finally {
+      referralActionLock.current = false;
+    }
+  };
+
   const requestReferralWithdrawal = async ({ amount, phone } = {}) => {
     if (!user) return { ok: false, error: 'Connectez-vous pour retirer une commission.' };
     if (referralActionLock.current) return { ok: false, error: 'Une opération est déjà en cours. Réessayez.' };
@@ -1663,14 +1733,21 @@ export function CartProvider({ children }) {
       return false;
     }
     try {
-      await tekoApi(`/v1/orders/${encodeURIComponent(orderId)}/receipt`, { method: 'POST', body: {} });
+      const response = await tekoApi(`/v1/orders/${encodeURIComponent(orderId)}/receipt`, { method: 'POST', body: {} });
       const receivedConfirmedAt = new Date().toISOString();
       setOrders((list) => list.map((item) => item.id === orderId ? {
         ...item,
         receivedConfirmedAt,
         sellerFundsStatus: 'available_for_manual_payout',
       } : item));
-      showActionFeedback('Réception confirmée', 'Votre confirmation autorise le versement manuel au vendeur. Vous pouvez aussi laisser un avis vérifié.', 'checkmark-circle-outline');
+      void refreshLoyaltyWheel();
+      showActionFeedback(
+        'Réception confirmée',
+        response?.loyaltySpinGranted
+          ? 'Réception confirmée ! Vous venez de débloquer 1 tour sur la roue Fidélité TEKO.'
+          : 'Votre confirmation autorise le versement manuel au vendeur. Vous pouvez aussi laisser un avis vérifié.',
+        'checkmark-circle-outline',
+      );
       return true;
     } catch {
       showActionFeedback('Réception non confirmée', 'Impossible de confirmer la réception de cette commande. Réessayez.', 'alert-circle-outline', 'error');
@@ -1720,7 +1797,7 @@ export function CartProvider({ children }) {
       return false;
     }
   };
-  const value = { items, favs, followedShops, orders, productReviews, referralTransactions, referralProgramConfig, refreshReferralProgramConfig, orderReports, submitOrderReport, confirmReceipt, addProductReview, user, sessionChecked, catalog, refreshCatalog, recentlyViewedIds, recordProductView, apiStatus, paymentConfig, paymentConfigLoading, paymentConfigError, refreshPaymentConfig, sellerAdsPricing, sellerAdsPricingLoading, sellerAdsPricingError, refreshSellerAdsPricing, platformControls, platformControlsError, refreshPlatformControls, add, setQty, remove, toggleFav, toggleFollowShop, total, count, login, loginGoogle, register, resetPass, changePassword, logout, updateProfile, getSellerKyc, submitSellerKyc, uploadSellerKycImage, uploadSellerProductImage, getSellerCertificationSubscriptions, prepareSellerCertificationSubscription, getSellerReviews, setSellerReviewVisibility, enableCertificationPushReminders, registerPushDevice, registeredPushToken, checkReferralCode, ensureReferralCode, updateReferralCode, convertReferralCoins, requestReferralWithdrawal, settings, updateSettings, placeOrder, updateOrder, transitionSellerOrder, cancelSellerOrder, sv, hasVerifiedKyc, notifs, notify, refreshNotifications, markNotificationRead, showActionFeedback, showActionModal, saveShop, updateShop, deleteShop, publishShop, unpublishShop, selectShop, saveWithdrawalAccount, addWithdrawal, addProduct, updateProduct, deleteProduct, promote, stopAd, refreshSellerCodes, addCode, updateCode, removeCode };
+  const value = { items, favs, followedShops, orders, productReviews, referralTransactions, referralProgramConfig, refreshReferralProgramConfig, loyaltyWheel, refreshLoyaltyWheel, spinLoyaltyWheel, orderReports, submitOrderReport, confirmReceipt, addProductReview, user, sessionChecked, catalog, refreshCatalog, recentlyViewedIds, recordProductView, apiStatus, paymentConfig, paymentConfigLoading, paymentConfigError, refreshPaymentConfig, sellerAdsPricing, sellerAdsPricingLoading, sellerAdsPricingError, refreshSellerAdsPricing, platformControls, platformControlsError, refreshPlatformControls, add, setQty, remove, toggleFav, toggleFollowShop, total, count, login, loginGoogle, register, resetPass, changePassword, logout, updateProfile, getSellerKyc, submitSellerKyc, uploadSellerKycImage, uploadSellerProductImage, getSellerCertificationSubscriptions, prepareSellerCertificationSubscription, getSellerReviews, setSellerReviewVisibility, enableCertificationPushReminders, registerPushDevice, registeredPushToken, checkReferralCode, ensureReferralCode, updateReferralCode, convertReferralCoins, requestReferralWithdrawal, settings, updateSettings, placeOrder, updateOrder, transitionSellerOrder, cancelSellerOrder, sv, hasVerifiedKyc, notifs, notify, refreshNotifications, markNotificationRead, showActionFeedback, showActionModal, saveShop, updateShop, deleteShop, publishShop, unpublishShop, selectShop, saveWithdrawalAccount, addWithdrawal, addProduct, updateProduct, deleteProduct, promote, stopAd, refreshSellerCodes, addCode, updateCode, removeCode };
   return (
     <Ctx.Provider value={value}>
       <View style={{ flex: 1 }}>

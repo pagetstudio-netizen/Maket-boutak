@@ -1130,6 +1130,42 @@ paths:
         "403":
           $ref: "#/components/responses/ApiError"
 
+  /admin-proxy/loyalty/wheel:
+    get:
+      operationId: getAdminLoyaltyWheelConfig
+      tags: [admin]
+      summary: Read the customer loyalty wheel configuration
+      responses:
+        "200":
+          description: Current loyalty wheel configuration
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminLoyaltyWheelConfigResponse"
+        "403":
+          $ref: "#/components/responses/ApiError"
+    put:
+      operationId: updateAdminLoyaltyWheelConfig
+      tags: [admin]
+      summary: Update the customer loyalty wheel configuration
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminLoyaltyWheelConfigInput"
+      responses:
+        "200":
+          description: Updated loyalty wheel configuration
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminLoyaltyWheelConfigResponse"
+        "400":
+          $ref: "#/components/responses/ApiError"
+        "403":
+          $ref: "#/components/responses/ApiError"
+
   /admin-proxy/app-updates/policy:
     get:
       operationId: getAdminAppUpdatePolicy
@@ -2884,6 +2920,54 @@ components:
       additionalProperties: false
       properties:
         config: { $ref: "#/components/schemas/ReferralProgramConfig" }
+        updatedAt: { type: ["string", "null"], format: date-time }
+        updatedByName: { type: ["string", "null"] }
+      required: [config, updatedAt, updatedByName]
+    LoyaltyWheelSegment:
+      type: object
+      additionalProperties: false
+      properties:
+        id: { type: string, minLength: 1, maxLength: 40 }
+        label: { type: string, minLength: 1, maxLength: 20 }
+        coins: { type: integer, minimum: 1, maximum: 1000000 }
+        weight: { type: integer, minimum: 1, maximum: 10000 }
+        color: { type: string, pattern: "^#[0-9A-Fa-f]{6}$" }
+        textColor: { type: string, pattern: "^#[0-9A-Fa-f]{6}$" }
+      required: [id, label, coins, weight, color, textColor]
+    LoyaltyWheelConfig:
+      type: object
+      additionalProperties: false
+      properties:
+        configurationVersion: { type: integer, minimum: 1 }
+        enabled: { type: boolean }
+        segments:
+          type: array
+          minItems: 2
+          maxItems: 12
+          items: { $ref: "#/components/schemas/LoyaltyWheelSegment" }
+      required: [configurationVersion, enabled, segments]
+    LoyaltyWheelConfigInput:
+      type: object
+      additionalProperties: false
+      properties:
+        enabled: { type: boolean }
+        segments:
+          type: array
+          minItems: 2
+          maxItems: 12
+          items: { $ref: "#/components/schemas/LoyaltyWheelSegment" }
+      required: [enabled, segments]
+    AdminLoyaltyWheelConfigInput:
+      type: object
+      additionalProperties: false
+      properties:
+        config: { $ref: "#/components/schemas/LoyaltyWheelConfigInput" }
+      required: [config]
+    AdminLoyaltyWheelConfigResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        config: { $ref: "#/components/schemas/LoyaltyWheelConfig" }
         updatedAt: { type: ["string", "null"], format: date-time }
         updatedByName: { type: ["string", "null"] }
       required: [config, updatedAt, updatedByName]

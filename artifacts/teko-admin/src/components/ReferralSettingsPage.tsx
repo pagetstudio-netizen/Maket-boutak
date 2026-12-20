@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, Check, Gift, RefreshCw, Save, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, Check, Gift, RefreshCw, Save, ShieldCheck, Sparkles } from 'lucide-react';
 import {
+  getGetAdminLoyaltyWheelConfigQueryKey,
   getGetAdminReferralConfigQueryKey,
+  useGetAdminLoyaltyWheelConfig,
   useGetAdminReferralConfig,
+  useUpdateAdminLoyaltyWheelConfig,
   useUpdateAdminReferralConfig,
 } from '@workspace/api-client-react';
-import type { ReferralProgramConfigInput } from '@workspace/api-client-react';
+import type { LoyaltyWheelSegment, ReferralProgramConfigInput } from '@workspace/api-client-react';
 
 type ReferralDraft = Record<keyof ReferralProgramConfigInput, string>;
 
@@ -137,6 +140,153 @@ export default function ReferralSettingsPage({ canManage }: { canManage: boolean
           </button>
         </footer>
       </section>
+
+      <LoyaltyWheelSettingsSection canManage={canManage} />
     </div>
+  );
+}
+
+function LoyaltyWheelSettingsSection({ canManage }: { canManage: boolean }) {
+  const queryClient = useQueryClient();
+  const query = useGetAdminLoyaltyWheelConfig({
+    query: { refetchInterval: 30_000, refetchOnWindowFocus: true },
+  });
+  const mutation = useUpdateAdminLoyaltyWheelConfig();
+  const [enabled, setEnabled] = useState(true);
+  const [segments, setSegments] = useState<LoyaltyWheelSegment[]>([]);
+  const [notice, setNotice] = useState('');
+  const [error, setError] = useState('');
+  const dirty = useRef(false);
+
+  useEffect(() => {
+    if (!query.data || dirty.current) return;
+    setEnabled(query.data.config.enabled);
+    setSegments(query.data.config.segments);
+  }, [query.data]);
+
+  const updateSegment = (index: number, patch: Partial<LoyaltyWheelSegment>) => {
+    dirty.current = true;
+    setNotice('');
+    setError('');
+    setSegments((current) => current.map((seg, i) => (i === index ? { ...seg, ...patch } : seg)));
+  };
+
+  const totalWeight = segments.reduce((sum, seg) => sum + (Number(seg.weight) || 0), 0);
+  const invalid = segments.length < 2 || segments.some((seg) => (
+    !Number.isSafeInteger(seg.coins) || seg.coins < 1 || seg.coins > 1_000_000
+    || !Number.isSafeInteger(seg.weight) || seg.weight < 1 || seg.weight > 10_000
+    || !seg.label.trim()
+  ));
+
+  const save = () => {
+    if (!canManage || invalid || mutation.isPending) return;
+    setError('');
+    setNotice('');
+    mutation.mutate(
+      { data: { config: { enabled, segments } } },
+      {
+        onSuccess: (saved) => {
+          dirty.current = false;
+          setEnabled(saved.config.enabled);
+          setSegments(saved.config.segments);
+          setNotice('La configuration de la roue de fidélité a été enregistrée.');
+          queryClient.setQueryData(getGetAdminLoyaltyWheelConfigQueryKey(), saved);
+          void queryClient.invalidateQueries({ queryKey: getGetAdminLoyaltyWheelConfigQueryKey() });
+        },
+        onError: (saveError) => setError(errorMessage(saveError)),
+      },
+    );
+  };
+
+  if (query.isLoading && !query.data) {
+    return <section className="surface section-card" role="status">Chargement de la roue de fidélité…</section>;
+  }
+  if (query.isError && !query.data) {
+    return <section className="surface section-card support-settings-state" role="alert">
+      <AlertTriangle size={18} />
+      <span>La configuration de la roue de fidélité est indisponible.</span>
+      <button className="btn btn-small" onClick={() => void query.refetch()}><RefreshCw size={12} /> Réessayer</button>
+    </section>;
+  }
+
+  return (
+    <section className="surface section-card" data-testid="loyalty-wheel-settings-section">
+      <div className="section-title">
+        <div>
+          <h2><Sparkles size={16} style={{ verticalAlign: 'middle', marginRight: 6 }} />Roue de fidélité TEKO</h2>
+          <p>Un tour est débloqué après chaque commande payée et confirmée reçue. Les gains créditent directement le portefeuille Teko coins.</p>
+        </div>
+        {query.data?.config.configurationVersion && <span className="status-pill status-neutral">Version {query.data.config.configurationVersion}</span>}
+      </div>
+
+      <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontWeight: 700, marginBottom: 14 }}>
+        <input
+          type="checkbox"
+          checked={enabled}
+          disabled={!canManage || mutation.isPending}
+          onChange={(event) => {
+            dirty.current = true;
+            setNotice('');
+            setError('');
+            setEnabled(event.target.checked);
+          }}
+        />
+        Activer la roue de fidélité côté client
+      </label>
+
+      <div style={{ display: 'grid', gap: 10 }}>
+        {segments.map((segment, index) => {
+          const probability = totalWeight > 0 ? Math.round((segment.weight / totalWeight) * 1000) / 10 : 0;
+          return (
+            <div key={segment.id} style={{ display: 'grid', gridTemplateColumns: '18px 1fr 1fr 1fr 72px', gap: 10, alignItems: 'center' }}>
+              <span style={{ width: 16, height: 16, borderRadius: 4, background: segment.color, border: '1px solid #d0d7d3', display: 'inline-block' }} />
+              <input
+                className="field"
+                value={segment.label}
+                disabled={!canManage || mutation.isPending}
+                onChange={(event) => updateSegment(index, { label: event.target.value })}
+                aria-label={`Libellé segment ${index + 1}`}
+              />
+              <input
+                className="field"
+                type="number"
+                min={1}
+                max={1_000_000}
+                step={1}
+                value={segment.coins}
+                disabled={!canManage || mutation.isPending}
+                onChange={(event) => {
+                  const coins = Number(event.target.value);
+                  updateSegment(index, { coins, label: Number.isSafeInteger(coins) && coins > 0 ? `+${coins}` : segment.label });
+                }}
+                aria-label={`Teko coins segment ${index + 1}`}
+              />
+              <input
+                className="field"
+                type="number"
+                min={1}
+                max={10_000}
+                step={1}
+                value={segment.weight}
+                disabled={!canManage || mutation.isPending}
+                onChange={(event) => updateSegment(index, { weight: Number(event.target.value) })}
+                aria-label={`Poids segment ${index + 1}`}
+              />
+              <small style={{ textAlign: 'right', fontWeight: 700 }}>{probability} %</small>
+            </div>
+          );
+        })}
+      </div>
+
+      {invalid && <div className="support-settings-error" role="alert">Chaque segment doit avoir un libellé, des Teko coins positifs et un poids valide.</div>}
+      {notice && <div className="support-settings-success" role="status"><Check size={15} />{notice}</div>}
+      {error && <div className="support-settings-error" role="alert">{error}</div>}
+      <footer className="support-settings-footer">
+        <div className="support-settings-audit"><ShieldCheck size={14} /><span>Poids total : {formatNumber(totalWeight)} · Tirage strictement exécuté côté serveur.</span></div>
+        <button type="button" className="btn btn-primary" onClick={save} disabled={!canManage || !dirty.current || invalid || mutation.isPending} data-testid="button-save-loyalty-wheel">
+          <Save size={14} />{mutation.isPending ? 'Enregistrement…' : 'Enregistrer la roue'}
+        </button>
+      </footer>
+    </section>
   );
 }

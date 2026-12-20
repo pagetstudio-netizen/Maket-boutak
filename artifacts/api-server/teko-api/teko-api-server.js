@@ -42,6 +42,12 @@ const {
 const { publicSupportContact, readSupportContact } = require('./teko-support-contact');
 const { publicReferralConfig, readReferralConfig } = require('./teko-referral-config');
 const {
+  grantLoyaltySpinForOrder,
+  pickWeightedSegment,
+  publicLoyaltyWheelConfig,
+  readLoyaltyWheelConfig,
+} = require('./teko-loyalty-wheel');
+const {
   CALLBACK_PATH: GOMBO_CALLBACK_PATH,
   checkTransactionStatus: checkGomboTransactionStatus,
   createDeposit: createGomboDeposit,
@@ -4197,7 +4203,7 @@ async function handleRequest(req, res) {
         `UPDATE teko_orders
             SET received_confirmed_at = now(), updated_at = now(), data = jsonb_set(data, '{sellerFundsStatus}', '"available_for_manual_payout"', true)
           WHERE id = $1 AND buyer_id = $2 AND status = 'Livrée' AND payment_status = 'paid' AND received_confirmed_at IS NULL
-          RETURNING id, buyer_id, received_confirmed_at, data`,
+          RETURNING id, buyer_id, order_reference, received_confirmed_at, data`,
         [receiptMatch[1], user.id],
       );
       if (!result.rowCount) throw fail(409, 'RECEIPT_NOT_ALLOWED', 'Only the buyer can confirm receipt after delivery and verified payment.');
@@ -4331,12 +4337,21 @@ async function handleRequest(req, res) {
           referralPush = { userId: referrerId, title, body: message, data };
         }
       }
+      const loyaltySpin = await grantLoyaltySpinForOrder(client, {
+        userId: user.id,
+        orderId: result.rows[0].id,
+        orderReference: result.rows[0].order_reference || result.rows[0].id,
+      });
       await client.query('COMMIT');
       for (const notification of sellerPushRecipients) {
         dispatchPushNotification(notification.userId, notification);
       }
       if (referralPush) dispatchPushNotification(referralPush.userId, referralPush);
-      return sendJson(res, 200, { ok: true, orderId: result.rows[0].id });
+      return sendJson(res, 200, {
+        ok: true,
+        orderId: result.rows[0].id,
+        loyaltySpinGranted: Boolean(loyaltySpin),
+      });
     } catch (error) {
       await client.query('ROLLBACK').catch(() => {});
       throw error;
@@ -4909,6 +4924,147 @@ async function handleRequest(req, res) {
   if (route === '/v1/referrals/config' && req.method === 'GET') {
     res.setHeader('Cache-Control', 'no-store');
     return sendJson(res, 200, publicReferralConfig(await readReferralConfig(pool)));
+  }
+  if (route === '/v1/loyalty/wheel' && req.method === 'GET') {
+    ensureAuth(user);
+    res.setHeader('Cache-Control', 'no-store');
+    const [wheelSettings, spinsResult] = await Promise.all([
+      readLoyaltyWheelConfig(pool),
+      pool.query(
+        `SELECT id, order_id, order_reference, status, segment_id, segment_index,
+                coins_won, referral_transaction_id, spun_at, created_at
+           FROM teko_loyalty_spins
+          WHERE user_id = $1
+          ORDER BY COALESCE(spun_at, created_at) DESC
+          LIMIT 200`,
+        [user.id],
+      ),
+    ]);
+    const availableSpins = [];
+    const history = [];
+    let totalCoinsWon = 0;
+    for (const row of spinsResult.rows) {
+      const item = {
+        id: row.id,
+        orderId: row.order_id,
+        orderReference: row.order_reference || row.order_id,
+        status: row.status,
+        segmentId: row.segment_id || null,
+        segmentIndex: row.segment_index ?? null,
+        coinsWon: Number(row.coins_won) || 0,
+        referralTransactionId: row.referral_transaction_id || null,
+        spunAt: row.spun_at || null,
+        createdAt: row.created_at,
+      };
+      if (row.status === 'available') availableSpins.push(item);
+      else {
+        history.push(item);
+        totalCoinsWon += item.coinsWon;
+      }
+    }
+    return sendJson(res, 200, {
+      config: publicLoyaltyWheelConfig(wheelSettings),
+      availableSpinsCount: availableSpins.length,
+      availableSpins,
+      history,
+      totalCoinsWon,
+    });
+  }
+  if (route === '/v1/loyalty/wheel/spin' && req.method === 'POST') {
+    ensureAuth(user);
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const wheelConfig = (await readLoyaltyWheelConfig(client)).config;
+      if (!wheelConfig.enabled) {
+        throw fail(409, 'LOYALTY_WHEEL_DISABLED', 'La roue de fidélité est temporairement désactivée.');
+      }
+      const nextSpinResult = await client.query(
+        `SELECT id, order_id, order_reference, created_at
+           FROM teko_loyalty_spins
+          WHERE user_id = $1 AND status = 'available'
+          ORDER BY created_at ASC
+          LIMIT 1
+          FOR UPDATE SKIP LOCKED`,
+        [user.id],
+      );
+      if (!nextSpinResult.rowCount) {
+        throw fail(409, 'NO_LOYALTY_SPIN_AVAILABLE', 'Confirmez la réception d’une commande payée pour débloquer un tour de roue.');
+      }
+      const targetSpin = nextSpinResult.rows[0];
+      const { segment, segmentIndex } = pickWeightedSegment(wheelConfig.segments);
+      const transactionId = `loyalty-wheel-${targetSpin.id}`;
+      const spunAt = new Date().toISOString();
+      await client.query(
+        `UPDATE teko_loyalty_spins
+            SET status = 'spun',
+                segment_id = $2,
+                segment_index = $3,
+                coins_won = $4,
+                referral_transaction_id = $5,
+                spun_at = $6
+          WHERE id = $1`,
+        [targetSpin.id, segment.id, segmentIndex, segment.coins, transactionId, spunAt],
+      );
+      await client.query(
+        `INSERT INTO teko_referral_transactions (id, user_id, type, coins_delta, amount_xof, status, data)
+         VALUES ($1, $2, 'loyalty_wheel', $3, 0, 'available', $4::jsonb)
+         ON CONFLICT (id) DO NOTHING`,
+        [
+          transactionId,
+          user.id,
+          segment.coins,
+          JSON.stringify({
+            spinId: targetSpin.id,
+            orderId: targetSpin.order_id,
+            orderReference: targetSpin.order_reference || targetSpin.order_id,
+            segmentId: segment.id,
+            segmentLabel: segment.label,
+            coinsWon: segment.coins,
+          }),
+        ],
+      );
+      const remaining = await client.query(
+        `SELECT COUNT(*)::int AS count FROM teko_loyalty_spins WHERE user_id = $1 AND status = 'available'`,
+        [user.id],
+      );
+      await client.query('COMMIT');
+      return sendJson(res, 200, {
+        spin: {
+          id: targetSpin.id,
+          orderId: targetSpin.order_id,
+          orderReference: targetSpin.order_reference || targetSpin.order_id,
+          status: 'spun',
+          segmentId: segment.id,
+          segmentIndex,
+          coinsWon: segment.coins,
+          referralTransactionId: transactionId,
+          spunAt,
+          createdAt: targetSpin.created_at,
+        },
+        segment,
+        segmentIndex,
+        coinsWon: segment.coins,
+        availableSpinsCount: Number(remaining.rows[0]?.count) || 0,
+        transaction: {
+          id: transactionId,
+          userId: user.id,
+          type: 'loyalty_wheel',
+          coinsDelta: segment.coins,
+          xofDelta: 0,
+          status: 'available',
+          orderId: targetSpin.order_id,
+          orderReference: targetSpin.order_reference || targetSpin.order_id,
+          segmentLabel: segment.label,
+          createdAt: spunAt,
+        },
+      });
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw error;
+    } finally {
+      client.release();
+    }
   }
   if (route === '/v1/referrals/code' && req.method === 'PATCH') {
     ensureAuth(user);

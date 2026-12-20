@@ -1138,3 +1138,27 @@ BEGIN
   END IF;
 END
 $payment_limit_defaults$;
+
+CREATE TABLE IF NOT EXISTS teko_loyalty_spins (
+  id text PRIMARY KEY,
+  user_id text NOT NULL REFERENCES teko_users(id) ON DELETE CASCADE,
+  order_id text NOT NULL UNIQUE REFERENCES teko_orders(id) ON DELETE CASCADE,
+  order_reference text,
+  status text NOT NULL DEFAULT 'available' CHECK (status IN ('available', 'spun')),
+  segment_id text,
+  segment_index integer,
+  coins_won integer NOT NULL DEFAULT 0 CHECK (coins_won >= 0),
+  referral_transaction_id text,
+  spun_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS teko_loyalty_spins_user_idx
+  ON teko_loyalty_spins (user_id, status, created_at DESC);
+ALTER TABLE teko_loyalty_spins ENABLE ROW LEVEL SECURITY;
+
+INSERT INTO teko_runtime_settings (setting_key, setting_value)
+VALUES (
+  'loyalty_wheel',
+  '{"configurationVersion":1,"enabled":true,"segments":[{"id":"seg-10","label":"+10","coins":10,"weight":30,"color":"#19352B","textColor":"#FFFFFF"},{"id":"seg-25","label":"+25","coins":25,"weight":28,"color":"#B9F36A","textColor":"#19352B"},{"id":"seg-50","label":"+50","coins":50,"weight":20,"color":"#EAF4D9","textColor":"#19352B"},{"id":"seg-75","label":"+75","coins":75,"weight":12,"color":"#19352B","textColor":"#FFFFFF"},{"id":"seg-100","label":"+100","coins":100,"weight":7,"color":"#B9F36A","textColor":"#19352B"},{"id":"seg-150","label":"+150","coins":150,"weight":3,"color":"#F2BD53","textColor":"#19352B"}]}'::jsonb
+)
+ON CONFLICT (setting_key) DO NOTHING;

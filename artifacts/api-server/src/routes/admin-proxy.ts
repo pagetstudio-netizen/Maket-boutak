@@ -63,6 +63,7 @@ import {
   GetAdminPlatformControlsResponse,
   GetAdminSupportContactResponse,
   GetAdminReferralConfigResponse,
+  GetAdminLoyaltyWheelConfigResponse,
   GetAdminShareStatsQueryParams,
   GetAdminShareStatsResponse,
   UpdateAdminShareConfigBody,
@@ -81,6 +82,8 @@ import {
   UpdateAdminSupportContactResponse,
   UpdateAdminReferralConfigBody,
   UpdateAdminReferralConfigResponse,
+  UpdateAdminLoyaltyWheelConfigBody,
+  UpdateAdminLoyaltyWheelConfigResponse,
   GetAdminAppUpdatePolicyResponse,
   UpdateAdminAppUpdatePolicyBody,
   UpdateAdminAppUpdatePolicyResponse,
@@ -1366,6 +1369,23 @@ router.put(
     upstreamPath: "/v1/admin/referral-config",
     bodySchema: UpdateAdminReferralConfigBody,
     responseSchema: UpdateAdminReferralConfigResponse,
+  }),
+);
+router.get(
+  "/admin-proxy/loyalty/wheel",
+  handle({
+    method: "GET",
+    upstreamPath: "/v1/admin/loyalty/wheel",
+    responseSchema: GetAdminLoyaltyWheelConfigResponse,
+  }),
+);
+router.put(
+  "/admin-proxy/loyalty/wheel",
+  handle({
+    method: "PUT",
+    upstreamPath: "/v1/admin/loyalty/wheel",
+    bodySchema: UpdateAdminLoyaltyWheelConfigBody,
+    responseSchema: UpdateAdminLoyaltyWheelConfigResponse,
   }),
 );
 router.get(

@@ -111,6 +111,7 @@ export default function HomeScreen({ navigation }) {
     ['options-outline', 'Filtres de produits', () => { setMenuOpen(false); go({ q, filter: true }); }],
     ['heart-outline', 'Mes favoris', () => runAuthenticatedMenuAction('favorites', () => navigation.getParent()?.navigate('Favoris'))],
     ['cart-outline', 'Mon panier', () => runAuthenticatedMenuAction('cart', () => navigation.getParent()?.navigate('Cart'))],
+    ['gift-outline', 'Fidélité TEKO', () => runAuthenticatedMenuAction('referrals', () => navigation.getParent()?.navigate('LoyaltyWheel'))],
     ['share-social-outline', 'Inviter des amis', () => runAuthenticatedMenuAction('referrals', () => navigation.getParent()?.navigate('ReferralWallet'))],
     ['help-circle-outline', 'Assistance', () => goRoot('Support')],
   ];

@@ -1302,6 +1302,65 @@ export interface AdminReferralConfigResponse {
   updatedByName: string | null;
 }
 
+export interface LoyaltyWheelSegment {
+  /**
+     * @minLength 1
+     * @maxLength 40
+     */
+  id: string;
+  /**
+     * @minLength 1
+     * @maxLength 20
+     */
+  label: string;
+  /**
+     * @minimum 1
+     * @maximum 1000000
+     */
+  coins: number;
+  /**
+     * @minimum 1
+     * @maximum 10000
+     */
+  weight: number;
+  /** @pattern ^#[0-9A-Fa-f]{6}$ */
+  color: string;
+  /** @pattern ^#[0-9A-Fa-f]{6}$ */
+  textColor: string;
+}
+
+export interface LoyaltyWheelConfig {
+  /** @minimum 1 */
+  configurationVersion: number;
+  enabled: boolean;
+  /**
+     * @minItems 2
+     * @maxItems 12
+     */
+  segments: LoyaltyWheelSegment[];
+}
+
+export interface LoyaltyWheelConfigInput {
+  enabled: boolean;
+  /**
+     * @minItems 2
+     * @maxItems 12
+     */
+  segments: LoyaltyWheelSegment[];
+}
+
+export interface AdminLoyaltyWheelConfigInput {
+  config: LoyaltyWheelConfigInput;
+}
+
+export interface AdminLoyaltyWheelConfigResponse {
+  config: LoyaltyWheelConfig;
+  /** @nullable */
+  updatedAt: string | null;
+  /** @nullable */
+  updatedByName: string | null;
+}
+
 export type AdminAppUpdatePlatformMode = typeof AdminAppUpdatePlatformMode[keyof typeof AdminAppUpdatePlatformMode];
 
 

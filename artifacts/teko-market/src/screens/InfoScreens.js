@@ -429,6 +429,7 @@ export function ProfileScreen({ navigation }) {
     <Row icon="logo-whatsapp" t="Contacter nous" onPress={go('Contact')} />
     <Row icon="help-circle-outline" t="Assistance" onPress={go('Support')} />
     <Row icon="settings-outline" t="Paramètres" onPress={go('Settings')} />
+    <Row icon="gift-outline" t="Fidélité TEKO · Roue" onPress={go('LoyaltyWheel')} />
     <Row icon="share-social-outline" t="Inviter des amis" onPress={go('ReferralWallet')} />
     <Row icon="document-text-outline" t="Conditions d'utilisation" onPress={() => openLegalPage('terms')} />
     <Row icon="cash-outline" t="Politique de remboursement" onPress={() => openLegalPage('refund')} />

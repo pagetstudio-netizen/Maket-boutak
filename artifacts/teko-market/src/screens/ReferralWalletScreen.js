@@ -194,6 +194,22 @@ export default function ReferralWalletScreen({ navigation }) {
           </Pressable>
         </View>
 
+        <Pressable
+          onPress={() => navigation.navigate('LoyaltyWheel')}
+          style={s.loyaltyBanner}
+          accessibilityRole="button"
+          accessibilityLabel="Ouvrir la roue Fidélité TEKO"
+        >
+          <View style={s.loyaltyBannerIcon}>
+            <Ionicons name="sparkles-outline" size={20} color={colors.forest} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={s.loyaltyBannerTitle}>Roue Fidélité TEKO</Text>
+            <Text style={s.loyaltyBannerSubtitle}>Tournez la roue après chaque achat confirmé pour gagner plus de Teko coins.</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={colors.forest} />
+        </Pressable>
+
         <View style={s.stepsCard}>
           <Text style={s.stepsTitle}>Comment ça marche ?</Text>
           {[
@@ -354,6 +370,10 @@ const s = StyleSheet.create({
   withdrawAction: { backgroundColor: colors.forest },
   withdrawIcon: { width: 27, height: 27 },
   actionButtonText: { color: colors.white, fontSize: 15, fontWeight: '900' },
+  loyaltyBanner: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.white, borderRadius: 18, padding: 14, borderWidth: 1, borderColor: colors.line },
+  loyaltyBannerIcon: { width: 40, height: 40, borderRadius: 14, backgroundColor: colors.softGreen, alignItems: 'center', justifyContent: 'center' },
+  loyaltyBannerTitle: { color: colors.black, fontSize: 14, fontWeight: '800' },
+  loyaltyBannerSubtitle: { color: colors.muted, fontSize: 12, lineHeight: 16, marginTop: 2 },
   stepsCard: { backgroundColor: colors.green, borderRadius: 22, padding: 19, gap: 15 },
   stepsTitle: { color: colors.black, fontSize: 19, fontWeight: '900', marginBottom: 2 },
   stepRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },

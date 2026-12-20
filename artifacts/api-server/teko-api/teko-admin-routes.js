@@ -46,6 +46,12 @@ const {
   normalizeReferralConfig,
   readReferralConfig,
 } = require('./teko-referral-config');
+const {
+  DEFAULT_LOYALTY_WHEEL_CONFIG,
+  LOYALTY_WHEEL_SETTING_KEY,
+  normalizeLoyaltyWheelConfig,
+  readLoyaltyWheelConfig,
+} = require('./teko-loyalty-wheel');
 const { getDefaultSellerAdsConfig, normalizeSellerAdsConfig, readSellerAdsConfig } = require('./teko-seller-ads');
 const { sendPushBroadcast } = require('./teko-api-push');
 
@@ -317,6 +323,63 @@ function createAdminRouteHandler({
     if (req.method === 'GET' && route === '/v1/admin/referral-config') {
       ensureAdmin(user, 'admins.manage');
       return sendJson(res, 200, await readReferralConfig(pool));
+    }
+
+    if (req.method === 'GET' && route === '/v1/admin/loyalty/wheel') {
+      ensureAdmin(user, 'admins.manage');
+      return sendJson(res, 200, await readLoyaltyWheelConfig(pool));
+    }
+
+    if (req.method === 'PUT' && route === '/v1/admin/loyalty/wheel') {
+      ensureAdmin(user, 'admins.manage');
+      const body = await readJson(req);
+      const client = await pool.connect();
+      let saved;
+      try {
+        await client.query('BEGIN');
+        await client.query(
+          `INSERT INTO teko_runtime_settings (setting_key, setting_value)
+           VALUES ($1, $2::jsonb)
+           ON CONFLICT (setting_key) DO NOTHING`,
+          [LOYALTY_WHEEL_SETTING_KEY, JSON.stringify(DEFAULT_LOYALTY_WHEEL_CONFIG)],
+        );
+        const previous = await readLoyaltyWheelConfig(client, { forUpdate: true });
+        const config = normalizeLoyaltyWheelConfig(body.config || body, {
+          nextVersion: previous.config.configurationVersion + 1,
+        });
+        const result = await client.query(
+          `INSERT INTO teko_runtime_settings
+             (setting_key, setting_value, updated_at, updated_by_user_id, updated_by_name)
+           VALUES ($1, $2::jsonb, now(), $3, $4)
+           ON CONFLICT (setting_key)
+           DO UPDATE SET setting_value = EXCLUDED.setting_value,
+                         updated_at = now(),
+                         updated_by_user_id = EXCLUDED.updated_by_user_id,
+                         updated_by_name = EXCLUDED.updated_by_name
+           RETURNING setting_value, updated_at, updated_by_name`,
+          [LOYALTY_WHEEL_SETTING_KEY, JSON.stringify(config), user.id, user.full_name],
+        );
+        saved = {
+          config: normalizeLoyaltyWheelConfig(result.rows[0].setting_value),
+          updatedAt: result.rows[0].updated_at,
+          updatedByName: result.rows[0].updated_by_name,
+        };
+        await writeAdminAudit(
+          client,
+          user.id,
+          'admin.loyalty_wheel_updated',
+          LOYALTY_WHEEL_SETTING_KEY,
+          LOYALTY_WHEEL_SETTING_KEY,
+          { previous: previous.config, next: saved.config },
+        );
+        await client.query('COMMIT');
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw error;
+      } finally {
+        client.release();
+      }
+      return sendJson(res, 200, saved);
     }
 
     if (req.method === 'PUT' && route === '/v1/admin/referral-config') {

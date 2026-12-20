@@ -2534,6 +2534,123 @@ export const UpdateAdminReferralConfigResponse = zod.object({
 
 
 /**
+ * @summary Read the customer loyalty wheel configuration
+ */
+export const getAdminLoyaltyWheelConfigResponseConfigConfigurationVersionMin = 1;
+
+export const getAdminLoyaltyWheelConfigResponseConfigSegmentsItemIdMin = 1;
+export const getAdminLoyaltyWheelConfigResponseConfigSegmentsItemIdMax = 40;
+
+export const getAdminLoyaltyWheelConfigResponseConfigSegmentsItemLabelMin = 1;
+export const getAdminLoyaltyWheelConfigResponseConfigSegmentsItemLabelMax = 20;
+
+export const getAdminLoyaltyWheelConfigResponseConfigSegmentsItemCoinsMin = 1;
+export const getAdminLoyaltyWheelConfigResponseConfigSegmentsItemCoinsMax = 1000000;
+
+export const getAdminLoyaltyWheelConfigResponseConfigSegmentsItemWeightMin = 1;
+export const getAdminLoyaltyWheelConfigResponseConfigSegmentsItemWeightMax = 10000;
+
+export const getAdminLoyaltyWheelConfigResponseConfigSegmentsItemColorRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const getAdminLoyaltyWheelConfigResponseConfigSegmentsItemTextColorRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const getAdminLoyaltyWheelConfigResponseConfigSegmentsMin = 2;
+export const getAdminLoyaltyWheelConfigResponseConfigSegmentsMax = 12;
+
+
+
+export const GetAdminLoyaltyWheelConfigResponse = zod.object({
+  "config": zod.object({
+  "configurationVersion": zod.int().min(getAdminLoyaltyWheelConfigResponseConfigConfigurationVersionMin),
+  "enabled": zod.boolean(),
+  "segments": zod.array(zod.object({
+  "id": zod.string().min(getAdminLoyaltyWheelConfigResponseConfigSegmentsItemIdMin).max(getAdminLoyaltyWheelConfigResponseConfigSegmentsItemIdMax),
+  "label": zod.string().min(getAdminLoyaltyWheelConfigResponseConfigSegmentsItemLabelMin).max(getAdminLoyaltyWheelConfigResponseConfigSegmentsItemLabelMax),
+  "coins": zod.int().min(getAdminLoyaltyWheelConfigResponseConfigSegmentsItemCoinsMin).max(getAdminLoyaltyWheelConfigResponseConfigSegmentsItemCoinsMax),
+  "weight": zod.int().min(getAdminLoyaltyWheelConfigResponseConfigSegmentsItemWeightMin).max(getAdminLoyaltyWheelConfigResponseConfigSegmentsItemWeightMax),
+  "color": zod.string().regex(getAdminLoyaltyWheelConfigResponseConfigSegmentsItemColorRegExp),
+  "textColor": zod.string().regex(getAdminLoyaltyWheelConfigResponseConfigSegmentsItemTextColorRegExp)
+})).min(getAdminLoyaltyWheelConfigResponseConfigSegmentsMin).max(getAdminLoyaltyWheelConfigResponseConfigSegmentsMax)
+}),
+  "updatedAt": zod.coerce.date().nullable(),
+  "updatedByName": zod.string().nullable()
+})
+
+
+/**
+ * @summary Update the customer loyalty wheel configuration
+ */
+export const updateAdminLoyaltyWheelConfigBodyConfigSegmentsItemIdMin = 1;
+export const updateAdminLoyaltyWheelConfigBodyConfigSegmentsItemIdMax = 40;
+
+export const updateAdminLoyaltyWheelConfigBodyConfigSegmentsItemLabelMin = 1;
+export const updateAdminLoyaltyWheelConfigBodyConfigSegmentsItemLabelMax = 20;
+
+export const updateAdminLoyaltyWheelConfigBodyConfigSegmentsItemCoinsMin = 1;
+export const updateAdminLoyaltyWheelConfigBodyConfigSegmentsItemCoinsMax = 1000000;
+
+export const updateAdminLoyaltyWheelConfigBodyConfigSegmentsItemWeightMin = 1;
+export const updateAdminLoyaltyWheelConfigBodyConfigSegmentsItemWeightMax = 10000;
+
+export const updateAdminLoyaltyWheelConfigBodyConfigSegmentsItemColorRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateAdminLoyaltyWheelConfigBodyConfigSegmentsItemTextColorRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateAdminLoyaltyWheelConfigBodyConfigSegmentsMin = 2;
+export const updateAdminLoyaltyWheelConfigBodyConfigSegmentsMax = 12;
+
+
+
+export const UpdateAdminLoyaltyWheelConfigBody = zod.object({
+  "config": zod.object({
+  "enabled": zod.boolean(),
+  "segments": zod.array(zod.object({
+  "id": zod.string().min(updateAdminLoyaltyWheelConfigBodyConfigSegmentsItemIdMin).max(updateAdminLoyaltyWheelConfigBodyConfigSegmentsItemIdMax),
+  "label": zod.string().min(updateAdminLoyaltyWheelConfigBodyConfigSegmentsItemLabelMin).max(updateAdminLoyaltyWheelConfigBodyConfigSegmentsItemLabelMax),
+  "coins": zod.int().min(updateAdminLoyaltyWheelConfigBodyConfigSegmentsItemCoinsMin).max(updateAdminLoyaltyWheelConfigBodyConfigSegmentsItemCoinsMax),
+  "weight": zod.int().min(updateAdminLoyaltyWheelConfigBodyConfigSegmentsItemWeightMin).max(updateAdminLoyaltyWheelConfigBodyConfigSegmentsItemWeightMax),
+  "color": zod.string().regex(updateAdminLoyaltyWheelConfigBodyConfigSegmentsItemColorRegExp),
+  "textColor": zod.string().regex(updateAdminLoyaltyWheelConfigBodyConfigSegmentsItemTextColorRegExp)
+})).min(updateAdminLoyaltyWheelConfigBodyConfigSegmentsMin).max(updateAdminLoyaltyWheelConfigBodyConfigSegmentsMax)
+})
+})
+
+export const updateAdminLoyaltyWheelConfigResponseConfigConfigurationVersionMin = 1;
+
+export const updateAdminLoyaltyWheelConfigResponseConfigSegmentsItemIdMin = 1;
+export const updateAdminLoyaltyWheelConfigResponseConfigSegmentsItemIdMax = 40;
+
+export const updateAdminLoyaltyWheelConfigResponseConfigSegmentsItemLabelMin = 1;
+export const updateAdminLoyaltyWheelConfigResponseConfigSegmentsItemLabelMax = 20;
+
+export const updateAdminLoyaltyWheelConfigResponseConfigSegmentsItemCoinsMin = 1;
+export const updateAdminLoyaltyWheelConfigResponseConfigSegmentsItemCoinsMax = 1000000;
+
+export const updateAdminLoyaltyWheelConfigResponseConfigSegmentsItemWeightMin = 1;
+export const updateAdminLoyaltyWheelConfigResponseConfigSegmentsItemWeightMax = 10000;
+
+export const updateAdminLoyaltyWheelConfigResponseConfigSegmentsItemColorRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateAdminLoyaltyWheelConfigResponseConfigSegmentsItemTextColorRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateAdminLoyaltyWheelConfigResponseConfigSegmentsMin = 2;
+export const updateAdminLoyaltyWheelConfigResponseConfigSegmentsMax = 12;
+
+
+
+export const UpdateAdminLoyaltyWheelConfigResponse = zod.object({
+  "config": zod.object({
+  "configurationVersion": zod.int().min(updateAdminLoyaltyWheelConfigResponseConfigConfigurationVersionMin),
+  "enabled": zod.boolean(),
+  "segments": zod.array(zod.object({
+  "id": zod.string().min(updateAdminLoyaltyWheelConfigResponseConfigSegmentsItemIdMin).max(updateAdminLoyaltyWheelConfigResponseConfigSegmentsItemIdMax),
+  "label": zod.string().min(updateAdminLoyaltyWheelConfigResponseConfigSegmentsItemLabelMin).max(updateAdminLoyaltyWheelConfigResponseConfigSegmentsItemLabelMax),
+  "coins": zod.int().min(updateAdminLoyaltyWheelConfigResponseConfigSegmentsItemCoinsMin).max(updateAdminLoyaltyWheelConfigResponseConfigSegmentsItemCoinsMax),
+  "weight": zod.int().min(updateAdminLoyaltyWheelConfigResponseConfigSegmentsItemWeightMin).max(updateAdminLoyaltyWheelConfigResponseConfigSegmentsItemWeightMax),
+  "color": zod.string().regex(updateAdminLoyaltyWheelConfigResponseConfigSegmentsItemColorRegExp),
+  "textColor": zod.string().regex(updateAdminLoyaltyWheelConfigResponseConfigSegmentsItemTextColorRegExp)
+})).min(updateAdminLoyaltyWheelConfigResponseConfigSegmentsMin).max(updateAdminLoyaltyWheelConfigResponseConfigSegmentsMax)
+}),
+  "updatedAt": zod.coerce.date().nullable(),
+  "updatedByName": zod.string().nullable()
+})
+
+
+/**
  * @summary Read Android and iOS update rules
  */
 export const GetAdminAppUpdatePolicyResponse = zod.object({

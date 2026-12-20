@@ -50,6 +50,8 @@ import type {
   AdminKycPage,
   AdminKycReviewInput,
   AdminLoginInput,
+  AdminLoyaltyWheelConfigInput,
+  AdminLoyaltyWheelConfigResponse,
   AdminNotificationPage,
   AdminOrderPage,
   AdminPanelAccess,
@@ -5451,6 +5453,179 @@ export const useUpdateAdminReferralConfig = <TError = ErrorType<ApiErrorResponse
         TContext
       > => {
       return useMutation(getUpdateAdminReferralConfigMutationOptions(options), queryClient);
+    }
+
+export const getGetAdminLoyaltyWheelConfigUrl = () => {
+
+
+
+
+  return `/api/admin-proxy/loyalty/wheel`
+}
+
+/**
+ * @summary Read the customer loyalty wheel configuration
+ */
+export const getAdminLoyaltyWheelConfig = async ( options?: Parameters<typeof customFetch>[1]): Promise<AdminLoyaltyWheelConfigResponse> => {
+
+  return customFetch<AdminLoyaltyWheelConfigResponse>(getGetAdminLoyaltyWheelConfigUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminLoyaltyWheelConfigQueryKey = () => {
+    return [
+    `/api/admin-proxy/loyalty/wheel`
+    ] as const;
+    }
+
+
+export const getGetAdminLoyaltyWheelConfigQueryOptions = <TData = Awaited<ReturnType<typeof getAdminLoyaltyWheelConfig>>, TError = ErrorType<ApiErrorResponse>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminLoyaltyWheelConfig>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminLoyaltyWheelConfigQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminLoyaltyWheelConfig>>> = ({ signal }) => getAdminLoyaltyWheelConfig({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminLoyaltyWheelConfig>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAdminLoyaltyWheelConfigQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminLoyaltyWheelConfig>>>
+export type GetAdminLoyaltyWheelConfigQueryError = ErrorType<ApiErrorResponse>
+
+
+/** @summary Read the customer loyalty wheel configuration */
+export function useGetAdminLoyaltyWheelConfig<TData = Awaited<ReturnType<typeof getAdminLoyaltyWheelConfig>>, TError = ErrorType<ApiErrorResponse>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminLoyaltyWheelConfig>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminLoyaltyWheelConfig>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminLoyaltyWheelConfig>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Read the customer loyalty wheel configuration */
+export function useGetAdminLoyaltyWheelConfig<TData = Awaited<ReturnType<typeof getAdminLoyaltyWheelConfig>>, TError = ErrorType<ApiErrorResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminLoyaltyWheelConfig>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminLoyaltyWheelConfig>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminLoyaltyWheelConfig>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Read the customer loyalty wheel configuration */
+export function useGetAdminLoyaltyWheelConfig<TData = Awaited<ReturnType<typeof getAdminLoyaltyWheelConfig>>, TError = ErrorType<ApiErrorResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminLoyaltyWheelConfig>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Read the customer loyalty wheel configuration */
+export function useGetAdminLoyaltyWheelConfig<TData = Awaited<ReturnType<typeof getAdminLoyaltyWheelConfig>>, TError = ErrorType<ApiErrorResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminLoyaltyWheelConfig>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetAdminLoyaltyWheelConfigQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUpdateAdminLoyaltyWheelConfigUrl = () => {
+
+
+
+
+  return `/api/admin-proxy/loyalty/wheel`
+}
+
+/**
+ * @summary Update the customer loyalty wheel configuration
+ */
+export const updateAdminLoyaltyWheelConfig = async (adminLoyaltyWheelConfigInput: AdminLoyaltyWheelConfigInput, options?: Parameters<typeof customFetch>[1]): Promise<AdminLoyaltyWheelConfigResponse> => {
+
+  return customFetch<AdminLoyaltyWheelConfigResponse>(getUpdateAdminLoyaltyWheelConfigUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(adminLoyaltyWheelConfigInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateAdminLoyaltyWheelConfigMutationKey = () => ['updateAdminLoyaltyWheelConfig'] as const;
+
+export const getUpdateAdminLoyaltyWheelConfigMutationOptions = <TError = ErrorType<ApiErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAdminLoyaltyWheelConfig>>, TError,UpdateAdminLoyaltyWheelConfigMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateAdminLoyaltyWheelConfig>>, TError,UpdateAdminLoyaltyWheelConfigMutationVariables, TContext> => {
+
+const mutationKey = getUpdateAdminLoyaltyWheelConfigMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateAdminLoyaltyWheelConfig>>, UpdateAdminLoyaltyWheelConfigMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  updateAdminLoyaltyWheelConfig(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateAdminLoyaltyWheelConfigMutationResult = NonNullable<Awaited<ReturnType<typeof updateAdminLoyaltyWheelConfig>>>
+    export type UpdateAdminLoyaltyWheelConfigMutationBody = BodyType<AdminLoyaltyWheelConfigInput>
+    export type UpdateAdminLoyaltyWheelConfigMutationError = ErrorType<ApiErrorResponse>
+    export type UpdateAdminLoyaltyWheelConfigMutationVariables = {data: BodyType<AdminLoyaltyWheelConfigInput>}
+
+    /** @summary Update the customer loyalty wheel configuration */
+export const useUpdateAdminLoyaltyWheelConfig = <TError = ErrorType<ApiErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAdminLoyaltyWheelConfig>>, TError,UpdateAdminLoyaltyWheelConfigMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateAdminLoyaltyWheelConfig>>,
+        TError,
+        UpdateAdminLoyaltyWheelConfigMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateAdminLoyaltyWheelConfigMutationOptions(options), queryClient);
     }
 
 export const getGetAdminAppUpdatePolicyUrl = () => {
