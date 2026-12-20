@@ -13,6 +13,7 @@ export const WithdrawalStatusParameter = {
   all: 'all',
   requested: 'requested',
   processing: 'processing',
+  pending_review: 'pending_review',
   completed: 'completed',
   rejected: 'rejected',
 } as const;

@@ -54,7 +54,7 @@ export function getSellerWalletSummary(orders = [], withdrawals = []) {
   const pendingOrders = paid.filter((order) => !hasBuyerConfirmedReceipt(order));
   const releasedOrders = paid.filter(hasBuyerConfirmedReceipt);
   const inFlight = withdrawals
-    .filter((item) => ['requested', 'pending', 'processing', 'approved'].includes(String(item.status || '').toLowerCase()))
+    .filter((item) => ['requested', 'pending', 'pending_review', 'processing', 'approved'].includes(String(item.status || '').toLowerCase()))
     .reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
   const withdrawn = withdrawals
     .filter((item) => ['paid', 'completed'].includes(String(item.status || '').toLowerCase()))
@@ -76,7 +76,7 @@ export function getSellerWalletSummary(orders = [], withdrawals = []) {
 export function paymentLabel(order = {}) {
   const paymentStatus = String(order.paymentStatus || order.payment?.status || '').toLowerCase();
   if (['refunded', 'reversed'].includes(paymentStatus)) return 'Paiement remboursé';
-  if (order.refundStatus === 'manual_pending') return 'Remboursement à traiter manuellement par TEKO';
+  if (['manual_pending', 'payout_pending', 'pending_review'].includes(order.refundStatus)) return 'Remboursement en cours de traitement par TEKO';
   if (order.refundStatus === 'not_required' || paymentStatus === 'not_due') return 'Aucun paiement à rembourser';
   if (String(order.status || '').toLowerCase().includes('annul')) return 'Commande annulée · paiement à vérifier';
   if (['pending', 'processing', 'created', 'initiated', 'awaiting_payment', 'in_progress'].includes(paymentStatus)) return 'Paiement en attente de vérification manuelle';

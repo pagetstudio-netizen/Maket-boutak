@@ -9,7 +9,7 @@ import { fcfa } from '../demo';
 import { Btn, confirmAction, EmptyStateIllustration, Img, SelectField } from '../ui';
 import { canConfirmReceipt, getBuyerIdentity } from '../productReviews.mjs';
 import { hasBuyerConfirmedReceipt, isVerifiedPayment } from '../sellerLedger.mjs';
-import { getCustomerPaymentStatus } from '../customerPaymentHistory.mjs';
+import { getCustomerPaymentStatus, getCustomerRefundStatusMessage } from '../customerPaymentHistory.mjs';
 import { getOrderReference } from '../orderReferences.mjs';
 import { useClientTabScroll } from '../clientTabScroll';
 
@@ -107,13 +107,7 @@ function OrderCard({ order, buyerId, onTrack, onReport, onConfirmReceipt }) {
         <View style={s.cancellationNotice}>
           <Text style={s.cancellationTitle}>Le vendeur a annulé votre commande.</Text>
           <Text style={s.cancellationText}>Motif : {order.cancellationReason || 'Aucun motif n’a été renseigné.'}</Text>
-          {order.refundStatus === 'manual_pending' ? (
-            <Text style={s.cancellationText}>Le remboursement doit être traité manuellement par TEKO sur le numéro utilisé pour le paiement. Il n’a pas été exécuté automatiquement.</Text>
-          ) : order.refundStatus === 'not_required' ? (
-            <Text style={s.cancellationText}>Aucun remboursement n’est dû pour un paiement à la livraison qui n’a pas été encaissé.</Text>
-          ) : (
-            <Text style={s.cancellationText}>Le statut du paiement reste à vérifier par TEKO.</Text>
-          )}
+          <Text style={s.cancellationText}>{getCustomerRefundStatusMessage(order)}</Text>
         </View>
       )}
       {tone === 'delivered' && isVerifiedPayment(order) && !hasBuyerConfirmedReceipt(order) && (

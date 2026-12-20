@@ -47,7 +47,40 @@ Migration 15 seeds the existing runtime-settings table with the current TEKO con
 
 The public mobile configuration is served by `/v1/payment-config`. The API validates the active country, operator, operation type, configured amount limits, and fees again when an order or withdrawal is submitted. Each order and withdrawal stores the configuration version and applicable fee snapshot, so later changes do not rewrite history. Countries using currencies other than XOF can be prepared but cannot be activated until TEKO supports those currencies and seller balances.
 
-This remains a manual payment workflow. Activating an operator makes it an available method in TEKO but does not connect to, debit, or transfer money through an external provider. Orders remain subject to manual payment verification, and seller withdrawals remain manually processed.
+Provider routes default to manual. The administrator can choose a provider separately for each active operator and flow in **Prestataires de paiement**. Gumbo+ and FeexPay routes stay unavailable until the server has all required credentials and a valid callback URL. Configuration changes affect new transactions only; they do not resend or reroute transactions already created.
+
+### Gumbo+ pay-in and payout
+
+Set these values only in the Plesk Node.js application environment:
+
+- `GOMBO_PUBLIC_KEY` and `GOMBO_PRIVATE_KEY`: Gumbo+ API credentials for the intended test or production environment.
+- `GOMBO_WEBHOOK_SECRET`: Gumbo+ callback-signing secret.
+- `GOMBO_WEBHOOK_SECRET_NEXT`: optional next callback-signing secret during a documented secret-rotation window.
+- `GOMBO_CALLBACK_URL`: the public HTTPS URL ending in `/v1/gomboplus/callback`. Add its hostname to GumboPlus **Développeurs > Webhooks > Domaines autorisés**.
+
+Keep these values out of Replit client code, browser builds, Git, and chat. Replit Secrets are not shared with Plesk. The admin page reports whether API keys, webhook signing, and the callback URL are present, but never returns credential values. GumboPlus uses the same selected route for new deposits and withdrawals only when an administrator explicitly selects it.
+
+Before enabling a route, verify the GumboPlus environment, operator support, callback allowlist, and merchant balance with the provider. TEKO maps Mixx by Yas to GumboPlus's `yas` operator code and Moov to `moov`. It stores the unique local transaction reference before calling GumboPlus and uses that exact reference for status checks and callbacks. It never retries an uncertain transaction with a new reference. The callback verifies the raw-body HMAC signature and timestamp, compares the provider amount with the TEKO amount, and handles duplicate deliveries idempotently. Administrators can check the provider status and inspect local/provider references in the private **Prestataires de paiement** panel.
+
+An uncertain or failed payout remains `pending_review`; the seller balance stays reserved. TEKO releases that reservation only after an administrator rejects a payout that GumboPlus has confirmed as failed. A completed payout is recorded only after GumboPlus confirms completion. A seller cannot prepare or deliver a GumboPlus-paid order before the deposit is confirmed. Provider configuration and transaction metadata use the existing runtime-settings and transaction JSON fields, so this integration requires no schema migration.
+
+### FeexPay pay-in and payout
+
+Configure FeexPay only in the Plesk Node.js application environment:
+
+- `FEEXPAY_API_KEY`: FeexPay REST API key for the selected environment.
+- `FEEXPAY_SHOP_ID`: the shop identifier used in pay-in and payout requests.
+- `FEEXPAY_MODE`: explicitly set to `sandbox` or `live`. Sandbox mode requires a FeexPay test key; a test key is rejected in live mode.
+- `FEEXPAY_WEBHOOK_SECRET`: the FeexPay webhook signing secret.
+- `FEEXPAY_CALLBACK_URL`: the exact public HTTPS API URL ending in `/v1/feexpay/callback`.
+
+The API sends sandbox requests to `https://sandbox-api.feexpay.me` and live requests to `https://api-v2.feexpay.me`. Do not set custom API hosts. Configure the callback URL in FeexPay and allowlist the Plesk server's outbound IP for payouts. FeexPay's sandbox does not transfer real money; verify a test key and test phone flow before switching `FEEXPAY_MODE` to `live`.
+
+TEKO supports FeexPay in Togo only: Mixx by Yas maps to `TOGOCOM TG`, and Moov maps to `MOOV TG`. The administrator selects FeexPay independently for each operator's pay-in and withdrawal route. Refund payouts use the currently configured withdrawal route and the provider's payout API; TEKO does not call a provider refund endpoint.
+
+Every FeexPay creation request uses a server-generated idempotency key saved with the transaction. A status check replays an unresolved request only with the same key and identical request data, and only inside FeexPay's documented 48-hour idempotency period. After that period, an administrator must reconcile the transaction in FeexPay before any new operation. Webhooks require the signed raw body, delivery ID, event, and a timestamp within five minutes; TEKO then queries FeexPay's status endpoint, checks the provider reference and amount, and applies the status idempotently. Unknown or failed payouts remain `pending_review` with the seller balance reserved until an administrator confirms and resolves the provider outcome.
+
+FeexPay credentials stay on Plesk and are never returned by the admin readiness endpoint. This provider uses existing transaction JSON fields and adds no database migration. API changes are not live until the Plesk deployment owner deploys the updated repository.
 
 ## Mobile app update policy
 
@@ -166,7 +199,7 @@ This promotes that registered account to the initial `super_admin`. It does not 
 
 Administrator roles are `super_admin`, `operations`, `finance`, `kyc_reviewer`, and `auditor`. Sessions are separate from seller/customer bearer sessions and expire after eight hours. The console only receives KYC files through an authenticated, no-store endpoint. Role enforcement remains on the Plesk API; hiding a button in the console is not authorization.
 
-Payment and withdrawal review remain manual. Confirm an external payment or transfer before recording it, and enter the provider/operator reference. The API stores distinct TEKO references for commands, transactions, payments, and refunds. It does not connect to Mixx or Moov gateways or execute transfers.
+Provider routes default to manual and are selected by finance administrators per operator and flow. GumboPlus status callbacks and manual provider checks are the source of truth for automatic transactions. Uncertain payouts stay reserved in `pending_review`; other manually routed operations retain their existing confirmation process. The API stores distinct TEKO and provider references and never exposes provider credentials to the browser.
 
 ## Current API routes
 

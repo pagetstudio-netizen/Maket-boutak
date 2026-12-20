@@ -22,6 +22,27 @@ export interface AdminOrder {
   refundStatus?: string | null;
   /** @nullable */
   paymentMethod?: string | null;
+  /** @nullable */
+  paymentPhone?: string | null;
+  paymentProviderId?: string;
+  paymentProviderName?: string;
+  /** @nullable */
+  paymentProviderReference?: string | null;
+  /** @nullable */
+  paymentProviderStatus?: string | null;
+  payoutProviderId?: string;
+  /** @nullable */
+  refundPayoutProviderId?: string | null;
+  /** @nullable */
+  refundPayoutProviderStatus?: string | null;
+  refundPayoutFailureVerified?: boolean;
+  /** @nullable */
+  refundPayoutReference?: string | null;
+  /** @nullable */
+  refundProviderReference?: string | null;
+  /** @nullable */
+  cancellationReason?: string | null;
+  refundActionAvailable?: boolean;
   totalXof: number;
   createdAt: Date;
 }

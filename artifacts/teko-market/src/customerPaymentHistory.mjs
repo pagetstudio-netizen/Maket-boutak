@@ -22,13 +22,32 @@ export function getCustomerTransactionReference(order = {}) {
 
 export function getCustomerPaymentStatus(order = {}) {
   const status = String(order.paymentStatus || order.payment?.status || '').toLowerCase();
-  if (refundedPaymentStatuses.has(status)) return 'Remboursé';
-  if (order.refundStatus === 'manual_pending') return 'Remboursement en attente';
+  if (refundedPaymentStatuses.has(status) || order.refundStatus === 'completed') return 'Remboursé';
+  if (['manual_pending', 'payout_pending', 'pending_review'].includes(order.refundStatus)) return 'Remboursement en attente';
   if (order.refundStatus === 'not_required' || status === 'not_due') return 'Non dû';
   if (failedPaymentStatuses.has(status)) return 'Échoué';
   if (pendingPaymentStatuses.has(status)) return 'En attente';
   if (paidPaymentStatuses.has(status)) return 'Payé';
   return 'À vérifier';
+}
+
+export function getCustomerRefundStatusMessage(order = {}) {
+  if (order.refundStatus === 'completed' || refundedPaymentStatuses.has(String(order.paymentStatus || '').toLowerCase())) {
+    return 'Le remboursement a été confirmé.';
+  }
+  if (order.refundStatus === 'payout_pending') {
+    return 'Le transfert de remboursement est en cours. TEKO vous informera dès sa confirmation.';
+  }
+  if (order.refundStatus === 'pending_review') {
+    return 'Le fournisseur n’a pas encore confirmé le transfert. TEKO vérifie la transaction avant toute nouvelle action.';
+  }
+  if (order.refundStatus === 'manual_pending') {
+    return 'TEKO vérifie le paiement encaissé avant de rembourser le client sur le numéro utilisé.';
+  }
+  if (order.refundStatus === 'not_required' || String(order.paymentStatus || '').toLowerCase() === 'not_due') {
+    return 'Aucun remboursement n’est dû pour le paiement à la livraison non encaissé.';
+  }
+  return 'Le statut du paiement reste à vérifier par TEKO.';
 }
 
 export function customerPaymentMatches(order, filter = 'Tout', query = '') {

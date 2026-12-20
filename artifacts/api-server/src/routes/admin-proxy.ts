@@ -51,6 +51,7 @@ import {
   ListAdminIpBlocksResponse,
   GetAdminShareConfigResponse,
   GetAdminPaymentConfigResponse,
+  GetAdminPaymentProviderConfigResponse,
   GetAdminSellerAdsPricingResponse,
   ListAdminSellerAdsQueryParams,
   ListAdminSellerAdsResponse,
@@ -68,6 +69,12 @@ import {
   UpdateAdminShareConfigResponse,
   UpdateAdminPaymentConfigBody,
   UpdateAdminPaymentConfigResponse,
+  UpdateAdminPaymentProviderConfigBody,
+  UpdateAdminPaymentProviderConfigResponse,
+  ListAdminProviderTransactionsQueryParams,
+  ListAdminProviderTransactionsResponse,
+  VerifyAdminProviderTransactionParams,
+  VerifyAdminProviderTransactionResponse,
   UpdateAdminPlatformControlsBody,
   UpdateAdminPlatformControlsResponse,
   UpdateAdminSupportContactBody,
@@ -117,6 +124,11 @@ import {
   SetAdminShopStatusBody,
   SetAdminProductStatusBody,
   SetAdminOrderPaymentBody,
+  ExecuteAdminRefundPayoutBody,
+  ExecuteAdminRefundPayoutParams,
+  ExecuteAdminRefundPayoutResponse,
+  CheckAdminRefundPayoutParams,
+  CheckAdminRefundPayoutResponse,
   SetAdminWithdrawalStatusBody,
   SetAdminReportStatusBody,
   ReviewAdminKycBody,
@@ -815,6 +827,37 @@ router.get(
     }
   },
 );
+router.post(
+  "/admin-proxy/refunds/:id/payout",
+  (req, res, next) => {
+    try {
+      const { id } = ExecuteAdminRefundPayoutParams.parse(req.params);
+      void proxyRequest(req, res, {
+        method: "POST",
+        upstreamPath: `/v1/admin/refunds/${validatedId(id)}/payout`,
+        bodySchema: ExecuteAdminRefundPayoutBody,
+        responseSchema: ExecuteAdminRefundPayoutResponse,
+      }).catch(next);
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+router.post(
+  "/admin-proxy/refunds/:id/check",
+  (req, res, next) => {
+    try {
+      const { id } = CheckAdminRefundPayoutParams.parse(req.params);
+      void proxyRequest(req, res, {
+        method: "POST",
+        upstreamPath: `/v1/admin/refunds/${validatedId(id)}/check`,
+        responseSchema: CheckAdminRefundPayoutResponse,
+      }).catch(next);
+    } catch (error) {
+      next(error);
+    }
+  },
+);
 router.get(
   "/admin-proxy/finance",
   (req, res, next) => {
@@ -1167,6 +1210,54 @@ router.get(
     upstreamPath: "/v1/admin/payments/config",
     responseSchema: GetAdminPaymentConfigResponse,
   }),
+);
+router.get(
+  "/admin-proxy/payment-providers/config",
+  handle({
+    method: "GET",
+    upstreamPath: "/v1/admin/payment-providers/config",
+    responseSchema: GetAdminPaymentProviderConfigResponse,
+  }),
+);
+router.put(
+  "/admin-proxy/payment-providers/config",
+  handle({
+    method: "PUT",
+    upstreamPath: "/v1/admin/payment-providers/config",
+    bodySchema: UpdateAdminPaymentProviderConfigBody,
+    responseSchema: UpdateAdminPaymentProviderConfigResponse,
+  }),
+);
+router.get(
+  "/admin-proxy/payment-providers/transactions",
+  (req, res, next) => {
+    try {
+      const query = queryString(req.query, ListAdminProviderTransactionsQueryParams);
+      void proxyRequest(req, res, {
+        method: "GET",
+        upstreamPath: "/v1/admin/payment-providers/transactions",
+        query,
+        responseSchema: ListAdminProviderTransactionsResponse,
+      }).catch(next);
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+router.post(
+  "/admin-proxy/payment-providers/transactions/:id/verify",
+  (req, res, next) => {
+    try {
+      const { id } = VerifyAdminProviderTransactionParams.parse(req.params);
+      void proxyRequest(req, res, {
+        method: "POST",
+        upstreamPath: `/v1/admin/payment-providers/transactions/${validatedId(id)}/verify`,
+        responseSchema: VerifyAdminProviderTransactionResponse,
+      }).catch(next);
+    } catch (error) {
+      next(error);
+    }
+  },
 );
 router.put(
   "/admin-proxy/payments/config",

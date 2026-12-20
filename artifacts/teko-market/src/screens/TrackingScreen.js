@@ -8,7 +8,7 @@ import { Btn, EmptyStateIllustration } from '../ui';
 import TrackingMap from '../components/TrackingMap';
 import { getTrackingSession } from '../trackingApi';
 import { getReadableAddressLabel } from '../locationDisplay.mjs';
-import { getCustomerPaymentStatus } from '../customerPaymentHistory.mjs';
+import { getCustomerPaymentStatus, getCustomerRefundStatusMessage } from '../customerPaymentHistory.mjs';
 import { getOrderStatusProgress } from '../orderLifecycle.mjs';
 import { getOrderReference } from '../orderReferences.mjs';
 
@@ -35,11 +35,7 @@ function statusPresentation(status, order = null) {
   const value = normalizeStatus(status);
   if (value.includes('annul')) {
     const reason = order?.cancellationReason ? `Motif : ${order.cancellationReason}` : 'Aucun motif communiqué.';
-    const refund = order?.refundStatus === 'manual_pending'
-      ? 'Le remboursement doit être traité manuellement par TEKO.'
-      : order?.refundStatus === 'not_required'
-        ? 'Aucun remboursement n’est dû pour un paiement à la livraison non encaissé.'
-        : 'Le paiement reste à vérifier par TEKO.';
+    const refund = getCustomerRefundStatusMessage(order || {});
     return { label: 'Annulée', title: 'Commande annulée', detail: `${reason} ${refund}`, icon: 'close-circle', tone: 'cancelled' };
   }
   if (value.includes('livree')) {
@@ -203,8 +199,8 @@ export default function TrackingScreen({ route, navigation }) {
               <View style={s.statusPanelCopy}>
                 <Text style={s.paymentPanelTitle}>Paiement : {getCustomerPaymentStatus(order)}</Text>
                 <Text style={s.paymentPanelText}>
-                  {order.refundStatus === 'manual_pending'
-                    ? 'Le remboursement éventuel reste à traiter manuellement par TEKO, sur le numéro utilisé pour le paiement.'
+                  {['manual_pending', 'payout_pending', 'pending_review', 'completed', 'not_required'].includes(order.refundStatus)
+                    ? getCustomerRefundStatusMessage(order)
                     : 'Le statut du paiement est distinct du statut de livraison.'}
                 </Text>
               </View>

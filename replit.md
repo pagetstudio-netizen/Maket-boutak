@@ -39,7 +39,7 @@ TEKO is a marketplace with a customer mobile app, a seller workspace, a Plesk-ho
 - Production admin hosting reads `RESPONSABLE_PANEL_URL`, `RESPONSABLE_EMAIL`, and `RESPONSABLE_PASSWORD` from the Plesk environment. Never put their values or the private panel path in source files or build output.
 - The Plesk Node server serves the admin SPA only beneath the configured secret path and provides the same-origin `/api/admin-proxy` adapter. Keep its generated bundle outside `public` and rebuild it after each Git deployment.
 - The admin console uses separate administrator sessions and roles. Provisioning the first administrator is a one-time Plesk operation; do not run it during local development.
-- Payments are reviewed manually for now. Do not mark a payment or withdrawal complete without confirming the external payment/transfer reference.
+- Payment-provider routes default to manual and are selected by operator and flow in the private admin panel. Keep provider keys on the Plesk API only; never retry an uncertain transaction with a new idempotency key or reference. Confirm provider status before releasing payout reservations or advancing an automatically paid order.
 - Order, transaction, payment, and refund references are generated and stored by the API, not reconstructed from database IDs in the apps.
 
 ## Product

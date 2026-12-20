@@ -20,6 +20,7 @@ import { SellerPage, SellerPageTitle, SellerSectionTitle } from './SellerShared'
 import { getShopProducts } from '../sellerShops.mjs';
 import { canSellerCancelOrder, getSellerOrderActionLabel } from '../orderLifecycle.mjs';
 import { getOrderReference, getPaymentReference, getTransactionReference } from '../orderReferences.mjs';
+import { getCustomerRefundStatusMessage } from '../customerPaymentHistory.mjs';
 import { BackButton } from '../components/BackButton';
 import { goBackOrNavigate } from '../navigation.mjs';
 
@@ -75,7 +76,7 @@ function paymentMethodName(order) {
 function paymentHistoryStatus(order) {
   const raw = String(order?.paymentStatus || order?.payment?.status || '').toLowerCase();
   if (['refunded', 'reversed'].includes(raw)) return { label: 'Remboursé', tone: 'cancelled' };
-  if (order?.refundStatus === 'manual_pending') return { label: 'Remboursement en attente', tone: 'pending' };
+  if (['manual_pending', 'payout_pending', 'pending_review'].includes(order?.refundStatus)) return { label: 'Remboursement en attente', tone: 'pending' };
   if (order?.refundStatus === 'not_required' || raw === 'not_due') return { label: 'Non dû', tone: 'pending' };
   if (String(order?.status || '').toLowerCase().includes('annul')) return { label: 'À vérifier', tone: 'pending' };
   if (['pending', 'processing', 'created', 'initiated', 'awaiting_payment', 'in_progress'].includes(raw)) return { label: 'En attente', tone: 'pending' };
@@ -86,10 +87,9 @@ function paymentHistoryStatus(order) {
 }
 
 function sellerPaymentMessage(order) {
-  if (order.refundStatus === 'manual_pending') {
-    return 'Le vendeur a annulé cette commande. Le remboursement éventuel reste à traiter manuellement par TEKO.';
+  if (['manual_pending', 'payout_pending', 'pending_review', 'completed', 'not_required'].includes(order.refundStatus)) {
+    return `Le client a été informé de l’annulation. ${getCustomerRefundStatusMessage(order)}`;
   }
-  if (order.refundStatus === 'not_required') return 'Commande annulée avant encaissement du paiement à la livraison.';
   if (!isVerifiedPayment(order)) {
     return order.pay === 'cash'
       ? 'Paiement à la livraison : aucun paiement n’est confirmé pour le moment.'
@@ -519,7 +519,7 @@ export function SellerTransactions({ navigation }) {
               style={s.cancelInput}
               accessibilityLabel="Motif obligatoire de l’annulation"
             />
-            <Text style={s.cancelHelper}>Tout remboursement éventuel sera traité manuellement par TEKO. Aucun paiement n’est déclenché automatiquement.</Text>
+            <Text style={s.cancelHelper}>Après l’annulation, TEKO vérifiera le paiement encaissé et traitera le remboursement via la route de retrait configurée.</Text>
             {!!cancelError && <Text style={s.cancelError}>{cancelError}</Text>}
             <Pressable
               style={s.cancelConfirmAction}

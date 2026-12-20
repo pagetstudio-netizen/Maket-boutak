@@ -144,6 +144,27 @@ export default function CheckoutScreen({ navigation, route }) {
     const doneProtectionFee = Number(done.protectionFee) || 0;
     const doneDigitalItems = (done.items || []).filter((item) => item.p?.productType === 'digital');
     const paymentName = pays.find((option) => option.key === done.pay)?.name || 'Non précisé';
+    const automaticPayment = ['gomboplus', 'feexpay'].includes(done.providerId);
+    const paymentProviderName = done.providerId === 'feexpay' ? 'FeexPay' : 'Gumbo+';
+    const paymentStatus = String(done.paymentStatus || 'pending').toLowerCase();
+    const providerPaymentStatus = String(done.providerStatus || '').toLowerCase();
+    const paymentNoticeTitle = automaticPayment
+      ? paymentStatus === 'paid'
+        ? `Paiement confirmé par ${paymentProviderName}`
+        : paymentStatus === 'failed'
+          ? 'Paiement non confirmé'
+          : `Vérification ${paymentProviderName} en cours`
+      : 'Paiement en attente de vérification';
+    const paymentNoticeText = automaticPayment
+      ? paymentStatus === 'paid'
+        ? `${paymentProviderName} a confirmé le paiement. Référence prestataire : ${done.providerReference || done.paymentReference || '—'}.`
+        : paymentStatus === 'failed'
+          ? `${paymentProviderName} a signalé un échec. Gardez la référence ${done.providerReference || done.paymentReference || done.id} et ne relancez pas le paiement sans vérification.`
+          : providerPaymentStatus === 'unknown' || providerPaymentStatus === 'submitting'
+            ? `La réponse du prestataire est incertaine. Ne payez pas une seconde fois ; TEKO peut vérifier cette transaction avec la référence ${done.providerReference || done.paymentReference || done.id}.`
+            : `La demande a été envoyée à ${paymentProviderName}. Attendez la confirmation et ne payez pas une seconde fois. Référence : ${done.providerReference || done.paymentReference || '—'}.`
+      : 'TEKO vérifie les règlements manuellement. Aucun paiement ni remboursement automatique n’est activé pour ce moyen.';
+    const paymentNoticeIcon = automaticPayment && paymentStatus === 'paid' ? 'checkmark-circle-outline' : 'time-outline';
     return (
       <ScrollView
         style={s.successPage}
@@ -183,6 +204,7 @@ export default function CheckoutScreen({ navigation, route }) {
           <View style={s.successMetaRow}><Text style={s.successMetaLabel}>Référence de commande</Text><Text style={s.successMetaValue}>{getOrderReference(done)}</Text></View>
           <View style={s.successMetaRow}><Text style={s.successMetaLabel}>Référence de transaction</Text><Text style={s.successMetaValue}>{getTransactionReference(done)}</Text></View>
           <View style={s.successMetaRow}><Text style={s.successMetaLabel}>Référence de paiement</Text><Text style={s.successMetaValue}>{getPaymentReference(done)}</Text></View>
+          {automaticPayment && done.providerReference && <View style={s.successMetaRow}><Text style={s.successMetaLabel}>Référence {paymentProviderName}</Text><Text style={s.successMetaValue}>{done.providerReference}</Text></View>}
           <View style={s.successMetaRow}><Text style={s.successMetaLabel}>Nombre d’articles</Text><Text style={s.successMetaValue}>{itemCount}</Text></View>
           <View style={s.successMetaRow}><Text style={s.successMetaLabel}>Date</Text><Text style={s.successMetaValue}>{done.date}</Text></View>
           <View style={s.successMetaRow}><Text style={s.successMetaLabel}>Moyen choisi</Text><Text style={s.successMetaValue}>{paymentName}</Text></View>
@@ -194,10 +216,10 @@ export default function CheckoutScreen({ navigation, route }) {
         </View>
 
         <View style={s.paymentPendingNotice}>
-          <Ionicons name="time-outline" size={19} color="#8A6916" />
+          <Ionicons name={paymentNoticeIcon} size={19} color={automaticPayment && paymentStatus === 'paid' ? '#16844A' : '#8A6916'} />
           <View style={s.paymentPendingCopy}>
-            <Text style={s.paymentPendingTitle}>Paiement en attente de vérification</Text>
-            <Text style={s.paymentPendingText}>TEKO vérifie les règlements manuellement. Aucun paiement ni remboursement n’est exécuté automatiquement dans l’application.</Text>
+            <Text style={s.paymentPendingTitle}>{paymentNoticeTitle}</Text>
+            <Text style={s.paymentPendingText}>{paymentNoticeText}</Text>
           </View>
         </View>
 

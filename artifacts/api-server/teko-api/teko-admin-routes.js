@@ -26,6 +26,12 @@ const {
 } = require('./teko-visual-identity');
 const { normalizePaymentConfig, readPaymentConfig } = require('./teko-payment-config');
 const {
+  findPaymentProvider,
+  normalizePaymentProviderRoutes,
+  providerCatalog,
+  readPaymentProviderConfig,
+} = require('./teko-payment-providers');
+const {
   normalizePlatformControls,
   persistPlatformControls,
   readPlatformControls,
@@ -52,6 +58,7 @@ function createAdminRouteHandler({
   fail,
   sendJson,
   dispatchPushNotification,
+  verifyProviderTransaction,
   uploadAppUpdateBanner,
   uploadHomeBannerImage,
   uploadAppIconAsset,
@@ -79,15 +86,19 @@ function createAdminRouteHandler({
     const options = adminListOptions(url);
     const params = [];
     let where = 'WHERE true';
+    let providerSettings = null;
     if (refundsOnly) {
-      const refundStatus = options.status || 'manual_pending';
-      if (!['all', 'manual_pending', 'completed', 'not_required'].includes(refundStatus)) {
+      const refundStatus = options.status || 'pending';
+      if (!['all', 'pending', 'manual_pending', 'payout_pending', 'pending_review', 'completed', 'not_required'].includes(refundStatus)) {
         throw fail(400, 'INVALID_REFUND_STATUS', 'Choose a supported refund status.');
       }
-      if (refundStatus !== 'all') {
+      if (refundStatus === 'pending') {
+        where += ` AND o.refund_status IN ('manual_pending', 'payout_pending', 'pending_review')`;
+      } else if (refundStatus !== 'all') {
         params.push(refundStatus);
         where += ` AND o.refund_status = $${params.length}`;
       }
+      providerSettings = await readPaymentProviderConfig(pool);
     }
     if (options.search) {
       params.push(`%${options.search}%`);
@@ -110,18 +121,56 @@ function createAdminRouteHandler({
               u.full_name AS buyer_name, u.email AS buyer_email,
               COALESCE((SELECT string_agg(COALESCE(i.item_snapshot->>'name', i.product_id) || ' × ' || i.quantity, ', ')
                           FROM teko_order_items i WHERE i.order_id = o.id), '') AS item_summary,
-              o.status, o.payment_status, o.refund_status, o.payment_method, o.total, o.created_at
+               o.status, o.payment_status, o.refund_status, o.payment_method, o.payment_phone,
+               o.provider_payment_reference, o.provider_refund_reference,
+               o.cancellation_reason, o.data, o.total, o.created_at
          FROM teko_orders o JOIN teko_users u ON u.id = o.buyer_id ${where}
         ORDER BY o.created_at DESC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
       [...params, options.pageSize, (options.page - 1) * options.pageSize],
     );
-    const items = rows.rows.map((row) => ({
-      id: row.id, orderReference: row.order_reference, transactionReference: row.transaction_reference,
-      paymentReference: row.payment_reference, refundReference: row.refund_reference,
-      buyerName: row.buyer_name, buyerEmail: row.buyer_email, itemSummary: row.item_summary,
-      status: row.status, paymentStatus: row.payment_status, refundStatus: row.refund_status,
-      paymentMethod: row.payment_method, totalXof: Number(row.total), createdAt: row.created_at,
-    }));
+    const providerNames = new Map((providerSettings?.config.providers || providerCatalog()).map((provider) => [provider.id, provider.name]));
+    const items = rows.rows.map((row) => {
+      const data = row.data || {};
+      const refundPayout = data.refundPayout || {};
+      const paymentProviderId = data.paymentProviderId || data.providerId || 'manual';
+      const countryCode = data.paymentCountryCode || 'TG';
+      const payoutProviderId = refundsOnly
+        ? findPaymentProvider(providerSettings.config, countryCode, row.payment_method, 'withdrawal')
+        : 'manual';
+      const refundPayoutFailureVerified = ['gomboplus', 'feexpay'].includes(refundPayout.providerId)
+        && refundPayout.providerStatus === 'failed'
+        && Boolean(refundPayout.lastStatusCheckAt);
+      const refundActionAvailable = row.status === 'Annulée'
+        && row.payment_status === 'paid'
+        && (
+          (row.refund_status === 'manual_pending' && !refundPayout.providerId)
+          || (
+            row.refund_status === 'pending_review'
+            && payoutProviderId === 'manual'
+            && refundPayoutFailureVerified
+          )
+        );
+      return {
+        id: row.id, orderReference: row.order_reference, transactionReference: row.transaction_reference,
+        paymentReference: row.payment_reference, refundReference: row.refund_reference,
+        buyerName: row.buyer_name, buyerEmail: row.buyer_email, itemSummary: row.item_summary,
+        status: row.status, paymentStatus: row.payment_status, refundStatus: row.refund_status,
+        paymentMethod: row.payment_method, paymentPhone: refundsOnly ? row.payment_phone : null,
+        paymentProviderId,
+        paymentProviderName: providerNames.get(paymentProviderId) || paymentProviderId,
+        paymentProviderReference: row.provider_payment_reference || data.providerReference || null,
+        paymentProviderStatus: data.providerStatus || null,
+        payoutProviderId,
+        refundPayoutProviderId: refundPayout.providerId || null,
+        refundPayoutProviderStatus: refundPayout.providerStatus || null,
+        refundPayoutFailureVerified,
+        refundPayoutReference: refundPayout.requestReference || row.refund_reference || null,
+        refundProviderReference: row.provider_refund_reference || refundPayout.providerReference || null,
+        cancellationReason: row.cancellation_reason || null,
+        refundActionAvailable,
+        totalXof: Number(row.total), createdAt: row.created_at,
+      };
+    });
     return sendJson(res, 200, pagedResponse(items, count.rows[0]?.total, options));
   }
 
@@ -859,6 +908,193 @@ function createAdminRouteHandler({
     if (req.method === 'GET' && route === '/v1/admin/payments/config') {
       ensureAdmin(user, 'finance.read');
       return sendJson(res, 200, await readPaymentConfig(pool));
+    }
+
+    if (req.method === 'GET' && route === '/v1/admin/payment-providers/config') {
+      ensureAdmin(user, 'finance.read');
+      return sendJson(res, 200, await readPaymentProviderConfig(pool));
+    }
+
+    if (req.method === 'PUT' && route === '/v1/admin/payment-providers/config') {
+      ensureAdmin(user, 'finance.manage');
+      const body = await readJson(req);
+      const client = await pool.connect();
+      let saved;
+      try {
+        await client.query('BEGIN');
+        await client.query(
+          `INSERT INTO teko_runtime_settings (setting_key, setting_value)
+           VALUES ('payment_provider_config', '{"configurationVersion":1,"routes":[]}'::jsonb)
+           ON CONFLICT (setting_key) DO NOTHING`,
+        );
+        const currentRow = await client.query(
+          `SELECT setting_value, updated_at, updated_by_name
+             FROM teko_runtime_settings
+            WHERE setting_key = 'payment_provider_config'
+            FOR UPDATE`,
+        );
+        const paymentSettings = await readPaymentConfig(client, { forUpdate: true });
+        const currentConfig = currentRow.rows[0]?.setting_value || {};
+        const config = normalizePaymentProviderRoutes(
+          { routes: body.routes || [] },
+          paymentSettings.config,
+          { nextVersion: (Number(currentConfig.configurationVersion) || 1) + 1 },
+        );
+        const result = await client.query(
+          `INSERT INTO teko_runtime_settings
+             (setting_key, setting_value, updated_at, updated_by_user_id, updated_by_name)
+           VALUES ('payment_provider_config', $1::jsonb, now(), $2, $3)
+           ON CONFLICT (setting_key)
+           DO UPDATE SET setting_value = EXCLUDED.setting_value,
+                         updated_at = now(),
+                         updated_by_user_id = EXCLUDED.updated_by_user_id,
+                         updated_by_name = EXCLUDED.updated_by_name
+           RETURNING updated_at, updated_by_name`,
+          [JSON.stringify(config), user.id, user.full_name],
+        );
+        await writeAdminAudit(
+          client, user.id, 'admin.payment_provider_routes_updated',
+          'payment_provider_config', 'payment_provider_config',
+          {
+            configurationVersion: config.configurationVersion,
+            routes: config.routes,
+          },
+        );
+        await client.query('COMMIT');
+        saved = {
+          ...(await readPaymentProviderConfig(pool)),
+          updatedAt: result.rows[0]?.updated_at || null,
+          updatedByName: result.rows[0]?.updated_by_name || null,
+        };
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw error;
+      } finally {
+        client.release();
+      }
+      return sendJson(res, 200, saved);
+    }
+
+    if (req.method === 'GET' && route === '/v1/admin/payment-providers/transactions') {
+      ensureAdmin(user, 'finance.read');
+      const options = adminListOptions(url);
+      const requestedType = String(url.searchParams.get('type') || 'all');
+      if (!['all', 'payment', 'withdrawal'].includes(requestedType)) {
+        throw fail(400, 'INVALID_PROVIDER_TRANSACTION_TYPE', 'Choose a supported transaction type.');
+      }
+      const requestedStatus = options.status || 'all';
+      if (!['all', 'pending', 'pending_review', 'completed', 'failed'].includes(requestedStatus)) {
+        throw fail(400, 'INVALID_PROVIDER_TRANSACTION_STATUS', 'Choose a supported transaction status.');
+      }
+      const filters = [];
+      const values = [];
+      if (requestedType !== 'all') {
+        values.push(requestedType);
+        filters.push(`provider_tx.type = $${values.length}`);
+      }
+      if (requestedStatus !== 'all') {
+        if (requestedStatus === 'pending') {
+          filters.push(`(
+            provider_tx.local_status IN ('pending', 'requested', 'processing')
+            OR provider_tx.provider_status IN ('pending', 'unknown', 'submitting')
+          )`);
+        } else {
+          values.push(requestedStatus);
+          filters.push(`(provider_tx.local_status = $${values.length} OR provider_tx.provider_status = $${values.length})`);
+        }
+      }
+      if (options.search) {
+        values.push(`%${options.search}%`);
+        filters.push(`(
+          provider_tx.id ILIKE $${values.length}
+          OR provider_tx.local_reference ILIKE $${values.length}
+          OR COALESCE(provider_tx.related_reference, '') ILIKE $${values.length}
+          OR COALESCE(provider_tx.provider_reference, '') ILIKE $${values.length}
+          OR COALESCE(provider_tx.provider_transaction_id, '') ILIKE $${values.length}
+          OR COALESCE(provider_tx.masked_phone, '') ILIKE $${values.length}
+          OR provider_tx.operator_id ILIKE $${values.length}
+        )`);
+      }
+      const where = filters.length ? `WHERE ${filters.join(' AND ')}` : '';
+      const source = `(
+        SELECT 'payment'::text AS type, 'payment-' || o.id AS id,
+               o.payment_reference AS local_reference, o.order_reference AS related_reference,
+               o.data->>'providerId' AS provider_id,
+               COALESCE(o.provider_payment_reference, o.data->>'providerReference') AS provider_reference,
+               o.data->>'providerTransactionId' AS provider_transaction_id,
+               o.data->>'providerStatus' AS provider_status,
+               o.payment_status AS local_status,
+               COALESCE(o.payment_method, '') AS operator_id,
+               COALESCE(o.data->>'paymentCountryCode', 'TG') AS country_code,
+               o.total AS amount_xof,
+               CASE WHEN length(COALESCE(o.payment_phone, '')) >= 4
+                    THEN left(o.payment_phone, 2) || repeat('*', greatest(length(o.payment_phone) - 4, 1)) || right(o.payment_phone, 2)
+                    ELSE '****' END AS masked_phone,
+               o.data->>'providerError' AS last_error, o.created_at, o.updated_at
+          FROM teko_orders o
+         WHERE o.data->>'providerId' IS NOT NULL
+        UNION ALL
+        SELECT 'withdrawal'::text AS type, 'withdrawal-' || w.id AS id,
+               COALESCE(w.data->>'transactionReference', w.id) AS local_reference,
+                s.name AS related_reference,
+               w.data->>'providerId' AS provider_id,
+               w.data->>'providerReference' AS provider_reference,
+               w.data->>'providerTransactionId' AS provider_transaction_id,
+               w.data->>'providerStatus' AS provider_status,
+               w.status AS local_status,
+               COALESCE(w.operator_id_snapshot, a.operator_id, '') AS operator_id,
+               COALESCE(w.data->>'countryCode', 'TG') AS country_code,
+               w.payout_amount AS amount_xof,
+               CASE WHEN length(COALESCE(w.phone_snapshot, a.phone, '')) >= 4
+                    THEN left(COALESCE(w.phone_snapshot, a.phone), 2)
+                      || repeat('*', greatest(length(COALESCE(w.phone_snapshot, a.phone)) - 4, 1))
+                      || right(COALESCE(w.phone_snapshot, a.phone), 2)
+                    ELSE '****' END AS masked_phone,
+               w.data->>'providerError' AS last_error, w.created_at, w.updated_at
+          FROM teko_withdrawals w
+            LEFT JOIN teko_shops s ON s.id = w.shop_id
+          LEFT JOIN teko_withdrawal_accounts a ON a.id = w.account_id
+         WHERE w.data->>'providerId' IS NOT NULL
+      ) provider_tx`;
+      const count = await pool.query(
+        `SELECT count(*)::int AS total FROM ${source} ${where}`,
+        values,
+      );
+      const rows = await pool.query(
+        `SELECT * FROM ${source} ${where}
+          ORDER BY created_at DESC, id DESC
+          LIMIT $${values.length + 1} OFFSET $${values.length + 2}`,
+        [...values, options.pageSize, (options.page - 1) * options.pageSize],
+      );
+      const items = rows.rows.map((row) => ({
+        id: row.id,
+        type: row.type,
+        localReference: row.local_reference || row.id,
+        relatedReference: row.related_reference || null,
+        providerId: row.provider_id || 'manual',
+        providerReference: row.provider_reference || null,
+        providerTransactionId: row.provider_transaction_id || null,
+        providerStatus: row.provider_status || null,
+        localStatus: row.local_status || 'pending',
+        operatorId: row.operator_id || '',
+        countryCode: row.country_code || 'TG',
+        amountXof: Number(row.amount_xof) || 0,
+        maskedPhone: row.masked_phone || '****',
+        lastError: row.last_error || null,
+        createdAt: row.created_at,
+        updatedAt: row.updated_at,
+      }));
+      return sendJson(res, 200, pagedResponse(items, count.rows[0]?.total, options));
+    }
+
+    const providerTransactionVerifyMatch = route.match(/^\/v1\/admin\/payment-providers\/transactions\/([A-Za-z0-9_-]{1,220})\/verify$/);
+    if (req.method === 'POST' && providerTransactionVerifyMatch) {
+      ensureAdmin(user, 'finance.manage');
+      if (typeof verifyProviderTransaction !== 'function') {
+        throw fail(503, 'PROVIDER_STATUS_CHECK_UNAVAILABLE', 'Provider status checks are not available.');
+      }
+      const result = await verifyProviderTransaction(providerTransactionVerifyMatch[1], user);
+      return sendJson(res, 200, result);
     }
 
     if (req.method === 'GET' && route === '/v1/admin/seller-ads/pricing') {
@@ -1756,7 +1992,7 @@ function createAdminRouteHandler({
                     AND created_at >= now() - ($1::int * interval '1 day')) AS volume_xof,
                   (SELECT COALESCE(sum(protection_fee), 0)::numeric FROM teko_orders WHERE payment_status = 'paid'
                     AND created_at >= now() - ($1::int * interval '1 day')) AS commissions_xof,
-                  (SELECT count(*)::int FROM teko_orders WHERE refund_status = 'manual_pending') AS pending_refunds,
+                  (SELECT count(*)::int FROM teko_orders WHERE refund_status IN ('manual_pending', 'payout_pending', 'pending_review')) AS pending_refunds,
                   (SELECT count(DISTINCT oi.seller_id)::int FROM teko_order_items oi JOIN teko_orders o ON o.id = oi.order_id
                     WHERE o.created_at >= now() - ($1::int * interval '1 day')) AS active_sellers,
                   (SELECT count(*)::int FROM teko_orders WHERE payment_status IN ('pending', 'pending_manual_review')) AS pending_payments,
@@ -2776,7 +3012,7 @@ function createAdminRouteHandler({
                   COALESCE(sum(total) FILTER (WHERE created_at >= now() - ($1::int * interval '1 day') AND payment_status IN ('pending', 'pending_manual_review')), 0)::numeric AS pending,
                   COALESCE(sum(total) FILTER (WHERE created_at >= now() - ($1::int * interval '1 day') AND payment_status = 'paid'), 0)::numeric AS verified,
                    COALESCE(sum(total) FILTER (WHERE created_at >= now() - ($1::int * interval '1 day') AND refund_status = 'completed'), 0)::numeric AS refunds,
-                   COALESCE(sum(total) FILTER (WHERE created_at >= now() - ($1::int * interval '1 day') AND refund_status = 'manual_pending'), 0)::numeric AS pending_refunds
+                   COALESCE(sum(total) FILTER (WHERE created_at >= now() - ($1::int * interval '1 day') AND refund_status IN ('manual_pending', 'payout_pending', 'pending_review')), 0)::numeric AS pending_refunds
              FROM teko_orders`,
           [days],
         ),

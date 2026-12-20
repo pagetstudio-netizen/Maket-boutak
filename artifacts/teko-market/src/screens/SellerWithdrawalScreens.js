@@ -48,6 +48,15 @@ function getWithdrawalMaintenanceLabels(paymentConfig) {
   ));
 }
 
+function withdrawalStatusLabel(status) {
+  const value = String(status || '').toLowerCase();
+  if (value === 'completed' || value === 'paid') return 'Effectué';
+  if (value === 'rejected') return 'Refusé';
+  if (value === 'pending_review') return 'À vérifier';
+  if (value === 'processing') return 'En traitement';
+  return 'En attente';
+}
+
 function OperatorLogo({ operatorId, style = s.operatorLogo }) {
   const operator = Object.prototype.hasOwnProperty.call(knownOperatorLogos, operatorId)
     ? { logo: knownOperatorLogos[operatorId] }
@@ -241,7 +250,7 @@ export function SellerWithdrawal({ navigation, route }) {
         <Text style={s.submitButtonText}>Demander le retrait</Text>
         <Ionicons name="arrow-forward" size={18} color={colors.white} />
       </Pressable>
-      <Text style={s.manualNote}>TEKO prend les demandes en compte et les traite manuellement. Aucun transfert automatique n’est connecté.</Text>
+      <Text style={s.manualNote}>Selon le routage de l’opérateur, le retrait est traité automatiquement ou manuellement. En cas d’incertitude, le montant reste réservé jusqu’à sa vérification.</Text>
 
       <SellerSectionTitle>Demandes récentes</SellerSectionTitle>
       {withdrawals.slice(0, 4).map((withdrawal) => {
@@ -259,11 +268,12 @@ export function SellerWithdrawal({ navigation, route }) {
                   Demandé : {fcfa(withdrawal.amount)} · Frais ({feePercent} %) : {fcfa(withdrawal.feeAmount)}
                 </Text>
               )}
-              <Text style={s.historyMeta}>
-                {operator?.name || 'Mobile Money'} · {withdrawal.phone}
-              </Text>
+              <Text style={s.historyMeta}>{operator?.name || 'Mobile Money'} · {withdrawal.phone}</Text>
+              {String(withdrawal.status || '').toLowerCase() === 'pending_review' && (
+                <Text style={s.historyMeta}>Vérification TEKO requise · montant toujours réservé</Text>
+              )}
             </View>
-            <Text style={s.historyStatus}>En attente</Text>
+            <Text style={s.historyStatus}>{withdrawalStatusLabel(withdrawal.status)}</Text>
           </View>
         );
       })}

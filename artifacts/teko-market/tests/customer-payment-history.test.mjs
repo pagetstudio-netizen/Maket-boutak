@@ -7,6 +7,7 @@ import {
   getCustomerPaymentEntries,
   getCustomerPaymentReference,
   getCustomerPaymentStatus,
+  getCustomerRefundStatusMessage,
 } from '../src/customerPaymentHistory.mjs';
 
 test('payment references use TKT and omit year-based segments', () => {
@@ -22,7 +23,18 @@ test('customer payment statuses distinguish pending, paid, verify, failed and re
   assert.equal(getCustomerPaymentStatus({ paymentStatus: 'declined' }), 'Échoué');
   assert.equal(getCustomerPaymentStatus({ paymentStatus: 'refunded' }), 'Remboursé');
   assert.equal(getCustomerPaymentStatus({ paymentStatus: 'pending', refundStatus: 'manual_pending' }), 'Remboursement en attente');
+  assert.equal(getCustomerPaymentStatus({ paymentStatus: 'paid', refundStatus: 'payout_pending' }), 'Remboursement en attente');
+  assert.equal(getCustomerPaymentStatus({ paymentStatus: 'paid', refundStatus: 'pending_review' }), 'Remboursement en attente');
+  assert.equal(getCustomerPaymentStatus({ paymentStatus: 'refunded', refundStatus: 'completed' }), 'Remboursé');
   assert.equal(getCustomerPaymentStatus({ paymentStatus: 'not_due', refundStatus: 'not_required' }), 'Non dû');
+});
+
+test('refund explanations distinguish pending payout, review, completion, and unpaid cash orders', () => {
+  assert.match(getCustomerRefundStatusMessage({ refundStatus: 'manual_pending' }), /vérifie le paiement encaissé/);
+  assert.match(getCustomerRefundStatusMessage({ refundStatus: 'payout_pending' }), /transfert de remboursement est en cours/);
+  assert.match(getCustomerRefundStatusMessage({ refundStatus: 'pending_review' }), /avant toute nouvelle action/);
+  assert.match(getCustomerRefundStatusMessage({ refundStatus: 'completed' }), /remboursement a été confirmé/);
+  assert.match(getCustomerRefundStatusMessage({ refundStatus: 'not_required' }), /Aucun remboursement n’est dû/);
 });
 
 test('payment history includes only the signed-in buyer and sorts newest first', () => {

@@ -185,8 +185,55 @@ export interface AdminOrder {
   refundStatus?: string | null;
   /** @nullable */
   paymentMethod?: string | null;
+  /** @nullable */
+  paymentPhone?: string | null;
+  paymentProviderId?: string;
+  paymentProviderName?: string;
+  /** @nullable */
+  paymentProviderReference?: string | null;
+  /** @nullable */
+  paymentProviderStatus?: string | null;
+  payoutProviderId?: string;
+  /** @nullable */
+  refundPayoutProviderId?: string | null;
+  /** @nullable */
+  refundPayoutProviderStatus?: string | null;
+  refundPayoutFailureVerified?: boolean;
+  /** @nullable */
+  refundPayoutReference?: string | null;
+  /** @nullable */
+  refundProviderReference?: string | null;
+  /** @nullable */
+  cancellationReason?: string | null;
+  refundActionAvailable?: boolean;
   totalXof: number;
   createdAt: string;
+}
+
+export interface AdminRefundPayoutInput {
+  /**
+     * @minLength 3
+     * @maxLength 500
+     */
+  note: string;
+  transferConfirmed?: boolean;
+  /** @maxLength 160 */
+  transferReference?: string;
+}
+
+export interface AdminRefundPayoutResponse {
+  ok: boolean;
+  message: string;
+  paymentStatus: string;
+  refundStatus: string;
+  /** @nullable */
+  providerId?: string | null;
+  /** @nullable */
+  providerStatus?: string | null;
+  /** @nullable */
+  refundReference?: string | null;
+  /** @nullable */
+  providerReference?: string | null;
 }
 
 export interface AdminPayment {
@@ -908,6 +955,121 @@ export interface AdminPaymentConfigResponse {
   updatedAt: string | null;
   /** @nullable */
   updatedByName: string | null;
+}
+
+export type PaymentProviderId = typeof PaymentProviderId[keyof typeof PaymentProviderId];
+
+
+export const PaymentProviderId = {
+  manual: 'manual',
+  gomboplus: 'gomboplus',
+  feexpay: 'feexpay',
+} as const;
+
+export type PaymentProviderFlow = typeof PaymentProviderFlow[keyof typeof PaymentProviderFlow];
+
+
+export const PaymentProviderFlow = {
+  payment: 'payment',
+  withdrawal: 'withdrawal',
+} as const;
+
+export interface AdminPaymentProviderRoute {
+  /** @pattern ^[A-Z]{2}$ */
+  countryCode: string;
+  /**
+     * @minLength 2
+     * @maxLength 60
+     */
+  operatorId: string;
+  flow: PaymentProviderFlow;
+  providerId: PaymentProviderId;
+}
+
+export type AdminPaymentProviderMode = typeof AdminPaymentProviderMode[keyof typeof AdminPaymentProviderMode];
+
+
+export const AdminPaymentProviderMode = {
+  sandbox: 'sandbox',
+  live: 'live',
+  unconfigured: 'unconfigured',
+} as const;
+
+export interface AdminPaymentProvider {
+  id: PaymentProviderId;
+  name: string;
+  configured: boolean;
+  webhookReady: boolean;
+  callbackReady: boolean;
+  supportsPayment: boolean;
+  supportsWithdrawal: boolean;
+  mode?: AdminPaymentProviderMode;
+}
+
+export interface AdminPaymentProviderTarget {
+  /** @pattern ^[A-Z]{2}$ */
+  countryCode: string;
+  countryName: string;
+  operatorId: string;
+  operatorName: string;
+  acceptsPayment: boolean;
+  acceptsWithdrawal: boolean;
+}
+
+export interface AdminPaymentProviderConfig {
+  /** @minimum 1 */
+  configurationVersion: number;
+  /** @maxItems 1000 */
+  routes: AdminPaymentProviderRoute[];
+  providers: AdminPaymentProvider[];
+  targets: AdminPaymentProviderTarget[];
+}
+
+export interface AdminPaymentProviderConfigInput {
+  /** @maxItems 1000 */
+  routes: AdminPaymentProviderRoute[];
+}
+
+export interface AdminPaymentProviderConfigResponse {
+  config: AdminPaymentProviderConfig;
+  /** @nullable */
+  updatedAt: string | null;
+  /** @nullable */
+  updatedByName: string | null;
+}
+
+export interface AdminProviderTransaction {
+  id: string;
+  type: PaymentProviderFlow;
+  localReference: string;
+  /** @nullable */
+  relatedReference: string | null;
+  providerId: PaymentProviderId;
+  /** @nullable */
+  providerReference: string | null;
+  /** @nullable */
+  providerTransactionId: string | null;
+  /** @nullable */
+  providerStatus: string | null;
+  localStatus: string;
+  operatorId: string;
+  countryCode: string;
+  amountXof: number;
+  maskedPhone: string;
+  /** @nullable */
+  lastError: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type AdminProviderTransactionPage = AdminPageInfo & {
+  items: AdminProviderTransaction[];
+};
+
+export interface AdminProviderTransactionCheckResponse {
+  transaction: AdminProviderTransaction;
+  checkedAt: string;
+  message: string;
 }
 
 export type SellerAdsPlanDays = typeof SellerAdsPlanDays[keyof typeof SellerAdsPlanDays];
@@ -1747,7 +1909,6 @@ export type AdminPaymentReviewInputPaymentStatus = typeof AdminPaymentReviewInpu
 export const AdminPaymentReviewInputPaymentStatus = {
   paid: 'paid',
   failed: 'failed',
-  refunded: 'refunded',
 } as const;
 
 export interface AdminPaymentReviewInput {
@@ -1758,7 +1919,6 @@ export interface AdminPaymentReviewInput {
      */
   note: string;
   paymentConfirmed?: boolean;
-  refundExecuted?: boolean;
   /** @maxLength 160 */
   providerReference?: string;
 }
@@ -2152,7 +2312,10 @@ export type RefundStatusParameter = typeof RefundStatusParameter[keyof typeof Re
 
 export const RefundStatusParameter = {
   all: 'all',
+  pending: 'pending',
   manual_pending: 'manual_pending',
+  payout_pending: 'payout_pending',
+  pending_review: 'pending_review',
   completed: 'completed',
   not_required: 'not_required',
 } as const;
@@ -2164,8 +2327,29 @@ export const WithdrawalStatusParameter = {
   all: 'all',
   requested: 'requested',
   processing: 'processing',
+  pending_review: 'pending_review',
   completed: 'completed',
   rejected: 'rejected',
+} as const;
+
+export type ProviderTransactionTypeParameter = typeof ProviderTransactionTypeParameter[keyof typeof ProviderTransactionTypeParameter];
+
+
+export const ProviderTransactionTypeParameter = {
+  all: 'all',
+  payment: 'payment',
+  withdrawal: 'withdrawal',
+} as const;
+
+export type ProviderTransactionStatusParameter = typeof ProviderTransactionStatusParameter[keyof typeof ProviderTransactionStatusParameter];
+
+
+export const ProviderTransactionStatusParameter = {
+  all: 'all',
+  pending: 'pending',
+  pending_review: 'pending_review',
+  completed: 'completed',
+  failed: 'failed',
 } as const;
 
 export type ReportStatusParameter = typeof ReportStatusParameter[keyof typeof ReportStatusParameter];
@@ -2513,6 +2697,20 @@ export type ListAdminIpBlocksParams = {
   /** @maxLength 120 */
   search?: SearchParameter;
   state?: IpBlockStateParameter;
+  /** @minimum 1 */
+  page?: PageParameter;
+  /**
+   * @minimum 10
+   * @maximum 100
+   */
+  pageSize?: PageSizeParameter;
+};
+
+export type ListAdminProviderTransactionsParams = {
+  /** @maxLength 120 */
+  search?: SearchParameter;
+  type?: ProviderTransactionTypeParameter;
+  status?: ProviderTransactionStatusParameter;
   /** @minimum 1 */
   page?: PageParameter;
   /**

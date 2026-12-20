@@ -17,6 +17,7 @@ import {
   getCustomerPaymentReference,
   getCustomerTransactionReference,
   getCustomerPaymentStatus,
+  getCustomerRefundStatusMessage,
 } from '../customerPaymentHistory.mjs';
 import { BackButton } from '../components/BackButton';
 import { goBackOrNavigate } from '../navigation.mjs';
@@ -196,16 +197,10 @@ export function ClientTransactionsScreen({ navigation }) {
                   <PaymentRow label="Frais de protection" value={fcfa(Number(selectedPayment.protectionFee) || 0)} />
                   <PaymentRow label="Réduction" value={fcfa(Number(selectedPayment.discount) || 0)} />
                   <PaymentRow label="Montant total" value={fcfa(getCustomerPaymentAmount(selectedPayment))} prominent />
-                  {selectedPayment.refundStatus === 'manual_pending' && (
+                  {['manual_pending', 'payout_pending', 'pending_review', 'completed', 'not_required'].includes(selectedPayment.refundStatus) && (
                     <View style={styles.manualRefundNotice}>
-                      <Ionicons name="time-outline" size={17} color="#8A6916" />
-                      <Text style={styles.manualRefundText}>Le vendeur a annulé la commande. Le remboursement doit être traité manuellement par TEKO sur le numéro utilisé pour le paiement; il n’a pas encore été exécuté.</Text>
-                    </View>
-                  )}
-                  {selectedPayment.refundStatus === 'not_required' && (
-                    <View style={styles.manualRefundNotice}>
-                      <Ionicons name="information-circle-outline" size={17} color={colors.forest} />
-                      <Text style={styles.manualRefundText}>La commande a été annulée avant l’encaissement du paiement à la livraison. Aucun remboursement n’est dû.</Text>
+                      <Ionicons name={selectedPayment.refundStatus === 'completed' ? 'checkmark-circle-outline' : selectedPayment.refundStatus === 'not_required' ? 'information-circle-outline' : 'time-outline'} size={17} color={selectedPayment.refundStatus === 'completed' || selectedPayment.refundStatus === 'not_required' ? colors.forest : '#8A6916'} />
+                      <Text style={styles.manualRefundText}>{getCustomerRefundStatusMessage(selectedPayment)}</Text>
                     </View>
                   )}
                   <Pressable onPress={() => copyReference(selectedPayment)} style={styles.copyButton} accessibilityRole="button">

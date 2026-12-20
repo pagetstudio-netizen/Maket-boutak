@@ -12,5 +12,4 @@ export type AdminPaymentReviewInputPaymentStatus = typeof AdminPaymentReviewInpu
 export const AdminPaymentReviewInputPaymentStatus = {
   paid: 'paid',
   failed: 'failed',
-  refunded: 'refunded',
 } as const;

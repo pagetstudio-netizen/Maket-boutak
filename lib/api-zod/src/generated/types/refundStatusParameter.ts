@@ -11,7 +11,10 @@ export type RefundStatusParameter = typeof RefundStatusParameter[keyof typeof Re
 
 export const RefundStatusParameter = {
   all: 'all',
+  pending: 'pending',
   manual_pending: 'manual_pending',
+  payout_pending: 'payout_pending',
+  pending_review: 'pending_review',
   completed: 'completed',
   not_required: 'not_required',
 } as const;

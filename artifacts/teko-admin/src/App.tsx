@@ -10,11 +10,13 @@ import {
 import PromotionsPage from './components/PromotionsPage';
 import VisualIdentityPage from './components/VisualIdentityPage';
 import PaymentSettingsPage from './components/PaymentSettingsPage';
+import PaymentProvidersPage from './components/PaymentProvidersPage';
 import PlatformControlsPage from './components/PlatformControlsPage';
 import SupportContactSettingsPage from './components/SupportContactSettingsPage';
 import ReferralSettingsPage from './components/ReferralSettingsPage';
 import ReferralWalletsPage from './components/ReferralWalletsPage';
 import SellerAdsManagementPage from './components/SellerAdsManagementPage';
+import RefundsPage from './components/RefundsPage';
 import {
   useAdminLogin, useGetAdminSession, useAdminLogout, useGetAdminDashboard,
   useListAdminUsers, useSetAdminUserStatus, useSetAdminUserReferralCode, useListAdminShops, useSetAdminShopStatus,
@@ -81,6 +83,7 @@ const navItems: NavItem[] = [
   { title: 'Retraits', href: '/withdrawals', icon: Wallet, group: 'Trésorerie' },
   { title: 'Wallets parrainage', href: '/referral-wallets', icon: Gift, group: 'Trésorerie' },
   { title: 'Pays et opérateurs', href: '/payments', icon: CreditCard, group: 'Trésorerie' },
+  { title: 'Prestataires de paiement', href: '/payment-providers', icon: CreditCard, group: 'Trésorerie' },
   { title: 'Sécurité et appareils', href: '/security', icon: ShieldAlert, group: 'Sécurité' },
   { title: 'Partage et liens', href: '/sharing', icon: Share2, group: 'Configuration' },
   { title: 'Gestion des versions', href: '/versions', icon: Smartphone, group: 'Configuration' },
@@ -116,6 +119,7 @@ const pageReadPermission: Record<string, string> = {
   '/support-settings': 'admins.manage',
   '/referral-settings': 'admins.manage',
   '/payments': 'finance.read',
+  '/payment-providers': 'finance.read',
   '/referral-wallets': 'referral_wallets.manage',
 };
 const pageManagePermission: Record<string, string> = {
@@ -132,6 +136,7 @@ const pageManagePermission: Record<string, string> = {
   '/support-settings': 'admins.manage',
   '/referral-settings': 'admins.manage',
   '/payments': 'finance.manage',
+  '/payment-providers': 'finance.manage',
   '/referral-wallets': 'referral_wallets.manage',
 };
 const hasPermission = (role: string, permission: string) => rolePermissions[role]?.includes('*') || rolePermissions[role]?.includes(permission) || false;
@@ -154,10 +159,11 @@ const pageMeta: Record<string, { title: string; subtitle: string; kicker: string
   '/referral-settings': { title: 'Parrainage et récompenses', subtitle: 'Modifier la prime en Teko coins et le montant des conversions en FCFA.', kicker: 'Programme de parrainage TEKO' },
   '/referral-wallets': { title: 'Wallets de parrainage', subtitle: 'Consulter et ajuster les soldes en Teko coins et en FCFA des clients et vendeurs.', kicker: 'Soldes de parrainage' },
   '/payments': { title: 'Pays, opérateurs et frais', subtitle: 'Configurer les moyens déclarés, leurs limites et les frais de la marketplace.', kicker: 'Configuration des paiements' },
+  '/payment-providers': { title: 'Prestataires de paiement', subtitle: 'Choisir le routage par opérateur et vérifier les références des transactions.', kicker: 'Routage des paiements' },
   '/promotions': { title: 'Gestion des bannières et promotions', subtitle: 'Gérer les visuels, les destinations et l’ordre du carrousel d’accueil mobile.', kicker: 'Carrousel de l’accueil' },
   '/seller-ads': { title: 'Publicité vendeurs', subtitle: 'Ajuster les tarifs et traiter les demandes après vérification manuelle du paiement.', kicker: 'Campagnes sponsorisées' },
-  '/refunds': { title: 'Remboursements', subtitle: 'Traiter les demandes après vérification effective de l’opération.', kicker: 'Revue financière manuelle' },
-  '/withdrawals': { title: 'Retraits', subtitle: 'Traiter les demandes de versement avec confirmation opérateur.', kicker: 'File de paiement manuelle' },
+  '/refunds': { title: 'Remboursements', subtitle: 'Consulter le paiement encaissé et envoyer le payout via la route de retrait configurée.', kicker: 'Remboursement client' },
+  '/withdrawals': { title: 'Retraits', subtitle: 'Examiner les demandes, y compris les retraits prestataire en attente de validation.', kicker: 'File de paiement' },
   '/reports': { title: 'Signalements', subtitle: 'Qualifier les problèmes remontés par les clients.', kicker: 'Assistance & litiges' },
   '/kyc': { title: 'Vérifications KYC', subtitle: 'Examiner les justificatifs via l’accès privé audité.', kicker: 'Données sensibles' },
   '/certifications': { title: 'Certifications', subtitle: 'Vérifier les paiements d’abonnement vendeur.', kicker: 'Abonnements vendeurs' },
@@ -169,7 +175,7 @@ const money = (value: unknown) => typeof value === 'number' ? `${new Intl.Number
 const date = (value: unknown) => typeof value === 'string' && value ? new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) : '—';
 const titleCase = (value: unknown) => String(value ?? '—').replaceAll('_', ' ').replace(/^\w/, (letter) => letter.toLocaleUpperCase('fr-FR'));
 const labelMap: Record<string, string> = {
-  pending: 'En attente', pending_payment: 'Paiement attendu', published: 'Publié', paused: 'Suspendu',
+  pending: 'En attente', pending_review: 'À vérifier', pending_payment: 'Paiement attendu', published: 'Publié', paused: 'Suspendu',
   rejected: 'Refusé', active: 'Actif', disabled: 'Désactivé', paid: 'Payé', failed: 'Échec',
   refunded: 'Remboursé', requested: 'Demandé', processing: 'En traitement', completed: 'Terminé',
   manual_pending: 'À rembourser',
@@ -183,7 +189,7 @@ const statusLabel = (status: unknown) => labelMap[String(status)] ?? titleCase(s
 const statusClass = (status: unknown) => {
   const v = String(status).toLowerCase();
   if (['active', 'published', 'paid', 'completed', 'approved', 'resolved'].includes(v)) return 'status-good';
-  if (['pending', 'pending_payment', 'requested', 'processing', 'investigating', 'draft'].includes(v)) return 'status-warn';
+  if (['pending', 'pending_review', 'pending_payment', 'requested', 'processing', 'investigating', 'draft'].includes(v)) return 'status-warn';
   if (['disabled', 'rejected', 'failed', 'refunded', 'dismissed', 'cancelled'].includes(v)) return 'status-bad';
   return 'status-neutral';
 };
@@ -391,7 +397,7 @@ function Console() {
   const updateAdminRole = useUpdateAdminAccountRole();
   const busy = [setUserStatus, setUserReferralCode, setShopStatus, setProductStatus, setOrderPayment, setWithdrawalStatus, setReportStatus, reviewKyc, confirmCertification, updateAdminRole].some((mutation) => mutation.isPending);
 
-  useEffect(() => { setSearch(''); setNotice(''); setDraft(null); setReferralCodeDraft(null); setReferralTeamTarget(null); setReferralCodeError(''); setReferralCodeResult(''); setPage(1); setStatusFilter(location === '/refunds' ? 'manual_pending' : 'all'); setRoleFilter('all'); setPaymentFilter('all'); }, [location]);
+  useEffect(() => { setSearch(''); setNotice(''); setDraft(null); setReferralCodeDraft(null); setReferralTeamTarget(null); setReferralCodeError(''); setReferralCodeResult(''); setPage(1); setStatusFilter(location === '/refunds' ? 'pending' : 'all'); setRoleFilter('all'); setPaymentFilter('all'); }, [location]);
   useEffect(() => { setPage(1); }, [search, statusFilter, roleFilter, paymentFilter, readFilter]);
   useEffect(() => {
     if (authenticated && location !== '/' && location !== '/login' && !canReadPage(adminRole, location)) setLocation('/');
@@ -422,7 +428,7 @@ function Console() {
     let status = '';
     if (entity === 'user') status = current === 'disabled' ? 'active' : 'disabled';
     if (entity === 'shop' || entity === 'product') status = current === 'published' ? 'paused' : 'published';
-    if (entity === 'order') status = current === 'paid' ? 'refunded' : 'paid';
+    if (entity === 'order') status = current === 'paid' ? 'failed' : 'paid';
     if (entity === 'withdrawal') status = 'completed';
     if (entity === 'report') status = 'investigating';
     if (entity === 'kyc') status = 'approved';
@@ -460,7 +466,7 @@ function Console() {
     if (draft.entity === 'user') setUserStatus.mutate({ id, data: { status: selectedStatus as 'active' | 'disabled', note: reason } }, { onSuccess, onError });
     if (draft.entity === 'shop') setShopStatus.mutate({ id, data: { status: selectedStatus as 'published' | 'paused' | 'rejected', note: reason } }, { onSuccess, onError });
     if (draft.entity === 'product') setProductStatus.mutate({ id, data: { status: selectedStatus as 'published' | 'paused' | 'rejected', note: reason } }, { onSuccess, onError });
-    if (draft.entity === 'order') setOrderPayment.mutate({ id, data: { paymentStatus: selectedStatus as 'paid' | 'failed' | 'refunded', note: reason, paymentConfirmed: selectedStatus === 'paid', refundExecuted: selectedStatus === 'refunded', providerReference: reference.trim() || undefined } }, { onSuccess, onError });
+    if (draft.entity === 'order') setOrderPayment.mutate({ id, data: { paymentStatus: selectedStatus as 'paid' | 'failed', note: reason, paymentConfirmed: selectedStatus === 'paid', providerReference: reference.trim() || undefined } }, { onSuccess, onError });
     if (draft.entity === 'withdrawal') setWithdrawalStatus.mutate({ id, data: { status: selectedStatus as 'processing' | 'completed' | 'rejected', note: reason, transferConfirmed: selectedStatus === 'completed', transferReference: reference.trim() || undefined } }, { onSuccess, onError });
     if (draft.entity === 'report') setReportStatus.mutate({ id, data: { status: selectedStatus as 'investigating' | 'resolved' | 'dismissed', note: reason } }, { onSuccess, onError });
     if (draft.entity === 'kyc') reviewKyc.mutate({ id, data: { status: selectedStatus as 'approved' | 'rejected', reviewNote: reason } }, { onSuccess, onError });
@@ -489,8 +495,8 @@ function Console() {
     '/shops': [{ value: 'pending', label: 'En attente' }, { value: 'published', label: 'Publiés' }, { value: 'paused', label: 'Suspendus' }, { value: 'rejected', label: 'Refusés' }, { value: 'draft', label: 'Brouillons' }],
     '/products': [{ value: 'pending', label: 'En attente' }, { value: 'published', label: 'Publiés' }, { value: 'paused', label: 'Suspendus' }, { value: 'rejected', label: 'Refusés' }, { value: 'draft', label: 'Brouillons' }],
     '/orders': [{ value: 'Commande reçue', label: 'Nouvelle' }, { value: 'En préparation', label: 'En préparation' }, { value: 'En livraison', label: 'En livraison' }, { value: 'Livrée', label: 'Livrée' }],
-    '/refunds': [{ value: 'manual_pending', label: 'À rembourser' }, { value: 'completed', label: 'Remboursés' }, { value: 'not_required', label: 'Non dus' }],
-    '/withdrawals': [{ value: 'requested', label: 'Demandés' }, { value: 'processing', label: 'En traitement' }, { value: 'completed', label: 'Terminés' }, { value: 'rejected', label: 'Refusés' }],
+    '/refunds': [{ value: 'pending', label: 'À traiter ou vérifier' }, { value: 'completed', label: 'Remboursés' }, { value: 'not_required', label: 'Non dus' }],
+    '/withdrawals': [{ value: 'requested', label: 'Demandés' }, { value: 'processing', label: 'En traitement' }, { value: 'pending_review', label: 'À vérifier' }, { value: 'completed', label: 'Terminés' }, { value: 'rejected', label: 'Refusés' }],
     '/reports': [{ value: 'pending', label: 'En attente' }, { value: 'investigating', label: 'En examen' }, { value: 'resolved', label: 'Résolus' }, { value: 'dismissed', label: 'Classés' }],
     '/kyc': [{ value: 'pending', label: 'En attente' }, { value: 'approved', label: 'Validés' }, { value: 'rejected', label: 'Refusés' }],
     '/certifications': [{ value: 'pending_payment', label: 'Paiement attendu' }, { value: 'active', label: 'Actifs' }, { value: 'expired', label: 'Expirés' }, { value: 'cancelled', label: 'Annulés' }],
@@ -514,7 +520,7 @@ function Console() {
           {location === '/users' && referralCodeResult && <div className="form-success" role="status" style={{ marginBottom: 14 }}>{referralCodeResult}</div>}
           {location === '/finance' && finance.data && <FinanceTotals totals={finance.data.totals} />}
            {location === '/admins' && <CreateAdminAccountForm />}
-               {location === '/seller-ads' ? <SellerAdsManagementPage canManage={canManagePage(adminRole, '/seller-ads')} /> : location === '/referral-wallets' ? <ReferralWalletsPage /> : location === '/payments' ? <PaymentSettingsPage canManage={canManagePage(adminRole, '/payments')} /> : location === '/promotions' ? <PromotionsPage canManage={canManagePage(adminRole, '/promotions')} /> : location === '/visual-identity' ? <VisualIdentityPage /> : location === '/platform-controls' ? <PlatformControlsPage canManage={canManagePage(adminRole, '/platform-controls')} /> : location === '/support-settings' ? <SupportContactSettingsPage canManage={canManagePage(adminRole, '/support-settings')} /> : location === '/referral-settings' ? <ReferralSettingsPage canManage={canManagePage(adminRole, '/referral-settings')} /> : location === '/versions' ? <AppUpdatesSettingsPage /> : location === '/sharing' ? <ShareSettingsPage /> : location === '/security' ? <SecurityCenter search={pageSearch} page={page} setPage={setPage} canManage={canManagePage(adminRole, '/security')} /> : <>
+                {location === '/seller-ads' ? <SellerAdsManagementPage canManage={canManagePage(adminRole, '/seller-ads')} /> : location === '/referral-wallets' ? <ReferralWalletsPage /> : location === '/payments' ? <PaymentSettingsPage canManage={canManagePage(adminRole, '/payments')} /> : location === '/payment-providers' ? <PaymentProvidersPage canManage={canManagePage(adminRole, '/payment-providers')} /> : location === '/promotions' ? <PromotionsPage canManage={canManagePage(adminRole, '/promotions')} /> : location === '/visual-identity' ? <VisualIdentityPage /> : location === '/platform-controls' ? <PlatformControlsPage canManage={canManagePage(adminRole, '/platform-controls')} /> : location === '/support-settings' ? <SupportContactSettingsPage canManage={canManagePage(adminRole, '/support-settings')} /> : location === '/referral-settings' ? <ReferralSettingsPage canManage={canManagePage(adminRole, '/referral-settings')} /> : location === '/versions' ? <AppUpdatesSettingsPage /> : location === '/sharing' ? <ShareSettingsPage /> : location === '/security' ? <SecurityCenter search={pageSearch} page={page} setPage={setPage} canManage={canManagePage(adminRole, '/security')} /> : <>
            {location === '/notifications' && canManagePage(adminRole, '/users') && <AdminPushBroadcastPanel />}
            <div className="toolbar">
              <div className="search-field"><Search size={14} /><input className="field" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={location === '/kyc' ? 'Nom, e-mail ou téléphone' : 'Rechercher dans les résultats…'} aria-label="Rechercher" data-testid={`input-search-${location.slice(1)}`} /></div>
@@ -527,7 +533,7 @@ function Console() {
              {location === '/kyc' && <span className="status-pill status-warn"><LockKeyhole size={10} /> Informations confidentielles</span>}
              <button className="btn" onClick={onRetry}><RefreshCw size={12} /> Actualiser</button>
            </div>
-            {currentQuery?.isLoading ? <StatePanel mode="loading" /> : currentQuery?.isError ? <StatePanel mode="error" onRetry={onRetry} /> : currentItems.length === 0 ? <StatePanel mode="empty" /> : location === '/activity' ? <AuditList events={audit.data?.items ?? []} /> : location === '/notifications' ? <AdminNotificationsList items={notifications.data?.items ?? []} busy={markNotificationRead.isPending} onMarkRead={(id) => markNotificationRead.mutate({ id }, { onSuccess: () => { invalidateFor('notifications'); setNotice('Notification marquée comme lue.'); }, onError: (error) => setNotice(friendlyError(error)) })} /> : <RecordsTable route={location} items={currentItems} adminRole={adminRole} canViewReferralDetails={canReadPage(adminRole, '/finance')} onAction={openReview} onEditReferralCode={openReferralCodeEditor} onViewReferrals={openReferralTeam} onViewFile={setPrivateFile} />}
+             {currentQuery?.isLoading ? <StatePanel mode="loading" /> : currentQuery?.isError ? <StatePanel mode="error" onRetry={onRetry} /> : currentItems.length === 0 && location !== '/refunds' ? <StatePanel mode="empty" /> : location === '/activity' ? <AuditList events={audit.data?.items ?? []} /> : location === '/notifications' ? <AdminNotificationsList items={notifications.data?.items ?? []} busy={markNotificationRead.isPending} onMarkRead={(id) => markNotificationRead.mutate({ id }, { onSuccess: () => { invalidateFor('notifications'); setNotice('Notification marquée comme lue.'); }, onError: (error) => setNotice(friendlyError(error)) })} /> : location === '/refunds' ? <RefundsPage items={currentItems} canManage={canManagePage(adminRole, '/refunds')} onRefresh={onRetry} /> : <RecordsTable route={location} items={currentItems} adminRole={adminRole} canViewReferralDetails={canReadPage(adminRole, '/finance')} onAction={openReview} onEditReferralCode={openReferralCodeEditor} onViewReferrals={openReferralTeam} onViewFile={setPrivateFile} />}
            {!currentQuery?.isLoading && currentItems.length > 0 && <div className="pagination"><span>{currentItems.length} élément{currentItems.length > 1 ? 's' : ''} affiché{currentItems.length > 1 ? 's' : ''} · total API {pageTotal(location, { users, shops, products, orders, refunds, withdrawals, reports, kyc, certifications, audit, finance, notifications, admins })}</span><span>Page {page} / {Math.max(1, Math.ceil(Number(pageTotal(location, { users, shops, products, orders, refunds, withdrawals, reports, kyc, certifications, audit, finance, notifications, admins }) || 0) / 25))}</span><div className="action-row"><button className="btn btn-small" onClick={() => setPage(Math.max(1, page - 1))} disabled={page <= 1}>Précédent</button><button className="btn btn-small" onClick={() => setPage(page + 1)} disabled={page >= Math.max(1, Math.ceil(Number(pageTotal(location, { users, shops, products, orders, refunds, withdrawals, reports, kyc, certifications, audit, finance, notifications, admins }) || 0) / 25))}>Suivant</button></div></div>}
           {location === '/finance' && finance.data?.events?.length ? <section className="surface section-card" style={{ marginTop: 16 }}><div className="section-title"><div><h2>Événements financiers</h2><p>Historique renvoyé par le service financier.</p></div></div><AuditList events={finance.data.events.map((item) => ({ id: item.id, actorName: item.actorName, actorEmail: undefined, eventType: item.type, entityType: 'paiement', entityId: item.orderReference, data: { note: item.note, previousStatus: item.previousStatus, nextStatus: item.nextStatus }, createdAt: item.createdAt }))} /></section> : null}
           {location === '/finance' && <FinanceInvestigation search={pageSearch} page={page} setPage={setPage} canManage={canManagePage(adminRole, '/finance')} />}
@@ -1525,7 +1531,7 @@ function ActionDialog({ draft, reason, setReason, reference, setReference, payme
   const [adminActive, setAdminActive] = useState(draft.current?.endsWith('|active') ?? true);
   useEffect(() => { setStatus(draft.status); }, [draft.id, draft.entity, draft.status]);
   useEffect(() => { setAdminActive(draft.current?.endsWith('|active') ?? true); }, [draft.id, draft.current]);
-  const statuses: Record<string, string[]> = { user: ['active', 'disabled'], shop: ['published', 'paused', 'rejected'], product: ['published', 'paused', 'rejected'], order: ['paid', 'failed', 'refunded'], withdrawal: ['processing', 'completed', 'rejected'], report: ['investigating', 'resolved', 'dismissed'], kyc: ['approved', 'rejected'], admin: ['super_admin', 'operations', 'finance', 'kyc_reviewer', 'auditor'] };
+  const statuses: Record<string, string[]> = { user: ['active', 'disabled'], shop: ['published', 'paused', 'rejected'], product: ['published', 'paused', 'rejected'], order: ['paid', 'failed'], withdrawal: ['processing', 'completed', 'rejected'], report: ['investigating', 'resolved', 'dismissed'], kyc: ['approved', 'rejected'], admin: ['super_admin', 'operations', 'finance', 'kyc_reviewer', 'auditor'] };
   const isCert = draft.entity === 'certification';
   const needsReference = draft.entity === 'withdrawal' || draft.entity === 'order' || isCert;
   const reasonMin = ['user', 'shop', 'product', 'kyc', 'certification', 'admin'].includes(draft.entity) ? 5 : 3;

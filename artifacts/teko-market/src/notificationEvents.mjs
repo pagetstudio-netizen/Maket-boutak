@@ -1,4 +1,5 @@
 import { getBuyerIdentity } from './productReviews.mjs';
+import { getCustomerRefundStatusMessage } from './customerPaymentHistory.mjs';
 
 function sellerRecipients(order, fallbackShopId) {
   const recipients = new Map();
@@ -62,9 +63,7 @@ export function createOrderStatusNotificationEvent(order = {}) {
     recipientId: order.buyerId ? String(order.buyerId) : undefined,
     title: isCancelled ? 'Commande annulée par le vendeur' : `Commande ${status.toLocaleLowerCase('fr')}`,
     body: isCancelled
-      ? order.refundStatus === 'not_required'
-        ? `Commande ${order.id} annulée. Motif : ${order.cancellationReason || 'non renseigné'}. Aucun remboursement n’est dû pour le paiement à la livraison non encaissé.`
-        : `Commande ${order.id} annulée. Motif : ${order.cancellationReason || 'non renseigné'}. Tout remboursement éventuel reste à traiter manuellement par TEKO.`
+      ? `Commande ${order.id} annulée. Motif : ${order.cancellationReason || 'non renseigné'}. ${getCustomerRefundStatusMessage(order)}`
       : `La commande ${order.id} est maintenant au statut « ${status} ».`,
     icon: isCancelled ? 'close-circle-outline' : 'receipt-outline',
   };

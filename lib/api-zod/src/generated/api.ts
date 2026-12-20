@@ -739,6 +739,19 @@ export const ListAdminOrdersResponse = zod.object({
   "paymentStatus": zod.string(),
   "refundStatus": zod.string().nullish(),
   "paymentMethod": zod.string().nullish(),
+  "paymentPhone": zod.string().nullish(),
+  "paymentProviderId": zod.string().optional(),
+  "paymentProviderName": zod.string().optional(),
+  "paymentProviderReference": zod.string().nullish(),
+  "paymentProviderStatus": zod.string().nullish(),
+  "payoutProviderId": zod.string().optional(),
+  "refundPayoutProviderId": zod.string().nullish(),
+  "refundPayoutProviderStatus": zod.string().nullish(),
+  "refundPayoutFailureVerified": zod.boolean().optional(),
+  "refundPayoutReference": zod.string().nullish(),
+  "refundProviderReference": zod.string().nullish(),
+  "cancellationReason": zod.string().nullish(),
+  "refundActionAvailable": zod.boolean().optional(),
   "totalXof": zod.number(),
   "createdAt": zod.coerce.date()
 }))
@@ -765,10 +778,9 @@ export const setAdminOrderPaymentBodyProviderReferenceMax = 160;
 
 
 export const SetAdminOrderPaymentBody = zod.object({
-  "paymentStatus": zod.enum(['paid', 'failed', 'refunded']),
+  "paymentStatus": zod.enum(['paid', 'failed']),
   "note": zod.string().min(setAdminOrderPaymentBodyNoteMin).max(setAdminOrderPaymentBodyNoteMax),
   "paymentConfirmed": zod.boolean().optional(),
-  "refundExecuted": zod.boolean().optional(),
   "providerReference": zod.string().max(setAdminOrderPaymentBodyProviderReferenceMax).optional()
 })
 
@@ -782,7 +794,7 @@ export const SetAdminOrderPaymentResponse = zod.object({
 
 
 /**
- * @summary Review refund requests awaiting manual confirmation
+ * @summary Review cancelled orders awaiting customer payout
  */
 export const listAdminRefundsQuerySearchMax = 120;
 
@@ -797,7 +809,7 @@ export const listAdminRefundsQueryPageSizeMax = 100;
 
 export const ListAdminRefundsQueryParams = zod.object({
   "search": zod.coerce.string().max(listAdminRefundsQuerySearchMax).optional(),
-  "status": zod.enum(['all', 'manual_pending', 'completed', 'not_required']).optional(),
+  "status": zod.enum(['all', 'pending', 'manual_pending', 'payout_pending', 'pending_review', 'completed', 'not_required']).optional(),
   "page": zod.coerce.number().int().min(listAdminRefundsQueryPageMin).default(listAdminRefundsQueryPageDefault),
   "pageSize": zod.coerce.number().int().min(listAdminRefundsQueryPageSizeMin).max(listAdminRefundsQueryPageSizeMax).default(listAdminRefundsQueryPageSizeDefault)
 })
@@ -820,10 +832,84 @@ export const ListAdminRefundsResponse = zod.object({
   "paymentStatus": zod.string(),
   "refundStatus": zod.string().nullish(),
   "paymentMethod": zod.string().nullish(),
+  "paymentPhone": zod.string().nullish(),
+  "paymentProviderId": zod.string().optional(),
+  "paymentProviderName": zod.string().optional(),
+  "paymentProviderReference": zod.string().nullish(),
+  "paymentProviderStatus": zod.string().nullish(),
+  "payoutProviderId": zod.string().optional(),
+  "refundPayoutProviderId": zod.string().nullish(),
+  "refundPayoutProviderStatus": zod.string().nullish(),
+  "refundPayoutFailureVerified": zod.boolean().optional(),
+  "refundPayoutReference": zod.string().nullish(),
+  "refundProviderReference": zod.string().nullish(),
+  "cancellationReason": zod.string().nullish(),
+  "refundActionAvailable": zod.boolean().optional(),
   "totalXof": zod.number(),
   "createdAt": zod.coerce.date()
 }))
 }))
+
+
+/**
+ * @summary Send a customer refund through the configured withdrawal route
+ */
+export const executeAdminRefundPayoutPathIdMin = 1;
+export const executeAdminRefundPayoutPathIdMax = 100;
+
+
+
+export const ExecuteAdminRefundPayoutParams = zod.object({
+  "id": zod.coerce.string().min(executeAdminRefundPayoutPathIdMin).max(executeAdminRefundPayoutPathIdMax)
+})
+
+export const executeAdminRefundPayoutBodyNoteMin = 3;
+export const executeAdminRefundPayoutBodyNoteMax = 500;
+
+export const executeAdminRefundPayoutBodyTransferReferenceMax = 160;
+
+
+
+export const ExecuteAdminRefundPayoutBody = zod.object({
+  "note": zod.string().min(executeAdminRefundPayoutBodyNoteMin).max(executeAdminRefundPayoutBodyNoteMax),
+  "transferConfirmed": zod.boolean().optional(),
+  "transferReference": zod.string().max(executeAdminRefundPayoutBodyTransferReferenceMax).optional()
+})
+
+export const ExecuteAdminRefundPayoutResponse = zod.object({
+  "ok": zod.boolean(),
+  "message": zod.string(),
+  "paymentStatus": zod.string(),
+  "refundStatus": zod.string(),
+  "providerId": zod.string().nullish(),
+  "providerStatus": zod.string().nullish(),
+  "refundReference": zod.string().nullish(),
+  "providerReference": zod.string().nullish()
+})
+
+
+/**
+ * @summary Check the status of an in-flight customer refund payout
+ */
+export const checkAdminRefundPayoutPathIdMin = 1;
+export const checkAdminRefundPayoutPathIdMax = 100;
+
+
+
+export const CheckAdminRefundPayoutParams = zod.object({
+  "id": zod.coerce.string().min(checkAdminRefundPayoutPathIdMin).max(checkAdminRefundPayoutPathIdMax)
+})
+
+export const CheckAdminRefundPayoutResponse = zod.object({
+  "ok": zod.boolean(),
+  "message": zod.string(),
+  "paymentStatus": zod.string(),
+  "refundStatus": zod.string(),
+  "providerId": zod.string().nullish(),
+  "providerStatus": zod.string().nullish(),
+  "refundReference": zod.string().nullish(),
+  "providerReference": zod.string().nullish()
+})
 
 
 /**
@@ -1727,6 +1813,201 @@ export const UpdateAdminPaymentConfigResponse = zod.object({
 }),
   "updatedAt": zod.coerce.date().nullable(),
   "updatedByName": zod.string().nullable()
+})
+
+
+/**
+ * @summary Read payment provider routes and server readiness
+ */
+export const getAdminPaymentProviderConfigResponseConfigConfigurationVersionMin = 1;
+
+export const getAdminPaymentProviderConfigResponseConfigRoutesItemCountryCodeRegExp = new RegExp('^[A-Z]{2}$');
+export const getAdminPaymentProviderConfigResponseConfigRoutesItemOperatorIdMin = 2;
+export const getAdminPaymentProviderConfigResponseConfigRoutesItemOperatorIdMax = 60;
+
+export const getAdminPaymentProviderConfigResponseConfigRoutesMax = 1000;
+
+export const getAdminPaymentProviderConfigResponseConfigTargetsItemCountryCodeRegExp = new RegExp('^[A-Z]{2}$');
+
+
+export const GetAdminPaymentProviderConfigResponse = zod.object({
+  "config": zod.object({
+  "configurationVersion": zod.int().min(getAdminPaymentProviderConfigResponseConfigConfigurationVersionMin),
+  "routes": zod.array(zod.object({
+  "countryCode": zod.string().regex(getAdminPaymentProviderConfigResponseConfigRoutesItemCountryCodeRegExp),
+  "operatorId": zod.string().min(getAdminPaymentProviderConfigResponseConfigRoutesItemOperatorIdMin).max(getAdminPaymentProviderConfigResponseConfigRoutesItemOperatorIdMax),
+  "flow": zod.enum(['payment', 'withdrawal']),
+  "providerId": zod.enum(['manual', 'gomboplus', 'feexpay'])
+})).max(getAdminPaymentProviderConfigResponseConfigRoutesMax),
+  "providers": zod.array(zod.object({
+  "id": zod.enum(['manual', 'gomboplus', 'feexpay']),
+  "name": zod.string(),
+  "configured": zod.boolean(),
+  "webhookReady": zod.boolean(),
+  "callbackReady": zod.boolean(),
+  "supportsPayment": zod.boolean(),
+  "supportsWithdrawal": zod.boolean(),
+  "mode": zod.enum(['sandbox', 'live', 'unconfigured']).optional()
+})),
+  "targets": zod.array(zod.object({
+  "countryCode": zod.string().regex(getAdminPaymentProviderConfigResponseConfigTargetsItemCountryCodeRegExp),
+  "countryName": zod.string(),
+  "operatorId": zod.string(),
+  "operatorName": zod.string(),
+  "acceptsPayment": zod.boolean(),
+  "acceptsWithdrawal": zod.boolean()
+}))
+}),
+  "updatedAt": zod.coerce.date().nullable(),
+  "updatedByName": zod.string().nullable()
+})
+
+
+/**
+ * @summary Select the provider for each operator and transaction type
+ */
+export const updateAdminPaymentProviderConfigBodyRoutesItemCountryCodeRegExp = new RegExp('^[A-Z]{2}$');
+export const updateAdminPaymentProviderConfigBodyRoutesItemOperatorIdMin = 2;
+export const updateAdminPaymentProviderConfigBodyRoutesItemOperatorIdMax = 60;
+
+export const updateAdminPaymentProviderConfigBodyRoutesMax = 1000;
+
+
+
+export const UpdateAdminPaymentProviderConfigBody = zod.object({
+  "routes": zod.array(zod.object({
+  "countryCode": zod.string().regex(updateAdminPaymentProviderConfigBodyRoutesItemCountryCodeRegExp),
+  "operatorId": zod.string().min(updateAdminPaymentProviderConfigBodyRoutesItemOperatorIdMin).max(updateAdminPaymentProviderConfigBodyRoutesItemOperatorIdMax),
+  "flow": zod.enum(['payment', 'withdrawal']),
+  "providerId": zod.enum(['manual', 'gomboplus', 'feexpay'])
+})).max(updateAdminPaymentProviderConfigBodyRoutesMax)
+})
+
+export const updateAdminPaymentProviderConfigResponseConfigConfigurationVersionMin = 1;
+
+export const updateAdminPaymentProviderConfigResponseConfigRoutesItemCountryCodeRegExp = new RegExp('^[A-Z]{2}$');
+export const updateAdminPaymentProviderConfigResponseConfigRoutesItemOperatorIdMin = 2;
+export const updateAdminPaymentProviderConfigResponseConfigRoutesItemOperatorIdMax = 60;
+
+export const updateAdminPaymentProviderConfigResponseConfigRoutesMax = 1000;
+
+export const updateAdminPaymentProviderConfigResponseConfigTargetsItemCountryCodeRegExp = new RegExp('^[A-Z]{2}$');
+
+
+export const UpdateAdminPaymentProviderConfigResponse = zod.object({
+  "config": zod.object({
+  "configurationVersion": zod.int().min(updateAdminPaymentProviderConfigResponseConfigConfigurationVersionMin),
+  "routes": zod.array(zod.object({
+  "countryCode": zod.string().regex(updateAdminPaymentProviderConfigResponseConfigRoutesItemCountryCodeRegExp),
+  "operatorId": zod.string().min(updateAdminPaymentProviderConfigResponseConfigRoutesItemOperatorIdMin).max(updateAdminPaymentProviderConfigResponseConfigRoutesItemOperatorIdMax),
+  "flow": zod.enum(['payment', 'withdrawal']),
+  "providerId": zod.enum(['manual', 'gomboplus', 'feexpay'])
+})).max(updateAdminPaymentProviderConfigResponseConfigRoutesMax),
+  "providers": zod.array(zod.object({
+  "id": zod.enum(['manual', 'gomboplus', 'feexpay']),
+  "name": zod.string(),
+  "configured": zod.boolean(),
+  "webhookReady": zod.boolean(),
+  "callbackReady": zod.boolean(),
+  "supportsPayment": zod.boolean(),
+  "supportsWithdrawal": zod.boolean(),
+  "mode": zod.enum(['sandbox', 'live', 'unconfigured']).optional()
+})),
+  "targets": zod.array(zod.object({
+  "countryCode": zod.string().regex(updateAdminPaymentProviderConfigResponseConfigTargetsItemCountryCodeRegExp),
+  "countryName": zod.string(),
+  "operatorId": zod.string(),
+  "operatorName": zod.string(),
+  "acceptsPayment": zod.boolean(),
+  "acceptsWithdrawal": zod.boolean()
+}))
+}),
+  "updatedAt": zod.coerce.date().nullable(),
+  "updatedByName": zod.string().nullable()
+})
+
+
+/**
+ * @summary Search payments and withdrawals handled by external providers
+ */
+export const listAdminProviderTransactionsQuerySearchMax = 120;
+
+export const listAdminProviderTransactionsQueryPageDefault = 1;
+export const listAdminProviderTransactionsQueryPageMin = 1;
+
+export const listAdminProviderTransactionsQueryPageSizeDefault = 25;
+export const listAdminProviderTransactionsQueryPageSizeMin = 10;
+export const listAdminProviderTransactionsQueryPageSizeMax = 100;
+
+
+
+export const ListAdminProviderTransactionsQueryParams = zod.object({
+  "search": zod.coerce.string().max(listAdminProviderTransactionsQuerySearchMax).optional(),
+  "type": zod.enum(['all', 'payment', 'withdrawal']).optional(),
+  "status": zod.enum(['all', 'pending', 'pending_review', 'completed', 'failed']).optional(),
+  "page": zod.coerce.number().int().min(listAdminProviderTransactionsQueryPageMin).default(listAdminProviderTransactionsQueryPageDefault),
+  "pageSize": zod.coerce.number().int().min(listAdminProviderTransactionsQueryPageSizeMin).max(listAdminProviderTransactionsQueryPageSizeMax).default(listAdminProviderTransactionsQueryPageSizeDefault)
+})
+
+export const ListAdminProviderTransactionsResponse = zod.object({
+  "page": zod.int(),
+  "pageSize": zod.int(),
+  "total": zod.int()
+}).and(zod.object({
+  "items": zod.array(zod.object({
+  "id": zod.string(),
+  "type": zod.enum(['payment', 'withdrawal']),
+  "localReference": zod.string(),
+  "relatedReference": zod.string().nullable(),
+  "providerId": zod.enum(['manual', 'gomboplus', 'feexpay']),
+  "providerReference": zod.string().nullable(),
+  "providerTransactionId": zod.string().nullable(),
+  "providerStatus": zod.string().nullable(),
+  "localStatus": zod.string(),
+  "operatorId": zod.string(),
+  "countryCode": zod.string(),
+  "amountXof": zod.number(),
+  "maskedPhone": zod.string(),
+  "lastError": zod.string().nullable(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+}))
+}))
+
+
+/**
+ * @summary Check a transaction status directly with its provider
+ */
+export const verifyAdminProviderTransactionPathIdMin = 1;
+export const verifyAdminProviderTransactionPathIdMax = 100;
+
+
+
+export const VerifyAdminProviderTransactionParams = zod.object({
+  "id": zod.coerce.string().min(verifyAdminProviderTransactionPathIdMin).max(verifyAdminProviderTransactionPathIdMax)
+})
+
+export const VerifyAdminProviderTransactionResponse = zod.object({
+  "transaction": zod.object({
+  "id": zod.string(),
+  "type": zod.enum(['payment', 'withdrawal']),
+  "localReference": zod.string(),
+  "relatedReference": zod.string().nullable(),
+  "providerId": zod.enum(['manual', 'gomboplus', 'feexpay']),
+  "providerReference": zod.string().nullable(),
+  "providerTransactionId": zod.string().nullable(),
+  "providerStatus": zod.string().nullable(),
+  "localStatus": zod.string(),
+  "operatorId": zod.string(),
+  "countryCode": zod.string(),
+  "amountXof": zod.number(),
+  "maskedPhone": zod.string(),
+  "lastError": zod.string().nullable(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+}),
+  "checkedAt": zod.coerce.date(),
+  "message": zod.string()
 })
 
 
@@ -3112,7 +3393,7 @@ export const listAdminWithdrawalsQueryPageSizeMax = 100;
 
 export const ListAdminWithdrawalsQueryParams = zod.object({
   "search": zod.coerce.string().max(listAdminWithdrawalsQuerySearchMax).optional(),
-  "status": zod.enum(['all', 'requested', 'processing', 'completed', 'rejected']).optional(),
+  "status": zod.enum(['all', 'requested', 'processing', 'pending_review', 'completed', 'rejected']).optional(),
   "page": zod.coerce.number().int().min(listAdminWithdrawalsQueryPageMin).default(listAdminWithdrawalsQueryPageDefault),
   "pageSize": zod.coerce.number().int().min(listAdminWithdrawalsQueryPageSizeMin).max(listAdminWithdrawalsQueryPageSizeMax).default(listAdminWithdrawalsQueryPageSizeDefault)
 })

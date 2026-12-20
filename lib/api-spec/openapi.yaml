@@ -500,7 +500,7 @@ paths:
     get:
       operationId: listAdminRefunds
       tags: [admin]
-      summary: Review refund requests awaiting manual confirmation
+      summary: Review cancelled orders awaiting customer payout
       parameters:
         - $ref: "#/components/parameters/Search"
         - $ref: "#/components/parameters/RefundStatus"
@@ -513,6 +513,60 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AdminOrderPage"
+
+  /admin-proxy/refunds/{id}/payout:
+    post:
+      operationId: executeAdminRefundPayout
+      tags: [admin]
+      summary: Send a customer refund through the configured withdrawal route
+      parameters:
+        - $ref: "#/components/parameters/EntityId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminRefundPayoutInput"
+      responses:
+        "200":
+          description: Refund payout recorded or initiated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminRefundPayoutResponse"
+        "400":
+          $ref: "#/components/responses/ApiError"
+        "403":
+          $ref: "#/components/responses/ApiError"
+        "409":
+          $ref: "#/components/responses/ApiError"
+        "502":
+          $ref: "#/components/responses/ApiError"
+        "503":
+          $ref: "#/components/responses/ApiError"
+
+  /admin-proxy/refunds/{id}/check:
+    post:
+      operationId: checkAdminRefundPayout
+      tags: [admin]
+      summary: Check the status of an in-flight customer refund payout
+      parameters:
+        - $ref: "#/components/parameters/EntityId"
+      responses:
+        "200":
+          description: Current provider payout status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminRefundPayoutResponse"
+        "403":
+          $ref: "#/components/responses/ApiError"
+        "404":
+          $ref: "#/components/responses/ApiError"
+        "409":
+          $ref: "#/components/responses/ApiError"
+        "502":
+          $ref: "#/components/responses/ApiError"
 
   /admin-proxy/finance:
     get:
@@ -800,6 +854,78 @@ paths:
         "400":
           $ref: "#/components/responses/ApiError"
         "403":
+          $ref: "#/components/responses/ApiError"
+
+  /admin-proxy/payment-providers/config:
+    get:
+      operationId: getAdminPaymentProviderConfig
+      tags: [admin]
+      summary: Read payment provider routes and server readiness
+      responses:
+        "200":
+          description: Provider routes and secret-configuration status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminPaymentProviderConfigResponse"
+    put:
+      operationId: updateAdminPaymentProviderConfig
+      tags: [admin]
+      summary: Select the provider for each operator and transaction type
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminPaymentProviderConfigInput"
+      responses:
+        "200":
+          description: Saved provider routes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminPaymentProviderConfigResponse"
+        "400":
+          $ref: "#/components/responses/ApiError"
+        "403":
+          $ref: "#/components/responses/ApiError"
+
+  /admin-proxy/payment-providers/transactions:
+    get:
+      operationId: listAdminProviderTransactions
+      tags: [admin]
+      summary: Search payments and withdrawals handled by external providers
+      parameters:
+        - $ref: "#/components/parameters/Search"
+        - $ref: "#/components/parameters/ProviderTransactionType"
+        - $ref: "#/components/parameters/ProviderTransactionStatus"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: Transactions with TEKO and provider references
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminProviderTransactionPage"
+
+  /admin-proxy/payment-providers/transactions/{id}/verify:
+    post:
+      operationId: verifyAdminProviderTransaction
+      tags: [admin]
+      summary: Check a transaction status directly with its provider
+      parameters:
+        - $ref: "#/components/parameters/EntityId"
+      responses:
+        "200":
+          description: Provider status was checked and safely reconciled
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminProviderTransactionCheckResponse"
+        "403":
+          $ref: "#/components/responses/ApiError"
+        "404":
           $ref: "#/components/responses/ApiError"
 
   /admin-proxy/seller-ads/pricing:
@@ -1566,13 +1692,25 @@ components:
       in: query
       schema:
         type: string
-        enum: [all, manual_pending, completed, not_required]
+        enum: [all, pending, manual_pending, payout_pending, pending_review, completed, not_required]
     WithdrawalStatus:
       name: status
       in: query
       schema:
         type: string
-        enum: [all, requested, processing, completed, rejected]
+        enum: [all, requested, processing, pending_review, completed, rejected]
+    ProviderTransactionType:
+      name: type
+      in: query
+      schema:
+        type: string
+        enum: [all, payment, withdrawal]
+    ProviderTransactionStatus:
+      name: status
+      in: query
+      schema:
+        type: string
+        enum: [all, pending, pending_review, completed, failed]
     ReportStatus:
       name: status
       in: query
@@ -1838,9 +1976,42 @@ components:
         paymentStatus: { type: string }
         refundStatus: { type: ["string", "null"] }
         paymentMethod: { type: ["string", "null"] }
+        paymentPhone: { type: ["string", "null"] }
+        paymentProviderId: { type: string }
+        paymentProviderName: { type: string }
+        paymentProviderReference: { type: ["string", "null"] }
+        paymentProviderStatus: { type: ["string", "null"] }
+        payoutProviderId: { type: string }
+        refundPayoutProviderId: { type: ["string", "null"] }
+        refundPayoutProviderStatus: { type: ["string", "null"] }
+        refundPayoutFailureVerified: { type: boolean }
+        refundPayoutReference: { type: ["string", "null"] }
+        refundProviderReference: { type: ["string", "null"] }
+        cancellationReason: { type: ["string", "null"] }
+        refundActionAvailable: { type: boolean }
         totalXof: { type: number }
         createdAt: { type: string, format: date-time }
       required: [id, orderReference, transactionReference, paymentReference, buyerName, buyerEmail, itemSummary, status, paymentStatus, totalXof, createdAt]
+    AdminRefundPayoutInput:
+      type: object
+      additionalProperties: false
+      properties:
+        note: { type: string, minLength: 3, maxLength: 500 }
+        transferConfirmed: { type: boolean }
+        transferReference: { type: string, maxLength: 160 }
+      required: [note]
+    AdminRefundPayoutResponse:
+      type: object
+      properties:
+        ok: { type: boolean }
+        message: { type: string }
+        paymentStatus: { type: string }
+        refundStatus: { type: string }
+        providerId: { type: ["string", "null"] }
+        providerStatus: { type: ["string", "null"] }
+        refundReference: { type: ["string", "null"] }
+        providerReference: { type: ["string", "null"] }
+      required: [ok, message, paymentStatus, refundStatus]
     AdminPayment:
       type: object
       properties:
@@ -2419,6 +2590,114 @@ components:
         updatedAt: { type: ["string", "null"], format: date-time }
         updatedByName: { type: ["string", "null"] }
       required: [config, updatedAt, updatedByName]
+    PaymentProviderId:
+      type: string
+      enum: [manual, gomboplus, feexpay]
+    PaymentProviderFlow:
+      type: string
+      enum: [payment, withdrawal]
+    AdminPaymentProviderRoute:
+      type: object
+      additionalProperties: false
+      properties:
+        countryCode: { type: string, pattern: "^[A-Z]{2}$" }
+        operatorId: { type: string, minLength: 2, maxLength: 60 }
+        flow: { $ref: "#/components/schemas/PaymentProviderFlow" }
+        providerId: { $ref: "#/components/schemas/PaymentProviderId" }
+      required: [countryCode, operatorId, flow, providerId]
+    AdminPaymentProvider:
+      type: object
+      additionalProperties: false
+      properties:
+        id: { $ref: "#/components/schemas/PaymentProviderId" }
+        name: { type: string }
+        configured: { type: boolean }
+        webhookReady: { type: boolean }
+        callbackReady: { type: boolean }
+        supportsPayment: { type: boolean }
+        supportsWithdrawal: { type: boolean }
+        mode: { type: string, enum: [sandbox, live, unconfigured] }
+      required: [id, name, configured, webhookReady, callbackReady, supportsPayment, supportsWithdrawal]
+    AdminPaymentProviderTarget:
+      type: object
+      additionalProperties: false
+      properties:
+        countryCode: { type: string, pattern: "^[A-Z]{2}$" }
+        countryName: { type: string }
+        operatorId: { type: string }
+        operatorName: { type: string }
+        acceptsPayment: { type: boolean }
+        acceptsWithdrawal: { type: boolean }
+      required: [countryCode, countryName, operatorId, operatorName, acceptsPayment, acceptsWithdrawal]
+    AdminPaymentProviderConfig:
+      type: object
+      additionalProperties: false
+      properties:
+        configurationVersion: { type: integer, minimum: 1 }
+        routes:
+          type: array
+          maxItems: 1000
+          items: { $ref: "#/components/schemas/AdminPaymentProviderRoute" }
+        providers:
+          type: array
+          items: { $ref: "#/components/schemas/AdminPaymentProvider" }
+        targets:
+          type: array
+          items: { $ref: "#/components/schemas/AdminPaymentProviderTarget" }
+      required: [configurationVersion, routes, providers, targets]
+    AdminPaymentProviderConfigInput:
+      type: object
+      additionalProperties: false
+      properties:
+        routes:
+          type: array
+          maxItems: 1000
+          items: { $ref: "#/components/schemas/AdminPaymentProviderRoute" }
+      required: [routes]
+    AdminPaymentProviderConfigResponse:
+      type: object
+      properties:
+        config: { $ref: "#/components/schemas/AdminPaymentProviderConfig" }
+        updatedAt: { type: ["string", "null"], format: date-time }
+        updatedByName: { type: ["string", "null"] }
+      required: [config, updatedAt, updatedByName]
+    AdminProviderTransaction:
+      type: object
+      additionalProperties: false
+      properties:
+        id: { type: string }
+        type: { $ref: "#/components/schemas/PaymentProviderFlow" }
+        localReference: { type: string }
+        relatedReference: { type: ["string", "null"] }
+        providerId: { $ref: "#/components/schemas/PaymentProviderId" }
+        providerReference: { type: ["string", "null"] }
+        providerTransactionId: { type: ["string", "null"] }
+        providerStatus: { type: ["string", "null"] }
+        localStatus: { type: string }
+        operatorId: { type: string }
+        countryCode: { type: string }
+        amountXof: { type: number }
+        maskedPhone: { type: string }
+        lastError: { type: ["string", "null"] }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+      required: [id, type, localReference, relatedReference, providerId, providerReference, providerTransactionId, providerStatus, localStatus, operatorId, countryCode, amountXof, maskedPhone, lastError, createdAt, updatedAt]
+    AdminProviderTransactionPage:
+      allOf:
+        - $ref: "#/components/schemas/AdminPageInfo"
+        - type: object
+          properties:
+            items:
+              type: array
+              items: { $ref: "#/components/schemas/AdminProviderTransaction" }
+          required: [items]
+    AdminProviderTransactionCheckResponse:
+      type: object
+      properties:
+        transaction: { $ref: "#/components/schemas/AdminProviderTransaction" }
+        checkedAt: { type: string, format: date-time }
+        message: { type: string }
+      required: [transaction, checkedAt, message]
     SellerAdsPlan:
       type: object
       additionalProperties: false
@@ -2996,10 +3275,9 @@ components:
       properties:
         paymentStatus:
           type: string
-          enum: [paid, failed, refunded]
+          enum: [paid, failed]
         note: { type: string, minLength: 3, maxLength: 500 }
         paymentConfirmed: { type: boolean }
-        refundExecuted: { type: boolean }
         providerReference: { type: string, maxLength: 160 }
       required: [paymentStatus, note]
     AdminWithdrawalReviewInput:

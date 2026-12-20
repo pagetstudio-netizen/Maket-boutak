@@ -11,6 +11,7 @@ import {
 import { getShopProducts } from './sellerShops.mjs';
 import { canPublishSellerProduct, canPublishSellerShop } from './sellerKyc.mjs';
 import { getSellerWalletSummary } from './sellerLedger.mjs';
+import { getCustomerRefundStatusMessage } from './customerPaymentHistory.mjs';
 import { calculateSellerWithdrawalAmounts, prepareWithdrawalAccount, validateSellerWithdrawal } from './sellerWithdrawal.mjs';
 import { addRemotePushReceivedListener, getExpoPushToken, presentDevicePushNotification } from './remotePushNotifications';
 import {
@@ -1294,7 +1295,21 @@ export function CartProvider({ children }) {
       return { ok: false, error: message, code: error.code };
     }
     if (!suppressFeedback) {
-      showActionFeedback('Demande enregistrée', 'La demande est enregistrée. Le virement reste manuel.', 'wallet-outline', 'warning');
+      const automatic = ['gomboplus', 'feexpay'].includes(withdrawal.providerId);
+      const providerName = withdrawal.providerId === 'feexpay' ? 'FeexPay' : 'Gumbo+';
+      const message = automatic
+        ? withdrawal.status === 'pending_review'
+          ? 'Le retrait attend une vérification administrateur. Le montant reste réservé ; ne créez pas une seconde demande.'
+          : withdrawal.status === 'completed'
+            ? `${providerName} a confirmé le versement.`
+            : `La demande a été transmise à ${providerName}. Le statut sera vérifié automatiquement.`
+        : 'La demande est enregistrée. Le versement sera traité manuellement.';
+      showActionFeedback(
+        automatic && withdrawal.status === 'completed' ? 'Retrait effectué' : 'Demande enregistrée',
+        message,
+        'wallet-outline',
+        withdrawal.status === 'pending_review' ? 'warning' : undefined,
+      );
     }
     return { ok: true, withdrawal };
   };
@@ -1550,7 +1565,22 @@ export function CartProvider({ children }) {
     const order = response.order;
     setOrders((list) => [order, ...list.filter((item) => item.id !== order.id)]);
     setItems([]);
-    showActionFeedback('Commande enregistrée', `La commande ${order.id} est enregistrée. Le paiement reste en attente de vérification.`, 'receipt-outline');
+    const automaticPayment = ['gomboplus', 'feexpay'].includes(order.providerId);
+    const paymentProviderName = order.providerId === 'feexpay' ? 'FeexPay' : 'Gumbo+';
+    const paymentStatus = String(order.paymentStatus || 'pending').toLowerCase();
+    const paymentMessage = automaticPayment
+      ? paymentStatus === 'paid'
+        ? `${paymentProviderName} a confirmé le paiement de la commande ${order.orderReference || order.id}.`
+        : paymentStatus === 'failed'
+          ? `${paymentProviderName} n’a pas confirmé le paiement. Conservez la référence ${order.paymentReference || order.id} et ne relancez pas la transaction sans vérification.`
+          : `La demande a été transmise à ${paymentProviderName}. Gardez la référence ${order.paymentReference || order.id} et ne payez pas une seconde fois pendant la vérification.`
+      : `La commande ${order.id} est enregistrée. Le paiement reste en attente de vérification manuelle.`;
+    showActionFeedback(
+      automaticPayment && paymentStatus === 'paid' ? 'Paiement confirmé' : 'Commande enregistrée',
+      paymentMessage,
+      'receipt-outline',
+      automaticPayment && paymentStatus === 'failed' ? 'warning' : undefined,
+    );
     return order;
   };
   const submitOrderReport = async ({ orderId, issues = [], details = '' }) => {
@@ -1616,9 +1646,7 @@ export function CartProvider({ children }) {
       setOrders((list) => list.map((item) => item.id === orderId ? response.order : item));
       showActionFeedback(
         'Commande annulée',
-        response.order.refundStatus === 'manual_pending'
-          ? 'Le remboursement éventuel reste à traiter manuellement par TEKO.'
-          : 'Aucun remboursement n’est dû pour un paiement à la livraison non encaissé.',
+        getCustomerRefundStatusMessage(response.order),
         'close-circle-outline',
         'warning',
       );

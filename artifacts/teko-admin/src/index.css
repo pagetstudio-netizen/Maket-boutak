@@ -258,6 +258,19 @@ tbody tr:hover { background:hsl(var(--primary)/.025); }
 .confidential-note { padding:12px; display:flex; gap:9px; margin-top:20px; border:1px solid hsl(var(--border)); border-radius:9px; color:hsl(var(--muted-foreground)); font-size:10px; line-height:1.55; }
 .modal-backdrop { position:fixed; inset:0; z-index:40; display:grid; place-items:center; padding:20px; background:#10251fd1; backdrop-filter:blur(5px); }
 .modal { width:min(100%,510px); background:hsl(var(--card)); border-radius:14px; border:1px solid hsl(var(--border)); box-shadow:var(--shadow-md); padding:24px; animation:modal-in .18s ease both; }
+.refund-modal { width:min(100%,720px); max-height:90dvh; overflow:auto; }
+.refund-modal .section-title { margin-bottom:14px; }
+.refund-details { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 18px; border:1px solid hsl(var(--border)); border-radius:10px; overflow:hidden; margin:14px 0; }
+.refund-details > div { min-width:0; padding:11px 13px; border-bottom:1px solid hsl(var(--border)); }
+.refund-details > div:nth-last-child(-n+2) { border-bottom:0; }
+.refund-details span { display:block; color:hsl(var(--muted-foreground)); font-size:9px; text-transform:uppercase; letter-spacing:.08em; margin-bottom:5px; }
+.refund-details strong { display:block; font-size:11px; overflow-wrap:anywhere; }
+.refund-details .refund-reason { grid-column:1 / -1; }
+.refund-warning { display:flex; align-items:flex-start; gap:8px; padding:11px 12px; border-radius:8px; background:#fff2d4; color:#795600; font-size:11px; line-height:1.5; margin:12px 0; }
+.refund-warning svg { flex:none; margin-top:1px; }
+.refund-manual-fields { display:grid; gap:12px; margin:14px 0; }
+.refund-confirm { display:flex; align-items:flex-start; gap:8px; color:hsl(var(--foreground)); font-size:11px; line-height:1.5; }
+.refund-confirm input { accent-color:hsl(var(--primary)); margin-top:2px; }
 @keyframes modal-in { from { opacity:0; transform:translateY(7px); } to { opacity:1; transform:translateY(0); } }
 .modal h2 { font-family:'Manrope',sans-serif; font-size:20px; margin:0 0 4px; letter-spacing:-.035em; }
 .modal p { color:hsl(var(--muted-foreground)); font-size:11px; line-height:1.6; }
@@ -629,6 +642,13 @@ tbody tr:hover { background:hsl(var(--primary)/.025); }
 .support-settings-audit small { flex-basis:100%; margin-left:21px; font-size:9px; }
 .support-settings-state { display:flex; align-items:center; flex-wrap:wrap; gap:12px; }
 @media(max-width:640px) {
+  .refund-modal { padding:17px; }
+  .refund-details { grid-template-columns:1fr; }
+  .refund-details > div:nth-last-child(-n+2) { border-bottom:1px solid hsl(var(--border)); }
+  .refund-details > div:last-child { border-bottom:0; }
+  .refund-details .refund-reason { grid-column:auto; }
+  .refund-modal .modal-actions { flex-direction:column-reverse; }
+  .refund-modal .modal-actions .btn { width:100%; }
   .support-settings-summary { align-items:flex-start; flex-wrap:wrap; }
   .support-settings-summary .status-pill { margin-left:52px; }
   .support-contact-fields { grid-template-columns:1fr; }

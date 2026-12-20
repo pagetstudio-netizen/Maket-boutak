@@ -15,7 +15,6 @@ export interface AdminPaymentReviewInput {
      */
   note: string;
   paymentConfirmed?: boolean;
-  refundExecuted?: boolean;
   /** @maxLength 160 */
   providerReference?: string;
 }

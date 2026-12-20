@@ -55,15 +55,21 @@ import type {
   AdminPanelAccess,
   AdminPaymentConfigInput,
   AdminPaymentConfigResponse,
+  AdminPaymentProviderConfigInput,
+  AdminPaymentProviderConfigResponse,
   AdminPaymentReviewInput,
   AdminPlatformControls,
   AdminPlatformControlsInput,
   AdminProductPage,
+  AdminProviderTransactionCheckResponse,
+  AdminProviderTransactionPage,
   AdminReferralConfigInput,
   AdminReferralConfigResponse,
   AdminReferralWalletAdjustmentInput,
   AdminReferralWalletAdjustmentResponse,
   AdminReferralWalletsResponse,
+  AdminRefundPayoutInput,
+  AdminRefundPayoutResponse,
   AdminReportPage,
   AdminReportReviewInput,
   AdminSecurityDeviceEventPage,
@@ -113,6 +119,7 @@ import type {
   ListAdminNotificationsParams,
   ListAdminOrdersParams,
   ListAdminProductsParams,
+  ListAdminProviderTransactionsParams,
   ListAdminReferralWalletsParams,
   ListAdminRefundsParams,
   ListAdminReportsParams,
@@ -2382,7 +2389,7 @@ export const getListAdminRefundsUrl = (params?: ListAdminRefundsParams,) => {
 }
 
 /**
- * @summary Review refund requests awaiting manual confirmation
+ * @summary Review cancelled orders awaiting customer payout
  */
 export const listAdminRefunds = async (params?: ListAdminRefundsParams, options?: Parameters<typeof customFetch>[1]): Promise<AdminOrderPage> => {
 
@@ -2428,7 +2435,7 @@ export type ListAdminRefundsQueryResult = NonNullable<Awaited<ReturnType<typeof 
 export type ListAdminRefundsQueryError = ErrorType<unknown>
 
 
-/** @summary Review refund requests awaiting manual confirmation */
+/** @summary Review cancelled orders awaiting customer payout */
 export function useListAdminRefunds<TData = Awaited<ReturnType<typeof listAdminRefunds>>, TError = ErrorType<unknown>>(
  params: undefined |  ListAdminRefundsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminRefunds>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -2439,7 +2446,7 @@ export function useListAdminRefunds<TData = Awaited<ReturnType<typeof listAdminR
       >, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Review refund requests awaiting manual confirmation */
+/** @summary Review cancelled orders awaiting customer payout */
 export function useListAdminRefunds<TData = Awaited<ReturnType<typeof listAdminRefunds>>, TError = ErrorType<unknown>>(
  params?: ListAdminRefundsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminRefunds>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -2450,12 +2457,12 @@ export function useListAdminRefunds<TData = Awaited<ReturnType<typeof listAdminR
       >, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Review refund requests awaiting manual confirmation */
+/** @summary Review cancelled orders awaiting customer payout */
 export function useListAdminRefunds<TData = Awaited<ReturnType<typeof listAdminRefunds>>, TError = ErrorType<unknown>>(
  params?: ListAdminRefundsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminRefunds>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Review refund requests awaiting manual confirmation */
+/** @summary Review cancelled orders awaiting customer payout */
 export function useListAdminRefunds<TData = Awaited<ReturnType<typeof listAdminRefunds>>, TError = ErrorType<unknown>>(
  params?: ListAdminRefundsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminRefunds>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
@@ -2473,6 +2480,151 @@ export function useListAdminRefunds<TData = Awaited<ReturnType<typeof listAdminR
 
 
 
+
+export const getExecuteAdminRefundPayoutUrl = (id: string,) => {
+
+
+
+
+  return `/api/admin-proxy/refunds/${id}/payout`
+}
+
+/**
+ * @summary Send a customer refund through the configured withdrawal route
+ */
+export const executeAdminRefundPayout = async (id: string,
+    adminRefundPayoutInput: AdminRefundPayoutInput, options?: Parameters<typeof customFetch>[1]): Promise<AdminRefundPayoutResponse> => {
+
+  return customFetch<AdminRefundPayoutResponse>(getExecuteAdminRefundPayoutUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(adminRefundPayoutInput)
+  }
+);}
+
+
+
+
+
+export const getExecuteAdminRefundPayoutMutationKey = () => ['executeAdminRefundPayout'] as const;
+
+export const getExecuteAdminRefundPayoutMutationOptions = <TError = ErrorType<ApiErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof executeAdminRefundPayout>>, TError,ExecuteAdminRefundPayoutMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof executeAdminRefundPayout>>, TError,ExecuteAdminRefundPayoutMutationVariables, TContext> => {
+
+const mutationKey = getExecuteAdminRefundPayoutMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof executeAdminRefundPayout>>, ExecuteAdminRefundPayoutMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  executeAdminRefundPayout(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ExecuteAdminRefundPayoutMutationResult = NonNullable<Awaited<ReturnType<typeof executeAdminRefundPayout>>>
+    export type ExecuteAdminRefundPayoutMutationBody = BodyType<AdminRefundPayoutInput>
+    export type ExecuteAdminRefundPayoutMutationError = ErrorType<ApiErrorResponse>
+    export type ExecuteAdminRefundPayoutMutationVariables = {id: string;data: BodyType<AdminRefundPayoutInput>}
+
+    /** @summary Send a customer refund through the configured withdrawal route */
+export const useExecuteAdminRefundPayout = <TError = ErrorType<ApiErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof executeAdminRefundPayout>>, TError,ExecuteAdminRefundPayoutMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof executeAdminRefundPayout>>,
+        TError,
+        ExecuteAdminRefundPayoutMutationVariables,
+        TContext
+      > => {
+      return useMutation(getExecuteAdminRefundPayoutMutationOptions(options), queryClient);
+    }
+
+export const getCheckAdminRefundPayoutUrl = (id: string,) => {
+
+
+
+
+  return `/api/admin-proxy/refunds/${id}/check`
+}
+
+/**
+ * @summary Check the status of an in-flight customer refund payout
+ */
+export const checkAdminRefundPayout = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<AdminRefundPayoutResponse> => {
+
+  return customFetch<AdminRefundPayoutResponse>(getCheckAdminRefundPayoutUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getCheckAdminRefundPayoutMutationKey = () => ['checkAdminRefundPayout'] as const;
+
+export const getCheckAdminRefundPayoutMutationOptions = <TError = ErrorType<ApiErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof checkAdminRefundPayout>>, TError,CheckAdminRefundPayoutMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof checkAdminRefundPayout>>, TError,CheckAdminRefundPayoutMutationVariables, TContext> => {
+
+const mutationKey = getCheckAdminRefundPayoutMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof checkAdminRefundPayout>>, CheckAdminRefundPayoutMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  checkAdminRefundPayout(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CheckAdminRefundPayoutMutationResult = NonNullable<Awaited<ReturnType<typeof checkAdminRefundPayout>>>
+
+    export type CheckAdminRefundPayoutMutationError = ErrorType<ApiErrorResponse>
+    export type CheckAdminRefundPayoutMutationVariables = {id: string}
+
+    /** @summary Check the status of an in-flight customer refund payout */
+export const useCheckAdminRefundPayout = <TError = ErrorType<ApiErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof checkAdminRefundPayout>>, TError,CheckAdminRefundPayoutMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof checkAdminRefundPayout>>,
+        TError,
+        CheckAdminRefundPayoutMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCheckAdminRefundPayoutMutationOptions(options), queryClient);
+    }
 
 export const getGetAdminFinanceUrl = (params?: GetAdminFinanceParams,) => {
   const normalizedParams = new URLSearchParams();
@@ -3972,6 +4124,359 @@ export const useUpdateAdminPaymentConfig = <TError = ErrorType<ApiErrorResponse>
         TContext
       > => {
       return useMutation(getUpdateAdminPaymentConfigMutationOptions(options), queryClient);
+    }
+
+export const getGetAdminPaymentProviderConfigUrl = () => {
+
+
+
+
+  return `/api/admin-proxy/payment-providers/config`
+}
+
+/**
+ * @summary Read payment provider routes and server readiness
+ */
+export const getAdminPaymentProviderConfig = async ( options?: Parameters<typeof customFetch>[1]): Promise<AdminPaymentProviderConfigResponse> => {
+
+  return customFetch<AdminPaymentProviderConfigResponse>(getGetAdminPaymentProviderConfigUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminPaymentProviderConfigQueryKey = () => {
+    return [
+    `/api/admin-proxy/payment-providers/config`
+    ] as const;
+    }
+
+
+export const getGetAdminPaymentProviderConfigQueryOptions = <TData = Awaited<ReturnType<typeof getAdminPaymentProviderConfig>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminPaymentProviderConfig>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminPaymentProviderConfigQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminPaymentProviderConfig>>> = ({ signal }) => getAdminPaymentProviderConfig({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminPaymentProviderConfig>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAdminPaymentProviderConfigQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminPaymentProviderConfig>>>
+export type GetAdminPaymentProviderConfigQueryError = ErrorType<unknown>
+
+
+/** @summary Read payment provider routes and server readiness */
+export function useGetAdminPaymentProviderConfig<TData = Awaited<ReturnType<typeof getAdminPaymentProviderConfig>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminPaymentProviderConfig>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminPaymentProviderConfig>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminPaymentProviderConfig>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Read payment provider routes and server readiness */
+export function useGetAdminPaymentProviderConfig<TData = Awaited<ReturnType<typeof getAdminPaymentProviderConfig>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminPaymentProviderConfig>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminPaymentProviderConfig>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminPaymentProviderConfig>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Read payment provider routes and server readiness */
+export function useGetAdminPaymentProviderConfig<TData = Awaited<ReturnType<typeof getAdminPaymentProviderConfig>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminPaymentProviderConfig>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Read payment provider routes and server readiness */
+export function useGetAdminPaymentProviderConfig<TData = Awaited<ReturnType<typeof getAdminPaymentProviderConfig>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminPaymentProviderConfig>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetAdminPaymentProviderConfigQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUpdateAdminPaymentProviderConfigUrl = () => {
+
+
+
+
+  return `/api/admin-proxy/payment-providers/config`
+}
+
+/**
+ * @summary Select the provider for each operator and transaction type
+ */
+export const updateAdminPaymentProviderConfig = async (adminPaymentProviderConfigInput: AdminPaymentProviderConfigInput, options?: Parameters<typeof customFetch>[1]): Promise<AdminPaymentProviderConfigResponse> => {
+
+  return customFetch<AdminPaymentProviderConfigResponse>(getUpdateAdminPaymentProviderConfigUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(adminPaymentProviderConfigInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateAdminPaymentProviderConfigMutationKey = () => ['updateAdminPaymentProviderConfig'] as const;
+
+export const getUpdateAdminPaymentProviderConfigMutationOptions = <TError = ErrorType<ApiErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAdminPaymentProviderConfig>>, TError,UpdateAdminPaymentProviderConfigMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateAdminPaymentProviderConfig>>, TError,UpdateAdminPaymentProviderConfigMutationVariables, TContext> => {
+
+const mutationKey = getUpdateAdminPaymentProviderConfigMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateAdminPaymentProviderConfig>>, UpdateAdminPaymentProviderConfigMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  updateAdminPaymentProviderConfig(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateAdminPaymentProviderConfigMutationResult = NonNullable<Awaited<ReturnType<typeof updateAdminPaymentProviderConfig>>>
+    export type UpdateAdminPaymentProviderConfigMutationBody = BodyType<AdminPaymentProviderConfigInput>
+    export type UpdateAdminPaymentProviderConfigMutationError = ErrorType<ApiErrorResponse>
+    export type UpdateAdminPaymentProviderConfigMutationVariables = {data: BodyType<AdminPaymentProviderConfigInput>}
+
+    /** @summary Select the provider for each operator and transaction type */
+export const useUpdateAdminPaymentProviderConfig = <TError = ErrorType<ApiErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAdminPaymentProviderConfig>>, TError,UpdateAdminPaymentProviderConfigMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateAdminPaymentProviderConfig>>,
+        TError,
+        UpdateAdminPaymentProviderConfigMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateAdminPaymentProviderConfigMutationOptions(options), queryClient);
+    }
+
+export const getListAdminProviderTransactionsUrl = (params?: ListAdminProviderTransactionsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin-proxy/payment-providers/transactions?${stringifiedParams}` : `/api/admin-proxy/payment-providers/transactions`
+}
+
+/**
+ * @summary Search payments and withdrawals handled by external providers
+ */
+export const listAdminProviderTransactions = async (params?: ListAdminProviderTransactionsParams, options?: Parameters<typeof customFetch>[1]): Promise<AdminProviderTransactionPage> => {
+
+  return customFetch<AdminProviderTransactionPage>(getListAdminProviderTransactionsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListAdminProviderTransactionsQueryKey = (params?: ListAdminProviderTransactionsParams,) => {
+    return [
+    `/api/admin-proxy/payment-providers/transactions`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListAdminProviderTransactionsQueryOptions = <TData = Awaited<ReturnType<typeof listAdminProviderTransactions>>, TError = ErrorType<unknown>>(params?: ListAdminProviderTransactionsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminProviderTransactions>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListAdminProviderTransactionsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listAdminProviderTransactions>>> = ({ signal }) => listAdminProviderTransactions(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listAdminProviderTransactions>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListAdminProviderTransactionsQueryResult = NonNullable<Awaited<ReturnType<typeof listAdminProviderTransactions>>>
+export type ListAdminProviderTransactionsQueryError = ErrorType<unknown>
+
+
+/** @summary Search payments and withdrawals handled by external providers */
+export function useListAdminProviderTransactions<TData = Awaited<ReturnType<typeof listAdminProviderTransactions>>, TError = ErrorType<unknown>>(
+ params: undefined |  ListAdminProviderTransactionsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminProviderTransactions>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAdminProviderTransactions>>,
+          TError,
+          Awaited<ReturnType<typeof listAdminProviderTransactions>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Search payments and withdrawals handled by external providers */
+export function useListAdminProviderTransactions<TData = Awaited<ReturnType<typeof listAdminProviderTransactions>>, TError = ErrorType<unknown>>(
+ params?: ListAdminProviderTransactionsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminProviderTransactions>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAdminProviderTransactions>>,
+          TError,
+          Awaited<ReturnType<typeof listAdminProviderTransactions>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Search payments and withdrawals handled by external providers */
+export function useListAdminProviderTransactions<TData = Awaited<ReturnType<typeof listAdminProviderTransactions>>, TError = ErrorType<unknown>>(
+ params?: ListAdminProviderTransactionsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminProviderTransactions>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Search payments and withdrawals handled by external providers */
+export function useListAdminProviderTransactions<TData = Awaited<ReturnType<typeof listAdminProviderTransactions>>, TError = ErrorType<unknown>>(
+ params?: ListAdminProviderTransactionsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminProviderTransactions>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListAdminProviderTransactionsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getVerifyAdminProviderTransactionUrl = (id: string,) => {
+
+
+
+
+  return `/api/admin-proxy/payment-providers/transactions/${id}/verify`
+}
+
+/**
+ * @summary Check a transaction status directly with its provider
+ */
+export const verifyAdminProviderTransaction = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<AdminProviderTransactionCheckResponse> => {
+
+  return customFetch<AdminProviderTransactionCheckResponse>(getVerifyAdminProviderTransactionUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getVerifyAdminProviderTransactionMutationKey = () => ['verifyAdminProviderTransaction'] as const;
+
+export const getVerifyAdminProviderTransactionMutationOptions = <TError = ErrorType<ApiErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof verifyAdminProviderTransaction>>, TError,VerifyAdminProviderTransactionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof verifyAdminProviderTransaction>>, TError,VerifyAdminProviderTransactionMutationVariables, TContext> => {
+
+const mutationKey = getVerifyAdminProviderTransactionMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof verifyAdminProviderTransaction>>, VerifyAdminProviderTransactionMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  verifyAdminProviderTransaction(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type VerifyAdminProviderTransactionMutationResult = NonNullable<Awaited<ReturnType<typeof verifyAdminProviderTransaction>>>
+
+    export type VerifyAdminProviderTransactionMutationError = ErrorType<ApiErrorResponse>
+    export type VerifyAdminProviderTransactionMutationVariables = {id: string}
+
+    /** @summary Check a transaction status directly with its provider */
+export const useVerifyAdminProviderTransaction = <TError = ErrorType<ApiErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof verifyAdminProviderTransaction>>, TError,VerifyAdminProviderTransactionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof verifyAdminProviderTransaction>>,
+        TError,
+        VerifyAdminProviderTransactionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getVerifyAdminProviderTransactionMutationOptions(options), queryClient);
     }
 
 export const getGetAdminSellerAdsPricingUrl = () => {

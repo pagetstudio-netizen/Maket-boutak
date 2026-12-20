@@ -27,13 +27,14 @@ test('seller can accept, progress, or cancel an order with a required reason', (
   assert.match(seller, /cancelSellerOrder\(cancelOrderId, cancelReason\)/);
 });
 
-test('buyer sees cancellation reasons and manual refund status; receipt requires delivery and verified payment', () => {
+test('buyer sees cancellation reasons and payout progress; receipt requires delivery and verified payment', () => {
   assert.match(orders, /Le vendeur a annulé votre commande/);
   assert.match(orders, /order\.cancellationReason/);
   assert.match(orders, /tone === 'delivered' && isVerifiedPayment\(order\) && !hasBuyerConfirmedReceipt\(order\)/);
-  assert.match(orders, /remboursement doit être traité manuellement/);
+  assert.match(orders, /getCustomerRefundStatusMessage\(order\)/);
   assert.match(payments, /selectedPayment\.cancellationReason/);
-  assert.match(payments, /selectedPayment\.refundStatus === 'manual_pending'/);
+  assert.match(payments, /getCustomerRefundStatusMessage\(selectedPayment\)/);
+  assert.match(api, /Payout client à traiter/);
 });
 
 test('tracking timeline uses the same four statuses as the seller controls', () => {
