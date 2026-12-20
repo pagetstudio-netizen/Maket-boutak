@@ -1166,6 +1166,59 @@ paths:
         "403":
           $ref: "#/components/responses/ApiError"
 
+  /admin-proxy/negotiations:
+    get:
+      operationId: listAdminNegotiations
+      tags: [admin]
+      summary: List active negotiation conversations for moderation and cleanup
+      responses:
+        "200":
+          description: Active negotiation conversations
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminNegotiationsListResponse"
+        "403":
+          $ref: "#/components/responses/ApiError"
+
+  /admin-proxy/negotiations/moderation-logs:
+    get:
+      operationId: listAdminNegotiationModerationLogs
+      tags: [admin]
+      summary: List blocked contact-sharing attempts in negotiation conversations
+      responses:
+        "200":
+          description: Blocked contact-sharing attempts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminNegotiationModerationLogsResponse"
+        "403":
+          $ref: "#/components/responses/ApiError"
+
+  /admin-proxy/negotiations/{id}:
+    delete:
+      operationId: closeAdminNegotiation
+      tags: [admin]
+      summary: Close a negotiation conversation and immediately purge its messages from the database
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Conversation closed and messages deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminCloseNegotiationResponse"
+        "403":
+          $ref: "#/components/responses/ApiError"
+        "404":
+          $ref: "#/components/responses/ApiError"
+
   /admin-proxy/app-updates/policy:
     get:
       operationId: getAdminAppUpdatePolicy
@@ -2971,6 +3024,69 @@ components:
         updatedAt: { type: ["string", "null"], format: date-time }
         updatedByName: { type: ["string", "null"] }
       required: [config, updatedAt, updatedByName]
+    AdminNegotiationSummary:
+      type: object
+      additionalProperties: false
+      properties:
+        id: { type: string }
+        productId: { type: string }
+        productName: { type: string }
+        shopId: { type: string }
+        shopName: { type: string }
+        buyerName: { type: string }
+        sellerName: { type: string }
+        status: { type: string }
+        messageCount: { type: integer }
+        reportCount: { type: integer }
+        lastMessageAt: { type: string, format: date-time }
+        createdAt: { type: string, format: date-time }
+      required: [id, productId, productName, shopId, shopName, buyerName, sellerName, status, messageCount, reportCount, lastMessageAt, createdAt]
+    AdminNegotiationsListResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/AdminNegotiationSummary" }
+      required: [items]
+    AdminCloseNegotiationResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        ok: { type: boolean }
+        conversationId: { type: string }
+        purged: { type: boolean }
+        messagesDeleted: { type: integer }
+      required: [ok, conversationId, purged, messagesDeleted]
+    AdminNegotiationModerationLog:
+      type: object
+      additionalProperties: false
+      properties:
+        id: { type: string }
+        conversationId: { type: string }
+        senderId: { type: string }
+        senderName: { type: string }
+        senderEmail: { type: string }
+        senderRole: { type: string }
+        productName: { type: string }
+        shopName: { type: string }
+        detectedTypes:
+          type: array
+          items: { type: string }
+        warningLevel: { type: string, enum: [notice, warning, escalated] }
+        attemptNumber: { type: integer }
+        totalUserAttempts: { type: integer }
+        blockedContent: { type: string }
+        createdAt: { type: string, format: date-time }
+      required: [id, conversationId, senderId, senderName, senderEmail, senderRole, productName, shopName, detectedTypes, warningLevel, attemptNumber, totalUserAttempts, blockedContent, createdAt]
+    AdminNegotiationModerationLogsResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/AdminNegotiationModerationLog" }
+      required: [items]
     AdminAppUpdatePlatform:
       type: object
       properties:

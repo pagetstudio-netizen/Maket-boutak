@@ -197,7 +197,33 @@ export default function ProductScreen({ route, navigation }) {
               accessibilityLabel={f ? 'Retirer des favoris' : 'Ajouter aux favoris'}
             ><Ionicons name={f ? 'heart' : 'heart-outline'} size={19} color="#E11D48" /></Pressable></View>
           {averageRating != null && <Rating r={averageRating} />}
-          <Text style={s.price}>{fcfa(p.price)}</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <Text style={s.price}>{fcfa(p.price)}</Text>
+            {p.allowNegotiation && (
+              <View style={s.negotiableBadge}>
+                <Ionicons name="chatbubbles-outline" size={13} color={colors.forest} />
+                <Text style={s.negotiableBadgeText}>Prix négociable</Text>
+              </View>
+            )}
+          </View>
+          {p.allowNegotiation && user?.id !== p.sellerId && (
+            <Pressable
+              onPress={() => {
+                if (!user?.id) {
+                  navigation.navigate('Login');
+                  return;
+                }
+                navigation.navigate('NegotiationChat', { productId: p.id });
+              }}
+              style={s.negotiateBtn}
+              accessibilityRole="button"
+              accessibilityLabel="Négocier le prix avec le vendeur"
+            >
+              <Ionicons name="chatbubbles-outline" size={18} color={colors.forest} />
+              <Text style={s.negotiateBtnText}>Négocier le prix</Text>
+              <Ionicons name="chevron-forward" size={17} color={colors.forest} />
+            </Pressable>
+          )}
           {hasProductDiscount(p) && (
             <View style={s.productDiscountRow}>
               <Text style={s.productOldPrice}>{fcfa(p.oldPrice)}</Text>
@@ -423,6 +449,10 @@ const s = StyleSheet.create({
   thumbnail: { width: 58, height: 58, overflow: 'hidden', borderRadius: 12, borderWidth: 2, borderColor: colors.line },
   thumbnailSelected: { borderColor: colors.forest },
   thumbnailImage: { width: '100%', height: '100%', borderRadius: 9 },
+  negotiableBadge: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: colors.softGreen, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 4 },
+  negotiableBadgeText: { color: colors.forest, fontSize: 12, fontWeight: '800' },
+  negotiateBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 10, marginBottom: 6, minHeight: 46, borderRadius: 14, backgroundColor: colors.softGreen, borderWidth: 1.2, borderColor: colors.forest, paddingHorizontal: 14 },
+  negotiateBtnText: { flex: 1, color: colors.forest, fontSize: 14, fontWeight: '900' },
   promoCodeCard: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 12, padding: 11, borderRadius: 16, backgroundColor: '#F0FAF4', borderWidth: 1, borderColor: '#CBEBD8' },
   promoCodeMark: { width: 38, height: 38, borderRadius: 12, backgroundColor: colors.forest, alignItems: 'center', justifyContent: 'center' },
   promoCodeCopy: { flex: 1, minWidth: 0, gap: 3 },

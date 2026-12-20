@@ -2651,6 +2651,65 @@ export const UpdateAdminLoyaltyWheelConfigResponse = zod.object({
 
 
 /**
+ * @summary List active negotiation conversations for moderation and cleanup
+ */
+export const ListAdminNegotiationsResponse = zod.object({
+  "items": zod.array(zod.object({
+  "id": zod.string(),
+  "productId": zod.string(),
+  "productName": zod.string(),
+  "shopId": zod.string(),
+  "shopName": zod.string(),
+  "buyerName": zod.string(),
+  "sellerName": zod.string(),
+  "status": zod.string(),
+  "messageCount": zod.int(),
+  "reportCount": zod.int(),
+  "lastMessageAt": zod.coerce.date(),
+  "createdAt": zod.coerce.date()
+}))
+})
+
+
+/**
+ * @summary List blocked contact-sharing attempts in negotiation conversations
+ */
+export const ListAdminNegotiationModerationLogsResponse = zod.object({
+  "items": zod.array(zod.object({
+  "id": zod.string(),
+  "conversationId": zod.string(),
+  "senderId": zod.string(),
+  "senderName": zod.string(),
+  "senderEmail": zod.string(),
+  "senderRole": zod.string(),
+  "productName": zod.string(),
+  "shopName": zod.string(),
+  "detectedTypes": zod.array(zod.string()),
+  "warningLevel": zod.enum(['notice', 'warning', 'escalated']),
+  "attemptNumber": zod.int(),
+  "totalUserAttempts": zod.int(),
+  "blockedContent": zod.string(),
+  "createdAt": zod.coerce.date()
+}))
+})
+
+
+/**
+ * @summary Close a negotiation conversation and immediately purge its messages from the database
+ */
+export const CloseAdminNegotiationParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const CloseAdminNegotiationResponse = zod.object({
+  "ok": zod.boolean(),
+  "conversationId": zod.string(),
+  "purged": zod.boolean(),
+  "messagesDeleted": zod.int()
+})
+
+
+/**
  * @summary Read Android and iOS update rules
  */
 export const GetAdminAppUpdatePolicyResponse = zod.object({

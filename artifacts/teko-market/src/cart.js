@@ -1630,6 +1630,7 @@ export function CartProvider({ children }) {
         paymentPhone: info.pay === 'cash' ? '' : String(info.paymentPhone || '').trim(),
         promoCode: String(info.promoCode || '').trim(),
         promoShopId: String(info.promoShopId || '').trim(),
+        negotiationOfferId: String(info.negotiationOfferId || '').trim(),
       },
     });
     const order = response.order;

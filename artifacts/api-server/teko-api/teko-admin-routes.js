@@ -330,6 +330,121 @@ function createAdminRouteHandler({
       return sendJson(res, 200, await readLoyaltyWheelConfig(pool));
     }
 
+    if (req.method === 'GET' && route === '/v1/admin/negotiations/moderation-logs') {
+      ensureAdmin(user, 'reports.read');
+      const result = await pool.query(
+        `SELECT l.id, l.conversation_id, l.sender_id, l.sender_role, l.detected_types,
+                l.warning_level, l.attempt_number, l.blocked_content, l.created_at,
+                u.full_name AS sender_name, u.email AS sender_email,
+                p.name AS product_name, s.name AS shop_name,
+                (SELECT COUNT(*)::int FROM teko_negotiation_moderation_logs x WHERE x.sender_id = l.sender_id) AS total_user_attempts
+           FROM teko_negotiation_moderation_logs l
+           JOIN teko_users u ON u.id = l.sender_id
+           JOIN teko_negotiation_conversations c ON c.id = l.conversation_id
+           JOIN teko_products p ON p.id = c.product_id
+           JOIN teko_shops s ON s.id = c.shop_id
+          ORDER BY l.created_at DESC
+          LIMIT 100`,
+      );
+      return sendJson(res, 200, {
+        items: result.rows.map((row) => ({
+          id: row.id,
+          conversationId: row.conversation_id,
+          senderId: row.sender_id,
+          senderName: row.sender_name,
+          senderEmail: row.sender_email || '',
+          senderRole: row.sender_role,
+          productName: row.product_name,
+          shopName: row.shop_name,
+          detectedTypes: Array.isArray(row.detected_types) ? row.detected_types : [],
+          warningLevel: row.warning_level,
+          attemptNumber: Number(row.attempt_number) || 1,
+          totalUserAttempts: Number(row.total_user_attempts) || 1,
+          blockedContent: row.blocked_content,
+          createdAt: row.created_at,
+        })),
+      });
+    }
+
+    if (req.method === 'GET' && route === '/v1/admin/negotiations') {
+      ensureAdmin(user, 'reports.read');
+      const result = await pool.query(
+        `SELECT c.id, c.product_id, c.shop_id, c.buyer_id, c.seller_id, c.status,
+                c.last_message_at, c.created_at,
+                p.name AS product_name,
+                s.name AS shop_name,
+                buyer.full_name AS buyer_name,
+                seller.full_name AS seller_name,
+                (SELECT COUNT(*)::int FROM teko_negotiation_messages m WHERE m.conversation_id = c.id) AS message_count,
+                (SELECT COUNT(*)::int FROM teko_conversation_reports r WHERE r.conversation_id = c.id) AS report_count
+           FROM teko_negotiation_conversations c
+           JOIN teko_products p ON p.id = c.product_id
+           JOIN teko_shops s ON s.id = c.shop_id
+           JOIN teko_users buyer ON buyer.id = c.buyer_id
+           JOIN teko_users seller ON seller.id = c.seller_id
+          ORDER BY c.last_message_at DESC
+          LIMIT 100`,
+      );
+      return sendJson(res, 200, {
+        items: result.rows.map((row) => ({
+          id: row.id,
+          productId: row.product_id,
+          productName: row.product_name,
+          shopId: row.shop_id,
+          shopName: row.shop_name,
+          buyerName: row.buyer_name,
+          sellerName: row.seller_name,
+          status: row.status,
+          messageCount: Number(row.message_count) || 0,
+          reportCount: Number(row.report_count) || 0,
+          lastMessageAt: row.last_message_at,
+          createdAt: row.created_at,
+        })),
+      });
+    }
+
+    const adminNegDeleteMatch = route.match(/^\/v1\/admin\/negotiations\/([^/]+)$/);
+    if (req.method === 'DELETE' && adminNegDeleteMatch) {
+      ensureAdmin(user, 'reports.manage');
+      const conversationId = decodeURIComponent(adminNegDeleteMatch[1]);
+      const client = await pool.connect();
+      let messagesDeleted = 0;
+      try {
+        await client.query('BEGIN');
+        const exists = await client.query(
+          `SELECT id, product_id, shop_id, buyer_id, seller_id
+             FROM teko_negotiation_conversations
+            WHERE id = $1
+            FOR UPDATE`,
+          [conversationId],
+        );
+        if (!exists.rowCount) {
+          throw Object.assign(new Error('Discussion introuvable.'), { status: 404, code: 'CONVERSATION_NOT_FOUND' });
+        }
+        const msgCount = await client.query(
+          `SELECT COUNT(*)::int AS count FROM teko_negotiation_messages WHERE conversation_id = $1`,
+          [conversationId],
+        );
+        messagesDeleted = Number(msgCount.rows[0]?.count) || 0;
+        await client.query(`DELETE FROM teko_negotiation_conversations WHERE id = $1`, [conversationId]);
+        await writeAdminAudit(
+          client,
+          user.id,
+          'admin.negotiation_closed_and_purged',
+          'negotiation_conversation',
+          conversationId,
+          { conversationId, messagesDeleted },
+        );
+        await client.query('COMMIT');
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw error;
+      } finally {
+        client.release();
+      }
+      return sendJson(res, 200, { ok: true, conversationId, purged: true, messagesDeleted });
+    }
+
     if (req.method === 'PUT' && route === '/v1/admin/loyalty/wheel') {
       ensureAdmin(user, 'admins.manage');
       const body = await readJson(req);

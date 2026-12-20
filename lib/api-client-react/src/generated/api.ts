@@ -34,6 +34,7 @@ import type {
   AdminAuditPage,
   AdminCertificationPage,
   AdminCertificationPaymentInput,
+  AdminCloseNegotiationResponse,
   AdminContentStatusInput,
   AdminDashboard,
   AdminFinance,
@@ -52,6 +53,8 @@ import type {
   AdminLoginInput,
   AdminLoyaltyWheelConfigInput,
   AdminLoyaltyWheelConfigResponse,
+  AdminNegotiationModerationLogsResponse,
+  AdminNegotiationsListResponse,
   AdminNotificationPage,
   AdminOrderPage,
   AdminPanelAccess,
@@ -5626,6 +5629,280 @@ export const useUpdateAdminLoyaltyWheelConfig = <TError = ErrorType<ApiErrorResp
         TContext
       > => {
       return useMutation(getUpdateAdminLoyaltyWheelConfigMutationOptions(options), queryClient);
+    }
+
+export const getListAdminNegotiationsUrl = () => {
+
+
+
+
+  return `/api/admin-proxy/negotiations`
+}
+
+/**
+ * @summary List active negotiation conversations for moderation and cleanup
+ */
+export const listAdminNegotiations = async ( options?: Parameters<typeof customFetch>[1]): Promise<AdminNegotiationsListResponse> => {
+
+  return customFetch<AdminNegotiationsListResponse>(getListAdminNegotiationsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListAdminNegotiationsQueryKey = () => {
+    return [
+    `/api/admin-proxy/negotiations`
+    ] as const;
+    }
+
+
+export const getListAdminNegotiationsQueryOptions = <TData = Awaited<ReturnType<typeof listAdminNegotiations>>, TError = ErrorType<ApiErrorResponse>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminNegotiations>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListAdminNegotiationsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listAdminNegotiations>>> = ({ signal }) => listAdminNegotiations({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listAdminNegotiations>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListAdminNegotiationsQueryResult = NonNullable<Awaited<ReturnType<typeof listAdminNegotiations>>>
+export type ListAdminNegotiationsQueryError = ErrorType<ApiErrorResponse>
+
+
+/** @summary List active negotiation conversations for moderation and cleanup */
+export function useListAdminNegotiations<TData = Awaited<ReturnType<typeof listAdminNegotiations>>, TError = ErrorType<ApiErrorResponse>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminNegotiations>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAdminNegotiations>>,
+          TError,
+          Awaited<ReturnType<typeof listAdminNegotiations>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List active negotiation conversations for moderation and cleanup */
+export function useListAdminNegotiations<TData = Awaited<ReturnType<typeof listAdminNegotiations>>, TError = ErrorType<ApiErrorResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminNegotiations>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAdminNegotiations>>,
+          TError,
+          Awaited<ReturnType<typeof listAdminNegotiations>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List active negotiation conversations for moderation and cleanup */
+export function useListAdminNegotiations<TData = Awaited<ReturnType<typeof listAdminNegotiations>>, TError = ErrorType<ApiErrorResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminNegotiations>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List active negotiation conversations for moderation and cleanup */
+export function useListAdminNegotiations<TData = Awaited<ReturnType<typeof listAdminNegotiations>>, TError = ErrorType<ApiErrorResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminNegotiations>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListAdminNegotiationsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getListAdminNegotiationModerationLogsUrl = () => {
+
+
+
+
+  return `/api/admin-proxy/negotiations/moderation-logs`
+}
+
+/**
+ * @summary List blocked contact-sharing attempts in negotiation conversations
+ */
+export const listAdminNegotiationModerationLogs = async ( options?: Parameters<typeof customFetch>[1]): Promise<AdminNegotiationModerationLogsResponse> => {
+
+  return customFetch<AdminNegotiationModerationLogsResponse>(getListAdminNegotiationModerationLogsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListAdminNegotiationModerationLogsQueryKey = () => {
+    return [
+    `/api/admin-proxy/negotiations/moderation-logs`
+    ] as const;
+    }
+
+
+export const getListAdminNegotiationModerationLogsQueryOptions = <TData = Awaited<ReturnType<typeof listAdminNegotiationModerationLogs>>, TError = ErrorType<ApiErrorResponse>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminNegotiationModerationLogs>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListAdminNegotiationModerationLogsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listAdminNegotiationModerationLogs>>> = ({ signal }) => listAdminNegotiationModerationLogs({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listAdminNegotiationModerationLogs>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListAdminNegotiationModerationLogsQueryResult = NonNullable<Awaited<ReturnType<typeof listAdminNegotiationModerationLogs>>>
+export type ListAdminNegotiationModerationLogsQueryError = ErrorType<ApiErrorResponse>
+
+
+/** @summary List blocked contact-sharing attempts in negotiation conversations */
+export function useListAdminNegotiationModerationLogs<TData = Awaited<ReturnType<typeof listAdminNegotiationModerationLogs>>, TError = ErrorType<ApiErrorResponse>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminNegotiationModerationLogs>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAdminNegotiationModerationLogs>>,
+          TError,
+          Awaited<ReturnType<typeof listAdminNegotiationModerationLogs>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List blocked contact-sharing attempts in negotiation conversations */
+export function useListAdminNegotiationModerationLogs<TData = Awaited<ReturnType<typeof listAdminNegotiationModerationLogs>>, TError = ErrorType<ApiErrorResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminNegotiationModerationLogs>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAdminNegotiationModerationLogs>>,
+          TError,
+          Awaited<ReturnType<typeof listAdminNegotiationModerationLogs>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List blocked contact-sharing attempts in negotiation conversations */
+export function useListAdminNegotiationModerationLogs<TData = Awaited<ReturnType<typeof listAdminNegotiationModerationLogs>>, TError = ErrorType<ApiErrorResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminNegotiationModerationLogs>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List blocked contact-sharing attempts in negotiation conversations */
+export function useListAdminNegotiationModerationLogs<TData = Awaited<ReturnType<typeof listAdminNegotiationModerationLogs>>, TError = ErrorType<ApiErrorResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminNegotiationModerationLogs>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListAdminNegotiationModerationLogsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCloseAdminNegotiationUrl = (id: string,) => {
+
+
+
+
+  return `/api/admin-proxy/negotiations/${id}`
+}
+
+/**
+ * @summary Close a negotiation conversation and immediately purge its messages from the database
+ */
+export const closeAdminNegotiation = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<AdminCloseNegotiationResponse> => {
+
+  return customFetch<AdminCloseNegotiationResponse>(getCloseAdminNegotiationUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getCloseAdminNegotiationMutationKey = () => ['closeAdminNegotiation'] as const;
+
+export const getCloseAdminNegotiationMutationOptions = <TError = ErrorType<ApiErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof closeAdminNegotiation>>, TError,CloseAdminNegotiationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof closeAdminNegotiation>>, TError,CloseAdminNegotiationMutationVariables, TContext> => {
+
+const mutationKey = getCloseAdminNegotiationMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof closeAdminNegotiation>>, CloseAdminNegotiationMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  closeAdminNegotiation(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CloseAdminNegotiationMutationResult = NonNullable<Awaited<ReturnType<typeof closeAdminNegotiation>>>
+
+    export type CloseAdminNegotiationMutationError = ErrorType<ApiErrorResponse>
+    export type CloseAdminNegotiationMutationVariables = {id: string}
+
+    /** @summary Close a negotiation conversation and immediately purge its messages from the database */
+export const useCloseAdminNegotiation = <TError = ErrorType<ApiErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof closeAdminNegotiation>>, TError,CloseAdminNegotiationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof closeAdminNegotiation>>,
+        TError,
+        CloseAdminNegotiationMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCloseAdminNegotiationMutationOptions(options), queryClient);
     }
 
 export const getGetAdminAppUpdatePolicyUrl = () => {

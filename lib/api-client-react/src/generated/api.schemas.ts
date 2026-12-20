@@ -1361,6 +1361,62 @@ export interface AdminLoyaltyWheelConfigResponse {
   updatedByName: string | null;
 }
 
+export interface AdminNegotiationSummary {
+  id: string;
+  productId: string;
+  productName: string;
+  shopId: string;
+  shopName: string;
+  buyerName: string;
+  sellerName: string;
+  status: string;
+  messageCount: number;
+  reportCount: number;
+  lastMessageAt: string;
+  createdAt: string;
+}
+
+export interface AdminNegotiationsListResponse {
+  items: AdminNegotiationSummary[];
+}
+
+export interface AdminCloseNegotiationResponse {
+  ok: boolean;
+  conversationId: string;
+  purged: boolean;
+  messagesDeleted: number;
+}
+
+export type AdminNegotiationModerationLogWarningLevel = typeof AdminNegotiationModerationLogWarningLevel[keyof typeof AdminNegotiationModerationLogWarningLevel];
+
+
+export const AdminNegotiationModerationLogWarningLevel = {
+  notice: 'notice',
+  warning: 'warning',
+  escalated: 'escalated',
+} as const;
+
+export interface AdminNegotiationModerationLog {
+  id: string;
+  conversationId: string;
+  senderId: string;
+  senderName: string;
+  senderEmail: string;
+  senderRole: string;
+  productName: string;
+  shopName: string;
+  detectedTypes: string[];
+  warningLevel: AdminNegotiationModerationLogWarningLevel;
+  attemptNumber: number;
+  totalUserAttempts: number;
+  blockedContent: string;
+  createdAt: string;
+}
+
+export interface AdminNegotiationModerationLogsResponse {
+  items: AdminNegotiationModerationLog[];
+}
+
 export type AdminAppUpdatePlatformMode = typeof AdminAppUpdatePlatformMode[keyof typeof AdminAppUpdatePlatformMode];
 
 

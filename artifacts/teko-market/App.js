@@ -48,6 +48,8 @@ import SupportScreen from './src/screens/SupportScreen';
 import ContactScreen from './src/screens/ContactScreen';
 import ReferralWalletScreen from './src/screens/ReferralWalletScreen';
 import LoyaltyWheelScreen from './src/screens/LoyaltyWheelScreen';
+import NegotiationChatScreen from './src/screens/NegotiationChatScreen';
+import NegotiationsInboxScreen from './src/screens/NegotiationsInboxScreen';
 import { FavoritesScreen, OrdersScreen, NotificationsScreen, SettingsScreen, ChangePasswordScreen, ProfileEditScreen, LegalInfoScreen, ProfileScreen } from './src/screens/InfoScreens';
 import CustomerAuthRequiredScreen from './src/screens/CustomerAuthRequiredScreen';
 
@@ -318,6 +320,8 @@ function AppNavigation() {
           <Stack.Screen name="LegalInfo" component={LegalInfoScreen} options={({ route }) => T(route.params?.type === 'terms' ? 'Conditions d’utilisation' : route.params?.type === 'privacy' ? 'Politique de confidentialité' : 'À propos de TEKO')} />
           <Stack.Screen name="ReferralWallet" component={ReferralWalletScreen} options={NH} />
           <Stack.Screen name="LoyaltyWheel" component={LoyaltyWheelScreen} options={NH} />
+          <Stack.Screen name="NegotiationsInbox" component={NegotiationsInboxScreen} options={NH} />
+          <Stack.Screen name="NegotiationChat" component={NegotiationChatScreen} options={NH} />
           <Stack.Screen name="Contact" component={ContactScreen} options={T('Contact')} />
           <Stack.Screen name="Vendeur" component={SellerScreen} options={{ headerShown: false }} />
           <Stack.Screen name="SellerKyc" component={SellerKyc} options={NH} />

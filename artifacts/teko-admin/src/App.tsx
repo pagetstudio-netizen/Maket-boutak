@@ -14,6 +14,7 @@ import PaymentProvidersPage from './components/PaymentProvidersPage';
 import PlatformControlsPage from './components/PlatformControlsPage';
 import SupportContactSettingsPage from './components/SupportContactSettingsPage';
 import ReferralSettingsPage from './components/ReferralSettingsPage';
+import AdminNegotiationsSection from './components/AdminNegotiationsSection';
 import ReferralWalletsPage from './components/ReferralWalletsPage';
 import SellerAdsManagementPage from './components/SellerAdsManagementPage';
 import RefundsPage from './components/RefundsPage';
@@ -537,6 +538,7 @@ function Console() {
            {!currentQuery?.isLoading && currentItems.length > 0 && <div className="pagination"><span>{currentItems.length} élément{currentItems.length > 1 ? 's' : ''} affiché{currentItems.length > 1 ? 's' : ''} · total API {pageTotal(location, { users, shops, products, orders, refunds, withdrawals, reports, kyc, certifications, audit, finance, notifications, admins })}</span><span>Page {page} / {Math.max(1, Math.ceil(Number(pageTotal(location, { users, shops, products, orders, refunds, withdrawals, reports, kyc, certifications, audit, finance, notifications, admins }) || 0) / 25))}</span><div className="action-row"><button className="btn btn-small" onClick={() => setPage(Math.max(1, page - 1))} disabled={page <= 1}>Précédent</button><button className="btn btn-small" onClick={() => setPage(page + 1)} disabled={page >= Math.max(1, Math.ceil(Number(pageTotal(location, { users, shops, products, orders, refunds, withdrawals, reports, kyc, certifications, audit, finance, notifications, admins }) || 0) / 25))}>Suivant</button></div></div>}
           {location === '/finance' && finance.data?.events?.length ? <section className="surface section-card" style={{ marginTop: 16 }}><div className="section-title"><div><h2>Événements financiers</h2><p>Historique renvoyé par le service financier.</p></div></div><AuditList events={finance.data.events.map((item) => ({ id: item.id, actorName: item.actorName, actorEmail: undefined, eventType: item.type, entityType: 'paiement', entityId: item.orderReference, data: { note: item.note, previousStatus: item.previousStatus, nextStatus: item.nextStatus }, createdAt: item.createdAt }))} /></section> : null}
           {location === '/finance' && <FinanceInvestigation search={pageSearch} page={page} setPage={setPage} canManage={canManagePage(adminRole, '/finance')} />}
+          {location === '/reports' && <AdminNegotiationsSection canManage={canManagePage(adminRole, '/reports')} />}
           </>}
         </>}
       </main>

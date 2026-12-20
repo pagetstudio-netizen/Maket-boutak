@@ -307,6 +307,7 @@ export default function CheckoutScreen({ navigation, route }) {
         protectionFee,
         promoCode: appliedCode?.code || '',
         promoShopId: appliedCode?.shopId || '',
+        negotiationOfferId: route?.params?.negotiationOffer?.id || '',
       });
       if (order.deliveryRequired && order.address) {
         try {

@@ -84,6 +84,10 @@ import {
   UpdateAdminReferralConfigResponse,
   UpdateAdminLoyaltyWheelConfigBody,
   UpdateAdminLoyaltyWheelConfigResponse,
+  ListAdminNegotiationsResponse,
+  ListAdminNegotiationModerationLogsResponse,
+  CloseAdminNegotiationParams,
+  CloseAdminNegotiationResponse,
   GetAdminAppUpdatePolicyResponse,
   UpdateAdminAppUpdatePolicyBody,
   UpdateAdminAppUpdatePolicyResponse,
@@ -1387,6 +1391,37 @@ router.put(
     bodySchema: UpdateAdminLoyaltyWheelConfigBody,
     responseSchema: UpdateAdminLoyaltyWheelConfigResponse,
   }),
+);
+router.get(
+  "/admin-proxy/negotiations",
+  handle({
+    method: "GET",
+    upstreamPath: "/v1/admin/negotiations",
+    responseSchema: ListAdminNegotiationsResponse,
+  }),
+);
+router.get(
+  "/admin-proxy/negotiations/moderation-logs",
+  handle({
+    method: "GET",
+    upstreamPath: "/v1/admin/negotiations/moderation-logs",
+    responseSchema: ListAdminNegotiationModerationLogsResponse,
+  }),
+);
+router.delete(
+  "/admin-proxy/negotiations/:id",
+  (req, res, next) => {
+    try {
+      const params = CloseAdminNegotiationParams.parse(req.params);
+      void proxyRequest(req, res, {
+        method: "DELETE",
+        upstreamPath: `/v1/admin/negotiations/${validatedId(params.id)}`,
+        responseSchema: CloseAdminNegotiationResponse,
+      }).catch(next);
+    } catch (error) {
+      next(error);
+    }
+  },
 );
 router.get(
   "/admin-proxy/share/stats",

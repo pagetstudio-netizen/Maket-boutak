@@ -223,6 +223,7 @@ export function SellerProductForm({ navigation, route }) {
   const [customDeliveryTime, setCustomDeliveryTime] = useState(existing?.deliveryTime && !deliveryOptions.includes(existing.deliveryTime) ? existing.deliveryTime : '');
   const [deliveryFee, setDeliveryFee] = useState(existing?.deliveryFee ? String(existing.deliveryFee) : '');
   const [deliveryInstructions, setDeliveryInstructions] = useState(existing?.deliveryInstructions || '');
+  const [allowNegotiation, setAllowNegotiation] = useState(Boolean(existing?.allowNegotiation));
   const [attributes, setAttributes] = useState(
     existing?.attributes?.length
       ? existing.attributes.map((item) => ({ name: item.name || item[0] || '', value: item.value || item[1] || '' }))
@@ -451,6 +452,7 @@ export function SellerProductForm({ navigation, route }) {
       promoValue: discountEnabled ? parsedDiscount : 0,
       discountAmount: discountEnabled ? discountAmount : 0,
       oldPrice: discountEnabled ? parsedPrice : 0,
+      allowNegotiation,
     };
     const saved = existing
       ? await updateProduct(existing.id, next)
@@ -692,6 +694,21 @@ export function SellerProductForm({ navigation, route }) {
               <Text style={s.discountToggleHelp}>Le prix réduit sera affiché aux clients.</Text>
             </View>
             <Ionicons name={discountEnabled ? 'checkmark-circle' : 'ellipse-outline'} size={23} color={discountEnabled ? colors.forest : colors.muted} />
+          </Pressable>
+          <Pressable
+            onPress={() => { setAllowNegotiation((value) => !value); setError(''); }}
+            style={[s.discountToggle, allowNegotiation && s.discountToggleActive, { marginTop: 10 }]}
+            accessibilityRole="switch"
+            accessibilityState={{ checked: allowNegotiation }}
+          >
+            <View style={[s.discountToggleIcon, allowNegotiation && s.discountToggleIconActive]}>
+              <Ionicons name={allowNegotiation ? 'chatbubbles' : 'chatbubbles-outline'} size={19} color={allowNegotiation ? colors.white : colors.forest} />
+            </View>
+            <View style={s.discountToggleCopy}>
+              <Text style={s.discountToggleTitle}>Autoriser la négociation du prix</Text>
+              <Text style={s.discountToggleHelp}>Les clients pourront cliquer sur « Négocier le prix » pour discuter avec vous.</Text>
+            </View>
+            <Ionicons name={allowNegotiation ? 'checkmark-circle' : 'ellipse-outline'} size={23} color={allowNegotiation ? colors.forest : colors.muted} />
           </Pressable>
           {discountEnabled && (
             <View style={s.discountEditor}>

@@ -1162,3 +1162,86 @@ VALUES (
   '{"configurationVersion":1,"enabled":true,"segments":[{"id":"seg-10","label":"+10","coins":10,"weight":30,"color":"#19352B","textColor":"#FFFFFF"},{"id":"seg-25","label":"+25","coins":25,"weight":28,"color":"#B9F36A","textColor":"#19352B"},{"id":"seg-50","label":"+50","coins":50,"weight":20,"color":"#EAF4D9","textColor":"#19352B"},{"id":"seg-75","label":"+75","coins":75,"weight":12,"color":"#19352B","textColor":"#FFFFFF"},{"id":"seg-100","label":"+100","coins":100,"weight":7,"color":"#B9F36A","textColor":"#19352B"},{"id":"seg-150","label":"+150","coins":150,"weight":3,"color":"#F2BD53","textColor":"#19352B"}]}'::jsonb
 )
 ON CONFLICT (setting_key) DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS teko_negotiation_conversations (
+  id text PRIMARY KEY,
+  product_id text NOT NULL REFERENCES teko_products(id) ON DELETE CASCADE,
+  shop_id text NOT NULL REFERENCES teko_shops(id) ON DELETE CASCADE,
+  buyer_id text NOT NULL REFERENCES teko_users(id) ON DELETE CASCADE,
+  seller_id text NOT NULL REFERENCES teko_users(id) ON DELETE CASCADE,
+  status text NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'closed')),
+  last_message_at timestamptz NOT NULL DEFAULT now(),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (product_id, buyer_id)
+);
+CREATE INDEX IF NOT EXISTS teko_neg_conv_buyer_idx
+  ON teko_negotiation_conversations (buyer_id, last_message_at DESC);
+CREATE INDEX IF NOT EXISTS teko_neg_conv_seller_idx
+  ON teko_negotiation_conversations (seller_id, last_message_at DESC);
+ALTER TABLE teko_negotiation_conversations ENABLE ROW LEVEL SECURITY;
+
+CREATE TABLE IF NOT EXISTS teko_negotiation_offers (
+  id text PRIMARY KEY,
+  conversation_id text NOT NULL REFERENCES teko_negotiation_conversations(id) ON DELETE CASCADE,
+  product_id text NOT NULL REFERENCES teko_products(id) ON DELETE CASCADE,
+  buyer_id text NOT NULL REFERENCES teko_users(id) ON DELETE CASCADE,
+  seller_id text NOT NULL REFERENCES teko_users(id) ON DELETE CASCADE,
+  proposer_id text NOT NULL REFERENCES teko_users(id) ON DELETE CASCADE,
+  proposer_role text NOT NULL CHECK (proposer_role IN ('buyer', 'seller')),
+  original_price integer NOT NULL CHECK (original_price > 0),
+  proposed_price integer NOT NULL CHECK (proposed_price > 0),
+  status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'accepted', 'declined', 'superseded', 'expired', 'used')),
+  expires_at timestamptz NOT NULL,
+  responded_at timestamptz,
+  order_id text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS teko_neg_offers_conv_idx
+  ON teko_negotiation_offers (conversation_id, created_at DESC);
+ALTER TABLE teko_negotiation_offers ENABLE ROW LEVEL SECURITY;
+
+CREATE TABLE IF NOT EXISTS teko_negotiation_messages (
+  id text PRIMARY KEY,
+  conversation_id text NOT NULL REFERENCES teko_negotiation_conversations(id) ON DELETE CASCADE,
+  sender_id text NOT NULL REFERENCES teko_users(id) ON DELETE CASCADE,
+  sender_role text NOT NULL CHECK (sender_role IN ('buyer', 'seller')),
+  kind text NOT NULL DEFAULT 'text' CHECK (kind IN ('text', 'offer')),
+  body text NOT NULL DEFAULT '',
+  offer_id text REFERENCES teko_negotiation_offers(id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS teko_neg_messages_conv_idx
+  ON teko_negotiation_messages (conversation_id, created_at ASC);
+ALTER TABLE teko_negotiation_messages ENABLE ROW LEVEL SECURITY;
+
+CREATE TABLE IF NOT EXISTS teko_conversation_reports (
+  id text PRIMARY KEY,
+  conversation_id text NOT NULL REFERENCES teko_negotiation_conversations(id) ON DELETE CASCADE,
+  reporter_id text NOT NULL REFERENCES teko_users(id) ON DELETE CASCADE,
+  reported_user_id text NOT NULL REFERENCES teko_users(id) ON DELETE CASCADE,
+  reason text NOT NULL,
+  details text NOT NULL DEFAULT '',
+  status text NOT NULL DEFAULT 'open',
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS teko_conv_reports_conv_idx
+  ON teko_conversation_reports (conversation_id, created_at DESC);
+ALTER TABLE teko_conversation_reports ENABLE ROW LEVEL SECURITY;
+
+CREATE TABLE IF NOT EXISTS teko_negotiation_moderation_logs (
+  id text PRIMARY KEY,
+  conversation_id text NOT NULL REFERENCES teko_negotiation_conversations(id) ON DELETE CASCADE,
+  sender_id text NOT NULL REFERENCES teko_users(id) ON DELETE CASCADE,
+  sender_role text NOT NULL CHECK (sender_role IN ('buyer', 'seller')),
+  detected_types text[] NOT NULL DEFAULT '{}',
+  warning_level text NOT NULL DEFAULT 'notice' CHECK (warning_level IN ('notice', 'warning', 'escalated')),
+  attempt_number integer NOT NULL DEFAULT 1,
+  blocked_content text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS teko_neg_mod_logs_created_idx
+  ON teko_negotiation_moderation_logs (created_at DESC);
+CREATE INDEX IF NOT EXISTS teko_neg_mod_logs_sender_idx
+  ON teko_negotiation_moderation_logs (sender_id, created_at DESC);
+ALTER TABLE teko_negotiation_moderation_logs ENABLE ROW LEVEL SECURITY;

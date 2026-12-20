@@ -12,6 +12,7 @@ const drawerLinks = [
   ['storefront-outline', 'Ma boutique', 'SellerShop'],
   ['location-outline', 'Localisations', 'SellerLocations'],
   ['cube-outline', 'Mes produits', 'SellerProducts'],
+  ['chatbubbles-outline', 'Messages & négociations', 'NegotiationsInbox'],
   ['stats-chart-outline', 'Statistiques', 'SellerAnalytics'],
   ['pricetag-outline', 'Codes de réduction', 'SellerCodes'],
   ['person-add-outline', 'Inviter des amis', 'ReferralWallet'],

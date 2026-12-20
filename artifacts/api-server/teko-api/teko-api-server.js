@@ -48,6 +48,20 @@ const {
   readLoyaltyWheelConfig,
 } = require('./teko-loyalty-wheel');
 const {
+  canAccessConversation,
+  computeOfferExpiry,
+  isOfferActionable,
+  isOfferUsableForCheckout,
+  validateMessageBody,
+  validateProposedPrice,
+  validateReportPayload,
+} = require('./teko-negotiation');
+const {
+  BLOCKED_CONTACT_MESSAGE,
+  computeWarningLevel,
+  inspectNegotiationContent,
+} = require('./teko-negotiation-moderation');
+const {
   CALLBACK_PATH: GOMBO_CALLBACK_PATH,
   checkTransactionStatus: checkGomboTransactionStatus,
   createDeposit: createGomboDeposit,
@@ -3674,6 +3688,29 @@ async function handleRequest(req, res) {
         throw fail(400, 'PRODUCT_UNAVAILABLE', 'One or more products are no longer available.');
       }
     }
+    const negotiationOfferId = String(body.negotiationOfferId || '').trim();
+    let acceptedOffer = null;
+    if (negotiationOfferId) {
+      const offerResult = await pool.query(
+        `SELECT id, conversation_id, product_id, buyer_id, seller_id, proposed_price, original_price, status, expires_at, order_id
+           FROM teko_negotiation_offers
+          WHERE id = $1`,
+        [negotiationOfferId],
+      );
+      const candidateOffer = offerResult.rows[0];
+      if (!candidateOffer || !quantities.has(candidateOffer.product_id) || !isOfferUsableForCheckout(candidateOffer, {
+        buyerId: user.id,
+        productId: candidateOffer.product_id,
+      })) {
+        throw fail(409, 'NEGOTIATION_OFFER_UNAVAILABLE', 'Cette offre négociée n’est plus valable ou a déjà été utilisée.');
+      }
+      acceptedOffer = candidateOffer;
+      for (const product of itemRows) {
+        if (product.id === acceptedOffer.product_id) {
+          product.price = Number(acceptedOffer.proposed_price);
+        }
+      }
+    }
     const address = String(body.address || '').trim().slice(0, 500);
     if (!address) throw fail(400, 'DELIVERY_ADDRESS_REQUIRED', 'A delivery address is required.');
     const deliveryArea = String(body.deliveryArea || address).trim();
@@ -3935,6 +3972,17 @@ async function handleRequest(req, res) {
           riskScore: orderRisk.riskScore, riskLevel: orderRisk.riskLevel,
         },
       });
+      if (acceptedOffer) {
+        const consumedOffer = await client.query(
+          `UPDATE teko_negotiation_offers
+              SET status = 'used', order_id = $2, responded_at = COALESCE(responded_at, now())
+            WHERE id = $1 AND buyer_id = $3 AND status = 'accepted' AND order_id IS NULL AND expires_at > now()`,
+          [acceptedOffer.id, id, user.id],
+        );
+        if (!consumedOffer.rowCount) {
+          throw fail(409, 'NEGOTIATION_OFFER_UNAVAILABLE', 'Cette offre négociée a déjà été utilisée ou a expiré.');
+        }
+      }
       await client.query('DELETE FROM teko_cart_items WHERE user_id = $1', [user.id]);
       await client.query('COMMIT');
     } catch (error) {
@@ -5175,6 +5223,603 @@ async function handleRequest(req, res) {
     } finally {
       client.release();
     }
+  }
+
+  if (route === '/v1/negotiations' && req.method === 'GET') {
+    ensureAuth(user);
+    const result = await pool.query(
+      `SELECT c.id, c.product_id, c.shop_id, c.buyer_id, c.seller_id, c.status,
+              c.last_message_at, c.created_at, c.updated_at,
+              p.name AS product_name, p.price AS product_price, p.data AS product_data,
+              s.name AS shop_name, s.data AS shop_data,
+              buyer.full_name AS buyer_name,
+              seller.full_name AS seller_name,
+              last_msg.body AS last_message_body,
+              last_msg.kind AS last_message_kind,
+              last_msg.created_at AS last_message_created_at,
+              active_offer.id AS active_offer_id,
+              active_offer.proposed_price AS active_offer_price,
+              active_offer.status AS active_offer_status,
+              active_offer.proposer_role AS active_offer_proposer_role,
+              active_offer.expires_at AS active_offer_expires_at
+         FROM teko_negotiation_conversations c
+         JOIN teko_products p ON p.id = c.product_id
+         JOIN teko_shops s ON s.id = c.shop_id
+         JOIN teko_users buyer ON buyer.id = c.buyer_id
+         JOIN teko_users seller ON seller.id = c.seller_id
+         LEFT JOIN LATERAL (
+           SELECT body, kind, created_at
+             FROM teko_negotiation_messages
+            WHERE conversation_id = c.id
+            ORDER BY created_at DESC
+            LIMIT 1
+         ) last_msg ON true
+         LEFT JOIN LATERAL (
+           SELECT id, proposed_price, status, proposer_role, expires_at
+             FROM teko_negotiation_offers
+            WHERE conversation_id = c.id
+              AND status IN ('pending', 'accepted')
+              AND expires_at > now()
+            ORDER BY created_at DESC
+            LIMIT 1
+         ) active_offer ON true
+        WHERE c.buyer_id = $1 OR c.seller_id = $1
+        ORDER BY c.last_message_at DESC
+        LIMIT 100`,
+      [user.id],
+    );
+    const conversations = result.rows.map((row) => ({
+      id: row.id,
+      productId: row.product_id,
+      shopId: row.shop_id,
+      buyerId: row.buyer_id,
+      sellerId: row.seller_id,
+      role: row.seller_id === user.id ? 'seller' : 'buyer',
+      status: row.status,
+      lastMessageAt: row.last_message_at,
+      product: {
+        id: row.product_id,
+        name: row.product_name,
+        price: Number(row.product_price),
+        image: row.product_data?.image || (Array.isArray(row.product_data?.images) ? row.product_data.images[0] : null) || null,
+        allowNegotiation: row.product_data?.allowNegotiation === true,
+      },
+      shop: {
+        id: row.shop_id,
+        name: row.shop_name,
+        logo: row.shop_data?.logo || null,
+        verified: Boolean(row.shop_data?.verified || row.shop_data?.certified),
+      },
+      buyerName: row.buyer_name,
+      sellerName: row.seller_name,
+      lastMessage: row.last_message_created_at
+        ? { body: row.last_message_body, kind: row.last_message_kind, createdAt: row.last_message_created_at }
+        : null,
+      activeOffer: row.active_offer_id
+        ? {
+            id: row.active_offer_id,
+            proposedPrice: Number(row.active_offer_price),
+            status: row.active_offer_status,
+            proposerRole: row.active_offer_proposer_role,
+            expiresAt: row.active_offer_expires_at,
+          }
+        : null,
+    }));
+    return sendJson(res, 200, { conversations });
+  }
+
+  if (route === '/v1/negotiations' && req.method === 'POST') {
+    ensureAuth(user);
+    const body = await readJson(req);
+    const productId = String(body.productId || '').trim();
+    if (!productId) throw fail(400, 'PRODUCT_REQUIRED', 'Choisissez un produit à négocier.');
+    const productResult = await pool.query(
+      `SELECT p.id, p.shop_id, p.owner_id, p.name, p.price, p.status, p.data,
+              s.name AS shop_name, s.status AS shop_status, s.visibility AS shop_visibility, s.data AS shop_data
+         FROM teko_products p
+         JOIN teko_shops s ON s.id = p.shop_id
+        WHERE p.id = $1`,
+      [productId],
+    );
+    const product = productResult.rows[0];
+    if (!product || product.status !== 'published' || product.shop_status !== 'published' || product.shop_visibility === 'private') {
+      throw fail(404, 'PRODUCT_UNAVAILABLE', 'Ce produit n’est plus disponible.');
+    }
+    if (product.data?.allowNegotiation !== true) {
+      throw fail(403, 'NEGOTIATION_NOT_ENABLED', 'Ce vendeur n’a pas activé la négociation de prix pour ce produit.');
+    }
+    if (product.owner_id === user.id) {
+      throw fail(400, 'SELF_NEGOTIATION_NOT_ALLOWED', 'Vous ne pouvez pas négocier votre propre produit.');
+    }
+    const existing = await pool.query(
+      `SELECT id FROM teko_negotiation_conversations WHERE product_id = $1 AND buyer_id = $2`,
+      [product.id, user.id],
+    );
+    let conversationId = existing.rows[0]?.id;
+    if (!conversationId) {
+      conversationId = `neg-${randomUUID()}`;
+      await pool.query(
+        `INSERT INTO teko_negotiation_conversations (id, product_id, shop_id, buyer_id, seller_id)
+         VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (product_id, buyer_id) DO NOTHING`,
+        [conversationId, product.id, product.shop_id, user.id, product.owner_id],
+      );
+      const refetch = await pool.query(
+        `SELECT id FROM teko_negotiation_conversations WHERE product_id = $1 AND buyer_id = $2`,
+        [product.id, user.id],
+      );
+      conversationId = refetch.rows[0]?.id || conversationId;
+    }
+    return sendJson(res, 200, { conversationId });
+  }
+
+  const negDetailMatch = route.match(/^\/v1\/negotiations\/([^/]+)$/);
+  if (negDetailMatch && req.method === 'GET') {
+    ensureAuth(user);
+    const conversationId = decodeURIComponent(negDetailMatch[1]);
+    const convResult = await pool.query(
+      `SELECT c.id, c.product_id, c.shop_id, c.buyer_id, c.seller_id, c.status,
+              c.last_message_at, c.created_at,
+              p.name AS product_name, p.price AS product_price, p.data AS product_data,
+              s.name AS shop_name, s.data AS shop_data,
+              buyer.full_name AS buyer_name,
+              seller.full_name AS seller_name
+         FROM teko_negotiation_conversations c
+         JOIN teko_products p ON p.id = c.product_id
+         JOIN teko_shops s ON s.id = c.shop_id
+         JOIN teko_users buyer ON buyer.id = c.buyer_id
+         JOIN teko_users seller ON seller.id = c.seller_id
+        WHERE c.id = $1`,
+      [conversationId],
+    );
+    const conv = convResult.rows[0];
+    if (!conv || !canAccessConversation(conv, user.id)) {
+      throw fail(404, 'CONVERSATION_NOT_FOUND', 'Discussion introuvable.');
+    }
+    const [messagesResult, offersResult] = await Promise.all([
+      pool.query(
+        `SELECT id, sender_id, sender_role, kind, body, offer_id, created_at
+           FROM teko_negotiation_messages
+          WHERE conversation_id = $1
+          ORDER BY created_at ASC
+          LIMIT 250`,
+        [conversationId],
+      ),
+      pool.query(
+        `SELECT id, product_id, buyer_id, seller_id, proposer_id, proposer_role,
+                original_price, proposed_price, status, expires_at, responded_at, order_id, created_at
+           FROM teko_negotiation_offers
+          WHERE conversation_id = $1
+          ORDER BY created_at DESC
+          LIMIT 50`,
+        [conversationId],
+      ),
+    ]);
+    const now = new Date();
+    const offers = offersResult.rows.map((row) => {
+      const expired = (row.status === 'pending' || row.status === 'accepted') && new Date(row.expires_at) <= now;
+      return {
+        id: row.id,
+        productId: row.product_id,
+        buyerId: row.buyer_id,
+        sellerId: row.seller_id,
+        proposerId: row.proposer_id,
+        proposerRole: row.proposer_role,
+        originalPrice: Number(row.original_price),
+        proposedPrice: Number(row.proposed_price),
+        status: expired ? 'expired' : row.status,
+        expiresAt: row.expires_at,
+        respondedAt: row.responded_at,
+        orderId: row.order_id,
+        createdAt: row.created_at,
+      };
+    });
+    return sendJson(res, 200, {
+      conversation: {
+        id: conv.id,
+        productId: conv.product_id,
+        shopId: conv.shop_id,
+        buyerId: conv.buyer_id,
+        sellerId: conv.seller_id,
+        role: conv.seller_id === user.id ? 'seller' : 'buyer',
+        status: conv.status,
+        lastMessageAt: conv.last_message_at,
+        buyerName: conv.buyer_name,
+        sellerName: conv.seller_name,
+        product: {
+          id: conv.product_id,
+          name: conv.product_name,
+          price: Number(conv.product_price),
+          image: conv.product_data?.image || (Array.isArray(conv.product_data?.images) ? conv.product_data.images[0] : null) || null,
+          allowNegotiation: conv.product_data?.allowNegotiation === true,
+        },
+        shop: {
+          id: conv.shop_id,
+          name: conv.shop_name,
+          logo: conv.shop_data?.logo || null,
+          phone: conv.shop_data?.phone || null,
+          verified: Boolean(conv.shop_data?.verified || conv.shop_data?.certified),
+        },
+      },
+      messages: messagesResult.rows.map((row) => ({
+        id: row.id,
+        senderId: row.sender_id,
+        senderRole: row.sender_role,
+        kind: row.kind,
+        body: row.body,
+        offerId: row.offer_id,
+        createdAt: row.created_at,
+      })),
+      offers,
+    });
+  }
+
+  const negMsgMatch = route.match(/^\/v1\/negotiations\/([^/]+)\/messages$/);
+  if (negMsgMatch && req.method === 'POST') {
+    ensureAuth(user);
+    const conversationId = decodeURIComponent(negMsgMatch[1]);
+    const body = await readJson(req);
+    const text = validateMessageBody(body.body || body.text);
+    const convResult = await pool.query(
+      `SELECT c.id, c.buyer_id, c.seller_id, c.product_id, p.name AS product_name
+         FROM teko_negotiation_conversations c
+         JOIN teko_products p ON p.id = c.product_id
+        WHERE c.id = $1`,
+      [conversationId],
+    );
+    const conv = convResult.rows[0];
+    if (!conv || !canAccessConversation(conv, user.id)) {
+      throw fail(404, 'CONVERSATION_NOT_FOUND', 'Discussion introuvable.');
+    }
+    const senderRole = conv.seller_id === user.id ? 'seller' : 'buyer';
+    const moderation = inspectNegotiationContent(text);
+    if (moderation.blocked) {
+      const prior = await pool.query(
+        `SELECT COUNT(*)::int AS count FROM teko_negotiation_moderation_logs WHERE sender_id = $1`,
+        [user.id],
+      );
+      const attemptNumber = (Number(prior.rows[0]?.count) || 0) + 1;
+      const warningLevel = computeWarningLevel(attemptNumber);
+      await pool.query(
+        `INSERT INTO teko_negotiation_moderation_logs
+           (id, conversation_id, sender_id, sender_role, detected_types, warning_level, attempt_number, blocked_content)
+         VALUES ($1, $2, $3, $4, $5::text[], $6, $7, $8)`,
+        [
+          `neg-mod-${randomUUID()}`,
+          conversationId,
+          user.id,
+          senderRole,
+          moderation.detectedTypes,
+          warningLevel,
+          attemptNumber,
+          text.slice(0, 1000),
+        ],
+      );
+      return sendJson(res, 422, {
+        error: BLOCKED_CONTACT_MESSAGE,
+        message: BLOCKED_CONTACT_MESSAGE,
+        code: 'CONTACT_SHARING_BLOCKED',
+        detectedTypes: moderation.detectedTypes,
+        attemptNumber,
+        warningLevel,
+      });
+    }
+    const recipientId = senderRole === 'seller' ? conv.buyer_id : conv.seller_id;
+    const messageId = `neg-msg-${randomUUID()}`;
+    const inserted = await pool.query(
+      `INSERT INTO teko_negotiation_messages (id, conversation_id, sender_id, sender_role, kind, body)
+       VALUES ($1, $2, $3, $4, 'text', $5)
+       RETURNING id, sender_id, sender_role, kind, body, offer_id, created_at`,
+      [messageId, conversationId, user.id, senderRole, text],
+    );
+    await pool.query(
+      `UPDATE teko_negotiation_conversations SET last_message_at = now(), updated_at = now() WHERE id = $1`,
+      [conversationId],
+    );
+    dispatchPushNotification(recipientId, {
+      title: `Nouveau message · ${conv.product_name}`,
+      body: text.slice(0, 120),
+      data: { type: 'negotiation_message', route: 'NegotiationChat', conversationId },
+    });
+    const row = inserted.rows[0];
+    return sendJson(res, 201, {
+      message: {
+        id: row.id,
+        senderId: row.sender_id,
+        senderRole: row.sender_role,
+        kind: row.kind,
+        body: row.body,
+        offerId: row.offer_id,
+        createdAt: row.created_at,
+      },
+    });
+  }
+
+  const negOfferMatch = route.match(/^\/v1\/negotiations\/([^/]+)\/offers$/);
+  if (negOfferMatch && req.method === 'POST') {
+    ensureAuth(user);
+    const conversationId = decodeURIComponent(negOfferMatch[1]);
+    const body = await readJson(req);
+    const client = await pool.connect();
+    let recipientId = null;
+    let productName = '';
+    let createdOffer = null;
+    let createdMessage = null;
+    try {
+      await client.query('BEGIN');
+      const convResult = await client.query(
+        `SELECT c.id, c.product_id, c.buyer_id, c.seller_id, p.name AS product_name, p.price AS product_price
+           FROM teko_negotiation_conversations c
+           JOIN teko_products p ON p.id = c.product_id
+          WHERE c.id = $1
+          FOR UPDATE OF c`,
+        [conversationId],
+      );
+      const conv = convResult.rows[0];
+      if (!conv || !canAccessConversation(conv, user.id)) {
+        throw fail(404, 'CONVERSATION_NOT_FOUND', 'Discussion introuvable.');
+      }
+      const proposedPrice = validateProposedPrice(body.proposedPrice ?? body.price, conv.product_price);
+      const proposerRole = conv.seller_id === user.id ? 'seller' : 'buyer';
+      const rawNote = String(body.note || '').trim().slice(0, 300);
+      if (rawNote) {
+        const noteModeration = inspectNegotiationContent(rawNote);
+        if (noteModeration.blocked) {
+          const prior = await client.query(
+            `SELECT COUNT(*)::int AS count FROM teko_negotiation_moderation_logs WHERE sender_id = $1`,
+            [user.id],
+          );
+          const attemptNumber = (Number(prior.rows[0]?.count) || 0) + 1;
+          const warningLevel = computeWarningLevel(attemptNumber);
+          await client.query(
+            `INSERT INTO teko_negotiation_moderation_logs
+               (id, conversation_id, sender_id, sender_role, detected_types, warning_level, attempt_number, blocked_content)
+             VALUES ($1, $2, $3, $4, $5::text[], $6, $7, $8)`,
+            [
+              `neg-mod-${randomUUID()}`,
+              conversationId,
+              user.id,
+              proposerRole,
+              noteModeration.detectedTypes,
+              warningLevel,
+              attemptNumber,
+              rawNote,
+            ],
+          );
+          await client.query('COMMIT');
+          return sendJson(res, 422, {
+            error: BLOCKED_CONTACT_MESSAGE,
+            message: BLOCKED_CONTACT_MESSAGE,
+            code: 'CONTACT_SHARING_BLOCKED',
+            detectedTypes: noteModeration.detectedTypes,
+            attemptNumber,
+            warningLevel,
+          });
+        }
+      }
+      recipientId = proposerRole === 'seller' ? conv.buyer_id : conv.seller_id;
+      productName = conv.product_name;
+      await client.query(
+        `UPDATE teko_negotiation_offers
+            SET status = 'superseded', responded_at = now()
+          WHERE conversation_id = $1 AND status = 'pending'`,
+        [conversationId],
+      );
+      const offerId = `neg-offer-${randomUUID()}`;
+      const expiresAt = computeOfferExpiry();
+      const offerInsert = await client.query(
+        `INSERT INTO teko_negotiation_offers
+           (id, conversation_id, product_id, buyer_id, seller_id, proposer_id, proposer_role, original_price, proposed_price, status, expires_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'pending', $10)
+         RETURNING id, product_id, buyer_id, seller_id, proposer_id, proposer_role, original_price, proposed_price, status, expires_at, responded_at, order_id, created_at`,
+        [offerId, conversationId, conv.product_id, conv.buyer_id, conv.seller_id, user.id, proposerRole, conv.product_price, proposedPrice, expiresAt],
+      );
+      const messageBody = String(body.note || '').trim().slice(0, 300)
+        || (proposerRole === 'seller'
+          ? `Je vous propose ${proposedPrice.toLocaleString('fr-FR')} F CFA pour cet article.`
+          : `Je propose ${proposedPrice.toLocaleString('fr-FR')} F CFA pour cet article.`);
+      const msgInsert = await client.query(
+        `INSERT INTO teko_negotiation_messages (id, conversation_id, sender_id, sender_role, kind, body, offer_id)
+         VALUES ($1, $2, $3, $4, 'offer', $5, $6)
+         RETURNING id, sender_id, sender_role, kind, body, offer_id, created_at`,
+        [`neg-msg-${randomUUID()}`, conversationId, user.id, proposerRole, messageBody, offerId],
+      );
+      await client.query(
+        `UPDATE teko_negotiation_conversations SET last_message_at = now(), updated_at = now() WHERE id = $1`,
+        [conversationId],
+      );
+      await client.query('COMMIT');
+      const o = offerInsert.rows[0];
+      const m = msgInsert.rows[0];
+      createdOffer = {
+        id: o.id,
+        productId: o.product_id,
+        buyerId: o.buyer_id,
+        sellerId: o.seller_id,
+        proposerId: o.proposer_id,
+        proposerRole: o.proposer_role,
+        originalPrice: Number(o.original_price),
+        proposedPrice: Number(o.proposed_price),
+        status: o.status,
+        expiresAt: o.expires_at,
+        respondedAt: o.responded_at,
+        orderId: o.order_id,
+        createdAt: o.created_at,
+      };
+      createdMessage = {
+        id: m.id,
+        senderId: m.sender_id,
+        senderRole: m.sender_role,
+        kind: m.kind,
+        body: m.body,
+        offerId: m.offer_id,
+        createdAt: m.created_at,
+      };
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw error;
+    } finally {
+      client.release();
+    }
+    if (recipientId) {
+      dispatchPushNotification(recipientId, {
+        title: `Nouvelle offre · ${productName}`,
+        body: `Offre à ${createdOffer.proposedPrice.toLocaleString('fr-FR')} F CFA (valable 24 h).`,
+        data: { type: 'negotiation_offer', route: 'NegotiationChat', conversationId },
+      });
+    }
+    return sendJson(res, 201, { offer: createdOffer, message: createdMessage });
+  }
+
+  const negRespondMatch = route.match(/^\/v1\/negotiations\/([^/]+)\/offers\/([^/]+)\/respond$/);
+  if (negRespondMatch && req.method === 'POST') {
+    ensureAuth(user);
+    const conversationId = decodeURIComponent(negRespondMatch[1]);
+    const offerId = decodeURIComponent(negRespondMatch[2]);
+    const body = await readJson(req);
+    const action = String(body.action || '').trim().toLowerCase();
+    if (!['accept', 'decline'].includes(action)) {
+      throw fail(400, 'INVALID_OFFER_ACTION', 'Action invalide (accept ou decline attendu).');
+    }
+    const client = await pool.connect();
+    let updatedOffer = null;
+    let recipientId = null;
+    let productName = '';
+    try {
+      await client.query('BEGIN');
+      const offerResult = await client.query(
+        `SELECT o.id, o.conversation_id, o.product_id, o.buyer_id, o.seller_id, o.proposer_id, o.proposer_role,
+                o.original_price, o.proposed_price, o.status, o.expires_at, o.responded_at, o.order_id, o.created_at,
+                p.name AS product_name
+           FROM teko_negotiation_offers o
+           JOIN teko_products p ON p.id = o.product_id
+          WHERE o.id = $1 AND o.conversation_id = $2
+          FOR UPDATE OF o`,
+        [offerId, conversationId],
+      );
+      const offer = offerResult.rows[0];
+      if (!offer || !canAccessConversation(offer, user.id)) {
+        throw fail(404, 'OFFER_NOT_FOUND', 'Offre introuvable.');
+      }
+      if (offer.proposer_id === user.id) {
+        throw fail(403, 'CANNOT_RESPOND_OWN_OFFER', 'Seul votre interlocuteur peut répondre à cette offre.');
+      }
+      if (!isOfferActionable(offer)) {
+        throw fail(409, 'OFFER_NOT_ACTIONABLE', 'Cette offre a expiré ou a déjà reçu une réponse.');
+      }
+      const nextStatus = action === 'accept' ? 'accepted' : 'declined';
+      const nextExpiry = action === 'accept' ? computeOfferExpiry() : offer.expires_at;
+      const updateResult = await client.query(
+        `UPDATE teko_negotiation_offers
+            SET status = $2, responded_at = now(), expires_at = $3
+          WHERE id = $1
+          RETURNING id, product_id, buyer_id, seller_id, proposer_id, proposer_role, original_price, proposed_price, status, expires_at, responded_at, order_id, created_at`,
+        [offer.id, nextStatus, nextExpiry],
+      );
+      const responderRole = offer.seller_id === user.id ? 'seller' : 'buyer';
+      const noticeText = action === 'accept'
+        ? `Offre acceptée à ${Number(offer.proposed_price).toLocaleString('fr-FR')} F CFA (valable 24 h).`
+        : `Offre de ${Number(offer.proposed_price).toLocaleString('fr-FR')} F CFA refusée.`;
+      await client.query(
+        `INSERT INTO teko_negotiation_messages (id, conversation_id, sender_id, sender_role, kind, body, offer_id)
+         VALUES ($1, $2, $3, $4, 'text', $5, $6)`,
+        [`neg-msg-${randomUUID()}`, conversationId, user.id, responderRole, noticeText, offer.id],
+      );
+      await client.query(
+        `UPDATE teko_negotiation_conversations SET last_message_at = now(), updated_at = now() WHERE id = $1`,
+        [conversationId],
+      );
+      await client.query('COMMIT');
+      recipientId = offer.proposer_id;
+      productName = offer.product_name;
+      const o = updateResult.rows[0];
+      updatedOffer = {
+        id: o.id,
+        productId: o.product_id,
+        buyerId: o.buyer_id,
+        sellerId: o.seller_id,
+        proposerId: o.proposer_id,
+        proposerRole: o.proposer_role,
+        originalPrice: Number(o.original_price),
+        proposedPrice: Number(o.proposed_price),
+        status: o.status,
+        expiresAt: o.expires_at,
+        respondedAt: o.responded_at,
+        orderId: o.order_id,
+        createdAt: o.created_at,
+      };
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw error;
+    } finally {
+      client.release();
+    }
+    if (recipientId) {
+      dispatchPushNotification(recipientId, {
+        title: action === 'accept' ? `Offre acceptée · ${productName}` : `Offre refusée · ${productName}`,
+        body: action === 'accept'
+          ? `Le prix de ${updatedOffer.proposedPrice.toLocaleString('fr-FR')} F CFA est validé pour 24 h.`
+          : 'Vous pouvez envoyer une nouvelle proposition dans la discussion.',
+        data: { type: 'negotiation_offer_response', route: 'NegotiationChat', conversationId },
+      });
+    }
+    return sendJson(res, 200, { offer: updatedOffer });
+  }
+
+  const negCloseMatch = route.match(/^\/v1\/negotiations\/([^/]+)(?:\/close)?$/);
+  if (negCloseMatch && (req.method === 'DELETE' || (req.method === 'POST' && route.endsWith('/close')))) {
+    ensureAuth(user);
+    const conversationId = decodeURIComponent(negCloseMatch[1]);
+    const client = await pool.connect();
+    let messagesDeleted = 0;
+    try {
+      await client.query('BEGIN');
+      const convResult = await client.query(
+        `SELECT id, buyer_id, seller_id FROM teko_negotiation_conversations WHERE id = $1 FOR UPDATE`,
+        [conversationId],
+      );
+      const conv = convResult.rows[0];
+      if (!conv || !canAccessConversation(conv, user.id)) {
+        throw fail(404, 'CONVERSATION_NOT_FOUND', 'Discussion introuvable.');
+      }
+      const msgCount = await client.query(
+        `SELECT COUNT(*)::int AS count FROM teko_negotiation_messages WHERE conversation_id = $1`,
+        [conversationId],
+      );
+      messagesDeleted = Number(msgCount.rows[0]?.count) || 0;
+      await client.query(`DELETE FROM teko_negotiation_conversations WHERE id = $1`, [conversationId]);
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw error;
+    } finally {
+      client.release();
+    }
+    return sendJson(res, 200, { ok: true, conversationId, purged: true, messagesDeleted });
+  }
+
+  const negReportMatch = route.match(/^\/v1\/negotiations\/([^/]+)\/report$/);
+  if (negReportMatch && req.method === 'POST') {
+    ensureAuth(user);
+    const conversationId = decodeURIComponent(negReportMatch[1]);
+    const body = await readJson(req);
+    const { reason, details } = validateReportPayload(body);
+    const convResult = await pool.query(
+      `SELECT id, buyer_id, seller_id FROM teko_negotiation_conversations WHERE id = $1`,
+      [conversationId],
+    );
+    const conv = convResult.rows[0];
+    if (!conv || !canAccessConversation(conv, user.id)) {
+      throw fail(404, 'CONVERSATION_NOT_FOUND', 'Discussion introuvable.');
+    }
+    const reportedUserId = conv.buyer_id === user.id ? conv.seller_id : conv.buyer_id;
+    const reportId = `conv-report-${randomUUID()}`;
+    await pool.query(
+      `INSERT INTO teko_conversation_reports (id, conversation_id, reporter_id, reported_user_id, reason, details)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [reportId, conversationId, user.id, reportedUserId, reason, details],
+    );
+    return sendJson(res, 201, { ok: true, id: reportId });
   }
 
   if (route === '/v1/seller/codes' && req.method === 'GET') {
