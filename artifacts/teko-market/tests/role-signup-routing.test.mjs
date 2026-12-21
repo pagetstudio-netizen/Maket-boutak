@@ -39,11 +39,11 @@ test('registration starts with information form and takes the selected role thro
   assert.doesNotMatch(auth, /Qui êtes-vous \?|const roles = \[/);
   assert.doesNotMatch(informationStep, /Code de parrainage/);
   assert.match(passwordStep, /Code de parrainage \(facultatif\)/);
-  assert.match(auth, /<GoogleButton navigation=\{navigation\} role=\{role\} \/>/);
+  assert.match(auth, /<GoogleButton navigation=\{navigation\} role=\{role\} returnTo=\{route\?\.params\?\.returnTo\} \/>/);
   assert.match(cart, /role: account\.role === 'Vendeur' \? 'Vendeur' : 'Client'/);
   assert.match(cart, /tekoApi\('\/v1\/auth\/register'/);
   assert.match(cart, /setApiSessionToken\(response\.token\)/);
-  assert.match(auth, /Connexion Google indisponible/);
+  assert.match(auth, /GoogleComplete/);
 });
 
 test('registration omits the device notice while keeping account legal access intact', async () => {

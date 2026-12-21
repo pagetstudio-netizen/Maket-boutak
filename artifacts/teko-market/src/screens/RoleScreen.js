@@ -3,6 +3,7 @@ import { Image, StyleSheet, Text, View, useWindowDimensions } from 'react-native
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { Pressable } from '../TekoPressable';
 import { StatusBar } from 'expo-status-bar';
+import { useCart } from '../cart';
 
 const collage = require('../../attached_assets/20261210_225152_1796944071358.png');
 const welcomeArtwork = require('../../attached_assets/20261210_225344_1796944071416.png');
@@ -27,16 +28,23 @@ function RoleAction({ label, role, onPress, scale }) {
 }
 
 export default function RoleScreen({ navigation, route }) {
+  const { pendingGoogleRegistration } = useCart();
   const { height, width } = useWindowDimensions();
   const scale = Math.min(width / 700, height / 1400);
   const panelTop = height * 0.43;
   const artworkWidth = width * 0.72;
   const artworkHeight = artworkWidth * 788 / 1400;
-  const onChooseRole = (role) => navigation.navigate('Register', {
-    role,
-    roleSelected: true,
-    returnTo: route?.params?.returnTo,
-  });
+  const onChooseRole = (role) => {
+    if (pendingGoogleRegistration?.idToken) {
+      navigation.navigate('GoogleComplete', { role, returnTo: route?.params?.returnTo });
+      return;
+    }
+    navigation.navigate('Register', {
+      role,
+      roleSelected: true,
+      returnTo: route?.params?.returnTo,
+    });
+  };
 
   return (
     <View style={styles.screen}>

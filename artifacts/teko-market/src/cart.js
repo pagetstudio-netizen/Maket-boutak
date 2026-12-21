@@ -25,6 +25,7 @@ import { DEFAULT_LOYALTY_WHEEL_STATE } from './loyaltyWheel.mjs';
 import { clearApiSessionToken, setApiSessionToken, tekoApi, tekoApiUpload } from './tekoApi';
 import { getDeviceRegistrationPayload } from './deviceSecurity.mjs';
 import { getLoginErrorMessage } from './authErrorMessages.mjs';
+import { getGoogleAuthErrorMessage } from './googleAuthErrors.mjs';
 const Ctx = createContext(null);
 const DEFAULT_PLATFORM_CONTROLS = {
   services: {
@@ -78,6 +79,7 @@ export function CartProvider({ children }) {
   const [loyaltyWheel, setLoyaltyWheel] = useState(DEFAULT_LOYALTY_WHEEL_STATE);
   const [orderReports, setOrderReports] = useState([]);
   const [user, setUser] = useState(null);
+  const [pendingGoogleRegistration, setPendingGoogleRegistration] = useState(null);
   const [sessionChecked, setSessionChecked] = useState(false);
   const [apiStatus, setApiStatus] = useState('checking');
   const [catalog, setCatalog] = useState({ shops: [], products: [], ads: [] });
@@ -1609,9 +1611,42 @@ export function CartProvider({ children }) {
       return false;
     }
   };
-  const loginGoogle = () => {
-    showActionFeedback('Connexion Google indisponible', 'Aucun fournisseur Google vérifié n’est connecté à l’API.', 'logo-google', 'warning');
-    return null;
+  const loginGoogle = async (idToken, role, profile = {}) => {
+    try {
+      const device = await getDeviceRegistrationPayload();
+      const response = await tekoApi('/v1/auth/google', {
+        method: 'POST',
+        auth: false,
+        body: {
+          idToken: String(idToken || ''),
+          role: role === 'Vendeur' ? 'Vendeur' : role === 'Client' ? 'Client' : undefined,
+          phone: String(profile.phone || ''),
+          referralCode: String(profile.referralCode || '').trim(),
+          device,
+        },
+      });
+      if (response.requiresProfileCompletion) return response;
+      if (!response.token) throw new Error('GOOGLE_SESSION_MISSING');
+
+      await setApiSessionToken(response.token);
+      const bootstrap = await tekoApi('/v1/bootstrap');
+      hydrateFromBackend(bootstrap);
+      const displayName = String(bootstrap.user?.name || response.user?.name || '').trim();
+      showActionFeedback(
+        'Connexion Google réussie',
+        displayName ? `Bienvenue ${displayName}.` : 'Votre compte TEKO est prêt.',
+        'log-in-outline',
+      );
+      return bootstrap.user;
+    } catch (error) {
+      showActionFeedback(
+        'Connexion Google impossible',
+        getGoogleAuthErrorMessage(error),
+        'alert-circle-outline',
+        'error',
+      );
+      throw error;
+    }
   };
   const logout = async () => {
     try {
@@ -1628,6 +1663,7 @@ export function CartProvider({ children }) {
     await clearApiSessionToken();
     setRegisteredPushToken(null);
     setUser(null);
+    setPendingGoogleRegistration(null);
     setItems([]);
     setFavs([]);
     setFollowedShops([]);
@@ -1830,7 +1866,7 @@ export function CartProvider({ children }) {
       return false;
     }
   };
-  const value = { items, favs, followedShops, orders, productReviews, referralTransactions, referralProgramConfig, refreshReferralProgramConfig, loyaltyWheel, refreshLoyaltyWheel, spinLoyaltyWheel, orderReports, submitOrderReport, confirmReceipt, addProductReview, user, sessionChecked, catalog, refreshCatalog, recentlyViewedIds, recordProductView, apiStatus, paymentConfig, paymentConfigLoading, paymentConfigError, refreshPaymentConfig, sellerAdsPricing, sellerAdsPricingLoading, sellerAdsPricingError, platformControls, platformControlsError, refreshPlatformControls, add, setQty, remove, toggleFav, toggleFollowShop, total, count, login, loginGoogle, register, resetPass, changePassword, logout, updateProfile, markSellerShopSetupStarted, markSellerShopSetupCompleted, getSellerKyc, submitSellerKyc, uploadSellerKycImage, uploadSellerProductImage, getSellerCertificationSubscriptions, prepareSellerCertificationSubscription, getSellerReviews, setSellerReviewVisibility, enableCertificationPushReminders, registerPushDevice, registeredPushToken, checkReferralCode, ensureReferralCode, updateReferralCode, convertReferralCoins, requestReferralWithdrawal, settings, updateSettings, placeOrder, updateOrder, transitionSellerOrder, cancelSellerOrder, sv, hasVerifiedKyc, notifs, notify, refreshNotifications, markNotificationRead, showActionFeedback, showActionModal, saveShop, updateShop, deleteShop, publishShop, unpublishShop, selectShop, saveWithdrawalAccount, addWithdrawal, addProduct, updateProduct, deleteProduct, promote, stopAd, refreshSellerCodes, addCode, updateCode, removeCode };
+  const value = { items, favs, followedShops, orders, productReviews, referralTransactions, referralProgramConfig, refreshReferralProgramConfig, loyaltyWheel, refreshLoyaltyWheel, spinLoyaltyWheel, orderReports, submitOrderReport, confirmReceipt, addProductReview, user, sessionChecked, catalog, refreshCatalog, recentlyViewedIds, recordProductView, apiStatus, paymentConfig, paymentConfigLoading, paymentConfigError, refreshPaymentConfig, sellerAdsPricing, sellerAdsPricingLoading, sellerAdsPricingError, platformControls, platformControlsError, add, setQty, remove, toggleFav, toggleFollowShop, total, count, login, loginGoogle, pendingGoogleRegistration, setPendingGoogleRegistration, register, resetPass, changePassword, logout, updateProfile, markSellerShopSetupStarted, markSellerShopSetupCompleted, getSellerKyc, submitSellerKyc, uploadSellerKycImage, uploadSellerProductImage, getSellerCertificationSubscriptions, prepareSellerCertificationSubscription, getSellerReviews, setSellerReviewVisibility, enableCertificationPushReminders, registerPushDevice, registeredPushToken, checkReferralCode, ensureReferralCode, updateReferralCode, convertReferralCoins, requestReferralWithdrawal, settings, updateSettings, placeOrder, updateOrder, transitionSellerOrder, cancelSellerOrder, sv, hasVerifiedKyc, notifs, notify, refreshNotifications, markNotificationRead, showActionFeedback, showActionModal, saveShop, updateShop, deleteShop, publishShop, unpublishShop, selectShop, saveWithdrawalAccount, addWithdrawal, addProduct, updateProduct, deleteProduct, promote, stopAd, refreshSellerCodes, addCode, updateCode, removeCode };
   return (
     <Ctx.Provider value={value}>
       <View style={{ flex: 1 }}>

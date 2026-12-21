@@ -20,7 +20,7 @@ test('login restores the black-and-white screen and top return button', () => {
   assert.match(auth, /placeholder="Mot de passe"/);
   assert.match(auth, /Mot de passe oublié \?/);
   assert.match(auth, /Pas de compte \? <Text style=\{s\.loginSignupLink\}>S’inscrire<\/Text>/);
-  assert.match(auth, /<GoogleButton\s+navigation=\{navigation\}\s+style=\{\[/);
+  assert.match(auth, /<GoogleButton\s+navigation=\{navigation\}\s+returnTo=\{route\?\.params\?\.returnTo\}\s+style=\{\[/);
   assert.match(auth, /loginScreen: \{[^}]*backgroundColor: authBlack/);
   assert.match(auth, /loginHeader: \{[^}]*backgroundColor: authBlack/);
   assert.match(auth, /loginSheet: \{[^}]*backgroundColor: colors\.white/);

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   KeyboardAvoidingView,
   Dimensions,
   Image,
@@ -11,6 +12,9 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
+import Constants from 'expo-constants';
+import * as Google from 'expo-auth-session/providers/google';
+import * as WebBrowser from 'expo-web-browser';
 import { Pressable } from '../TekoPressable';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
@@ -22,6 +26,8 @@ import { BackButton } from '../components/BackButton';
 import { CountryFlag, WestAfricaCountryPickerModal } from '../components/WestAfricaCountryPicker';
 import { goBackOrNavigate } from '../navigation.mjs';
 import { DEFAULT_PHONE_COUNTRY, formatRegistrationPhone } from '../phoneCountry.mjs';
+
+WebBrowser.maybeCompleteAuthSession();
 
 const authBlack = '#000000';
 const authGreen = '#13E875';
@@ -71,17 +77,19 @@ const Field = ({ icon, iconSize = 19, secureTextEntry, containerStyle, inputStyl
   );
 };
 
-const AuthButton = ({ t, onPress, light, icon, style }) => (
-  <AuthButtonContent t={t} onPress={onPress} light={light} icon={icon} style={style} />
+const AuthButton = ({ t, onPress, light, icon, style, disabled = false }) => (
+  <AuthButtonContent t={t} onPress={onPress} light={light} icon={icon} style={style} disabled={disabled} />
 );
 
-const AuthButtonContent = ({ t, onPress, light, icon, style }) => {
+const AuthButtonContent = ({ t, onPress, light, icon, style, disabled = false }) => {
   const compact = useCompactAuth();
   return (
     <Pressable
       onPress={onPress}
+      disabled={disabled}
       style={[s.authButton, compact && s.authButtonCompact, light && s.authButtonLight, style]}
       accessibilityRole="button"
+      accessibilityState={{ disabled }}
     >
       {icon && <Ionicons name={icon} size={18} color={light ? authBlack : authGreen} />}
       <Text style={[s.authButtonText, light && s.authButtonLightText]}>{t}</Text>
@@ -167,22 +175,140 @@ const Strength = ({ pass }) => {
   ) : null;
 };
 
-function GoogleButton({ imageMode = false, style }) {
-  const { showActionModal } = useCart();
+function GoogleButton({ imageMode = false, style, navigation, role, returnTo }) {
+  const {
+    loginGoogle,
+    setPendingGoogleRegistration,
+    showActionModal,
+  } = useCart();
   const compact = useCompactAuth();
+  const handleGoogleToken = async (idToken) => {
+    try {
+      const result = await loginGoogle(idToken, role);
+      if (result?.requiresProfileCompletion) {
+        setPendingGoogleRegistration({ idToken, profile: result.profile || {} });
+        const completionRole = role || result.profile?.role;
+        if (completionRole) {
+          navigation.navigate('GoogleComplete', { role: completionRole, returnTo });
+        } else {
+          navigation.navigate('Role', { returnTo });
+        }
+        return;
+      }
+      setPendingGoogleRegistration(null);
+      if (result?.role) home(navigation, result.role, returnTo);
+    } catch {
+      // The cart context shows a safe, localized message for API failures.
+    }
+  };
+
+  if (Platform.OS === 'web') {
+    return (
+      <GoogleButtonVisual
+        imageMode={imageMode}
+        style={style}
+        compact={compact}
+        onPress={() => showActionModal(
+          'Connexion Google mobile',
+          'La connexion Google est disponible dans les versions iPhone et Android de TEKO.',
+          'logo-google',
+          'warning',
+        )}
+        accessibilityLabel="Connexion Google disponible dans l’application mobile"
+      />
+    );
+  }
+
+  return (
+    <GoogleNativeButton
+      imageMode={imageMode}
+      style={style}
+      compact={compact}
+      onAuthorized={handleGoogleToken}
+      onFailure={() => showActionModal(
+        'Connexion Google impossible',
+        'Vérifie que ton compte Google est autorisé comme testeur, puis réessaie.',
+        'alert-circle-outline',
+        'error',
+      )}
+    />
+  );
+}
+
+function GoogleNativeButton({ imageMode, style, compact, onAuthorized, onFailure }) {
+  const [loading, setLoading] = useState(false);
+  const lastResponse = useRef(null);
+  const [request, response, promptAsync] = Google.useIdTokenAuthRequest({
+    iosClientId: Constants.expoConfig?.extra?.googleAuth?.iosClientId,
+    androidClientId: Constants.expoConfig?.extra?.googleAuth?.androidClientId,
+    scopes: ['openid', 'profile', 'email'],
+    selectAccount: true,
+  });
+
+  useEffect(() => {
+    if (!response || lastResponse.current === response) return;
+    lastResponse.current = response;
+    if (response.type === 'success') {
+      const idToken = response.params?.id_token || response.authentication?.idToken;
+      if (idToken) {
+        void Promise.resolve(onAuthorized(idToken)).finally(() => setLoading(false));
+      } else {
+        onFailure();
+        setLoading(false);
+      }
+    } else if (response.type === 'error') {
+      onFailure();
+      setLoading(false);
+    } else {
+      setLoading(false);
+    }
+  }, [onAuthorized, onFailure, response]);
+
+  const startSignIn = async () => {
+    if (!request || loading) return;
+    setLoading(true);
+    try {
+      const result = await promptAsync();
+      if (result.type === 'cancel' || result.type === 'dismiss') setLoading(false);
+      else if (result.type === 'error') {
+        setLoading(false);
+        onFailure();
+      }
+    } catch {
+      setLoading(false);
+      onFailure();
+    }
+  };
+
+  return (
+    <GoogleButtonVisual
+      imageMode={imageMode}
+      style={style}
+      compact={compact}
+      onPress={startSignIn}
+      disabled={!request || loading}
+      loading={loading}
+      accessibilityLabel="Continuer avec Google"
+    />
+  );
+}
+
+function GoogleButtonVisual({ imageMode = false, style, compact, onPress, disabled = false, loading = false, accessibilityLabel }) {
   return (
     <Pressable
-      style={[imageMode ? g.imageButton : g.btn, !imageMode && compact && g.btnCompact, style]}
-      onPress={() => showActionModal(
-        'Connexion Google indisponible',
-        'La connexion Google ne sera activée qu’après la configuration d’un fournisseur d’identité.',
-        'logo-google',
-        'warning',
-      )}
+      style={[imageMode ? g.imageButton : g.btn, !imageMode && compact && g.btnCompact, disabled && g.btnDisabled, style]}
+      onPress={onPress}
+      disabled={disabled}
       accessibilityRole="button"
-      accessibilityLabel="Connexion Google indisponible"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={{ disabled, busy: loading }}
     >
-      {imageMode ? (
+      {loading ? (
+        <View style={g.loadingContent}>
+          <ActivityIndicator color={authBlack} />
+          <Text style={g.btnText}>Connexion en cours…</Text>
+        </View>
+      ) : imageMode ? (
         <Image
           source={require('../../assets/google-sign-in-button.png')}
           style={g.imageButtonAsset}
@@ -206,6 +332,8 @@ function GoogleButton({ imageMode = false, style }) {
 const g = StyleSheet.create({
   btn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, minHeight: 66, borderRadius: 15, borderWidth: 1.5, borderColor: authBlack, backgroundColor: colors.white },
   btnCompact: { minHeight: 54 },
+  btnDisabled: { opacity: 0.65 },
+  loadingContent: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
   googleGIcon: { width: 20, height: 20 },
   btnText: { color: authBlack, fontWeight: '800', fontSize: 16 },
   imageButton: { padding: 0, borderWidth: 0, borderRadius: 0, backgroundColor: 'transparent' },
@@ -373,6 +501,7 @@ export function LoginScreen({ navigation, route }) {
 
           <GoogleButton
             navigation={navigation}
+            returnTo={route?.params?.returnTo}
             style={[
               s.loginGoogleButton,
               { height: Math.max(52, height * 0.07), borderRadius: 20 * scale },
@@ -635,7 +764,150 @@ export function RegisterScreen({ navigation, route }) {
           onPress={() => home(navigation, role, route?.params?.returnTo)}
         />
       )}
-      {step === 0 && <><Divider /><GoogleButton navigation={navigation} role={role} /></>}
+      {step === 0 && <><Divider /><GoogleButton navigation={navigation} role={role} returnTo={route?.params?.returnTo} /></>}
+    </Wrap>
+  );
+}
+
+export function GoogleCompleteScreen({ navigation, route }) {
+  const {
+    pendingGoogleRegistration,
+    setPendingGoogleRegistration,
+    loginGoogle,
+    showActionFeedback,
+  } = useCart();
+  const role = route?.params?.role === 'Vendeur' ? 'Vendeur' : route?.params?.role === 'Client' ? 'Client' : null;
+  const returnTo = route?.params?.returnTo;
+  const compact = useCompactAuth();
+  const [phone, setPhone] = useState('');
+  const [phoneCountry, setPhoneCountry] = useState(DEFAULT_PHONE_COUNTRY);
+  const [countryPickerVisible, setCountryPickerVisible] = useState(false);
+  const [referralCode, setReferralCode] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const profile = pendingGoogleRegistration?.profile || {};
+
+  useEffect(() => {
+    if (!pendingGoogleRegistration?.idToken || !role) {
+      navigation.replace('Login');
+    }
+  }, [navigation, pendingGoogleRegistration?.idToken, role]);
+
+  if (!pendingGoogleRegistration?.idToken || !role) return null;
+
+  const submit = async () => {
+    const internationalPhone = formatRegistrationPhone(phoneCountry, phone);
+    if (!internationalPhone) {
+      showActionFeedback('Téléphone requis', 'Choisis le pays et saisis un numéro valide pour continuer.', 'call-outline', 'warning');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const account = await loginGoogle(
+        pendingGoogleRegistration.idToken,
+        role,
+        { phone: internationalPhone, referralCode },
+      );
+      if (!account?.role) return;
+      setPendingGoogleRegistration(null);
+      if (account.role === 'Vendeur') {
+        navigation.reset({ index: 0, routes: [{ name: 'SellerKyc', params: { entry: 'signup' } }] });
+        return;
+      }
+      home(navigation, account.role, returnTo);
+    } catch {
+      // The cart context displays the safe error message.
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const cancel = () => {
+    setPendingGoogleRegistration(null);
+    navigation.reset({ index: 0, routes: [{ name: 'Login' }] });
+  };
+
+  return (
+    <Wrap
+      title="Finaliser mon inscription"
+      sub="Votre nom et votre adresse e-mail viennent de Google. Ajoutez votre numéro pour continuer."
+      eyebrow="INSCRIPTION GOOGLE"
+      subtitleStyle={h.registerSubtitle}
+      backFallback="Role"
+    >
+      <Field
+        icon="person-outline"
+        placeholder="Nom complet"
+        value={String(profile.name || '')}
+        editable={false}
+        autoCapitalize="words"
+        accessibilityLabel="Nom détecté par Google"
+      />
+      <Field
+        icon="mail-outline"
+        placeholder="Adresse e-mail"
+        value={String(profile.email || '')}
+        editable={false}
+        keyboardType="email-address"
+        accessibilityLabel="Adresse e-mail vérifiée par Google"
+      />
+      <View style={[s.f, compact && s.fCompact, s.phoneField]}>
+        <Ionicons name="call-outline" size={19} color={colors.muted} />
+        <Pressable
+          onPress={() => setCountryPickerVisible(true)}
+          style={s.phoneCountryButton}
+          accessibilityRole="button"
+          accessibilityLabel={`Choisir le pays. ${phoneCountry.name}, indicatif ${phoneCountry.dialCode}`}
+          testID="google-phone-country-selector"
+        >
+          <CountryFlag iso2={phoneCountry.iso2} size={27} />
+          <Text style={s.phoneDialCode}>{phoneCountry.dialCode}</Text>
+          <Ionicons name="chevron-down" size={15} color={colors.muted} />
+        </Pressable>
+        <View style={s.phoneFieldDivider} />
+        <TextInput
+          style={[s.input, compact && s.inputCompact, s.phoneInput]}
+          placeholder="Numéro local"
+          placeholderTextColor={colors.muted}
+          selectionColor={authGreen}
+          cursorColor={authGreen}
+          underlineColorAndroid="transparent"
+          textAlignVertical="center"
+          keyboardType="phone-pad"
+          textContentType="telephoneNumber"
+          autoComplete={Platform.OS === 'android' ? 'off' : 'tel-national'}
+          maxLength={15 - phoneCountry.dialCode.replace(/\D/g, '').length}
+          value={phone}
+          onChangeText={(value) => setPhone(value.replace(/\D/g, ''))}
+          accessibilityLabel="Numéro local sans indicatif"
+          testID="google-registration-phone"
+        />
+      </View>
+      <WestAfricaCountryPickerModal
+        visible={countryPickerVisible}
+        selectedCountry={phoneCountry}
+        onSelect={(country) => {
+          if (country.iso2 !== phoneCountry.iso2) setPhone('');
+          setPhoneCountry(country);
+          setCountryPickerVisible(false);
+        }}
+        onClose={() => setCountryPickerVisible(false)}
+      />
+      <Field
+        icon="ticket-outline"
+        placeholder="Code de parrainage (facultatif)"
+        autoCapitalize="characters"
+        maxLength={12}
+        value={referralCode}
+        onChangeText={setReferralCode}
+        accessibilityLabel="Code de parrainage facultatif"
+      />
+      <AuthButton
+        t={submitting ? 'Création du compte…' : 'Continuer vers TEKO'}
+        icon="arrow-forward"
+        onPress={submit}
+        disabled={submitting}
+      />
+      <AuthButton light t="Annuler" onPress={cancel} disabled={submitting} />
     </Wrap>
   );
 }

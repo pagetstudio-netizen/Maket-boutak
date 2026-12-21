@@ -41,6 +41,7 @@ const {
 } = require('./teko-share');
 const { publicSupportContact, readSupportContact } = require('./teko-support-contact');
 const { publicReferralConfig, readReferralConfig } = require('./teko-referral-config');
+const { verifyGoogleIdToken } = require('./teko-google-auth');
 const {
   grantLoyaltySpinForOrder,
   pickWeightedSegment,
@@ -2815,7 +2816,206 @@ async function handleRequest(req, res) {
   }
 
   if (req.method === 'POST' && route === '/v1/auth/google') {
-    throw fail(501, 'GOOGLE_AUTH_NOT_CONFIGURED', 'Google sign-in must be verified by a configured identity provider before it can be enabled.');
+    await rateLimitAuth(req);
+    const body = await readJson(req);
+    let identity;
+    try {
+      identity = await verifyGoogleIdToken(body.idToken);
+    } catch (error) {
+      throw fail(
+        error.status || 401,
+        error.code || 'GOOGLE_TOKEN_INVALID',
+        error.message || 'Google sign-in could not be verified.',
+      );
+    }
+
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const bySubject = await client.query(
+        'SELECT * FROM teko_users WHERE google_sub = $1 LIMIT 1',
+        [identity.sub],
+      );
+      const byEmail = await client.query(
+        'SELECT * FROM teko_users WHERE lower(email) = $1 LIMIT 1',
+        [identity.email],
+      );
+      const subjectAccount = bySubject.rows[0] || null;
+      const emailAccount = byEmail.rows[0] || null;
+      if (subjectAccount && emailAccount && subjectAccount.id !== emailAccount.id) {
+        throw fail(409, 'GOOGLE_ACCOUNT_CONFLICT', 'This Google account cannot be linked to the existing TEKO account.');
+      }
+      let account = subjectAccount || emailAccount;
+      if (account?.disabled_at) {
+        throw fail(403, 'ACCOUNT_DISABLED', 'This account is unavailable.');
+      }
+      if (account?.role === 'Admin') {
+        throw fail(403, 'GOOGLE_ADMIN_SIGN_IN_UNAVAILABLE', 'Administrator accounts use the administrator sign-in page.');
+      }
+      if (account?.google_sub && account.google_sub !== identity.sub) {
+        throw fail(409, 'GOOGLE_ACCOUNT_CONFLICT', 'This Google account cannot be linked to the existing TEKO account.');
+      }
+
+      const requestedRole = body.role === 'Vendeur' || body.role === 'Client' ? body.role : null;
+      const phone = String(body.phone || '').trim().slice(0, 40);
+      if (phone && !/^\+[1-9]\d{6,14}$/.test(phone)) {
+        throw fail(400, 'INVALID_PHONE', 'Enter a valid international phone number.');
+      }
+      const referralCode = String(body.referralCode || '').trim().slice(0, 12);
+      const completeProfile = Boolean(phone && (account || requestedRole));
+
+      if (!account || !account.phone) {
+        const controls = await readPlatformControls(client);
+        const registrationsError = serviceUnavailableError(controls, 'registrations');
+        if (registrationsError) throw registrationsError;
+      }
+
+      if (account?.phone) {
+        const controls = await readPlatformControls(client);
+        const loginError = serviceUnavailableError(controls, 'logins');
+        if (loginError) throw loginError;
+        const linked = await client.query(
+          `UPDATE teko_users
+              SET google_sub = COALESCE(google_sub, $1),
+                  provider = 'google',
+                  updated_at = now()
+            WHERE id = $2
+              AND (google_sub IS NULL OR google_sub = $1)
+            RETURNING *`,
+          [identity.sub, account.id],
+        );
+        if (!linked.rowCount) {
+          throw fail(409, 'GOOGLE_ACCOUNT_CONFLICT', 'This Google account cannot be linked to the existing TEKO account.');
+        }
+        account = linked.rows[0];
+        const deviceActivity = await recordDeviceActivity(client, req, {
+          user: account,
+          device: body.device,
+          eventType: 'login_success',
+        });
+        await recordSecurityEvent(client, req, {
+          eventType: 'user.login.success',
+          severity: 'info',
+          actorUserId: account.id,
+          actorName: account.full_name,
+          data: { role: account.role, provider: 'google' },
+        });
+        const session = await persistSession(client, account.id, deviceActivity.deviceId);
+        await client.query('COMMIT');
+        return sendJson(res, 200, { user: publicUser(account), ...session });
+      }
+
+      if (!completeProfile) {
+        await client.query('COMMIT');
+        return sendJson(res, 200, {
+          requiresProfileCompletion: true,
+          profile: {
+            name: account?.full_name || identity.fullName,
+            email: account?.email || identity.email,
+            role: account?.role || null,
+          },
+        });
+      }
+
+      const controls = await readPlatformControls(client);
+      const registrationsError = serviceUnavailableError(controls, 'registrations');
+      if (registrationsError) throw registrationsError;
+      let referredBy = account?.referred_by || null;
+      if (referralCode && !referredBy) {
+        const referralsError = serviceUnavailableError(controls, 'referrals');
+        if (referralsError) throw referralsError;
+        const referral = await client.query(
+          'SELECT id FROM teko_users WHERE lower(invite_code) = lower($1) LIMIT 1',
+          [referralCode],
+        );
+        if (!referral.rowCount) throw fail(400, 'INVALID_REFERRAL_CODE', 'The referral code was not found.');
+        referredBy = referral.rows[0].id;
+      }
+
+      let deviceEvent = 'registration';
+      if (account) {
+        const updated = await client.query(
+          `UPDATE teko_users
+              SET google_sub = COALESCE(google_sub, $1),
+                  provider = 'google',
+                  phone = COALESCE(NULLIF(phone, ''), $2),
+                  referred_by = COALESCE(referred_by, $3),
+                  updated_at = now()
+            WHERE id = $4
+              AND (google_sub IS NULL OR google_sub = $1)
+            RETURNING *`,
+          [identity.sub, phone, referredBy, account.id],
+        );
+        if (!updated.rowCount) {
+          throw fail(409, 'GOOGLE_ACCOUNT_CONFLICT', 'This Google account cannot be linked to the existing TEKO account.');
+        }
+        account = updated.rows[0];
+        deviceEvent = 'login_success';
+      } else {
+        const id = randomUUID();
+        const inviteCode = randomBytes(5).toString('hex').toUpperCase();
+        const passwordHash = await hashPassword(randomBytes(48).toString('hex'));
+        const created = await client.query(
+          `INSERT INTO teko_users
+            (id, email, full_name, phone, role, password_hash, provider, google_sub, invite_code, referred_by)
+           VALUES ($1, $2, $3, $4, $5, $6, 'google', $7, $8, $9)
+           RETURNING *`,
+          [id, identity.email, identity.fullName, phone, requestedRole, passwordHash, identity.sub, inviteCode, referredBy],
+        );
+        account = created.rows[0];
+        await client.query('INSERT INTO teko_user_settings (user_id) VALUES ($1)', [id]);
+        await createAdminNotification(client, {
+          category: requestedRole === 'Vendeur' ? 'seller' : 'user',
+          title: requestedRole === 'Vendeur' ? 'Nouveau vendeur inscrit' : 'Nouvelle inscription',
+          body: `Un nouveau compte ${requestedRole.toLocaleLowerCase('fr')} a été créé.`,
+          entityType: 'user',
+          entityId: id,
+          data: { userId: id, userName: identity.fullName, role: requestedRole, provider: 'google' },
+        });
+        if (requestedRole === 'Vendeur') {
+          await client.query(
+            `INSERT INTO teko_notifications (id, user_id, category, title, body, data)
+             VALUES ($1, $2, 'seller', $3, $4, $5::jsonb)`,
+            [
+              `notification-${randomUUID()}`,
+              id,
+              'Bienvenue dans votre espace vendeur',
+              'Votre compte vendeur est créé. Finalisez votre vérification et créez votre première boutique.',
+              JSON.stringify({
+                type: 'seller_account_created',
+                recipientRole: 'Vendeur',
+                route: 'Vendeur',
+                icon: 'storefront-outline',
+              }),
+            ],
+          );
+        }
+      }
+
+      const deviceActivity = await recordDeviceActivity(client, req, {
+        user: account,
+        device: body.device,
+        eventType: deviceEvent,
+      });
+      if (deviceEvent === 'login_success') {
+        await recordSecurityEvent(client, req, {
+          eventType: 'user.login.success',
+          severity: 'info',
+          actorUserId: account.id,
+          actorName: account.full_name,
+          data: { role: account.role, provider: 'google' },
+        });
+      }
+      const session = await persistSession(client, account.id, deviceActivity.deviceId);
+      await client.query('COMMIT');
+      return sendJson(res, deviceEvent === 'registration' ? 201 : 200, { user: publicUser(account), ...session });
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
+      if (error.code === '23505') throw fail(409, 'ACCOUNT_CONFLICT', 'Email, phone, or referral code is already in use.');
+      throw error;
+    } finally {
+      client.release();
+    }
   }
 
   if (req.method === 'POST' && route === GOMBO_CALLBACK_PATH) {

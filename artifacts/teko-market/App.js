@@ -44,7 +44,7 @@ import { ClientTransactionsScreen } from './src/screens/ClientTransactionsScreen
 import { SellerPersonalInfoScreen, SellerShopDetailsScreen } from './src/screens/SellerManagementScreens';
 import SellerStorageScreen from './src/screens/SellerStorageScreen';
 import CheckoutScreen from './src/screens/CheckoutScreen';
-import { LoginScreen, RegisterScreen, ForgotScreen } from './src/screens/AuthScreens';
+import { LoginScreen, RegisterScreen, ForgotScreen, GoogleCompleteScreen } from './src/screens/AuthScreens';
 import RoleScreen from './src/screens/RoleScreen';
 import SupportScreen from './src/screens/SupportScreen';
 import ContactScreen from './src/screens/ContactScreen';
@@ -370,6 +370,7 @@ function AppNavigation() {
           <Stack.Screen name="Login" component={LoginScreen} options={NH} />
           <Stack.Screen name="Role" component={RoleScreen} options={NH} />
           <Stack.Screen name="Register" component={RegisterScreen} options={NH} />
+          <Stack.Screen name="GoogleComplete" component={GoogleCompleteScreen} options={NH} />
           <Stack.Screen name="Forgot" component={ForgotScreen} options={NH} />
           <Stack.Screen name="Client" component={ClientTabs} options={{ headerShown: false }} />
           <Stack.Screen name="Cart" component={CartScreen} options={T('Mon panier')} />

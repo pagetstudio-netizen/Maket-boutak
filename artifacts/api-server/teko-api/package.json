@@ -19,6 +19,7 @@
     "telegram:test": "node teko-telegram.js test"
   },
   "dependencies": {
+    "google-auth-library": "^11.4.1",
     "pg": "^8.23.1"
   }
 }

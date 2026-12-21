@@ -76,6 +76,8 @@
   },
   "dependencies": {
     "expo-application": "~57.0.3",
-    "expo-device": "~57.0.2"
+    "expo-auth-session": "~57.0.17",
+    "expo-device": "~57.0.2",
+    "expo-web-browser": "~57.0.3"
   }
 }

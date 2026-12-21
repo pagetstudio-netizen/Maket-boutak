@@ -1,4 +1,4 @@
--- TEKO API schema v17. Additive only; existing records and internal IDs are preserved.
+-- TEKO API schema v23. Additive only; existing records and internal IDs are preserved.
 
 CREATE TABLE IF NOT EXISTS teko_schema_migrations (
   version integer PRIMARY KEY,
@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS teko_users (
   role text NOT NULL DEFAULT 'Client' CHECK (role IN ('Client', 'Vendeur', 'Admin')),
   password_hash text NOT NULL,
   provider text NOT NULL DEFAULT 'email' CHECK (provider IN ('email', 'google')),
+  google_sub text,
   invite_code text,
   referred_by text REFERENCES teko_users(id) ON DELETE SET NULL,
   profile jsonb NOT NULL DEFAULT '{}'::jsonb,
@@ -24,6 +25,8 @@ CREATE TABLE IF NOT EXISTS teko_users (
 CREATE UNIQUE INDEX IF NOT EXISTS teko_users_email_ci_uq ON teko_users (lower(email));
 CREATE UNIQUE INDEX IF NOT EXISTS teko_users_phone_uq ON teko_users (phone) WHERE phone IS NOT NULL AND phone <> '';
 CREATE UNIQUE INDEX IF NOT EXISTS teko_users_invite_code_ci_uq ON teko_users (lower(invite_code)) WHERE invite_code IS NOT NULL;
+ALTER TABLE teko_users ADD COLUMN IF NOT EXISTS google_sub text;
+CREATE UNIQUE INDEX IF NOT EXISTS teko_users_google_sub_uq ON teko_users (google_sub) WHERE google_sub IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS teko_device_installations (
   id text PRIMARY KEY,

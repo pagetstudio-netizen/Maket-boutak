@@ -8,6 +8,7 @@ Set these values in the Plesk Node.js application environment:
 
 - `SUPABASE_DATABASE_URL`: Supabase PostgreSQL pooler connection string.
 - `CORS_ALLOWED_ORIGINS`: comma-separated exact app origins, including the current Replit preview origin while testing.
+- `GOOGLE_OAUTH_CLIENT_IDS`: optional comma-separated Google iOS and Android client IDs. The TEKO IDs are built in by default; override only when replacing those OAuth clients.
 - `PORT`: provided by Plesk, if applicable.
 - `SUPABASE_DB_CA_CERT`: optional PEM contents. If unset, the API uses `certs/supabase-root-ca-2021.crt`.
 - `MEDIA_STORAGE_DIR`: optional absolute path for public product images. It must resolve inside the API document root's `media` directory; the default is `public/media`.
@@ -272,10 +273,13 @@ Provider routes default to manual and are selected by finance administrators per
 - `GET|PUT|DELETE /v1/follows/:shopId`
 - `GET /v1/notifications`; `POST /v1/notifications/:id/read`
 - `POST /v1/reports`
+- `POST /v1/auth/google` — verifies a Google ID token, signs in a linked account, or requests the missing phone, role, and optional referral code.
 - `POST /api/sessions`; `GET /api/sessions/:customerToken`
 - `POST /api/courier/:courierToken/location|stop`
 
-Authentication uses TEKO-owned password hashes and opaque bearer sessions. Google sign-in and password-recovery email delivery are not enabled until their providers are verified and configured. Public registration cannot create an Admin account.
+Authentication uses TEKO-owned password hashes and opaque bearer sessions. Google ID tokens are verified server-side against the configured iOS and Android OAuth client IDs and must contain a verified email. New Google accounts choose a Client or Vendeur role and provide a phone number before TEKO creates the account. The Google account subject is stored separately from the email so future sign-ins use Google's stable account identifier. Public registration cannot create an Admin account.
+
+Google authentication adds the nullable `teko_users.google_sub` column and its unique index in schema migration 23. Deploy the API package and apply the additive database migration before enabling Google sign-in in a released mobile build. Do not share or commit Android keystores, passwords, or Google OAuth client secrets.
 
 Payment verification and refunds are recorded manually. No payment provider, webhook, or automatic payout is connected.
 
