@@ -51,3 +51,11 @@ test('the fifth client tab opens the loyalty wheel and its back button returns h
   assert.match(screenSource, /const handleBack = \(\) => isTabScreen[\s\S]*?navigation\.navigate\('Accueil'\)/);
   assert.match(screenSource, /isTabScreen \? \['top'\] : \['top', 'bottom'\]/);
 });
+
+test('loyalty action sheets keep text readable and scroll within small screens', () => {
+  assert.match(screenSource, /maxHeight: '90%'/);
+  assert.match(screenSource, /style=\{s\.sheetScroll\}/);
+  assert.match(screenSource, /paddingBottom: Math\.max\(14, insets\.bottom \+ 12\)/);
+  assert.match(screenSource, /mutedSmall: \{ color: '#43564D', fontSize: 13/);
+  assert.match(screenSource, /disabledModalPrimaryText: \{ color: colors\.forest \}/);
+});

@@ -130,3 +130,11 @@ test('wallet header keeps clear spacing inside device safe areas', () => {
   assert.match(walletSource, /topBar: \{ minHeight: 68, paddingTop: 8/);
   assert.doesNotMatch(walletSource, /Pour le moment, les soldes et demandes sont conservés uniquement pendant cette session/);
 });
+
+test('wallet action sheets preserve readable contrast and fit small devices', () => {
+  assert.match(walletSource, /maxHeight: '90%'/);
+  assert.match(walletSource, /style=\{s\.sheetScroll\}/);
+  assert.match(walletSource, /paddingBottom: Math\.max\(14, insets\.bottom \+ 12\)/);
+  assert.match(walletSource, /mutedSmall: \{ color: '#43564D', fontSize: 13/);
+  assert.match(walletSource, /disabledModalPrimaryText: \{ color: colors\.forest \}/);
+});

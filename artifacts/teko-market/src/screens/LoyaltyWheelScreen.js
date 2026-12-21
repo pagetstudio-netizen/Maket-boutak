@@ -11,7 +11,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, G, Path, Polygon, Text as SvgText } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
 import { Pressable } from '../TekoPressable';
@@ -58,6 +58,7 @@ function formatOrderLabel(reference) {
 }
 
 export default function LoyaltyWheelScreen({ navigation, isTabScreen = false }) {
+  const insets = useSafeAreaInsets();
   const {
     user,
     referralTransactions = [],
@@ -441,45 +442,52 @@ export default function LoyaltyWheelScreen({ navigation, isTabScreen = false }) 
       <Modal visible={convertVisible} transparent animationType="slide" onRequestClose={() => setConvertVisible(false)}>
         <View style={s.modalOverlay}>
           <Pressable style={StyleSheet.absoluteFillObject} onPress={() => setConvertVisible(false)} accessibilityRole="button" accessibilityLabel="Fermer la conversion" />
-          <View style={s.sheet}>
-            <View style={s.handle} />
-            <View style={s.sheetHeader}>
-              <View style={{ flex: 1 }}>
-                <Text style={s.sheetTitle}>Convertir mes Teko coins</Text>
-                <Text style={s.mutedSmall}>Votre solde : {summary.coins} Teko coins</Text>
-              </View>
-              <Pressable onPress={() => setConvertVisible(false)} style={s.closeButton} accessibilityRole="button" accessibilityLabel="Fermer">
-                <Ionicons name="close" size={20} color={colors.black} />
-              </Pressable>
-            </View>
-            <View style={s.conversionCard}>
-              <View style={s.conversionColumn}>
-                <Text style={s.conversionLabel}>Vous convertissez</Text>
-                <Text style={s.conversionValue}>{referralProgramConfig.conversionCoins} coins</Text>
-              </View>
-              <Ionicons name="arrow-forward" size={20} color={colors.forest} />
-              <View style={s.conversionColumn}>
-                <Text style={s.conversionLabel}>Vous recevez</Text>
-                <Text style={s.conversionValue}>{fcfa(referralProgramConfig.conversionXof)}</Text>
-              </View>
-            </View>
-            {!canConvert && (
-              <Text style={s.helperText}>
-                Il vous manque {referralProgramConfig.conversionCoins - summary.coins} Teko coins pour convertir.
-              </Text>
-            )}
-            {!!error && <Text style={s.error}>{error}</Text>}
-            <Pressable
-              onPress={confirmConversion}
-              disabled={!canConvert || !referralControl.enabled}
-              style={[s.modalPrimary, (!canConvert || !referralControl.enabled) && s.disabled]}
-              accessibilityRole="button"
+          <View style={[s.sheet, { paddingBottom: 0 }]}>
+            <ScrollView
+              style={s.sheetScroll}
+              contentContainerStyle={[s.sheetContent, { paddingBottom: Math.max(14, insets.bottom + 12) }]}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
             >
-              <Text style={s.modalPrimaryText}>Convertir</Text>
-            </Pressable>
-            <Pressable onPress={() => setConvertVisible(false)} style={s.modalSecondary} accessibilityRole="button">
-              <Text style={s.modalSecondaryText}>Annuler</Text>
-            </Pressable>
+              <View style={s.handle} />
+              <View style={s.sheetHeader}>
+                <View style={{ flex: 1 }}>
+                  <Text style={s.sheetTitle}>Convertir mes Teko coins</Text>
+                  <Text style={s.mutedSmall}>Votre solde : {summary.coins} Teko coins</Text>
+                </View>
+                <Pressable onPress={() => setConvertVisible(false)} style={s.closeButton} accessibilityRole="button" accessibilityLabel="Fermer">
+                  <Ionicons name="close" size={20} color={colors.black} />
+                </Pressable>
+              </View>
+              <View style={s.conversionCard}>
+                <View style={s.conversionColumn}>
+                  <Text style={s.conversionLabel}>Vous convertissez</Text>
+                  <Text style={s.conversionValue}>{referralProgramConfig.conversionCoins} coins</Text>
+                </View>
+                <Ionicons name="arrow-forward" size={20} color={colors.forest} />
+                <View style={s.conversionColumn}>
+                  <Text style={s.conversionLabel}>Vous recevez</Text>
+                  <Text style={s.conversionValue}>{fcfa(referralProgramConfig.conversionXof)}</Text>
+                </View>
+              </View>
+              {!canConvert && (
+                <Text style={s.helperText}>
+                  Il vous manque {referralProgramConfig.conversionCoins - summary.coins} Teko coins pour convertir.
+                </Text>
+              )}
+              {!!error && <Text style={s.error}>{error}</Text>}
+              <Pressable
+                onPress={confirmConversion}
+                disabled={!canConvert || !referralControl.enabled}
+                style={[s.modalPrimary, (!canConvert || !referralControl.enabled) && s.disabledModalPrimary]}
+                accessibilityRole="button"
+              >
+                <Text style={[s.modalPrimaryText, (!canConvert || !referralControl.enabled) && s.disabledModalPrimaryText]}>Convertir</Text>
+              </Pressable>
+              <Pressable onPress={() => setConvertVisible(false)} style={s.modalSecondary} accessibilityRole="button">
+                <Text style={s.modalSecondaryText}>Annuler</Text>
+              </Pressable>
+            </ScrollView>
           </View>
         </View>
       </Modal>
@@ -487,33 +495,41 @@ export default function LoyaltyWheelScreen({ navigation, isTabScreen = false }) 
       <Modal visible={withdrawVisible} transparent animationType="slide" onRequestClose={() => setWithdrawVisible(false)}>
         <View style={s.modalOverlay}>
           <Pressable style={StyleSheet.absoluteFillObject} onPress={() => setWithdrawVisible(false)} accessibilityRole="button" accessibilityLabel="Fermer le retrait" />
-          <View style={s.sheet}>
-            <View style={s.handle} />
-            <View style={s.sheetHeader}>
-              <View style={{ flex: 1 }}>
-                <Text style={s.sheetTitle}>Retirer mes gains</Text>
-                <Text style={s.mutedSmall}>Montant disponible : {fcfa(summary.commissionXof)}</Text>
+          <View style={[s.sheet, { paddingBottom: 0 }]}>
+            <ScrollView
+              style={s.sheetScroll}
+              contentContainerStyle={[s.sheetContent, { paddingBottom: Math.max(14, insets.bottom + 12) }]}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+            >
+              <View style={s.handle} />
+              <View style={s.sheetHeader}>
+                <View style={{ flex: 1 }}>
+                  <Text style={s.sheetTitle}>Retirer mes gains</Text>
+                  <Text style={s.mutedSmall}>Montant disponible : {fcfa(summary.commissionXof)}</Text>
+                </View>
+                <Pressable onPress={() => setWithdrawVisible(false)} style={s.closeButton} accessibilityRole="button" accessibilityLabel="Fermer">
+                  <Ionicons name="close" size={20} color={colors.black} />
+                </Pressable>
               </View>
-              <Pressable onPress={() => setWithdrawVisible(false)} style={s.closeButton} accessibilityRole="button" accessibilityLabel="Fermer">
-                <Ionicons name="close" size={20} color={colors.black} />
+              <Text style={s.fieldLabel}>Numéro mobile money</Text>
+              <TextInput
+                value={phone}
+                onChangeText={(value) => { setPhone(value); setError(''); }}
+                keyboardType="phone-pad"
+                placeholder="Numéro de téléphone"
+                placeholderTextColor="#52635B"
+                style={s.input}
+                accessibilityLabel="Numéro mobile money"
+              />
+              {!!error && <Text style={s.error}>{error}</Text>}
+              <Pressable onPress={submitWithdrawal} disabled={!referralControl.enabled} style={[s.modalPrimary, !referralControl.enabled && s.disabledModalPrimary]} accessibilityRole="button">
+                <Text style={[s.modalPrimaryText, !referralControl.enabled && s.disabledModalPrimaryText]}>Demander le retrait</Text>
               </Pressable>
-            </View>
-            <Text style={s.fieldLabel}>Numéro mobile money</Text>
-            <TextInput
-              value={phone}
-              onChangeText={(value) => { setPhone(value); setError(''); }}
-              keyboardType="phone-pad"
-              placeholder="Numéro de téléphone"
-              style={s.input}
-              accessibilityLabel="Numéro mobile money"
-            />
-            {!!error && <Text style={s.error}>{error}</Text>}
-            <Pressable onPress={submitWithdrawal} disabled={!referralControl.enabled} style={[s.modalPrimary, !referralControl.enabled && s.disabled]} accessibilityRole="button">
-              <Text style={s.modalPrimaryText}>Demander le retrait</Text>
-            </Pressable>
-            <Pressable onPress={() => setWithdrawVisible(false)} style={s.modalSecondary} accessibilityRole="button">
-              <Text style={s.modalSecondaryText}>Annuler</Text>
-            </Pressable>
+              <Pressable onPress={() => setWithdrawVisible(false)} style={s.modalSecondary} accessibilityRole="button">
+                <Text style={s.modalSecondaryText}>Annuler</Text>
+              </Pressable>
+            </ScrollView>
           </View>
         </View>
       </Modal>
@@ -690,23 +706,27 @@ const s = StyleSheet.create({
   authButtonText: { color: colors.forest, fontSize: 15, fontWeight: '900' },
   disabled: { opacity: 0.45 },
   modalOverlay: { flex: 1, backgroundColor: 'rgba(10, 16, 13, 0.56)', justifyContent: 'flex-end' },
-  sheet: { backgroundColor: colors.white, borderTopLeftRadius: 25, borderTopRightRadius: 25, paddingHorizontal: 20, paddingTop: 10, paddingBottom: 28, gap: 10 },
+  sheet: { maxHeight: '90%', backgroundColor: colors.white, borderTopLeftRadius: 25, borderTopRightRadius: 25, paddingHorizontal: 20, paddingTop: 10, paddingBottom: 28, gap: 10, overflow: 'hidden' },
+  sheetScroll: { flexShrink: 1 },
+  sheetContent: { gap: 10, paddingTop: 5 },
   handle: { width: 42, height: 4, borderRadius: 2, backgroundColor: '#D7DDD9', alignSelf: 'center', marginBottom: 4 },
-  sheetHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 },
-  sheetTitle: { color: colors.black, fontSize: 18, fontWeight: '900', flex: 1 },
+  sheetHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 4 },
+  sheetTitle: { color: colors.black, fontSize: 20, lineHeight: 27, fontWeight: '900', flex: 1, flexShrink: 1, includeFontPadding: false },
   closeButton: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface },
   ruleText: { color: colors.black, fontSize: 13, lineHeight: 20, fontWeight: '600' },
-  mutedSmall: { color: colors.muted, fontSize: 12, marginTop: 2 },
+  mutedSmall: { color: '#43564D', fontSize: 13, lineHeight: 19, fontWeight: '500', marginTop: 3 },
   conversionCard: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: 14, borderRadius: 16, backgroundColor: colors.softGreen },
   conversionColumn: { flex: 1, gap: 4 },
-  conversionLabel: { color: colors.muted, fontSize: 11, fontWeight: '700' },
-  conversionValue: { color: colors.forest, fontSize: 16, fontWeight: '900' },
-  helperText: { color: colors.muted, fontSize: 12, lineHeight: 17 },
+  conversionLabel: { color: '#43564D', fontSize: 12, lineHeight: 17, fontWeight: '700' },
+  conversionValue: { color: colors.forest, fontSize: 17, lineHeight: 22, fontWeight: '900' },
+  helperText: { color: '#43564D', fontSize: 13, lineHeight: 20, fontWeight: '500' },
   fieldLabel: { color: colors.black, fontSize: 13, fontWeight: '800', marginTop: 2 },
   input: { minHeight: 48, borderRadius: 13, borderWidth: 1, borderColor: '#DDE4DF', backgroundColor: '#FAFBFA', paddingHorizontal: 13, color: colors.black, fontSize: 15 },
-  error: { color: '#B42318', fontSize: 12, fontWeight: '700' },
-  modalPrimary: { minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 16, backgroundColor: colors.forest, marginTop: 4 },
-  modalPrimaryText: { color: colors.white, fontSize: 14, fontWeight: '900' },
-  modalSecondary: { minHeight: 42, alignItems: 'center', justifyContent: 'center', borderRadius: 16, backgroundColor: colors.softGreen },
+  error: { color: '#A61B14', fontSize: 13, lineHeight: 19, fontWeight: '800' },
+  modalPrimary: { minHeight: 50, alignItems: 'center', justifyContent: 'center', borderRadius: 16, backgroundColor: colors.forest, marginTop: 4 },
+  disabledModalPrimary: { backgroundColor: '#B1BBB6' },
+  modalPrimaryText: { color: colors.white, fontSize: 15, lineHeight: 20, fontWeight: '900' },
+  disabledModalPrimaryText: { color: colors.forest },
+  modalSecondary: { minHeight: 46, alignItems: 'center', justifyContent: 'center', borderRadius: 16, backgroundColor: colors.softGreen },
   modalSecondaryText: { color: colors.forest, fontSize: 13, fontWeight: '800' },
 });
