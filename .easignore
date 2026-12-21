@@ -1,5 +1,6 @@
 # Exclude non-mobile assets, backups, and build outputs from EAS uploads
 # Keep workspace package.json files so pnpm-lock.yaml resolves cleanly on EAS
+/.cache/
 /attached_assets/
 /dist/
 /generated-artifacts/
