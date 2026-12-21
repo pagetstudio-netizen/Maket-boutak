@@ -119,6 +119,13 @@ test('account removes the tracking shortcut and offers one clear contact action'
   assert.match(profile, /t="Contacter nous" onPress=\{go\('Contact'\)\}/);
 });
 
+test('customer help shortcuts use Centre d’aide in the home menu and account', () => {
+  const profile = profileScreenSource.match(/export function ProfileScreen\([\s\S]*?\n}\n/)?.[0] || '';
+
+  assert.match(profile, /icon="help-circle-outline" t="Centre d’aide" onPress=\{go\('Support'\)\}/);
+  assert.match(homeSource, /\['help-circle-outline', 'Centre d’aide', \(\) => goRoot\('Support'\)\]/);
+});
+
 test('account removes the loyalty shortcut and prioritizes discussions', () => {
   const profile = profileScreenSource.match(/export function ProfileScreen\([\s\S]*?\n}\n/)?.[0] || '';
 

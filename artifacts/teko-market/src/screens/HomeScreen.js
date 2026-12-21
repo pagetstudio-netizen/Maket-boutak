@@ -114,7 +114,7 @@ export default function HomeScreen({ navigation }) {
       ['chatbubbles-outline', 'Mes discussions', () => runAuthenticatedMenuAction('referrals', () => navigation.getParent()?.navigate('NegotiationsInbox'))],
     ] : []),
     ['share-social-outline', 'Inviter des amis', () => runAuthenticatedMenuAction('referrals', () => navigation.getParent()?.navigate('ReferralWallet'))],
-    ['help-circle-outline', 'Assistance', () => goRoot('Support')],
+    ['help-circle-outline', 'Centre d’aide', () => goRoot('Support')],
   ];
   const H = ({ t, onPress }) => (
     <View style={s.hr}><View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><View style={s.bar} /><Text style={s.h2}>{t}</Text></View>{onPress && <Pressable style={s.more} onPress={onPress}><Text style={{ fontWeight: '700', fontSize: 12 }}>Voir tout</Text></Pressable>}</View>

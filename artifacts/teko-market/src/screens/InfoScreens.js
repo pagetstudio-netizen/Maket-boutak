@@ -448,7 +448,7 @@ export function ProfileScreen({ navigation }) {
     {user?.role === 'Client' && <Row icon="card-outline" t="Historique des transactions" onPress={go('ClientTransactions')} />}
     <Row icon="chatbubbles-outline" t="Mes discussions et négociation" onPress={go('NegotiationsInbox')} />
     <Row icon="logo-whatsapp" t="Contacter nous" onPress={go('Contact')} />
-    <Row icon="help-circle-outline" t="Assistance" onPress={go('Support')} />
+    <Row icon="help-circle-outline" t="Centre d’aide" onPress={go('Support')} />
     <Row icon="settings-outline" t="Paramètres" onPress={go('Settings')} />
     <Row icon="share-social-outline" t="Inviter des amis" onPress={go('ReferralWallet')} />
     {user && <Row icon="log-out-outline" t="Déconnexion" onPress={signOut} />}

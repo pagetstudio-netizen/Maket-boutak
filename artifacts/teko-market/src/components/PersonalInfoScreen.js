@@ -172,7 +172,7 @@ export default function PersonalInfoScreen({ navigation, fallbackRoute }) {
 
   return (
     <SafeAreaView
-      edges={['top']}
+      edges={Platform.OS === 'web' ? [] : ['top']}
       style={[
         styles.screen,
         Platform.OS === 'web' && { paddingTop: Math.max(insets.top, 67) },
@@ -414,7 +414,7 @@ export default function PersonalInfoScreen({ navigation, fallbackRoute }) {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.white },
+  screen: { flex: 1, backgroundColor: colors.surface },
   header: {
     minHeight: 70,
     flexDirection: 'row',
@@ -433,7 +433,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   headerBalance: { width: 38, height: 42 },
-  scroll: { flex: 1 },
+  scroll: { flex: 1, backgroundColor: colors.white },
   content: { paddingHorizontal: 20, paddingTop: 25 },
   identity: {
     flexDirection: 'row',
@@ -477,7 +477,7 @@ const styles = StyleSheet.create({
   infoLabel: { color: colors.muted, fontSize: 12, lineHeight: 16 },
   infoValue: { color: colors.forest, fontSize: 15, lineHeight: 20, fontWeight: '700' },
   infoValueEmpty: { color: colors.muted, fontWeight: '500' },
-  guestContent: { padding: 24, gap: 16 },
+  guestContent: { flex: 1, padding: 24, gap: 16, backgroundColor: colors.white },
   guestMessage: { color: colors.forest, fontSize: 15, lineHeight: 22 },
   loginButton: { minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: colors.forest },
   loginButtonText: { color: colors.white, fontSize: 15, fontWeight: '700' },

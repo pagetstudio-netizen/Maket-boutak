@@ -21,6 +21,13 @@ test('client and seller personal information use the same profile screen', () =>
   assert.match(personalInfoSource, /label="Commune"/);
 });
 
+test('personal information header avoids a doubled top inset on web', () => {
+  assert.match(personalInfoSource, /edges=\{Platform\.OS === 'web' \? \[\] : \['top'\]\}/);
+  assert.match(personalInfoSource, /Platform\.OS === 'web' && \{ paddingTop: Math\.max\(insets\.top, 67\) \}/);
+  assert.match(personalInfoSource, /screen: \{ flex: 1, backgroundColor: colors\.surface \}/);
+  assert.match(personalInfoSource, /scroll: \{ flex: 1, backgroundColor: colors\.white \}/);
+});
+
 test('birth date can be added later with native and web date pickers', () => {
   assert.match(personalInfoSource, /type="date"/);
   assert.match(personalInfoSource, /DateTimePickerAndroid\.open\(\{/);
