@@ -322,7 +322,7 @@ function AppNavigation() {
           <Stack.Screen name="LoyaltyWheel" component={LoyaltyWheelScreen} options={NH} />
           <Stack.Screen name="NegotiationsInbox" component={NegotiationsInboxScreen} options={NH} />
           <Stack.Screen name="NegotiationChat" component={NegotiationChatScreen} options={NH} />
-          <Stack.Screen name="Contact" component={ContactScreen} options={T('Contact')} />
+          <Stack.Screen name="Contact" component={ContactScreen} options={T('Aide et Assistance')} />
           <Stack.Screen name="Vendeur" component={SellerScreen} options={{ headerShown: false }} />
           <Stack.Screen name="SellerKyc" component={SellerKyc} options={NH} />
           <Stack.Screen name="SellerShop" component={SellerShop} options={T('Ma boutique')} />

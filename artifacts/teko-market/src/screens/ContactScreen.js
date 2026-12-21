@@ -1,7 +1,8 @@
 import React, { useCallback, useState } from 'react';
-import { View, Text, Linking, ScrollView, StyleSheet, ActivityIndicator } from 'react-native';
+import { ActivityIndicator, Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
+import { Pressable } from '../TekoPressable';
 import { colors } from '../theme';
 import { Btn } from '../ui';
 import { openActionFeedback } from '../actionFeedback';
@@ -21,16 +22,32 @@ const open = (url, title, icon) => Linking.openURL(url)
     icon: 'alert-circle-outline',
     tone: 'error',
   }));
+
 const digitsOnly = (value) => String(value || '').replace(/\D/g, '');
 const phoneLink = (value) => {
   const digits = digitsOnly(value);
   return `tel:${digits.startsWith('00') ? `+${digits.slice(2)}` : `+${digits}`}`;
 };
 
+function ContactAction({ icon, label, onPress, primary = false, accessibilityLabel }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      style={[styles.action, primary ? styles.primaryAction : styles.secondaryAction]}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel || label}
+    >
+      <Ionicons name={icon} size={19} color={primary ? colors.white : colors.forest} />
+      <Text style={[styles.actionText, primary && styles.primaryActionText]}>{label}</Text>
+    </Pressable>
+  );
+}
+
 export default function ContactScreen() {
   const [contact, setContact] = useState(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
+
   const loadContact = useCallback(async () => {
     setLoading(true);
     setLoadError('');
@@ -44,59 +61,172 @@ export default function ContactScreen() {
       setLoading(false);
     }
   }, []);
+
   useFocusEffect(useCallback(() => {
     void loadContact();
   }, [loadContact]));
 
+  const whatsappNumber = contact?.whatsappPhone
+    ? digitsOnly(contact.whatsappPhone).replace(/^00/, '')
+    : '';
+  const supportLinks = [
+    contact?.websiteUrl && {
+      label: 'Site d’aide',
+      url: contact.websiteUrl,
+      icon: 'globe-outline',
+    },
+    contact?.otherContactUrl && {
+      label: contact.otherContactLabel || 'Autre contact',
+      url: contact.otherContactUrl,
+      icon: 'open-outline',
+    },
+  ].filter(Boolean);
+
   return (
-    <ScrollView style={{ backgroundColor: colors.white }} contentContainerStyle={{ padding: 16, gap: 12 }}>
-      <View style={s.hero}>
-        <Ionicons name="headset-outline" size={44} color={colors.green} />
-        <Text style={s.t}>{contact?.displayName || 'Service client TEKO'}</Text>
-        {!!contact?.message && <Text style={s.heroMessage}>{contact.message}</Text>}
-        {!!contact?.hours && <Text style={s.hours}>{contact.hours}</Text>}
-      </View>
-      {loading && <View style={s.state}><ActivityIndicator color={colors.forest} /><Text style={s.stateText}>Chargement des coordonnées…</Text></View>}
-      {!!loadError && <View style={s.state}>
-        <Text style={s.stateText}>{loadError}</Text>
-        <Btn light icon="refresh-outline" t="Réessayer" onPress={() => void loadContact()} />
-      </View>}
-      {!loading && !loadError && contact && <>
-        {!!contact.whatsappPhone && <View style={s.card}>
-          <Text style={s.l}>WhatsApp</Text><Text style={s.v}>{contact.whatsappPhone}</Text>
-          <Btn light icon="logo-whatsapp" t="Écrire sur WhatsApp" onPress={() => {
-            const number = digitsOnly(contact.whatsappPhone).replace(/^00/, '');
-            return open(`https://wa.me/${number}?text=${encodeURIComponent('Bonjour TEKO, j’ai besoin d’aide.')}`, 'WhatsApp ouvert', 'logo-whatsapp');
-          }} />
-        </View>}
-        {!!contact.phoneNumber && <View style={s.card}>
-          <Text style={s.l}>Téléphone</Text><Text style={s.v}>{contact.phoneNumber}</Text>
-          <Btn icon="call-outline" t="Appeler" onPress={() => open(phoneLink(contact.phoneNumber), 'Appel prêt', 'call-outline')} />
-        </View>}
-        {!!contact.email && <View style={s.card}>
-          <Text style={s.l}>E-mail</Text><Text style={s.v}>{contact.email}</Text>
-          <Btn icon="mail-outline" t="Envoyer un e-mail" onPress={() => open(`mailto:${encodeURIComponent(contact.email)}?subject=${encodeURIComponent('Assistance TEKO')}`, 'E-mail prêt', 'mail-outline')} />
-        </View>}
-        {!!contact.websiteUrl && <View style={s.card}>
-          <Text style={s.l}>Site d’aide</Text><Text style={s.v} selectable>{contact.websiteUrl}</Text>
-          <Btn icon="globe-outline" t="Ouvrir le site d’aide" onPress={() => open(contact.websiteUrl, 'Site d’aide ouvert', 'globe-outline')} />
-        </View>}
-        {!!contact.otherContactLabel && !!contact.otherContactUrl && <View style={s.card}>
-          <Text style={s.l}>{contact.otherContactLabel}</Text><Text style={s.v} selectable>{contact.otherContactUrl}</Text>
-          <Btn icon="open-outline" t={`Ouvrir ${contact.otherContactLabel}`} onPress={() => open(contact.otherContactUrl, `${contact.otherContactLabel} ouvert`, 'open-outline')} />
-        </View>}
-        {!contact.whatsappPhone && !contact.phoneNumber && !contact.email && !contact.websiteUrl && !contact.otherContactUrl && <View style={s.state}>
-          <Text style={s.stateText}>Aucun moyen de contact n’est actuellement configuré.</Text>
-        </View>}
-      </>}
+    <ScrollView
+      style={styles.page}
+      contentContainerStyle={styles.content}
+      showsVerticalScrollIndicator={false}
+    >
+      {loading && (
+        <View style={styles.state}>
+          <ActivityIndicator color={colors.forest} />
+          <Text style={styles.stateText}>Chargement des coordonnées…</Text>
+        </View>
+      )}
+      {!!loadError && (
+        <View style={styles.state}>
+          <Text style={styles.stateText}>{loadError}</Text>
+          <Btn light icon="refresh-outline" t="Réessayer" onPress={() => void loadContact()} />
+        </View>
+      )}
+      {!loading && !loadError && contact && (
+        <>
+          {contact.whatsappPhone ? (
+            <View style={styles.messageCard}>
+              <ContactAction
+                primary
+                icon="chatbubble-ellipses-outline"
+                label="Écrire au service client"
+                accessibilityLabel="Écrire au service client sur WhatsApp"
+                onPress={() => open(
+                  `https://wa.me/${whatsappNumber}?text=${encodeURIComponent('Bonjour TEKO, j’ai besoin d’aide.')}`,
+                  'WhatsApp ouvert',
+                  'logo-whatsapp',
+                )}
+              />
+              {!!contact.message && <Text style={styles.messageText}>{contact.message}</Text>}
+            </View>
+          ) : null}
+
+          {contact.phoneNumber ? (
+            <View style={styles.contactCard}>
+              <ContactAction
+                icon="call-outline"
+                label="Phone"
+                accessibilityLabel={`Phone ${contact.phoneNumber}`}
+                onPress={() => open(phoneLink(contact.phoneNumber), 'Appel prêt', 'call-outline')}
+              />
+              {!!contact.hours && <Text style={styles.hoursText}>{contact.hours}</Text>}
+            </View>
+          ) : null}
+
+          {contact.email ? (
+            <View style={styles.contactCard}>
+              <Text style={styles.cardTitle}>E-mail</Text>
+              <Text style={styles.contactValue} selectable>{contact.email}</Text>
+              <ContactAction
+                icon="mail-outline"
+                label="Envoyer un e-mail"
+                onPress={() => open(
+                  `mailto:${encodeURIComponent(contact.email)}?subject=${encodeURIComponent('Assistance TEKO')}`,
+                  'E-mail prêt',
+                  'mail-outline',
+                )}
+              />
+            </View>
+          ) : null}
+
+          {supportLinks.length > 0 ? (
+            <View style={styles.contactCard}>
+              <Text style={styles.cardTitle}>Autres moyens de contact</Text>
+              {supportLinks.map((link) => (
+                <View key={link.label} style={styles.linkRow}>
+                  <View style={styles.linkCopy}>
+                    <Text style={styles.linkTitle}>{link.label}</Text>
+                    <Text style={styles.linkUrl} selectable numberOfLines={2}>{link.url}</Text>
+                  </View>
+                  <Pressable
+                    onPress={() => open(link.url, `${link.label} ouvert`, link.icon)}
+                    style={styles.linkButton}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Ouvrir ${link.label}`}
+                  >
+                    <Ionicons name="arrow-up-right" size={19} color={colors.forest} />
+                  </Pressable>
+                </View>
+              ))}
+            </View>
+          ) : null}
+
+          {!contact.whatsappPhone && !contact.phoneNumber && !contact.email && supportLinks.length === 0 && (
+            <View style={styles.state}>
+              <Text style={styles.stateText}>Aucun moyen de contact n’est actuellement configuré.</Text>
+            </View>
+          )}
+        </>
+      )}
     </ScrollView>
   );
 }
-const s = StyleSheet.create({
-  hero: { backgroundColor: colors.black, borderRadius: 20, padding: 22, alignItems: 'center', gap: 8 }, t: { color: colors.white, fontSize: 20, fontWeight: '800' },
-  heroMessage: { color: colors.white, textAlign: 'center', lineHeight: 20 },
-  hours: { color: colors.green, textAlign: 'center', fontSize: 12, fontWeight: '700', marginTop: 2 },
-  card: { backgroundColor: colors.surface, borderRadius: 18, padding: 16, gap: 10 }, l: { color: colors.muted }, v: { fontSize: 18, fontWeight: '800' },
-  state: { backgroundColor: colors.surface, borderRadius: 14, padding: 16, alignItems: 'center', gap: 10 },
-  stateText: { color: colors.muted, textAlign: 'center', lineHeight: 19 },
+
+const styles = StyleSheet.create({
+  page: { flex: 1, backgroundColor: colors.white },
+  content: { paddingHorizontal: 16, paddingTop: 18, paddingBottom: 34, gap: 16 },
+  messageCard: {
+    alignItems: 'stretch',
+    backgroundColor: '#F0F0F0',
+    borderRadius: 24,
+    padding: 18,
+    gap: 17,
+  },
+  action: {
+    minHeight: 56,
+    borderRadius: 30,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    paddingHorizontal: 18,
+  },
+  primaryAction: { backgroundColor: '#4BAE27' },
+  secondaryAction: { backgroundColor: '#F0F0F0' },
+  actionText: { color: colors.forest, fontSize: 16, fontWeight: '800', textAlign: 'center' },
+  primaryActionText: { color: colors.white },
+  messageText: { color: colors.forest, textAlign: 'center', fontSize: 15, lineHeight: 22 },
+  contactCard: {
+    backgroundColor: colors.white,
+    borderColor: colors.line,
+    borderWidth: 1,
+    borderRadius: 24,
+    padding: 18,
+    gap: 14,
+  },
+  hoursText: { color: colors.forest, fontSize: 14, lineHeight: 22, paddingHorizontal: 4 },
+  cardTitle: { color: colors.forest, fontSize: 16, fontWeight: '800' },
+  contactValue: { color: colors.forest, fontSize: 16, fontWeight: '700' },
+  linkRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  linkCopy: { flex: 1, gap: 4 },
+  linkTitle: { color: colors.forest, fontSize: 14, fontWeight: '800' },
+  linkUrl: { color: colors.muted, fontSize: 12, lineHeight: 18 },
+  linkButton: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: '#F0F0F0',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  state: { backgroundColor: colors.surface, borderRadius: 16, padding: 18, alignItems: 'center', gap: 12 },
+  stateText: { color: colors.muted, textAlign: 'center', lineHeight: 20 },
 });

@@ -291,8 +291,10 @@ export function SettingsScreen({ navigation }) {
           </Pressable>
           <SettingsActionRow
             icon="headset-outline"
-            title={user?.role === 'Vendeur' ? 'Centre d’aide vendeur' : 'Contacter le service client'}
-            onPress={() => navigation.navigate('Support', supportParams)}
+            title={user?.role === 'Vendeur' ? 'Centre d’aide vendeur' : 'Phone'}
+            onPress={() => user?.role === 'Vendeur'
+              ? navigation.navigate('Support', supportParams)
+              : navigation.navigate('Contact')}
           />
           {user && <SettingsActionRow
             icon="lock-closed-outline"
