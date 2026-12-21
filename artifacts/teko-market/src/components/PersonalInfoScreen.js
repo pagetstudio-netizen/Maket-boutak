@@ -175,7 +175,7 @@ export default function PersonalInfoScreen({ navigation, fallbackRoute }) {
       edges={Platform.OS === 'web' ? [] : ['top']}
       style={[
         styles.screen,
-        Platform.OS === 'web' && { paddingTop: Math.max(insets.top, 67) },
+        Platform.OS === 'web' && insets.top > 0 && { paddingTop: insets.top },
       ]}
     >
       <View style={styles.header}>
@@ -185,7 +185,10 @@ export default function PersonalInfoScreen({ navigation, fallbackRoute }) {
           style={styles.backButton}
         />
         <Text
-          style={styles.headerTitle}
+          style={[
+            styles.headerTitle,
+            Platform.OS === 'web' && { whiteSpace: 'nowrap', overflow: 'hidden' },
+          ]}
           numberOfLines={1}
           adjustsFontSizeToFit
           minimumFontScale={0.82}
@@ -435,7 +438,7 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     color: colors.forest,
-    fontSize: 17,
+    fontSize: 16,
     lineHeight: 20,
     fontWeight: '700',
     textAlign: 'center',

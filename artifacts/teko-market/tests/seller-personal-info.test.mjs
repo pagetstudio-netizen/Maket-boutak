@@ -24,12 +24,14 @@ test('client and seller personal information use the same profile screen', () =>
 
 test('personal information header avoids a doubled top inset on web', () => {
   assert.match(personalInfoSource, /edges=\{Platform\.OS === 'web' \? \[\] : \['top'\]\}/);
-  assert.match(personalInfoSource, /Platform\.OS === 'web' && \{ paddingTop: Math\.max\(insets\.top, 67\) \}/);
+  assert.match(personalInfoSource, /Platform\.OS === 'web' && insets\.top > 0 && \{ paddingTop: insets\.top \}/);
+  assert.doesNotMatch(personalInfoSource, /Math\.max\(insets\.top, 67\)/);
   assert.match(personalInfoSource, /screen: \{ flex: 1, backgroundColor: colors\.surface \}/);
   assert.match(personalInfoSource, /scroll: \{ flex: 1, backgroundColor: colors\.white \}/);
 });
 
 test('personal information pages keep a one-line title and compact top spacing', () => {
+  assert.match(personalInfoSource, /whiteSpace: 'nowrap'/);
   assert.match(personalInfoSource, /minHeight: 60/);
   assert.match(personalInfoSource, /content: \{ paddingHorizontal: 20, paddingTop: 14 \}/);
   assert.match(personalInfoSource, /marginBottom: 18/);

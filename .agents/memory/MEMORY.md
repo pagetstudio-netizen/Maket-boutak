@@ -2,3 +2,4 @@
 - [TEKO admin access](teko-admin-route.md) — keep the admin console on the private `RESPONSABLE_PANEL_URL`; do not expose a Replit preview route.
 - [Bannières officielles TEKO](teko-home-banners.md) — les trois visuels déjà présents dans l’application sont de vraies bannières, pas des exemples.
 - [Messages d’erreur côté client](teko-client-error-messages.md) — garder les erreurs d’authentification génériques dans l’application, sans révéler les codes ni détails internes.
+- [En-tête des informations personnelles](personal-info-header.md) — garder un titre sur une ligne et supprimer l’espace supérieur web qui dépasse le vrai retrait système.
