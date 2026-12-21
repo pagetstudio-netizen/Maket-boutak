@@ -63,7 +63,7 @@ function createHarness({ missingAccount = false, account = target, currentBalanc
 test('all admin roles can list customer and seller referral wallet balances', async () => {
   const harness = createHarness();
   const response = {};
-  const url = new URL('https://api.myteko.africa/v1/admin/referral-wallets?search=client&page=1&pageSize=25');
+  const url = new URL('https://api.pagetstudio-back.top/v1/admin/referral-wallets?search=client&page=1&pageSize=25');
   await harness.handler({ method: 'GET' }, response, url, '/v1/admin/referral-wallets', admin);
 
   assert.deepEqual(harness.permissions, ['referral_wallets.manage']);
@@ -87,7 +87,7 @@ test('setting the coin wallet appends a ledger entry and an administrator audit 
   await harness.handler(
     { method: 'PATCH', body: { walletType: 'coins', newBalance: 300, note: 'Correction support validée' } },
     response,
-    new URL(`https://api.myteko.africa${route}`),
+    new URL(`https://api.pagetstudio-back.top${route}`),
     route,
     admin,
   );
@@ -129,7 +129,7 @@ test('setting the commission wallet records a negative adjustment without deleti
   await harness.handler(
     { method: 'PATCH', body: { walletType: 'xof', newBalance: 75, note: 'Ajustement après vérification' } },
     response,
-    new URL(`https://api.myteko.africa${route}`),
+    new URL(`https://api.pagetstudio-back.top${route}`),
     route,
     admin,
   );
@@ -148,7 +148,7 @@ test('wallet adjustments reject invalid amounts, missing accounts, and administr
     invalid.handler(
       { method: 'PATCH', body: { walletType: 'coins', newBalance: -10, note: 'Correction invalide' } },
       {},
-      new URL('https://api.myteko.africa/v1/admin/users/user-123/referral-wallet'),
+      new URL('https://api.pagetstudio-back.top/v1/admin/users/user-123/referral-wallet'),
       '/v1/admin/users/user-123/referral-wallet',
       admin,
     ),
@@ -161,7 +161,7 @@ test('wallet adjustments reject invalid amounts, missing accounts, and administr
     missing.handler(
       { method: 'PATCH', body: { walletType: 'coins', newBalance: 25, note: 'Correction validée' } },
       {},
-      new URL('https://api.myteko.africa/v1/admin/users/absent/referral-wallet'),
+      new URL('https://api.pagetstudio-back.top/v1/admin/users/absent/referral-wallet'),
       '/v1/admin/users/absent/referral-wallet',
       admin,
     ),
@@ -173,7 +173,7 @@ test('wallet adjustments reject invalid amounts, missing accounts, and administr
     protectedAccount.handler(
       { method: 'PATCH', body: { walletType: 'coins', newBalance: 25, note: 'Correction validée' } },
       {},
-      new URL('https://api.myteko.africa/v1/admin/users/admin-user/referral-wallet'),
+      new URL('https://api.pagetstudio-back.top/v1/admin/users/admin-user/referral-wallet'),
       '/v1/admin/users/admin-user/referral-wallet',
       admin,
     ),
@@ -188,7 +188,7 @@ test('an unchanged target balance creates no adjustment transaction', async () =
   await harness.handler(
     { method: 'PATCH', body: { walletType: 'coins', newBalance: 250, note: 'Contrôle de solde validé' } },
     response,
-    new URL(`https://api.myteko.africa${route}`),
+    new URL(`https://api.pagetstudio-back.top${route}`),
     route,
     admin,
   );

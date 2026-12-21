@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const {
   MAX_KYC_UPLOAD_BYTES,
   MAX_PRODUCT_IMAGE_BYTES,
+  MAX_SHOP_LOGO_BYTES,
   imageSignatureMatches,
   normalizeImageMimeType,
   productDataWithMedia,
@@ -12,6 +13,7 @@ const {
 
 test('public product image limits are enforced before files reach the database', () => {
   assert.equal(MAX_PRODUCT_IMAGE_BYTES, 5 * 1024 * 1024);
+  assert.equal(MAX_SHOP_LOGO_BYTES, 1 * 1024 * 1024);
   assert.equal(MAX_KYC_UPLOAD_BYTES, 3 * 1024 * 1024);
 });
 
@@ -29,7 +31,7 @@ test('product image URLs use HTTPS and reject unsafe storage paths', () => {
   try {
     assert.equal(
       publicMediaUrl('2026/12/123e4567-e89b-12d3-a456-426614174000.webp'),
-      'https://api.sendavapay.com/media/2026/12/123e4567-e89b-12d3-a456-426614174000.webp',
+      'https://api.pagetstudio-back.top/media/2026/12/123e4567-e89b-12d3-a456-426614174000.webp',
     );
     assert.throws(() => publicMediaUrl('../private/secret.jpg'), { code: 'INVALID_STORAGE_KEY' });
     process.env.MEDIA_PUBLIC_BASE_URL = 'http://api.example.test';
@@ -57,7 +59,7 @@ test('product asset references are unique and limited to five images', () => {
 test('persisted product media uses server URLs and asset IDs instead of device file paths', () => {
   const media = {
     ids: ['media-123e4567-e89b-12d3-a456-426614174000'],
-    urls: ['https://api.sendavapay.com/media/2026/12/123e4567-e89b-12d3-a456-426614174000.jpg'],
+    urls: ['https://api.pagetstudio-back.top/media/2026/12/123e4567-e89b-12d3-a456-426614174000.jpg'],
     mimeTypes: ['image/jpeg'],
   };
   assert.deepEqual(

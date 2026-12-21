@@ -61,7 +61,7 @@ function createHarness({ account = { id: 'user-123', role: 'Client', invite_code
     async run(body) {
       const req = { method: 'PATCH', body };
       const res = {};
-      await handler(req, res, new URL(`https://api.myteko.africa${route}`), route, admin);
+      await handler(req, res, new URL(`https://api.pagetstudio-back.top${route}`), route, admin);
       return res;
     },
   };
@@ -152,7 +152,7 @@ test('admin user list returns the current referral code for the account row', as
     },
   });
   const response = {};
-  await handler({ method: 'GET' }, response, new URL('https://api.myteko.africa/v1/admin/users'), '/v1/admin/users', admin);
+  await handler({ method: 'GET' }, response, new URL('https://api.pagetstudio-back.top/v1/admin/users'), '/v1/admin/users', admin);
   assert.equal(listQueryCount, 1);
   assert.equal(response.body.items[0].inviteCode, 'WELCOME1');
 });

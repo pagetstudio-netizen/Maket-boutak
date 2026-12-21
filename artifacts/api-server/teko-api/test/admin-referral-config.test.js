@@ -65,7 +65,7 @@ function createHarness() {
       const route = '/v1/admin/referral-config';
       const req = { method, body };
       const res = {};
-      await handler(req, res, new URL(`https://api.myteko.africa${route}`), route, admin);
+      await handler(req, res, new URL(`https://api.pagetstudio-back.top${route}`), route, admin);
       return res;
     },
     get stored() { return stored; },

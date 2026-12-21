@@ -31,6 +31,16 @@ test('derives a private base path and login route without exposing configuration
   });
 });
 
+test('the new admin host keeps the console off the domain root', () => {
+  const panel = getConfiguredAdminPanel('https://back.pagetstudio-back.top/private-test/login');
+
+  assert.equal(panel.origin, 'https://back.pagetstudio-back.top');
+  assert.equal(isAdminPanelPagePath('/', panel), false);
+  assert.equal(isAdminPanelPagePath('/login', panel), false);
+  assert.equal(isAdminPanelPagePath('/private-test/login', panel), true);
+  assert.equal(isAdminPanelPagePath('/private-test/not-a-console-page', panel), false);
+});
+
 test('serves only the configured host and secret path family', () => {
   const panel = getConfiguredAdminPanel('https://admin.example.test/a-long-private-route/login');
   assert.equal(isAdminPanelPagePath('/a-long-private-route/login', panel), true);

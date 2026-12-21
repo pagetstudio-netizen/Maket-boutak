@@ -96,11 +96,12 @@ test('selecting a delivery area keeps the onboarding state valid and removes its
 });
 
 test('the form saves a selected theme, logo, delivery areas, and optional tariffs', async () => {
-  const [form, profile, banner, market] = await Promise.all([
+  const [form, profile, banner, market, cart] = await Promise.all([
     readFile(new URL('../src/screens/SellerShopScreen.js', import.meta.url), 'utf8'),
     readFile(new URL('../src/screens/SellerProfileScreen.js', import.meta.url), 'utf8'),
     readFile(new URL('../src/components/ShopBanner.js', import.meta.url), 'utf8'),
     readFile(new URL('../src/screens/MarketScreen.js', import.meta.url), 'utf8'),
+    readFile(new URL('../src/cart.js', import.meta.url), 'utf8'),
   ]);
   assert.match(form, /ImagePicker\.launchImageLibraryAsync/);
   assert.match(form, /1 Mo maximum/);
@@ -116,6 +117,11 @@ test('the form saves a selected theme, logo, delivery areas, and optional tariff
   assert.match(form, /deliveryAreas,/);
   assert.match(form, /normalizeShopDeliveryRates\(deliveryRates\)/);
   assert.match(form, /toggleShopDeliveryAreaSelection\(deliveryAreas, deliveryRates, area\)/);
+  assert.match(form, /mimeType: logoMimeType/);
+  assert.match(cart, /purpose=shop_logo/);
+  assert.match(cart, /uri: asset\.url/);
+  assert.match(cart, /mediaAssetId: asset\.id/);
+  assert.match(cart, /localLogoNeedsUpload \? withoutLocalLogo\(\) : shopToSave/);
   assert.match(profile, /themePrimary/);
   assert.doesNotMatch(profile, /<ShopBanner|bannerUri=\{bannerUri\}/);
   assert.match(market, /<SponsoredShopsSection/);

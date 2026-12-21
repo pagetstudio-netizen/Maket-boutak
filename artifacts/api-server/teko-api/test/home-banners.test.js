@@ -71,7 +71,7 @@ test('banner analytics and schedule status are calculated from persisted values'
     id: 'banner-1',
     title: 'Promo',
     image_asset_id: 'media-1',
-    image_url: 'https://api.sendavapay.com/media/a.webp',
+    image_url: 'https://api.pagetstudio-back.top/media/a.webp',
     sort_order: 1,
     is_active: true,
     starts_at: null,

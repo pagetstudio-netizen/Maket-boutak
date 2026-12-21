@@ -7,12 +7,12 @@ The API connects to Supabase PostgreSQL directly. The Expo app must call this AP
 Set these values in the Plesk Node.js application environment:
 
 - `SUPABASE_DATABASE_URL`: Supabase PostgreSQL pooler connection string.
-- `CORS_ALLOWED_ORIGINS`: comma-separated exact app origins, including the current Replit preview origin while testing.
+- `CORS_ALLOWED_ORIGINS`: comma-separated exact browser app origins, including the current Replit preview origin while testing. Native mobile requests do not need a browser origin; the admin console uses the same-origin proxy.
 - `GOOGLE_OAUTH_CLIENT_IDS`: optional comma-separated Google iOS and Android client IDs. The TEKO IDs are built in by default; override only when replacing those OAuth clients.
 - `PORT`: provided by Plesk, if applicable.
 - `SUPABASE_DB_CA_CERT`: optional PEM contents. If unset, the API uses `certs/supabase-root-ca-2021.crt`.
 - `MEDIA_STORAGE_DIR`: optional absolute path for public product images. It must resolve inside the API document root's `media` directory; the default is `public/media`.
-- `MEDIA_PUBLIC_BASE_URL`: optional HTTPS origin used in product image URLs; defaults to `https://api.sendavapay.com`.
+- `MEDIA_PUBLIC_BASE_URL`: optional HTTPS origin used in product image URLs; defaults to `https://api.pagetstudio-back.top`.
 - `RESPONSABLE_PANEL_URL`: HTTPS URL for the administrator panel on its Plesk subdomain, including its private path. This value must also be added to the Plesk Node.js environment; Replit Secrets are not shared with Plesk.
 - `RESPONSABLE_EMAIL` and `RESPONSABLE_PASSWORD`: server-only credentials allowed to sign in through the private panel route. Add them to the Plesk Node.js environment without putting them in files.
 - `TEKO_BACKGROUND_JOBS_ENABLED`: leave unset or set to `1` on the main API process. Set to `0` on an additional panel-only Node.js process to prevent duplicate cleanup and Telegram dispatch workers.
@@ -20,15 +20,29 @@ Set these values in the Plesk Node.js application environment:
 - `TELEGRAM_BOT_TOKEN`: Telegram bot token; secret, kept only in Plesk.
 - `TELEGRAM_ADMIN_CHAT_ID`: the configured administrator group's chat ID.
 - `TELEGRAM_WEBHOOK_SECRET`: random webhook secret; secret, kept only in Plesk.
-- `TELEGRAM_WEBHOOK_URL`: HTTPS API origin, such as `https://api.sendavapay.com`.
+- `TELEGRAM_WEBHOOK_URL`: HTTPS API origin, such as `https://api.pagetstudio-back.top`.
 
 Do not set Replit's reserved `DATABASE_URL`; TEKO uses the distinct `SUPABASE_DATABASE_URL` name.
 The API requires Node.js 22.13 or newer and HTTPS at the Plesk reverse proxy.
 The Expo project must also have valid APNs/FCM credentials configured in EAS before native devices can receive remote push notifications.
 
+### Domain setup
+
+The production API origin is `https://api.pagetstudio-back.top`. The administration console is served by the same Plesk Node.js application at `https://back.pagetstudio-back.top`, but only beneath the existing private path configured in `RESPONSABLE_PANEL_URL`.
+
+In Plesk, point both DNS names to the existing API application, map both hosts to the same application root and `public` document root, and issue a valid HTTPS certificate covering both names. Set `MEDIA_PUBLIC_BASE_URL` to `https://api.pagetstudio-back.top`. Update `TELEGRAM_WEBHOOK_URL` and any existing provider callback URL only if they currently use the former API hostname.
+
+Product records may already contain media URLs made with the previous API hostname. The app does not rewrite stored URLs or database records during this domain change; keep the previous hostname serving the same media until those existing links have been migrated through an approved process.
+
+Keep the current private path unchanged: update only the origin in the existing `RESPONSABLE_PANEL_URL` value, preserving its path, in the Plesk Node.js environment and the Replit secret used by the development admin proxy. Do not put that value in source files. The root of `back.pagetstudio-back.top` and every path outside the configured private path must continue to return 404.
+
+Set the Replit API service's `TEKO_PLESK_API_BASE_URL` to `https://api.pagetstudio-back.top`. The mobile configuration defaults to this same API origin; if `EXPO_PUBLIC_API_BASE_URL` is explicitly set in the build environment, update it there as well. Keep `CORS_ALLOWED_ORIGINS` limited to exact browser origins that genuinely call the API. The private panel origin is checked against `RESPONSABLE_PANEL_URL`; do not use a wildcard.
+
 ## Product and KYC images
 
 Product photos are uploaded one at a time as binary streams (up to 5 MB each), not as base64 inside the product record. The API validates the file signature, stores each photo under a random immutable path in `public/media`, and records its HTTPS URL, storage key, MIME type and size in `teko_media_assets`. Product rows keep only the uploaded URLs and asset IDs. Plesk serves those files directly as static assets; the API limits concurrent uploads and removes unattached uploads after 24 hours.
+
+Seller shop logos use the same authenticated API upload endpoint, with a 1 MB limit. The API checks the seller's ownership of the shop, validates the image type and signature, stores the file in `public/media`, and saves the canonical HTTPS URL and media asset ID in the shop record. Replacing a logo leaves the previous file available until the existing staged-media cleanup confirms it is no longer referenced.
 
 Keep `public/media` on persistent Plesk storage and include it in backups. Do not commit image files. If the hosting domain changes, set `MEDIA_PUBLIC_BASE_URL` to the new HTTPS origin.
 

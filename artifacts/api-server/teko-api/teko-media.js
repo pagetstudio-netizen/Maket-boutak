@@ -7,6 +7,7 @@ const { createHash, randomUUID } = require('node:crypto');
 const { resolveKycFilePath } = require('./teko-kyc');
 
 const MAX_PRODUCT_IMAGE_BYTES = 5 * 1024 * 1024;
+const MAX_SHOP_LOGO_BYTES = 1 * 1024 * 1024;
 const MAX_KYC_UPLOAD_BYTES = 3 * 1024 * 1024;
 const MAX_APP_UPDATE_BANNER_BYTES = 2 * 1024 * 1024;
 const MAX_HOME_BANNER_BYTES = 5 * 1024 * 1024;
@@ -54,7 +55,7 @@ function imageSignatureMatches(buffer, mimeType) {
 }
 
 function configuredPublicBaseUrl() {
-  const raw = String(process.env.MEDIA_PUBLIC_BASE_URL || 'https://api.sendavapay.com').trim();
+  const raw = String(process.env.MEDIA_PUBLIC_BASE_URL || 'https://api.pagetstudio-back.top').trim();
   try {
     const url = new URL(raw);
     if (
@@ -198,7 +199,10 @@ function validateProductMediaIds(value, { required = true } = {}) {
   return ids;
 }
 
-async function uploadProductImage(req, pool, { ownerId, shopId }) {
+async function uploadSellerPublicImage(req, pool, { ownerId, shopId, purpose = 'product_image' }) {
+  if (!['product_image', 'shop_logo'].includes(purpose)) {
+    throw mediaError(400, 'INVALID_MEDIA_PURPOSE', 'Choose a supported image purpose.');
+  }
   const releaseSlot = acquireUploadSlot('product');
   let targetPath;
   try {
@@ -210,7 +214,8 @@ async function uploadProductImage(req, pool, { ownerId, shopId }) {
     const storageKey = `${year}/${month}/${randomUUID()}.${extension}`;
     const root = publicStorageRoot();
     targetPath = path.join(root, ...storageKey.split('/'));
-    const stored = await streamImageToFile(req, targetPath, mimeType, MAX_PRODUCT_IMAGE_BYTES, 0o644, 0o755);
+    const maxBytes = purpose === 'shop_logo' ? MAX_SHOP_LOGO_BYTES : MAX_PRODUCT_IMAGE_BYTES;
+    const stored = await streamImageToFile(req, targetPath, mimeType, maxBytes, 0o644, 0o755);
     const id = `media-${randomUUID()}`;
     const url = publicMediaUrl(storageKey);
     await pool.query(
@@ -218,7 +223,7 @@ async function uploadProductImage(req, pool, { ownerId, shopId }) {
         (id, owner_id, shop_id, storage_key, public_url, mime_type, byte_size, is_private, data)
        VALUES ($1, $2, $3, $4, $5, $6, $7, false, $8::jsonb)`,
       [id, ownerId, shopId, storageKey, url, mimeType, stored.byteSize,
-        JSON.stringify({ purpose: 'product_image', checksumSha256: stored.checksumSha256 })],
+        JSON.stringify({ purpose, checksumSha256: stored.checksumSha256 })],
     );
     return { id, url, mimeType, byteSize: stored.byteSize };
   } catch (error) {
@@ -227,6 +232,35 @@ async function uploadProductImage(req, pool, { ownerId, shopId }) {
   } finally {
     releaseSlot();
   }
+}
+
+async function validateShopLogoAsset(pool, { ownerId, shopId, logo }) {
+  if (!logo || typeof logo !== 'object' || Array.isArray(logo)) return logo;
+  const assetId = String(logo.mediaAssetId || '').trim();
+  const imageUrl = String(logo.uri || logo.image || '').trim();
+  if (!assetId) {
+    if (/^(file|content):\/\//i.test(imageUrl)) {
+      throw mediaError(400, 'SHOP_LOGO_UPLOAD_REQUIRED', 'Upload the shop logo to TEKO before saving the shop.');
+    }
+    return logo;
+  }
+
+  const asset = await pool.query(
+    `SELECT public_url, mime_type
+       FROM teko_media_assets
+      WHERE id = $1
+        AND owner_id = $2
+        AND shop_id = $3
+        AND is_private = false
+        AND data->>'purpose' = 'shop_logo'
+      LIMIT 1`,
+    [assetId, ownerId, shopId],
+  );
+  const row = asset.rows[0];
+  if (!row?.public_url || imageUrl !== row.public_url) {
+    throw mediaError(400, 'INVALID_SHOP_LOGO_ASSET', 'The uploaded shop logo is invalid or belongs to another shop.');
+  }
+  return { ...logo, uri: row.public_url, mimeType: row.mime_type };
 }
 
 async function uploadAppUpdateBanner(req, pool, { ownerId }) {
@@ -438,8 +472,14 @@ async function purgeExpiredStagedMedia(pool) {
       `SELECT to_regclass('public.teko_home_banners') IS NOT NULL AS banners_available,
               to_regclass('public.teko_app_icon_catalog') IS NOT NULL AS icons_available`,
     );
-    const allowedMediaPurposes = ['product_image', 'seller_kyc_upload'];
+    const allowedMediaPurposes = ['product_image', 'shop_logo', 'seller_kyc_upload'];
     const mediaReferenceFilters = [];
+    mediaReferenceFilters.push(`(data->>'purpose' <> 'shop_logo' OR NOT EXISTS (
+      SELECT 1 FROM teko_shops s
+       WHERE s.id = teko_media_assets.shop_id
+         AND s.owner_id = teko_media_assets.owner_id
+         AND s.data #>> '{logo,mediaAssetId}' = teko_media_assets.id
+    ))`);
     if (mediaSchema.rows[0]?.banners_available) {
       allowedMediaPurposes.push('home_promotion_banner');
       mediaReferenceFilters.push(`(data->>'purpose' <> 'home_promotion_banner' OR NOT EXISTS (
@@ -499,6 +539,7 @@ module.exports = {
   MAX_HOME_BANNER_BYTES,
   MAX_KYC_UPLOAD_BYTES,
   MAX_PRODUCT_IMAGE_BYTES,
+  MAX_SHOP_LOGO_BYTES,
   attachProductMedia,
   imageSignatureMatches,
   normalizeImageMimeType,
@@ -510,6 +551,7 @@ module.exports = {
   uploadAppIconAsset,
   uploadHomeBannerImage,
   uploadKycImage,
-  uploadProductImage,
+  uploadSellerPublicImage,
+  validateShopLogoAsset,
   validateProductMediaIds,
 };

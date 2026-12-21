@@ -592,6 +592,18 @@ export function CartProvider({ children }) {
       return { ok: false, code: error.code || 'UPLOAD_FAILED' };
     }
   };
+  const uploadSellerShopLogo = async (uri, shopId, mimeType) => {
+    try {
+      const response = await tekoApiUpload(
+        `/v1/seller/media?shopId=${encodeURIComponent(shopId)}&purpose=shop_logo`,
+        uri,
+        { mimeType, maxBytes: 1024 * 1024 },
+      );
+      return { ok: true, asset: response.asset };
+    } catch (error) {
+      return { ok: false, code: error.code || 'UPLOAD_FAILED' };
+    }
+  };
   const getSellerCertificationSubscriptions = async (shopId) => {
     if (!shopId) return { subscriptions: [], active: null, pending: null, monthlyFeeXof: 5000, paymentAvailable: false };
     const response = await tekoApi(`/v1/seller/certification-subscriptions?shopId=${encodeURIComponent(shopId)}`);
@@ -867,21 +879,75 @@ export function CartProvider({ children }) {
       ? sv.shops
       : sv.shop ? [sv.shop] : [];
     const isNewShop = !shop.id;
+    const logoUri = String(shop.logo?.uri || shop.logo?.image || '').trim();
+    const localLogoNeedsUpload = Boolean(logoUri && !/^https?:\/\//i.test(logoUri));
+    const withoutLocalLogo = () => {
+      const logo = shop.logo && typeof shop.logo === 'object' ? { ...shop.logo } : {};
+      delete logo.uri;
+      delete logo.image;
+      delete logo.mediaAssetId;
+      delete logo.mimeType;
+      return { ...shop, logo };
+    };
+    const withUploadedLogo = (asset) => {
+      const logo = shop.logo && typeof shop.logo === 'object' ? { ...shop.logo } : {};
+      delete logo.image;
+      return {
+        ...shop,
+        logo: {
+          ...logo,
+          uri: asset.url,
+          mediaAssetId: asset.id,
+          mimeType: asset.mimeType || shop.logo?.mimeType || 'image/jpeg',
+        },
+      };
+    };
     let saved;
+    let logoSaved = true;
+    let shopToSave = shop;
+    if (localLogoNeedsUpload && !isNewShop) {
+      const uploadedLogo = await uploadSellerShopLogo(logoUri, shop.id, shop.logo?.mimeType || 'image/jpeg');
+      if (!uploadedLogo.ok) {
+        showActionFeedback('Logo non envoyé', 'Impossible d’enregistrer le logo sur TEKO. Vérifiez votre connexion puis réessayez.', 'alert-circle-outline', 'error');
+        return null;
+      }
+      shopToSave = withUploadedLogo(uploadedLogo.asset);
+    }
     try {
       const response = shop.id
         ? await tekoApi(`/v1/shops/${encodeURIComponent(shop.id)}`, {
           method: 'PATCH',
-          body: { name: shop.name, city: shop.city, data: shop },
+          body: { name: shop.name, city: shop.city, data: shopToSave },
         })
         : await tekoApi('/v1/shops', {
           method: 'POST',
-          body: { name: shop.name, city: shop.city, data: shop },
+          body: {
+            name: shop.name,
+            city: shop.city,
+            data: localLogoNeedsUpload ? withoutLocalLogo() : shopToSave,
+          },
         });
       saved = response.shop;
     } catch {
       showActionFeedback('Boutique non enregistrée', 'Impossible d’enregistrer votre boutique. Réessayez.', 'alert-circle-outline', 'error');
       return null;
+    }
+    if (isNewShop && localLogoNeedsUpload) {
+      const uploadedLogo = await uploadSellerShopLogo(logoUri, saved.id, shop.logo?.mimeType || 'image/jpeg');
+      if (!uploadedLogo.ok) {
+        logoSaved = false;
+      } else {
+        const shopWithUploadedLogo = withUploadedLogo(uploadedLogo.asset);
+        try {
+          const response = await tekoApi(`/v1/shops/${encodeURIComponent(saved.id)}`, {
+            method: 'PATCH',
+            body: { name: shopWithUploadedLogo.name, city: shopWithUploadedLogo.city, data: shopWithUploadedLogo },
+          });
+          saved = response.shop;
+        } catch {
+          logoSaved = false;
+        }
+      }
     }
     const draft = { ...saved, ...shop, ...saved, reference: saved.reference || saved.id };
     setSv((current) => {
@@ -907,7 +973,16 @@ export function CartProvider({ children }) {
       };
     });
     if (isNewShop) void markSellerShopSetupCompleted();
-    if (!silent) showActionFeedback('Boutique enregistrée', 'Les informations de votre boutique ont été mises à jour.', 'storefront-outline');
+    if (!logoSaved) {
+      showActionFeedback(
+        'Boutique enregistrée sans logo',
+        'La boutique est enregistrée, mais son logo n’a pas pu être envoyé. Vous pourrez réessayer depuis la boutique.',
+        'alert-circle-outline',
+        'warning',
+      );
+    } else if (!silent) {
+      showActionFeedback('Boutique enregistrée', 'Les informations de votre boutique ont été mises à jour.', 'storefront-outline');
+    }
     if (isNewShop && settings?.notifications !== false) {
       const sellerName = String(user?.name || '').trim() || 'vendeur';
       const shopLabel = String(draft.name || shop.name || 'Votre boutique').trim();

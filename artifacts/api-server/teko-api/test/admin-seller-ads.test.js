@@ -77,7 +77,7 @@ function createHarness() {
     async run(method, route, body) {
       const req = { method, body };
       const res = {};
-      const url = new URL(`https://api.myteko.africa${route}`);
+      const url = new URL(`https://api.pagetstudio-back.top${route}`);
       await handler(req, res, url, url.pathname, admin);
       return res;
     },

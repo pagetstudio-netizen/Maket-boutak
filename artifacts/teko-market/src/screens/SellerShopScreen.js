@@ -46,6 +46,14 @@ const logoIcons = [
 ];
 const logoColors = [colors.green, accent.gold, accent.coral, accent.blue, accent.violet, accent.orange];
 const defaults = { facebook: '', instagram: '', tiktok: '', youtube: '' };
+function getShopLogoMimeType(value, fallbackPath = '') {
+  const mimeType = String(value || '').toLowerCase();
+  if (['image/png', 'image/jpeg', 'image/webp'].includes(mimeType)) return mimeType;
+  const path = String(fallbackPath || '').toLowerCase();
+  if (/\.png(?:$|[?#])/.test(path)) return 'image/png';
+  if (/\.webp(?:$|[?#])/.test(path)) return 'image/webp';
+  return 'image/jpeg';
+}
 const storeCategoryOptions = [
   ...productCategories.filter((category) => category.name !== DIGITAL_STORE_CATEGORY).map((category) => category.name),
   DIGITAL_STORE_CATEGORY,
@@ -70,6 +78,7 @@ export function SellerShop({ navigation, route }) {
   const [icon, setIcon] = useState(shop?.logo?.icon || 'storefront');
   const [logoColor, setLogoColor] = useState(shop?.logo?.color || SHOP_THEMES[0].primaryColor);
   const [logoUri, setLogoUri] = useState(shop?.logo?.uri || shop?.logo?.image || '');
+  const [logoMimeType, setLogoMimeType] = useState(shop?.logo?.mimeType || 'image/jpeg');
   const [bannerUri, setBannerUri] = useState(getShopBannerUri(shop));
   const [themeId, setThemeId] = useState(shop?.theme?.id || 'teko');
   const [deliveryAreas, setDeliveryAreas] = useState(
@@ -200,6 +209,7 @@ export function SellerShop({ navigation, route }) {
         setError('Choisissez un logo de 1 Mo maximum.');
         return '';
       }
+      setLogoMimeType(getShopLogoMimeType(mimeType, imagePath));
       return asset.uri;
     } catch {
       await clearImagePickerRequest();
@@ -232,6 +242,7 @@ export function SellerShop({ navigation, route }) {
         setError('Choisissez un logo de 1 Mo maximum.');
       } else {
         setLogoUri(asset.uri);
+        setLogoMimeType(getShopLogoMimeType(mimeType, asset.fileName || asset.uri));
         setError('');
       }
       navigation.setParams({ imagePickerRecovery: undefined });
@@ -281,7 +292,7 @@ export function SellerShop({ navigation, route }) {
       address: shop?.address || {},
       locations: shop?.locations || [],
       social: shop?.social || { ...defaults },
-      logo: { icon, color: logoColor, ...(logoUri ? { uri: logoUri } : {}) },
+      logo: { icon, color: logoColor, ...(logoUri ? { uri: logoUri, mimeType: logoMimeType } : {}) },
       banner: bannerUri ? { uri: bannerUri } : null,
       theme: {
         id: selectedTheme.id,

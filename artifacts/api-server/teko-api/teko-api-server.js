@@ -105,7 +105,8 @@ const {
   uploadAppIconAsset,
   uploadHomeBannerImage,
   uploadKycImage,
-  uploadProductImage,
+  uploadSellerPublicImage,
+  validateShopLogoAsset,
   validateProductMediaIds,
 } = require('./teko-media');
 const { hasConfiguredHomeBanners, listHomeBanners } = require('./teko-home-banners');
@@ -3178,12 +3179,16 @@ async function handleRequest(req, res) {
     ensureSeller(user);
     const shopId = String(url.searchParams.get('shopId') || '').trim();
     if (!shopId) throw fail(400, 'SHOP_REQUIRED', 'Choose a shop before uploading product photos.');
+    const purpose = String(url.searchParams.get('purpose') || 'product_image');
+    if (!['product_image', 'shop_logo'].includes(purpose)) {
+      throw fail(400, 'INVALID_MEDIA_PURPOSE', 'Choose a supported image purpose.');
+    }
     const shop = await pool.query(
       "SELECT id FROM teko_shops WHERE id = $1 AND owner_id = $2 AND status <> 'deleted' LIMIT 1",
       [shopId, user.id],
     );
     if (!shop.rowCount) throw fail(404, 'SHOP_NOT_FOUND', 'Shop not found.');
-    const asset = await uploadProductImage(req, pool, { ownerId: user.id, shopId });
+    const asset = await uploadSellerPublicImage(req, pool, { ownerId: user.id, shopId, purpose });
     return sendJson(res, 201, { asset });
   }
 
@@ -3507,6 +3512,9 @@ async function handleRequest(req, res) {
       ...sourceData,
       kycStatus: user.profile?.kycStatus === 'approved' ? 'approved' : 'pending',
     };
+    if (data.logo) {
+      data.logo = await validateShopLogoAsset(pool, { ownerId: user.id, shopId: null, logo: data.logo });
+    }
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
@@ -3557,6 +3565,9 @@ async function handleRequest(req, res) {
     const requestedVisibility = body.visibility ?? sourcePatch.visibility;
     const patch = { ...sourcePatch };
     delete patch.visibility;
+    if (patch.logo) {
+      patch.logo = await validateShopLogoAsset(pool, { ownerId: user.id, shopId: row.id, logo: patch.logo });
+    }
     const data = {
       ...currentData,
       ...patch,

@@ -92,7 +92,7 @@ function createHandler({ missingAccount = false } = {}) {
 test('admin referral view shows client and seller invitees with recorded rewards', async () => {
   const { handler, permissions } = createHandler();
   const response = {};
-  const url = new URL('https://api.myteko.africa/v1/admin/user-referrals?userId=referrer-1&page=1&pageSize=25');
+  const url = new URL('https://api.pagetstudio-back.top/v1/admin/user-referrals?userId=referrer-1&page=1&pageSize=25');
   await handler({ method: 'GET' }, response, url, '/v1/admin/user-referrals', admin);
 
   assert.deepEqual(permissions, ['finance.read']);
@@ -123,7 +123,7 @@ test('referral view validates account IDs and reports missing accounts', async (
     invalid.handler(
       { method: 'GET' },
       invalidResponse,
-      new URL('https://api.myteko.africa/v1/admin/user-referrals?userId=bad%20id'),
+      new URL('https://api.pagetstudio-back.top/v1/admin/user-referrals?userId=bad%20id'),
       '/v1/admin/user-referrals',
       admin,
     ),
@@ -136,7 +136,7 @@ test('referral view validates account IDs and reports missing accounts', async (
     missing.handler(
       { method: 'GET' },
       {},
-      new URL('https://api.myteko.africa/v1/admin/user-referrals?userId=missing'),
+      new URL('https://api.pagetstudio-back.top/v1/admin/user-referrals?userId=missing'),
       '/v1/admin/user-referrals',
       admin,
     ),
