@@ -184,7 +184,14 @@ export default function PersonalInfoScreen({ navigation, fallbackRoute }) {
           color={colors.forest}
           style={styles.backButton}
         />
-        <Text style={styles.headerTitle}>Mes informations{'\n'}personnelles</Text>
+        <Text
+          style={styles.headerTitle}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.82}
+        >
+          Mes informations personnelles
+        </Text>
         <View style={styles.headerBalance} />
       </View>
 
@@ -416,7 +423,7 @@ export default function PersonalInfoScreen({ navigation, fallbackRoute }) {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.surface },
   header: {
-    minHeight: 70,
+    minHeight: 60,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -426,20 +433,21 @@ const styles = StyleSheet.create({
   backButton: { marginLeft: 4 },
   headerTitle: {
     flex: 1,
+    minWidth: 0,
     color: colors.forest,
-    fontSize: 18,
-    lineHeight: 19,
+    fontSize: 17,
+    lineHeight: 20,
     fontWeight: '700',
     textAlign: 'center',
   },
   headerBalance: { width: 38, height: 42 },
   scroll: { flex: 1, backgroundColor: colors.white },
-  content: { paddingHorizontal: 20, paddingTop: 25 },
+  content: { paddingHorizontal: 20, paddingTop: 14 },
   identity: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    marginBottom: 29,
+    marginBottom: 18,
   },
   avatar: {
     width: 62,

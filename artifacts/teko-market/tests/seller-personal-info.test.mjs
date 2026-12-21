@@ -13,7 +13,8 @@ test('client and seller personal information use the same profile screen', () =>
   assert.match(sellerSource, /return <PersonalInfoScreen navigation=\{navigation\} fallbackRoute="Vendeur" \/>/);
   assert.match(appSource, /name="ProfileEdit" component=\{ProfileEditScreen\} options=\{NH\}/);
   assert.match(appSource, /name="SellerPersonalInfo" component=\{SellerPersonalInfoScreen\} options=\{NH\}/);
-  assert.match(personalInfoSource, /Mes informations\{'\s*\\n\s*'\}personnelles/);
+  assert.match(personalInfoSource, /Mes informations personnelles/);
+  assert.match(personalInfoSource, /numberOfLines=\{1\}[\s\S]*?minimumFontScale=\{0\.82\}/);
   assert.match(personalInfoSource, /label="Téléphone"/);
   assert.match(personalInfoSource, /label="Email"/);
   assert.match(personalInfoSource, /label="Date de naissance"/);
@@ -26,6 +27,12 @@ test('personal information header avoids a doubled top inset on web', () => {
   assert.match(personalInfoSource, /Platform\.OS === 'web' && \{ paddingTop: Math\.max\(insets\.top, 67\) \}/);
   assert.match(personalInfoSource, /screen: \{ flex: 1, backgroundColor: colors\.surface \}/);
   assert.match(personalInfoSource, /scroll: \{ flex: 1, backgroundColor: colors\.white \}/);
+});
+
+test('personal information pages keep a one-line title and compact top spacing', () => {
+  assert.match(personalInfoSource, /minHeight: 60/);
+  assert.match(personalInfoSource, /content: \{ paddingHorizontal: 20, paddingTop: 14 \}/);
+  assert.match(personalInfoSource, /marginBottom: 18/);
 });
 
 test('birth date can be added later with native and web date pickers', () => {
