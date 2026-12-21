@@ -85,7 +85,7 @@ test('client tabs float above the bottom and keep every destination label visibl
   assert.match(clientTabs, /name="Commandes" component=\{CustomerOrdersTab\}/);
   assert.match(clientTabs, /tabBarLabel: 'Fidélité'/);
   assert.match(clientTabs, /tabBarAccessibilityLabel: 'Fidélité TEKO'/);
-  assert.match(clientTabBarSource, /Fidélité: 'gift-outline'/);
+  assert.match(clientTabBarSource, /Fidélité: 'trophy-outline'/);
   assert.match(homeSource, /contentContainerStyle=\{\{ padding: 16, paddingBottom: 132 \}\}/);
   assert.match(profileScreenSource, /contentContainerStyle=\{\{ padding: 16, paddingBottom: 132 \}\}/);
   assert.match(appConfigSource, /"expo-navigation-bar"[\s\S]*"enforceContrast": false[\s\S]*"style": "light"/);
