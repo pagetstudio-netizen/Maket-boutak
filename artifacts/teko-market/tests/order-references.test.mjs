@@ -3,11 +3,20 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { getOrderReference, getTransactionReference } from '../src/orderReferences.mjs';
 
-test('order and transaction references use type prefixes without year segments', () => {
-  assert.equal(getOrderReference({ id: 'TK1007' }), 'TKOE-1007');
-  assert.equal(getTransactionReference({ id: 'TKT-2026-P9D2' }), 'TKT-P9D2');
-  assert.equal(getOrderReference({ id: 'TK2026-ABC123' }), 'TKOE-ABC123');
-  assert.equal(getTransactionReference({ paymentReference: 'TekoMarket-TK2026-XY7K' }), 'TKT-XY7K');
+test('order and transaction screens use API-issued references, not database IDs', () => {
+  assert.equal(
+    getOrderReference({ orderReference: 'TEKO-CMD-20261221-ABCDE' }),
+    'TEKO-CMD-20261221-ABCDE',
+  );
+  assert.equal(
+    getTransactionReference({ transactionReference: 'TEKO-TXN-20261221-FGHIJ' }),
+    'TEKO-TXN-20261221-FGHIJ',
+  );
+  assert.equal(getOrderReference({ id: 'internal-order-uuid' }), 'Référence commande indisponible');
+  assert.equal(
+    getTransactionReference({ id: 'internal-transaction-uuid' }),
+    'Référence transaction indisponible',
+  );
 });
 
 test('formatted references are used in customer and seller order and payment screens', async () => {

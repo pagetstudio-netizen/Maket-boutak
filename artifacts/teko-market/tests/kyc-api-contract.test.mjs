@@ -16,7 +16,7 @@ test('seller KYC endpoints require seller authentication and never return docume
   assert.match(schema, /document_number_hmac text NOT NULL/);
   assert.match(schema, /CREATE TABLE IF NOT EXISTS teko_seller_kyc_fingerprints/);
   assert.match(api, /SELECT owner_id FROM teko_seller_kyc_fingerprints/);
-  assert.match(api, /document_number_hmac, full_name, phone, address/);
+  assert.match(api, /document_number_hmac, full_name, date_of_birth, phone, address/);
 });
 
 test('KYC documents are private and only administrator routes can inspect them', () => {

@@ -56,3 +56,4 @@ Thumbs.db
 /artifacts/api-server/teko-api/public/media/*
 !/artifacts/api-server/teko-api/public/media/.gitkeep
 /artifacts/api-server/teko-api/.teko-admin-build/
+/generated-artifacts/

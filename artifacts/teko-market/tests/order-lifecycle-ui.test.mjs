@@ -16,7 +16,7 @@ test('checkout creates a received order and leaves payment pending for manual ve
   assert.match(cart, /tekoApi\('\/v1\/orders'/);
   assert.match(api, /'Commande reçue', 'pending'/);
   assert.match(checkout, /paymentPhone: pay === 'cash' \? '' : num\.trim\(\)/);
-  assert.match(checkout, /Aucun paiement ni remboursement n’est exécuté automatiquement/);
+  assert.match(checkout, /TEKO vérifie les règlements manuellement\. Aucun paiement ni remboursement automatique n’est activé pour ce moyen\./);
 });
 
 test('seller can accept, progress, or cancel an order with a required reason', () => {
@@ -24,7 +24,7 @@ test('seller can accept, progress, or cancel an order with a required reason', (
   assert.match(seller, /getSellerOrderActionLabel\(selectedOrder\.status\)/);
   assert.match(seller, /Annuler la commande/);
   assert.match(seller, /Motif obligatoire/);
-  assert.match(seller, /cancelSellerOrder\(cancelOrderId, cancelReason\)/);
+  assert.match(seller, /cancelSellerOrder\(cancelOrder\.id, cancelReason\)/);
 });
 
 test('buyer sees cancellation reasons and payout progress; receipt requires delivery and verified payment', () => {

@@ -86,6 +86,7 @@
         }
       ],
       "./plugins/withTransparentNavigationBarDivider",
+      "./plugins/withPatchedGradleWrapper",
       "./plugins/withTekoAlternateIcons"
     ],
     "extra": {

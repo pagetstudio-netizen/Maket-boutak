@@ -60,6 +60,7 @@ test('a confirmed payment starts one month and records the active certification'
     paymentMethod: 'mixx',
     providerReference: 'MIX-REF-100',
     confirmedAmountXof: 5000,
+    actorUserId: 'admin-1',
   });
   assert.equal(result.status, 'active');
   assert.equal(result.payment_status, 'paid');
@@ -90,6 +91,32 @@ test('payment activation rejects unverified or unsupported methods', async () =>
     { code: 'PAYMENT_REFERENCE_REQUIRED' },
   );
   assert.equal(queryCount, 0);
+});
+
+test('payment activation requires an administrator actor before it can change state', async () => {
+  const client = {
+    query: async () => ({
+      rowCount: 1,
+      rows: [{
+        id: 'certsub-1',
+        owner_id: 'seller-1',
+        shop_id: 'shop-1',
+        amount_xof: 5000,
+        status: 'pending_payment',
+        payment_status: 'pending',
+        provider_reference: null,
+      }],
+    }),
+  };
+  await assert.rejects(
+    activateCertificationSubscription(client, {
+      subscriptionId: 'certsub-1',
+      paymentMethod: 'mixx',
+      providerReference: 'MIX-REF-100',
+      confirmedAmountXof: 5000,
+    }),
+    { code: 'ADMIN_ACTOR_REQUIRED' },
+  );
 });
 
 test('payment activation rejects a partial or excess amount', async () => {
@@ -134,7 +161,7 @@ test('certification reminders use server push and revoke the badge at expiry', a
   assert.match(server, /route === '\/v1\/me\/push-token'/);
   assert.match(server, /route === '\/v1\/seller\/certification-subscriptions'/);
   assert.match(readme, /npm run certification:reminders/);
-  assert.match(migration, /MIGRATION_VERSION = 5/);
+  assert.match(migration, /MIGRATION_VERSION = 23/);
 });
 
 test('reminder job persists an in-app notification when no push device is registered', async () => {

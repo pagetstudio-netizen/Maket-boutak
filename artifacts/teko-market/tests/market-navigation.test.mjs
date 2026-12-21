@@ -118,7 +118,8 @@ test('Market filters products and retains its sponsored-shop carousels', () => {
   assert.match(marketScreen, /<ScrollView[\s\S]*?horizontal[\s\S]*?contentContainerStyle=\{s\.discoveryRow\}/);
   assert.doesNotMatch(marketScreen, /label: 'Animaux', filter: 'Tout'/);
   assert.match(marketScreen, /query \|\| activeCategory !== 'Tout' \|\| activeDiscoveryCategory/);
-  assert.match(marketScreen, /placeholder="Rechercher un produit"/);
+  assert.match(marketScreen, /placeholder="Que cherchez-vous \?"/);
+  assert.match(marketScreen, /accessibilityLabel="Rechercher un produit"/);
   assert.match(marketScreen, /<PCard[\s\S]*?p=\{product\}[\s\S]*?showShopIdentity/);
   assert.match(marketScreen, /marketShopsById\.get\(String\(product\.shopId/);
   assert.match(sharedUi, /showShopIdentity = false/);

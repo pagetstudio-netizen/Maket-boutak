@@ -7,9 +7,10 @@ const startupImagesSource = readFileSync(new URL('../src/startupImages.js', impo
 
 test('startup splash preloads marketplace images before opening the app', () => {
   assert.match(appSource, /Asset\.fromModule\(source\)\.downloadAsync\(\)/);
-  assert.match(appSource, /setProgressValue\(completed \/ startupImageSources\.length\)/);
+  assert.match(appSource, /const totalTasks = startupImageSources\.length \+ 2/);
+  assert.match(appSource, /setProgressValue\(Math\.min\(0\.95, completed \/ totalTasks\)\)/);
   assert.match(appSource, /setAssetsLoaded\(true\)/);
-  assert.match(appSource, /if \(!assetsLoaded\) return undefined/);
+  assert.match(appSource, /if \(!assetsLoaded \|\| !sessionChecked\) return undefined/);
   assert.match(appSource, /setTimeout\(onDone, 220\)/);
   assert.match(startupImagesSource, /\.\.\.products\.map\(\(product\) => product\.image\)/);
   assert.match(startupImagesSource, /\.\.\.ads\.map\(\(ad\) => ad\.img\)/);

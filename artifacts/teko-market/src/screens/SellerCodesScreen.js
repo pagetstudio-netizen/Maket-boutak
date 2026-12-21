@@ -6,7 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { accent, colors, tints } from '../theme';
 import { fcfa } from '../demo';
 import { useCart } from '../cart';
-import { Btn, confirmAction, SelectField } from '../ui';
+import { Btn, confirmAction, EmptyStateIllustration, SelectField } from '../ui';
 import { SellerField, SellerNotice, SellerPage } from './SellerShared';
 import { getShopProducts, getShopRecords } from '../sellerShops.mjs';
 
@@ -278,7 +278,7 @@ export function SellerCodes({ navigation }) {
       </View>
       {sellerCodes.length === 0 ? (
         <View style={s.empty}>
-          <View style={s.emptyIcon}><Ionicons name="pricetag-outline" size={24} color={colors.forest} /></View>
+          <EmptyStateIllustration variant="default" width={160} height={120} />
           <Text style={s.emptyTitle}>Aucun code pour le moment</Text>
           <Text style={s.helper}>Créez une première offre. Vous pourrez ensuite suivre ses utilisations ici.</Text>
         </View>

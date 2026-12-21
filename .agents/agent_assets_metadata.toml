@@ -28,3 +28,17 @@ mtime_ms = 1797808838125
 storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:8edd7473-4578-48e7-8bd6-2f26d2a6bffd/472c44c7-bd39-488a-ad88-99d4f0760f37/8296da53-bf5f-49ae-80e8-553b6d825864"
 storage_version_token = "1797808843580123"
 content_type = "image/png"
+
+[[outputs]]
+id = "_XWi5FQBIiqpV9f3DrFaG"
+uri = "file://generated-artifacts/teko-admin-console.zip"
+type = "unspecified"
+title = "Console administrateur TEKO"
+description = "Archive du bundle reconstruit à téléverser dans le dossier .teko-admin-build sur Plesk. Aucun secret ni chemin privé inclus."
+logical_id = "870dd852-a78e-442a-95c1-40000d51068c"
+content_hash = "sha256:60e68940ae8770006df246a2b0412455d55b4fb38dc24ae368cedad4aae43f5e"
+size = 411618
+mtime_ms = 1797877623798
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:8edd7473-4578-48e7-8bd6-2f26d2a6bffd/870dd852-a78e-442a-95c1-40000d51068c/a4272cd4-0a3d-4b22-8988-8ee0a12e562d"
+storage_version_token = "1797877627666706"
+content_type = "application/octet-stream"

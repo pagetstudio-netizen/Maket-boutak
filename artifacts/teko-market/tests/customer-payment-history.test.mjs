@@ -10,10 +10,15 @@ import {
   getCustomerRefundStatusMessage,
 } from '../src/customerPaymentHistory.mjs';
 
-test('payment references use TKT and omit year-based segments', () => {
-  assert.equal(getCustomerPaymentReference({ id: 'TK1007' }), 'TKT-1007');
-  assert.equal(getCustomerPaymentReference({ paymentReference: 'TekoMarket-TKabc' }), 'TKT-ABC');
-  assert.equal(getCustomerPaymentReference({ paymentReference: 'TKT-2026-P9D2' }), 'TKT-P9D2');
+test('payment references use API-issued TEKO codes and never expose database IDs', () => {
+  assert.equal(
+    getCustomerPaymentReference({ paymentReference: 'TEKO-PAY-20261221-ABCDE' }),
+    'TEKO-PAY-20261221-ABCDE',
+  );
+  assert.equal(
+    getCustomerPaymentReference({ id: 'internal-order-uuid' }),
+    'Référence paiement indisponible',
+  );
 });
 
 test('customer payment statuses distinguish pending, paid, verify, failed and refunded', () => {
@@ -48,8 +53,16 @@ test('payment history includes only the signed-in buyer and sorts newest first',
 });
 
 test('payment search matches references and amount uses the full order total', () => {
-  const order = { id: 'TK1007', total: 2530, paymentStatus: 'pending', pay: 'mixx' };
-  assert.equal(customerPaymentMatches(order, 'Tout', 'tkt-1007'), true);
+  const order = {
+    id: 'internal-order-uuid',
+    orderReference: 'TEKO-CMD-20261221-ABCDE',
+    paymentReference: 'TEKO-PAY-20261221-FGHIJ',
+    transactionReference: 'TEKO-TXN-20261221-KLMNO',
+    total: 2530,
+    paymentStatus: 'pending',
+    pay: 'mixx',
+  };
+  assert.equal(customerPaymentMatches(order, 'Tout', 'teko-pay-20261221-fghij'), true);
   assert.equal(customerPaymentMatches(order, 'En attente', ''), true);
   assert.equal(customerPaymentMatches(order, 'Payé', ''), false);
   assert.equal(getCustomerPaymentAmount(order), 2530);
@@ -72,5 +85,7 @@ test('client account links to a registered payment history screen', async () => 
   assert.match(screen, /Montant total/);
   assert.match(screen, /Copier la référence/);
   assert.match(cart, /tekoApi\('\/v1\/orders'/);
-  assert.match(api, /TekoMarket-\$\{id\}/);
+  assert.match(api, /orderReference: row\.order_reference/);
+  assert.match(api, /transactionReference: row\.transaction_reference/);
+  assert.match(api, /paymentReference: row\.payment_reference/);
 });

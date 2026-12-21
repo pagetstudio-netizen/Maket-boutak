@@ -2,7 +2,6 @@ import React, { useMemo, useState } from 'react';
 import {
   FlatList,
   Modal,
-  Pressable,
   StyleSheet,
   Text,
   TextInput,
@@ -12,6 +11,7 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, ClipPath, Defs, G, Polygon, Rect } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
+import { Pressable } from '../TekoPressable';
 import { colors } from '../theme';
 import { normalizeCountrySearch, WEST_AFRICA_COUNTRIES } from '../phoneCountry.mjs';
 
