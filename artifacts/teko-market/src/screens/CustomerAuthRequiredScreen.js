@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Image, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Pressable } from '../TekoPressable';
@@ -17,7 +17,12 @@ export default function CustomerAuthRequiredScreen({ navigation, target }) {
       <View style={styles.content}>
         <View style={styles.card}>
           <View style={styles.iconWrap}>
-            <Ionicons name="lock-closed-outline" size={31} color={colors.forest} />
+            <Image
+              source={require('../../assets/customer-auth-avatar.png')}
+              style={styles.avatar}
+              resizeMode="cover"
+              accessibilityLabel="Illustration du compte client"
+            />
           </View>
           <Text style={styles.eyebrow}>ACCÈS À VOTRE ESPACE</Text>
           <Text style={styles.title}>Compte requis</Text>
@@ -51,7 +56,8 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.canvas },
   content: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 22, paddingBottom: 38 },
   card: { width: '100%', maxWidth: 440, alignItems: 'center', padding: 24, borderRadius: 25, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white },
-  iconWrap: { width: 68, height: 68, alignItems: 'center', justifyContent: 'center', borderRadius: 22, backgroundColor: colors.softGreen },
+  iconWrap: { width: 68, height: 68, alignItems: 'center', justifyContent: 'center', borderRadius: 34, overflow: 'hidden', backgroundColor: colors.softGreen },
+  avatar: { width: 68, height: 68, borderRadius: 34 },
   eyebrow: { marginTop: 19, color: colors.muted, fontSize: 10, fontWeight: '900', letterSpacing: 1.4, textAlign: 'center' },
   title: { marginTop: 7, color: colors.forest, fontSize: 27, fontWeight: '900', textAlign: 'center' },
   description: { maxWidth: 340, marginTop: 10, marginBottom: 22, color: '#66736C', fontSize: 14, lineHeight: 21, fontWeight: '600', textAlign: 'center' },
