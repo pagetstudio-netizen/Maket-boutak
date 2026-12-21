@@ -16,6 +16,17 @@ test('orders, profile, favorites, cart, and referrals require a signed-in user',
   }
 });
 
+test('home menu only renders the discussions shortcut for a signed-in user', async () => {
+  const home = await readFile(new URL('../src/screens/HomeScreen.js', import.meta.url), 'utf8');
+  const menu = home.match(/const menuItems = \[([\s\S]*?)\n  \];/)?.[1] || '';
+  const signedInDiscussionEntry = menu.match(/\.\.\.\(user\?\.id \? \[([\s\S]*?)\] : \[\]\)/)?.[1] || '';
+
+  assert.ok(menu, 'customer menu should be present');
+  assert.match(signedInDiscussionEntry, /'Mes discussions'/);
+  assert.match(signedInDiscussionEntry, /navigate\('NegotiationsInbox'\)/);
+  assert.doesNotMatch(menu.replace(signedInDiscussionEntry, ''), /'Mes discussions'/);
+});
+
 test('unknown customer actions fail closed for guests', () => {
   assert.equal(customerActionRequiresAuth('unknown', false), true);
 });

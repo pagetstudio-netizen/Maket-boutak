@@ -110,7 +110,9 @@ export default function HomeScreen({ navigation }) {
     ['heart-outline', 'Mes favoris', () => runAuthenticatedMenuAction('favorites', () => navigation.getParent()?.navigate('Favoris'))],
     ['cart-outline', 'Mon panier', () => runAuthenticatedMenuAction('cart', () => navigation.getParent()?.navigate('Cart'))],
     ['gift-outline', 'Fidélité TEKO', () => runAuthenticatedMenuAction('referrals', () => navigation.getParent()?.navigate('LoyaltyWheel'))],
-    ['chatbubbles-outline', 'Mes discussions', () => runAuthenticatedMenuAction('referrals', () => navigation.getParent()?.navigate('NegotiationsInbox'))],
+    ...(user?.id ? [
+      ['chatbubbles-outline', 'Mes discussions', () => runAuthenticatedMenuAction('referrals', () => navigation.getParent()?.navigate('NegotiationsInbox'))],
+    ] : []),
     ['share-social-outline', 'Inviter des amis', () => runAuthenticatedMenuAction('referrals', () => navigation.getParent()?.navigate('ReferralWallet'))],
     ['help-circle-outline', 'Assistance', () => goRoot('Support')],
   ];
