@@ -334,8 +334,8 @@ export default function LoyaltyWheelScreen({ navigation, isTabScreen = false }) 
                       </G>
                     );
                   })}
-                  <Circle cx={WHEEL_CENTER} cy={WHEEL_CENTER} r="24" fill="#F2BD53" stroke="#FFFFFF" strokeWidth="3.5" />
-                  <Circle cx={WHEEL_CENTER} cy={WHEEL_CENTER} r="21" fill="#E6A93B" />
+                  <Circle cx={WHEEL_CENTER} cy={WHEEL_CENTER} r="24" fill="#FFFFFF" stroke="#F2BD53" strokeWidth="3.5" />
+                  <Circle cx={WHEEL_CENTER} cy={WHEEL_CENTER} r="21" fill="#FFFFFF" />
                 </Svg>
               </Animated.View>
               <Image

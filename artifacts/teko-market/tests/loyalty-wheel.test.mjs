@@ -40,7 +40,10 @@ test('loyalty_wheel transactions credit the shared Teko coins wallet balance', (
 test('the loyalty wheel uses the real TEKO Market logo at its center', () => {
   assert.match(screenSource, /require\('\.\.\/\.\.\/assets\/teko-logo\.png'\)/);
   assert.match(screenSource, /accessibilityLabel="Logo TEKO Market"/);
+  assert.match(screenSource, /r="24" fill="#FFFFFF" stroke="#F2BD53"/);
+  assert.match(screenSource, /r="21" fill="#FFFFFF"/);
   assert.doesNotMatch(screenSource, /<SvgText[\s\S]*?>\s*TEKO\s*<\/SvgText>/);
+  assert.doesNotMatch(screenSource, /r="21" fill="#E6A93B"/);
 });
 
 test('the fifth client tab opens the loyalty wheel and its back button returns home', () => {
