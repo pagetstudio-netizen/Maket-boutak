@@ -8,6 +8,7 @@ const cartSource = readFileSync(new URL('../src/cart.js', import.meta.url), 'utf
 const ordersSource = readFileSync(new URL('../src/screens/OrdersScreen.js', import.meta.url), 'utf8');
 const sellerOrdersSource = readFileSync(new URL('../src/screens/SellerFinanceScreens.js', import.meta.url), 'utf8');
 const apiSource = readFileSync(new URL('../../api-server/teko-api/teko-api-server.js', import.meta.url), 'utf8');
+const negotiationChatSource = readFileSync(new URL('../src/screens/NegotiationChatScreen.js', import.meta.url), 'utf8');
 
 test('payment protection fee uses the configured percentage', () => {
   assert.equal(calculatePaymentProtectionFee(15000), 450);
@@ -50,6 +51,21 @@ test('seller orders distinguish pending manual payment from verified payment', (
   assert.match(sellerOrdersSource, /Paiement en attente de vérification manuelle par TEKO/);
   assert.match(sellerOrdersSource, /Nous avons bien reçu le paiement de vos produits/);
   assert.doesNotMatch(sellerOrdersSource, /Commande enregistrée · paiement réel non vérifié/);
+});
+
+test('buyer negotiation chat warns against paying directly or outside TEKO', () => {
+  const cardsStart = negotiationChatSource.indexOf('<View style={s.paymentSafetyCards}>');
+  const buyerGuardStart = negotiationChatSource.lastIndexOf('{isBuyer && (', cardsStart);
+  const buyerGuardEnd = negotiationChatSource.indexOf(')}', cardsStart);
+  const guardedCards = negotiationChatSource.slice(buyerGuardStart, buyerGuardEnd);
+
+  assert.ok(cardsStart >= 0, 'payment safety cards should be present');
+  assert.ok(buyerGuardStart >= 0 && buyerGuardStart < cardsStart, 'safety cards should be restricted to the buyer');
+  assert.ok(buyerGuardEnd > cardsStart, 'buyer-only card block should close after the notices');
+  assert.match(guardedCards, /Ne payez pas sur un numéro personnel/);
+  assert.match(guardedCards, /Paiement uniquement via TEKO/);
+  assert.match(guardedCards, /ne sont ni suivis ni couverts par TEKO/);
+  assert.match(guardedCards, /TEKO ne peut pas en être responsable/);
 });
 
 test('checkout screens do not display the unwanted generic payment disclaimer', () => {

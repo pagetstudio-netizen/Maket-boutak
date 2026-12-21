@@ -16,7 +16,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Pressable } from '../TekoPressable';
 import { useCart } from '../cart';
 import { tekoApi } from '../tekoApi';
-import { colors } from '../theme';
+import { accent, colors, tints } from '../theme';
 import { BackButton } from '../components/BackButton';
 import { goBackOrNavigate } from '../navigation.mjs';
 import { fcfa } from '../demo';
@@ -447,6 +447,33 @@ export default function NegotiationChatScreen({ navigation, route }) {
         </Pressable>
       )}
 
+      {isBuyer && (
+        <View style={s.paymentSafetyCards}>
+          <View style={s.paymentSafetyCard}>
+            <View style={s.paymentSafetyIcon}>
+              <Ionicons name="call-outline" size={16} color={colors.forest} />
+            </View>
+            <View style={s.paymentSafetyCopy}>
+              <Text style={s.paymentSafetyTitle}>Ne payez pas sur un numéro personnel</Text>
+              <Text style={s.paymentSafetyText}>
+                N’envoyez jamais d’argent au vendeur par son numéro ou ses contacts personnels.
+              </Text>
+            </View>
+          </View>
+          <View style={s.paymentSafetyCard}>
+            <View style={s.paymentSafetyIcon}>
+              <Ionicons name="shield-checkmark-outline" size={16} color={colors.forest} />
+            </View>
+            <View style={s.paymentSafetyCopy}>
+              <Text style={s.paymentSafetyTitle}>Paiement uniquement via TEKO</Text>
+              <Text style={s.paymentSafetyText}>
+                Les paiements hors de l’application ne sont ni suivis ni couverts par TEKO. TEKO ne peut pas en être responsable.
+              </Text>
+            </View>
+          </View>
+        </View>
+      )}
+
       {loading ? (
         <View style={s.centerState}>
           <ActivityIndicator size="large" color={colors.forest} />
@@ -812,6 +839,29 @@ const s = StyleSheet.create({
     alignItems: 'center',
     gap: 11,
   },
+  paymentSafetyCards: { marginHorizontal: 14, marginTop: 5, marginBottom: 4, gap: 6 },
+  paymentSafetyCard: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 9,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: accent.gold,
+    backgroundColor: tints[1],
+  },
+  paymentSafetyIcon: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.white,
+  },
+  paymentSafetyCopy: { flex: 1, gap: 2 },
+  paymentSafetyTitle: { color: colors.forest, fontSize: 12, fontWeight: '900' },
+  paymentSafetyText: { color: colors.black, fontSize: 11, lineHeight: 15, fontWeight: '500' },
   productThumbWrap: {
     width: 52,
     height: 52,
