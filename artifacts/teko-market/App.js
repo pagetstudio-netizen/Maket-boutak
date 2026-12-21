@@ -72,7 +72,10 @@ function CustomerAccountTab(props) {
 }
 
 function ClientLoyaltyTab(props) {
-  return <LoyaltyWheelScreen {...props} isTabScreen />;
+  const { user } = useCart();
+  return user?.id
+    ? <LoyaltyWheelScreen {...props} isTabScreen />
+    : <CustomerAuthRequiredScreen {...props} target="Fidélité" />;
 }
 
 function ClientTabs() {
