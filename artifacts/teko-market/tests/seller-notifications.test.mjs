@@ -59,6 +59,17 @@ test('persisted seller notifications use the shop ID stored inside their data', 
   assert.equal(isNotificationVisibleToUser(notification, seller, ''), false);
 });
 
+test('seller notifications from every owned shop remain visible together', () => {
+  const seller = { id: 'seller-1', role: 'Vendeur' };
+  const ownedShopIds = ['shop-1', 'shop-2'];
+  assert.equal(isNotificationVisibleToUser({
+    data: { recipientRole: 'Vendeur', shopId: 'shop-2' },
+  }, seller, ownedShopIds), true);
+  assert.equal(isNotificationVisibleToUser({
+    data: { recipientRole: 'Vendeur', shopId: 'shop-3' },
+  }, seller, ownedShopIds), false);
+});
+
 test('review notifications only describe an explicit approval or rejection', () => {
   assert.equal(createSellerReviewNotification({ kind: 'kyc', status: 'pending', shopId: 'shop-1' }), null);
   assert.equal(createSellerReviewNotification({ kind: 'ad', status: 'active', shopId: 'shop-1' }), null);
@@ -105,4 +116,23 @@ test('account notifications come from the API instead of simulated local alerts'
   assert.match(localService, /Browsers require a user gesture/);
   assert.doesNotMatch(localService, /sendLocalNotification|scheduleLocalNotification|scheduleNotificationAsync/);
   assert.match(api, /dispatchPushNotification/);
+});
+
+test('shop creation and seller administration actions create durable account notifications', async () => {
+  const [api, adminRoutes, push, screen] = await Promise.all([
+    readFile(new URL('../../api-server/teko-api/teko-api-server.js', import.meta.url), 'utf8'),
+    readFile(new URL('../../api-server/teko-api/teko-admin-routes.js', import.meta.url), 'utf8'),
+    readFile(new URL('../../api-server/teko-api/teko-api-push.js', import.meta.url), 'utf8'),
+    readFile(new URL('../src/screens/InfoScreens.js', import.meta.url), 'utf8'),
+  ]);
+
+  assert.match(api, /type: 'seller_shop_created'/);
+  assert.match(api, /type: 'seller_account_created'/);
+  assert.match(api, /INSERT INTO teko_notifications/);
+  assert.match(adminRoutes, /type: 'seller_shop_status_updated'/);
+  assert.match(adminRoutes, /type: 'seller_product_status_updated'/);
+  assert.match(adminRoutes, /persistSellerNotification/);
+  assert.match(push, /recipientRole/);
+  assert.match(screen, /sv\.shops[\s\S]*sv\.shop\?\.id/);
+  assert.match(screen, /Les annonces de TEKO et les alertes de vos boutiques apparaîtront ici/);
 });

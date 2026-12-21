@@ -103,11 +103,18 @@ async function sendPushBroadcast(pool, { audience = 'all', title, body, data = {
     return { recipients: 0, targetedTokens: 0, accepted: 0, failed: 0 };
   }
 
-  const payloadData = JSON.stringify({
+  const recipientRole = normalizedAudience === 'Client'
+    ? 'Client'
+    : ['Vendeur', 'kyc_verified', 'kyc_unverified'].includes(normalizedAudience)
+      ? 'Vendeur'
+      : undefined;
+  const notificationData = {
+    ...data,
     type: 'admin_broadcast',
     audience: normalizedAudience,
-    ...data,
-  });
+    ...(recipientRole ? { recipientRole } : {}),
+  };
+  const payloadData = JSON.stringify(notificationData);
   for (let offset = 0; offset < userIds.length; offset += 250) {
     const batchUserIds = userIds.slice(offset, offset + 250);
     const ids = batchUserIds.map(() => `notif-${randomUUID()}`);
@@ -138,7 +145,7 @@ async function sendPushBroadcast(pool, { audience = 'all', title, body, data = {
     title,
     body,
     channelId: 'teko-notifications',
-    data: { type: 'admin_broadcast', audience: normalizedAudience, ...data },
+    data: notificationData,
   });
   const invalidTokens = delivery.errors
     .filter((item) => item.code === 'DeviceNotRegistered')

@@ -16,7 +16,11 @@ export function getNotificationDestination(data = {}, user = null) {
   }
   if (
     user?.role === 'Vendeur'
-    && (type === 'seller_order_received' || requestedRoute === 'Vendeur')
+    && (
+      type === 'seller_order_received'
+      || type === 'seller_account_created'
+      || requestedRoute === 'Vendeur'
+    )
   ) {
     return { routeName: 'Vendeur' };
   }
@@ -28,9 +32,29 @@ export function getNotificationDestination(data = {}, user = null) {
   }
   if (
     user?.role === 'Vendeur'
-    && (type === 'seller_shop_published' || requestedRoute === 'SellerShop')
+    && (
+      type === 'seller_shop_published'
+      || type === 'seller_shop_created'
+      || type === 'seller_shop_status_updated'
+      || requestedRoute === 'SellerShop'
+    )
   ) {
     return { routeName: 'SellerShop' };
+  }
+  if (
+    user?.role === 'Vendeur'
+    && (
+      type === 'seller_product_status_updated'
+      || requestedRoute === 'SellerProducts'
+    )
+  ) {
+    return { routeName: 'SellerProducts' };
+  }
+  if (
+    user?.role === 'Vendeur'
+    && (type === 'seller_certification_activated' || requestedRoute === 'SellerCertification')
+  ) {
+    return { routeName: 'Certification' };
   }
   if (
     user?.role === 'Vendeur'

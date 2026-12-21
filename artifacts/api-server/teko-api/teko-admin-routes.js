@@ -75,6 +75,23 @@ function createAdminRouteHandler({
     return `${phone.slice(0, 2)}${'*'.repeat(Math.max(1, phone.length - 4))}${phone.slice(-2)}`;
   };
 
+  const persistSellerNotification = async (client, notification) => {
+    const data = { ...notification.data, recipientRole: 'Vendeur' };
+    await client.query(
+      `INSERT INTO teko_notifications (id, user_id, category, title, body, data)
+       VALUES ($1, $2, $3, $4, $5, $6::jsonb)`,
+      [
+        `notification-${randomUUID()}`,
+        notification.userId,
+        notification.category || 'seller',
+        notification.title,
+        notification.body,
+        JSON.stringify(data),
+      ],
+    );
+    return { ...notification, data };
+  };
+
   async function auditRows(limit, offset = 0) {
     const result = await pool.query(
       `SELECT a.id, COALESCE(a.actor_name_snapshot, u.full_name) AS actor_name, u.email AS actor_email,
@@ -3079,9 +3096,10 @@ function createAdminRouteHandler({
       const note = String(body.note || '').trim().slice(0, 500);
       if (!['published', 'paused', 'rejected'].includes(status) || note.length < 5) throw fail(400, 'INVALID_SHOP_STATUS', 'Choose a status and provide a reason of at least five characters.');
       const client = await pool.connect();
+      let sellerNotification;
       try {
         await client.query('BEGIN');
-        const shop = await client.query('SELECT id, owner_id, data FROM teko_shops WHERE id = $1 FOR UPDATE', [shopStatusMatch[1]]);
+        const shop = await client.query('SELECT id, owner_id, name, data FROM teko_shops WHERE id = $1 FOR UPDATE', [shopStatusMatch[1]]);
         if (!shop.rowCount) throw fail(404, 'SHOP_NOT_FOUND', 'Shop not found.');
         if (status === 'published' && shop.rows[0].data?.kycStatus !== 'approved') throw fail(409, 'KYC_REQUIRED', 'Approved seller verification is required before publishing this shop.');
         const result = await client.query(
@@ -3090,8 +3108,24 @@ function createAdminRouteHandler({
              updated_at = now() WHERE id = $1 RETURNING id, status, updated_at`,
           [shopStatusMatch[1], status, note, user.id],
         );
+        const statusMessage = status === 'published'
+          ? { title: 'Boutique approuvée', body: `Votre boutique « ${shop.rows[0].name} » a été approuvée par TEKO.` }
+          : status === 'paused'
+            ? { title: 'Boutique suspendue', body: `Votre boutique « ${shop.rows[0].name} » a été suspendue par TEKO.` }
+            : { title: 'Boutique refusée', body: `Votre boutique « ${shop.rows[0].name} » ne peut pas être publiée pour le moment.` };
+        sellerNotification = await persistSellerNotification(client, {
+          userId: shop.rows[0].owner_id,
+          ...statusMessage,
+          data: {
+            type: 'seller_shop_status_updated',
+            route: 'SellerShop',
+            shopId: shop.rows[0].id,
+            status,
+          },
+        });
         await writeAdminAudit(client, user.id, 'shop_status_updated', 'shop', result.rows[0].id, { status, note });
         await client.query('COMMIT');
+        dispatchPushNotification?.(sellerNotification.userId, sellerNotification);
         return sendJson(res, 200, { id: result.rows[0].id, status: result.rows[0].status, updatedAt: result.rows[0].updated_at });
       } catch (error) {
         await client.query('ROLLBACK').catch(() => {});
@@ -3143,10 +3177,12 @@ function createAdminRouteHandler({
       const note = String(body.note || '').trim().slice(0, 500);
       if (!['published', 'paused', 'rejected'].includes(status) || note.length < 5) throw fail(400, 'INVALID_PRODUCT_STATUS', 'Choose a status and provide a reason of at least five characters.');
       const client = await pool.connect();
+      let sellerNotification;
       try {
         await client.query('BEGIN');
         const current = await client.query(
-          `SELECT p.id, s.status AS shop_status, s.data AS shop_data, u.profile AS owner_profile
+          `SELECT p.id, p.name, p.shop_id, p.owner_id,
+                  s.status AS shop_status, s.data AS shop_data, u.profile AS owner_profile
              FROM teko_products p JOIN teko_shops s ON s.id = p.shop_id
              JOIN teko_users u ON u.id = p.owner_id
             WHERE p.id = $1 FOR UPDATE OF p`,
@@ -3163,8 +3199,25 @@ function createAdminRouteHandler({
              updated_at = now() WHERE id = $1 RETURNING id, status, updated_at`,
           [productStatusMatch[1], status, note, user.id],
         );
+        const statusMessage = status === 'published'
+          ? { title: 'Produit approuvé', body: `Votre produit « ${current.rows[0].name} » a été approuvé par TEKO.` }
+          : status === 'paused'
+            ? { title: 'Produit suspendu', body: `Votre produit « ${current.rows[0].name} » a été suspendu par TEKO.` }
+            : { title: 'Produit refusé', body: `Votre produit « ${current.rows[0].name} » ne peut pas être publié pour le moment.` };
+        sellerNotification = await persistSellerNotification(client, {
+          userId: current.rows[0].owner_id,
+          ...statusMessage,
+          data: {
+            type: 'seller_product_status_updated',
+            route: 'SellerProducts',
+            productId: current.rows[0].id,
+            shopId: current.rows[0].shop_id,
+            status,
+          },
+        });
         await writeAdminAudit(client, user.id, 'product_status_updated', 'product', result.rows[0].id, { status, note });
         await client.query('COMMIT');
+        dispatchPushNotification?.(sellerNotification.userId, sellerNotification);
         return sendJson(res, 200, { id: result.rows[0].id, status: result.rows[0].status, updatedAt: result.rows[0].updated_at });
       } catch (error) {
         await client.query('ROLLBACK').catch(() => {});

@@ -21,8 +21,9 @@ test('mobile API failures are reported without sending action bodies or session 
 });
 
 test('authentication failures never expose HTTP status or server exception text', () => {
-  assert.match(authMessages, /Service de connexion indisponible/);
-  assert.doesNotMatch(authMessages, /HTTP|error\?\.status|error\?\.message/);
+  assert.match(authMessages, /service de connexion est temporairement indisponible/i);
+  assert.match(authMessages, /Adresse e-mail ou mot de passe incorrect/);
+  assert.doesNotMatch(authMessages, /HTTP|error\?\.message/);
   assert.match(cart, /'Service d’inscription indisponible\. Veuillez réessayer plus tard\.'/);
   assert.doesNotMatch(sellerProfile, /error\?\.message \|\| 'Réessayez/);
   assert.doesNotMatch(sellerManagement, /shareError\.message \|\|/);

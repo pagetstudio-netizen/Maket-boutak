@@ -25,6 +25,26 @@ test('push notifications route to the seller destination that matches their even
     { role: 'Vendeur' },
   ), { routeName: 'SellerShop' });
   assert.deepEqual(getNotificationDestination(
+    { type: 'seller_shop_created' },
+    { role: 'Vendeur' },
+  ), { routeName: 'SellerShop' });
+  assert.deepEqual(getNotificationDestination(
+    { type: 'seller_account_created' },
+    { role: 'Vendeur' },
+  ), { routeName: 'Vendeur' });
+  assert.deepEqual(getNotificationDestination(
+    { type: 'seller_shop_status_updated' },
+    { role: 'Vendeur' },
+  ), { routeName: 'SellerShop' });
+  assert.deepEqual(getNotificationDestination(
+    { type: 'seller_product_status_updated' },
+    { role: 'Vendeur' },
+  ), { routeName: 'SellerProducts' });
+  assert.deepEqual(getNotificationDestination(
+    { type: 'seller_certification_activated' },
+    { role: 'Vendeur' },
+  ), { routeName: 'Certification' });
+  assert.deepEqual(getNotificationDestination(
     { type: 'seller_ad_activated' },
     { role: 'Vendeur' },
   ), { routeName: 'SellerAds' });

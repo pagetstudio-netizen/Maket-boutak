@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 const cartSource = readFileSync(new URL('../src/cart.js', import.meta.url), 'utf8');
+const infoScreensSource = readFileSync(new URL('../src/screens/InfoScreens.js', import.meta.url), 'utf8');
 const uiSource = readFileSync(new URL('../src/ui.js', import.meta.url), 'utf8');
 const modalSource = readFileSync(new URL('../src/ActionFeedbackModal.js', import.meta.url), 'utf8');
 const toastSource = readFileSync(new URL('../src/ActionFeedbackToast.js', import.meta.url), 'utf8');
@@ -30,10 +31,22 @@ test('success, error, warning, and info feedback use dismissible status toasts',
   assert.match(toastSource, /warning: \{ label: 'Avertissement'/);
   assert.match(toastSource, /info: \{ label: 'Info'/);
   assert.match(toastSource, /progressBar/);
-  assert.match(busSource, /ACTION_TOAST_DURATION_MS = 3600/);
+  assert.match(busSource, /ACTION_TOAST_DURATION_MS = 5000/);
+  assert.doesNotMatch(toastSource, /<Text style=\{s\.message\} numberOfLines=/);
+  assert.match(toastSource, /message: \{ flex: 1, minWidth: 0, flexShrink: 1/);
   const addBlock = cartSource.match(/const add = async \(p, \{ incrementExisting = true \} = \{\}\) => \{[\s\S]*?\n  \};/);
   assert.ok(addBlock, 'cart add action should remain available');
   assert.match(addBlock[0], /showActionFeedback\('Ajouté au panier', p\.name, 'cart-outline'\)/);
+});
+
+test('client profile asks for confirmation before logging out', () => {
+  const profileScreen = infoScreensSource.match(/export function ProfileScreen\([\s\S]*?(?=\nconst avatarChoices)/)?.[0] || '';
+  assert.ok(profileScreen);
+  assert.match(profileScreen, /confirmAction\(\{/);
+  assert.match(profileScreen, /confirmLabel: 'Déconnexion'/);
+  assert.match(profileScreen, /cancelLabel: 'Annuler'/);
+  assert.match(profileScreen, /onPress=\{signOut\}/);
+  assert.match(profileScreen, /void logout\(\)/);
 });
 
 test('destructive confirmations also use the shared in-app modal', () => {

@@ -113,6 +113,10 @@ export function SellerPage({ children, navigation, active, user, shop, shops = [
 
   const navigateFromDrawer = (route) => {
     closeDrawer();
+    if (route === 'NegotiationsInbox') {
+      navigation?.navigate(route, { audience: 'seller' });
+      return;
+    }
     if (route === 'Tarifs') {
       Linking.openURL('https://myteko.africa/tarifs.html');
       return;

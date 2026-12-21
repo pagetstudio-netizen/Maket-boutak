@@ -10,7 +10,7 @@ import { BackButton } from '../components/BackButton';
 import { goBackOrNavigate } from '../navigation.mjs';
 import { fcfa } from '../demo';
 
-export default function NegotiationsInboxScreen({ navigation }) {
+export default function NegotiationsInboxScreen({ navigation, route }) {
   const { user } = useCart();
   const [conversations, setConversations] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -40,7 +40,7 @@ export default function NegotiationsInboxScreen({ navigation }) {
     return unsubscribe;
   }, [load, navigation]);
 
-  const isSeller = user?.role === 'Vendeur';
+  const isSeller = route?.params?.audience === 'seller' || user?.role === 'Vendeur';
   const filteredConversations = useMemo(() => {
     const query = normalizeSearch(search);
     if (!query) return conversations;
@@ -125,7 +125,7 @@ export default function NegotiationsInboxScreen({ navigation }) {
                   {conversations.length > 0
                     ? 'Essayez un autre nom, produit ou message.'
                     : isSeller
-                      ? 'Quand un client clique sur « Négocier le prix », tous ses messages vous parviennent ici.'
+                      ? 'Quand vos clients cliquent sur « Négocier le prix », leurs messages s’affichent ici.'
                       : 'Quand vous cliquez sur « Négocier le prix » sur un produit, votre échange avec le vendeur apparaît ici.'}
                 </Text>
               </View>

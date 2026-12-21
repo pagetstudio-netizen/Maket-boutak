@@ -87,7 +87,15 @@ async function activateCertificationSubscription(client, {
       `notification-cert-${subscription.id}`,
       subscription.owner_id,
       'Votre abonnement de certification est actif pour un mois.',
-      JSON.stringify({ subscriptionId: subscription.id, shopId: subscription.shop_id, expiresAt: subscription.expires_at }),
+      JSON.stringify({
+        type: 'seller_certification_activated',
+        recipientRole: 'Vendeur',
+        route: 'SellerCertification',
+        subscriptionId: subscription.id,
+        shopId: subscription.shop_id,
+        expiresAt: subscription.expires_at,
+        icon: 'ribbon-outline',
+      }),
     ],
   );
   await client.query(

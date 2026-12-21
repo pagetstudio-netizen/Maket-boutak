@@ -2662,6 +2662,24 @@ async function handleRequest(req, res) {
         entityId: id,
         data: { userId: id, userName: fullName, role },
       });
+      if (role === 'Vendeur') {
+        await client.query(
+          `INSERT INTO teko_notifications (id, user_id, category, title, body, data)
+           VALUES ($1, $2, 'seller', $3, $4, $5::jsonb)`,
+          [
+            `notification-${randomUUID()}`,
+            id,
+            'Bienvenue dans votre espace vendeur',
+            'Votre compte vendeur est créé. Finalisez votre vérification et créez votre première boutique.',
+            JSON.stringify({
+              type: 'seller_account_created',
+              recipientRole: 'Vendeur',
+              route: 'Vendeur',
+              icon: 'storefront-outline',
+            }),
+          ],
+        );
+      }
       const session = await persistSession(client, id, deviceActivity.deviceId);
       await client.query('COMMIT');
       return sendJson(res, 201, { user: publicUser(created.rows[0]), ...session });
@@ -3197,13 +3215,41 @@ async function handleRequest(req, res) {
       ...sourceData,
       kycStatus: user.profile?.kycStatus === 'approved' ? 'approved' : 'pending',
     };
-    const result = await pool.query(
-      `INSERT INTO teko_shops (id, owner_id, name, status, visibility, city, data)
-       VALUES ($1, $2, $3, 'draft', 'private', $4, $5::jsonb)
-       RETURNING *`,
-      [id, user.id, name, String(body.city || data.city || '').trim(), JSON.stringify(data)],
-    );
-    return sendJson(res, 201, { shop: asShop(result.rows[0]) });
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const result = await client.query(
+        `INSERT INTO teko_shops (id, owner_id, name, status, visibility, city, data)
+         VALUES ($1, $2, $3, 'draft', 'private', $4, $5::jsonb)
+         RETURNING *`,
+        [id, user.id, name, String(body.city || data.city || '').trim(), JSON.stringify(data)],
+      );
+      const notificationData = {
+        type: 'seller_shop_created',
+        recipientRole: 'Vendeur',
+        route: 'SellerShop',
+        shopId: id,
+        icon: 'storefront-outline',
+      };
+      await client.query(
+        `INSERT INTO teko_notifications (id, user_id, category, title, body, data)
+         VALUES ($1, $2, 'seller', $3, $4, $5::jsonb)`,
+        [
+          `notification-${randomUUID()}`,
+          user.id,
+          'Boutique créée',
+          `Votre boutique « ${name} » a été créée. Ajoutez vos produits pour commencer à vendre.`,
+          JSON.stringify(notificationData),
+        ],
+      );
+      await client.query('COMMIT');
+      return sendJson(res, 201, { shop: asShop(result.rows[0]) });
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw error;
+    } finally {
+      client.release();
+    }
   }
   if (shopMatch && ['PATCH', 'PUT'].includes(req.method)) {
     ensureSeller(user);
@@ -4686,6 +4732,7 @@ async function handleRequest(req, res) {
           body: 'Votre certification TEKO est active pour un mois.',
           data: {
             type: 'seller_certification_activated',
+            recipientRole: 'Vendeur',
             route: 'SellerCertification',
             subscriptionId: subscription.id,
             shopId: subscription.shop_id,
@@ -4822,6 +4869,7 @@ async function handleRequest(req, res) {
           reviewNote,
           JSON.stringify({
             type: 'seller_kyc_reviewed',
+            recipientRole: 'Vendeur',
             route: 'SellerKyc',
             submissionId: adminKycReviewMatch[1],
             status: nextStatus,
@@ -4835,6 +4883,7 @@ async function handleRequest(req, res) {
         body: reviewNote,
         data: {
           type: 'seller_kyc_reviewed',
+          recipientRole: 'Vendeur',
           route: 'SellerKyc',
           submissionId: adminKycReviewMatch[1],
           status: nextStatus,
@@ -6108,8 +6157,10 @@ async function handleRequest(req, res) {
           activated.owner_id,
           JSON.stringify({
             type: 'seller_ad_activated',
+            recipientRole: 'Vendeur',
             route: 'SellerAds',
             adId: activated.id,
+            shopId: activated.shop_id,
             status: 'active',
             icon: 'megaphone-outline',
           }),
@@ -6125,7 +6176,7 @@ async function handleRequest(req, res) {
     dispatchPushNotification(result.rows[0].owner_id, {
       title: 'Publicité activée',
       body: 'Votre campagne sponsorisée est en ligne.',
-      data: { type: 'seller_ad_activated', route: 'SellerAds', adId: activated.id, status: 'active' },
+      data: { type: 'seller_ad_activated', recipientRole: 'Vendeur', route: 'SellerAds', adId: activated.id, shopId: activated.shop_id, status: 'active' },
     });
     return sendJson(res, 200, { id: activated.id, status: 'active', startsAt: activated.starts_at, endsAt: activated.ends_at, payoutMethod: 'manual' });
   }

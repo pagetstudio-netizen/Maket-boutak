@@ -41,7 +41,7 @@ export default function ActionFeedbackToast({ toast, onDismiss, style }) {
       <View style={s.card} accessibilityRole="alert" accessibilityLiveRegion="polite">
         <View style={s.content}>
           <Ionicons name={status.icon} size={21} color={status.color} />
-          <Text style={s.message} numberOfLines={2}>
+          <Text style={s.message}>
             <Text style={s.statusLabel}>{status.label}: </Text>
             <Text style={s.messageText}>
               {toast.title}{toast.message ? ` — ${toast.message}` : ''}
@@ -67,11 +67,11 @@ export default function ActionFeedbackToast({ toast, onDismiss, style }) {
 const s = StyleSheet.create({
   position: { position: 'absolute', top: 88, left: 14, right: 14, alignItems: 'flex-end', zIndex: 1000, elevation: 20 },
   card: { width: '100%', maxWidth: 360, borderRadius: 4, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E5E7EA', overflow: 'hidden', shadowColor: '#182230', shadowOpacity: 0.16, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } },
-  content: { minHeight: 46, flexDirection: 'row', alignItems: 'center', gap: 9, paddingLeft: 11, paddingRight: 4, paddingVertical: 7 },
-  message: { flex: 1, color: '#39434D', fontSize: 12, lineHeight: 17 },
+  content: { minHeight: 46, flexDirection: 'row', alignItems: 'flex-start', gap: 9, paddingLeft: 11, paddingRight: 4, paddingVertical: 9 },
+  message: { flex: 1, minWidth: 0, flexShrink: 1, color: '#39434D', fontSize: 12, lineHeight: 18 },
   statusLabel: { color: '#303943', fontWeight: '800' },
   messageText: { color: '#39434D', fontWeight: '400' },
-  closeButton: { width: 28, height: 30, alignItems: 'center', justifyContent: 'center' },
+  closeButton: { width: 28, height: 30, alignItems: 'center', justifyContent: 'center', marginTop: -5 },
   progressTrack: { height: 3, backgroundColor: '#E7E9EC' },
   progressBar: { height: '100%' },
 });

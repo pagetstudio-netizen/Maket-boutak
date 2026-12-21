@@ -85,8 +85,11 @@ export function NotificationsScreen({ navigation }) {
     setVisualRevision((value) => value + 1);
   }), []);
   void visualRevision;
+  const visibleShopIds = user?.role === 'Vendeur'
+    ? [...new Set([...(Array.isArray(sv.shops) ? sv.shops : []).map((shop) => shop?.id), sv.shop?.id].filter(Boolean).map(String))]
+    : [sv.shop?.id];
   const visibleNotifications = notifs.filter((notification) => (
-    isNotificationVisibleToUser(notification, user, sv.shop?.id)
+    isNotificationVisibleToUser(notification, user, visibleShopIds)
   ));
   const refresh = useCallback(async () => {
     setRefreshing(true);
@@ -144,7 +147,11 @@ export function NotificationsScreen({ navigation }) {
             <Ionicons name="notifications-outline" size={27} color={colors.forest} />
           </View>
           <Text style={s.notificationsEmptyTitle}>Aucune notification</Text>
-          <Text style={s.notificationsEmptyText}>Les alertes de votre compte apparaîtront ici.</Text>
+          <Text style={s.notificationsEmptyText}>
+            {user?.role === 'Vendeur'
+              ? 'Les annonces de TEKO et les alertes de vos boutiques apparaîtront ici.'
+              : 'Les alertes de votre compte apparaîtront ici.'}
+          </Text>
         </View>
       )}
     </ScrollView>
@@ -416,6 +423,17 @@ export function ProfileScreen({ navigation }) {
   const { user, logout, orders, favs } = useCart();
   const onScroll = useClientTabScroll();
   const go = (n, p) => () => navigation.navigate(n, p);
+  const signOut = () => confirmAction({
+    title: 'Se déconnecter ?',
+    message: 'Vous pourrez vous reconnecter à votre compte quand vous le souhaitez.',
+    confirmLabel: 'Déconnexion',
+    cancelLabel: 'Annuler',
+    icon: 'log-out-outline',
+    onConfirm: () => {
+      void logout();
+      navigation.reset({ index: 0, routes: [{ name: 'Client' }] });
+    },
+  });
   return <Top t="Mon profil"><ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 132 }} onScroll={onScroll} scrollEventThrottle={16}>
     <View style={s.head}><View style={[s.av, { backgroundColor: user?.avatar?.color || colors.green }]}><Image source={clientAvatarImage} style={s.avImage} resizeMode="cover" accessibilityLabel="Avatar du compte" /></View>
       <View><Text style={{ color: colors.white, fontSize: 18, fontWeight: '800' }}>{user ? user.name : 'Invité'}</Text><Text style={{ color: colors.green }}>{user ? `${user.role} • ${user.phone || user.email}` : 'Non connecté'}</Text></View></View>
@@ -437,7 +455,7 @@ export function ProfileScreen({ navigation }) {
     <Row icon="document-text-outline" t="Conditions d'utilisation" onPress={() => openLegalPage('terms')} />
     <Row icon="cash-outline" t="Politique de remboursement" onPress={() => openLegalPage('refund')} />
     <Row icon="information-circle-outline" t="À propos de TEKO" onPress={() => openLegalPage('about')} />
-    {user && <Row icon="log-out-outline" t="Déconnexion" onPress={() => { logout(); navigation.reset({ index: 0, routes: [{ name: 'Client' }] }); }} />}
+    {user && <Row icon="log-out-outline" t="Déconnexion" onPress={signOut} />}
   </ScrollView></Top>;
 }
 

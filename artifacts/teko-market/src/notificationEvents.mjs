@@ -121,9 +121,12 @@ export function isNotificationVisibleToUser(notification, user, activeShopId) {
   const recipientId = notification?.recipientId || notification?.recipient_id
     || data.recipientId || data.recipient_id;
   const shopId = notification?.shopId || notification?.shop_id || data.shopId || data.shop_id;
-  if (!recipientRole) return !shopId || String(shopId) === String(activeShopId || '');
+  const visibleShopIds = (Array.isArray(activeShopId) ? activeShopId : [activeShopId])
+    .filter(Boolean)
+    .map(String);
+  if (!recipientRole) return !shopId || visibleShopIds.includes(String(shopId));
   if (!user || recipientRole !== user.role) return false;
   if (recipientId && String(recipientId) !== String(getBuyerIdentity(user) || '')) return false;
-  if (shopId && String(shopId) !== String(activeShopId || '')) return false;
+  if (shopId && !visibleShopIds.includes(String(shopId))) return false;
   return true;
 }

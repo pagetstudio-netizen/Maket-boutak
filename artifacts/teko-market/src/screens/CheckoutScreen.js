@@ -14,6 +14,7 @@ import { createTrackingSession } from '../trackingApi';
 import { formatReverseGeocodeAddress } from '../locationDisplay.mjs';
 import { couponLabel, discountForCoupon, eligibleCouponsForItems } from '../coupons';
 import { calculatePaymentProtectionFee } from '../paymentProtection.mjs';
+import { getCheckoutErrorMessage, getServiceUnavailableMessage } from '../paymentErrorMessages.mjs';
 
 const paymentLogos = {
   mixx: require('../../assets/payments/mixx-tg.png'),
@@ -29,6 +30,14 @@ export default function CheckoutScreen({ navigation, route }) {
   } = useCart();
   const purchaseControl = platformControls?.services?.purchases || { enabled: true, reason: '' };
   const paymentControl = platformControls?.services?.payments || { enabled: true, reason: '' };
+  const purchaseUnavailableMessage = getServiceUnavailableMessage(
+    purchaseControl.reason,
+    'Les achats sont temporairement indisponibles. Réessayez plus tard.',
+  );
+  const paymentUnavailableMessage = getServiceUnavailableMessage(
+    paymentControl.reason,
+    'Les paiements électroniques sont temporairement suspendus.',
+  );
   const availableCodes = useMemo(() => eligibleCouponsForItems(sv.sellerCodes, items), [sv.sellerCodes, items]);
   const [addr, setAddr] = useState(''); const [pay, setPay] = useState(''); const [paymentCountryCode, setPaymentCountryCode] = useState('TG'); const [num, setNum] = useState(''); const [err, setErr] = useState(''); const [done, setDone] = useState(null);
   const [deliveryCoordinates, setDeliveryCoordinates] = useState(null); const [locating, setLocating] = useState(false); const [locationMessage, setLocationMessage] = useState('');
@@ -281,8 +290,8 @@ export default function CheckoutScreen({ navigation, route }) {
   if (!items.length) return <View style={s.ok}><EmptyStateIllustration variant="default" width={190} height={142} /><Text>Votre panier est vide.</Text></View>;
   const submit = async () => {
     if (submitting) return;
-    if (!purchaseControl.enabled) return setErr(purchaseControl.reason || 'Les achats sont temporairement suspendus.');
-    if (!paymentControl.enabled && pay !== 'cash') return setErr(paymentControl.reason || 'Les paiements électroniques sont temporairement suspendus.');
+    if (!purchaseControl.enabled) return setErr(purchaseUnavailableMessage);
+    if (!paymentControl.enabled && pay !== 'cash') return setErr(paymentUnavailableMessage);
     if (!locationReady) return setErr('Ajoutez votre localisation pour continuer votre achat.');
     if (!paymentConfig || paymentConfigLoading) return setErr('Les moyens de paiement ne sont pas encore chargés. Réessayez.');
     if (!paymentOptions.some((option) => option.key === pay)) return setErr('Aucun moyen de paiement actif n’est disponible pour ce pays.');
@@ -343,17 +352,6 @@ export default function CheckoutScreen({ navigation, route }) {
         setDone(order);
       }
     } catch (error) {
-      const messages = {
-        PURCHASES_DISABLED: error.message,
-        PAYMENTS_DISABLED: error.message,
-        DELIVERY_AREA_UNAVAILABLE: 'Le vendeur ne livre pas dans cette zone ou n’a pas défini de tarif.',
-        PRODUCT_UNAVAILABLE: 'Un produit du panier n’est plus disponible.',
-        INSUFFICIENT_STOCK: 'La quantité demandée n’est plus disponible.',
-        PROMO_CODE_INVALID: 'Le code de réduction n’est plus valide.',
-        PROMO_CODE_NOT_APPLICABLE: 'Le code ne s’applique pas aux articles du panier.',
-        NEGOTIATION_OFFER_UNAVAILABLE: 'Cette offre négociée a expiré ou a déjà été utilisée.',
-        AUTH_REQUIRED: 'Reconnectez-vous pour enregistrer la commande.',
-      };
       if (error.code === 'PAYMENT_AMOUNT_BELOW_MINIMUM' || error.code === 'PAYMENT_AMOUNT_ABOVE_MAXIMUM') {
         showActionFeedback(
           error.code === 'PAYMENT_AMOUNT_BELOW_MINIMUM' ? 'Montant trop faible' : 'Montant trop élevé',
@@ -363,7 +361,7 @@ export default function CheckoutScreen({ navigation, route }) {
         );
         setErr('');
       } else {
-        setErr(messages[error.code] || 'La commande n’a pas pu être enregistrée. Vérifiez votre connexion puis réessayez.');
+        setErr(getCheckoutErrorMessage(error));
       }
     } finally {
       setSubmitting(false);
@@ -467,10 +465,12 @@ export default function CheckoutScreen({ navigation, route }) {
       )}
       {!purchaseControl.enabled && <View style={{ padding: 11, borderRadius: 9, backgroundColor: '#FFF2F0' }} accessibilityRole="alert">
         <Text style={{ color: '#A5281B', fontSize: 12, fontWeight: '800' }}>Achats temporairement suspendus</Text>
-        <Text style={{ color: '#A5281B', fontSize: 11, lineHeight: 16, marginTop: 3 }}>{purchaseControl.reason || 'Les commandes sont momentanément indisponibles.'}</Text>
+        <Text style={{ color: '#A5281B', fontSize: 11, lineHeight: 16, marginTop: 3 }}>{purchaseUnavailableMessage}</Text>
       </View>}
       {!paymentControl.enabled && <View style={{ padding: 11, borderRadius: 9, backgroundColor: '#FFF8E8' }} accessibilityRole="alert">
-        <Text style={{ color: '#775915', fontSize: 11, lineHeight: 16 }}>{paymentControl.reason || 'Les paiements électroniques sont temporairement suspendus. Le paiement à la livraison reste disponible lorsqu’il est proposé par la boutique.'}</Text>
+        <Text style={{ color: '#775915', fontSize: 11, lineHeight: 16 }}>
+          {paymentUnavailableMessage} Le paiement à la livraison reste disponible lorsqu’il est proposé par la boutique.
+        </Text>
       </View>}
       {paymentConfigError && <View style={s.paymentConfigNotice}>
         <Text style={s.paymentConfigNoticeText}>La configuration des moyens de paiement n’a pas pu être chargée.</Text>
