@@ -124,6 +124,8 @@ const {
 } = require('./teko-payment-config');
 const { sendPushToUser } = require('./teko-api-push');
 const { findActiveIpBlock, getClientContext, recordSecurityEvent } = require('./teko-security');
+const { assertRateLimit } = require('./teko-rate-limit');
+const { sanitizeSelfProfilePatch } = require('./teko-user-profile');
 const {
   recordDeviceActivity,
   recordOrderRiskAssessment,
@@ -163,7 +165,6 @@ const MAX_BODY_BYTES = 1_000_000;
 const MAX_KYC_BODY_BYTES = 14 * 1024 * 1024;
 const ORDER_STATUSES = ['Commande reçue', 'En préparation', 'En livraison', 'Livrée'];
 const scryptAsync = promisify(scrypt);
-const authAttempts = new Map();
 const clientErrorAttempts = new Map();
 const pool = createDatabasePool();
 let cachedAdminPanelHtml;
@@ -413,20 +414,15 @@ async function verifyPassword(password, stored) {
   return actual.length === expected.length && timingSafeEqual(actual, expected);
 }
 
-async function rateLimitAuth(req) {
-  const now = Date.now();
-  const ip = getClientContext(req).ipAddress || 'unknown';
-  const attempts = (authAttempts.get(ip) || []).filter((timestamp) => now - timestamp < 15 * 60_000);
-  attempts.push(now);
-  authAttempts.set(ip, attempts);
-  if (attempts.length > 20) {
-    await recordSecurityEvent(pool, req, {
-      eventType: 'auth.rate_limited',
-      severity: 'high',
-      data: { attemptWindowMinutes: 15, threshold: 20 },
-    });
-    throw fail(429, 'TOO_MANY_ATTEMPTS', 'Too many authentication attempts. Try again later.');
-  }
+async function rateLimitAuth(req, accountKey = null, action = 'auth', { includeIp = true } = {}) {
+  await assertRateLimit(pool, req, {
+    action: `auth:${action}`,
+    accountKey,
+    includeIp,
+    ipLimit: { max: 20, windowMs: 15 * 60_000 },
+    identityLimit: { max: 8, windowMs: 15 * 60_000 },
+    blockMs: 30_000,
+  });
 }
 
 function rateLimitClientErrorReport(req) {
@@ -2329,6 +2325,20 @@ async function handleRequest(req, res) {
     }
   }
 
+  const isApiRequest = route.startsWith('/v1/') || route.startsWith(`${adminProxyPrefix}/`);
+  if (
+    isApiRequest
+    && route !== '/health'
+    && route !== '/v1/health'
+    && route !== `${adminProxyPrefix}/health`
+  ) {
+    await assertRateLimit(pool, req, {
+      action: 'api:ip',
+      ipLimit: { max: 600, windowMs: 60_000 },
+      blockMs: 30_000,
+    });
+  }
+
   if (await serveAdminPanelAsset(req, res, url.pathname, adminPanel)) return;
 
   if (req.method === 'GET' && route === `${adminProxyPrefix}/panel-access`) {
@@ -2610,12 +2620,13 @@ async function handleRequest(req, res) {
   }
 
   if (req.method === 'POST' && route === '/v1/auth/register') {
-    await rateLimitAuth(req);
+    await rateLimitAuth(req, null, 'register');
+    const body = await readJson(req);
+    const email = normalizedEmail(body.email);
+    await rateLimitAuth(req, email, 'register', { includeIp: false });
     const currentControls = await readPlatformControls(pool);
     const registrationsError = serviceUnavailableError(currentControls, 'registrations');
     if (registrationsError) throw registrationsError;
-    const body = await readJson(req);
-    const email = normalizedEmail(body.email);
     const fullName = String(body.fullName || body.name || '').trim().slice(0, 120);
     const password = String(body.password || '');
     const phone = String(body.phone || '').trim().slice(0, 40) || null;
@@ -2694,12 +2705,13 @@ async function handleRequest(req, res) {
   }
 
   if (req.method === 'POST' && route === '/v1/auth/login') {
-    await rateLimitAuth(req);
+    await rateLimitAuth(req, null, 'login');
+    const body = await readJson(req);
+    const email = normalizedEmail(body.email);
+    await rateLimitAuth(req, email, 'login', { includeIp: false });
     const currentControls = await readPlatformControls(pool);
     const loginError = serviceUnavailableError(currentControls, 'logins');
     if (loginError) throw loginError;
-    const body = await readJson(req);
-    const email = normalizedEmail(body.email);
     const password = String(body.password || '');
     const result = await pool.query('SELECT * FROM teko_users WHERE lower(email) = $1 LIMIT 1', [email]);
     const account = result.rows[0];
@@ -2745,9 +2757,10 @@ async function handleRequest(req, res) {
   }
 
   if (req.method === 'POST' && route === '/v1/admin/auth/login') {
-    await rateLimitAuth(req);
+    await rateLimitAuth(req, null, 'admin-login');
     const body = await readJson(req);
     const email = normalizedEmail(body.email);
+    await rateLimitAuth(req, email, 'admin-login', { includeIp: false });
     const password = String(body.password || '');
     if (url.pathname.startsWith('/api/admin-proxy/')) {
       if (!matchesConfiguredAdminRequest(req, adminPanel, { requireLoginPath: true })) {
@@ -2816,7 +2829,7 @@ async function handleRequest(req, res) {
   }
 
   if (req.method === 'POST' && route === '/v1/auth/google') {
-    await rateLimitAuth(req);
+    await rateLimitAuth(req, null, 'google');
     const body = await readJson(req);
     let identity;
     try {
@@ -2828,6 +2841,7 @@ async function handleRequest(req, res) {
         error.message || 'Google sign-in could not be verified.',
       );
     }
+    await rateLimitAuth(req, identity.email, 'google-account', { includeIp: false });
 
     const client = await pool.connect();
     try {
@@ -3030,6 +3044,70 @@ async function handleRequest(req, res) {
     req.adminActor = user;
     setAdminAuditActor(user);
   }
+  const requestMethod = String(req.method || '').toUpperCase();
+  const mutatingRequest = !['GET', 'HEAD', 'OPTIONS'].includes(requestMethod);
+  if (user?.session_scope === 'user' && route.startsWith('/v1/')) {
+    await assertRateLimit(pool, req, {
+      action: 'user:api',
+      userId: user.id,
+      ipLimit: { max: 600, windowMs: 60_000 },
+      identityLimit: { max: 300, windowMs: 60_000 },
+      blockMs: 30_000,
+    });
+  }
+  if (route.startsWith('/v1/admin/') && route !== '/v1/admin/auth/login') {
+    await assertRateLimit(pool, req, {
+      action: 'admin:api',
+      userId: user?.session_scope === 'admin' ? user.id : null,
+      ipLimit: { max: 240, windowMs: 60_000 },
+      identityLimit: { max: 180, windowMs: 60_000 },
+      blockMs: 30_000,
+    });
+    if (mutatingRequest) {
+      await assertRateLimit(pool, req, {
+        action: 'admin:write',
+        userId: user?.session_scope === 'admin' ? user.id : null,
+        ipLimit: { max: 60, windowMs: 60_000 },
+        identityLimit: { max: 30, windowMs: 60_000 },
+        blockMs: 30_000,
+      });
+      if (/^\/v1\/admin\/(orders\/[^/]+\/payment|withdrawals\/[^/]+\/status|refunds\/[^/]+\/(payout|check))$/.test(route)) {
+        await assertRateLimit(pool, req, {
+          action: 'admin:financial-write',
+          userId: user?.session_scope === 'admin' ? user.id : null,
+          ipLimit: { max: 20, windowMs: 60_000 },
+          identityLimit: { max: 10, windowMs: 60_000 },
+          blockMs: 30_000,
+        });
+      }
+    }
+  } else if (user?.session_scope === 'user' && route.startsWith('/v1/') && mutatingRequest) {
+    await assertRateLimit(pool, req, {
+      action: 'user:write',
+      userId: user.id,
+      ipLimit: { max: 300, windowMs: 60_000 },
+      identityLimit: { max: 180, windowMs: 60_000 },
+      blockMs: 30_000,
+    });
+    if (
+      requestMethod === 'POST'
+      && (
+        route === '/v1/orders'
+        || route === '/v1/referrals/convert'
+        || route === '/v1/referrals/withdrawals'
+        || route === '/v1/seller/withdrawals'
+      )
+    ) {
+      const isWithdrawal = route.endsWith('/withdrawals');
+      await assertRateLimit(pool, req, {
+        action: isWithdrawal ? `transaction:${route.endsWith('/seller/withdrawals') ? 'seller-withdrawal' : 'referral-withdrawal'}` : `transaction:${route.endsWith('/orders') ? 'order' : 'referral-conversion'}`,
+        userId: user.id,
+        ipLimit: { max: isWithdrawal ? 4 : 10, windowMs: 30_000 },
+        identityLimit: { max: isWithdrawal ? 2 : 5, windowMs: 30_000 },
+        blockMs: 30_000,
+      });
+    }
+  }
 
   if (req.method === 'POST' && route === '/v1/app/update-events') {
     await readJson(req);
@@ -3158,10 +3236,7 @@ async function handleRequest(req, res) {
     ensureAuth(user);
     const body = await readJson(req);
     const suppliedProfile = body.profile && typeof body.profile === 'object' ? body.profile : {};
-    const profilePatch = { ...suppliedProfile };
-    delete profilePatch.kycStatus;
-    delete profilePatch.kycApprovedAt;
-    delete profilePatch.kycApprovedBy;
+    const profilePatch = sanitizeSelfProfilePatch(suppliedProfile);
     const result = await pool.query(
       `UPDATE teko_users SET profile = profile || $2::jsonb, updated_at = now()
        WHERE id = $1 RETURNING *`,
@@ -7142,6 +7217,9 @@ const server = http.createServer(async (req, res) => {
     } catch (error) {
       const status = Number.isInteger(error.status) ? error.status : 500;
       const requestContext = getClientContext(req);
+      if (Number.isInteger(error.retryAfterSeconds) && error.retryAfterSeconds > 0) {
+        res.setHeader('Retry-After', String(error.retryAfterSeconds));
+      }
       if (req.adminActor) {
         await recordSecurityEvent(pool, req, {
           eventType: 'admin.action.failed',

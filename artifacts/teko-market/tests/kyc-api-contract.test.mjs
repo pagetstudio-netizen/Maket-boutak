@@ -4,6 +4,7 @@ import test from 'node:test';
 
 const api = readFileSync(new URL('../../api-server/teko-api/teko-api-server.js', import.meta.url), 'utf8');
 const schema = readFileSync(new URL('../../api-server/teko-api/teko-api-schema.sql', import.meta.url), 'utf8');
+const userProfile = readFileSync(new URL('../../api-server/teko-api/teko-user-profile.js', import.meta.url), 'utf8');
 const storage = readFileSync(new URL('../../api-server/teko-api/teko-kyc.js', import.meta.url), 'utf8');
 const retention = readFileSync(new URL('../../api-server/teko-api/teko-kyc-retention.js', import.meta.url), 'utf8');
 
@@ -31,7 +32,8 @@ test('KYC documents are private and only administrator routes can inspect them',
 });
 
 test('seller profile edits cannot grant KYC approval or publish without approval', () => {
-  assert.match(api, /delete profilePatch\.kycStatus/);
-  assert.match(api, /delete profilePatch\.kycApprovedAt/);
+  assert.match(api, /sanitizeSelfProfilePatch\(suppliedProfile\)/);
+  assert.match(userProfile, /PROTECTED_PROFILE_KEYS/);
+  assert.match(userProfile, /normalizedKey\.startsWith\('kyc'\)/);
   assert.match(api, /if \(!approvedKyc\) throw fail\(403, 'KYC_REQUIRED'/);
 });

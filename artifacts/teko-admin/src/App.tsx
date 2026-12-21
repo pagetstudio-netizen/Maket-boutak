@@ -61,8 +61,14 @@ import type {
 } from '@workspace/api-client-react';
 import logo from '@/assets/teko-logo.png';
 
-const ADMIN_TOKEN_KEY = 'teko-admin-session-token';
-setAuthTokenGetter(() => window.sessionStorage.getItem(ADMIN_TOKEN_KEY));
+const LEGACY_ADMIN_TOKEN_KEY = 'teko-admin-session-token';
+let adminAuthToken: string | null = null;
+try {
+  window.sessionStorage.removeItem(LEGACY_ADMIN_TOKEN_KEY);
+} catch {
+  // The legacy token is never read; unavailable browser storage must not block login.
+}
+setAuthTokenGetter(() => adminAuthToken);
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: true, staleTime: 15_000 } },
@@ -219,7 +225,7 @@ function Login({ onLoggedIn, sessionLoading }: { onLoggedIn: (session: { token: 
     setError('');
     login.mutate({ data: { email: email.trim(), password } }, {
       onSuccess: (session) => {
-        window.sessionStorage.setItem(ADMIN_TOKEN_KEY, session.token);
+        adminAuthToken = session.token;
         onLoggedIn(session);
       },
       onError: (reason) => setError(friendlyError(reason)),
@@ -405,7 +411,7 @@ function Console() {
   }, [authenticated, adminRole, location, setLocation]);
   useEffect(() => {
     if (session.isError) {
-      window.sessionStorage.removeItem(ADMIN_TOKEN_KEY);
+      adminAuthToken = null;
       if (!loginRoute && location !== '/login') setLocation('/login');
     }
   }, [session.isError, loginRoute, location, setLocation]);
@@ -510,7 +516,7 @@ function Console() {
         const items = visibleNavItems.filter((item) => item.group === group);
         return items.length ? <div key={group}><div className="nav-group">{group}</div>{items.map((item) => <NavLink key={item.href} item={item} current={location} />)}</div> : null;
       })}
-       <div className="sidebar-bottom"><div style={{ display: 'flex', gap: 9, alignItems: 'center', marginBottom: 14 }}><div style={{ width: 30, height: 30, borderRadius: 9, background: '#ffffff18', display: 'grid', placeItems: 'center', color: '#b8e5c7' }}><ShieldCheck size={15} /></div><div style={{ minWidth: 0 }}><div style={{ fontSize: 11, fontWeight: 700 }}>{session.data?.user.name ?? 'Administrateur'}</div><div style={{ color: '#92a99c', fontSize: 9 }}>{session.data?.user.adminRole ?? 'Console'}</div></div></div><button className="nav-link" style={{ border: 0, background: 'transparent', width: '100%', textAlign: 'left' }} onClick={() => logout.mutate(undefined, { onSuccess: () => { window.sessionStorage.removeItem(ADMIN_TOKEN_KEY); queryClient.clear(); setLocation('/login'); }, onError: (error) => setNotice(friendlyError(error)) })} disabled={logout.isPending} data-testid="button-logout"><LogOut size={15} />{logout.isPending ? 'Fermeture…' : 'Fermer la session'}</button></div>
+       <div className="sidebar-bottom"><div style={{ display: 'flex', gap: 9, alignItems: 'center', marginBottom: 14 }}><div style={{ width: 30, height: 30, borderRadius: 9, background: '#ffffff18', display: 'grid', placeItems: 'center', color: '#b8e5c7' }}><ShieldCheck size={15} /></div><div style={{ minWidth: 0 }}><div style={{ fontSize: 11, fontWeight: 700 }}>{session.data?.user.name ?? 'Administrateur'}</div><div style={{ color: '#92a99c', fontSize: 9 }}>{session.data?.user.adminRole ?? 'Console'}</div></div></div><button className="nav-link" style={{ border: 0, background: 'transparent', width: '100%', textAlign: 'left' }} onClick={() => logout.mutate(undefined, { onSuccess: () => { adminAuthToken = null; queryClient.clear(); setLocation('/login'); }, onError: (error) => setNotice(friendlyError(error)) })} disabled={logout.isPending} data-testid="button-logout"><LogOut size={15} />{logout.isPending ? 'Fermeture…' : 'Fermer la session'}</button></div>
     </aside>
     <div className="main-area">
       <header className="topbar"><div><span className="crumb">TEKO / {pageMetaEntry?.kicker ?? 'Pilotage'}</span></div><div className="top-actions"><span className="status-pill status-good"><Shield size={11} /> Session active</span><span className="mono" style={{ fontSize: 10, color: 'hsl(var(--muted-foreground))' }}>{session.data?.user.adminRole ?? 'Console'}</span><button className="btn btn-small" onClick={() => setShowMobileNav(!showMobileNav)} aria-label="Afficher le menu" data-testid="button-mobile-menu"><Menu size={14} /></button></div></header>
@@ -963,7 +969,7 @@ function AdminPushBroadcastPanel() {
     }
     setBusy(true);
     try {
-      const token = window.sessionStorage.getItem(ADMIN_TOKEN_KEY);
+      const token = adminAuthToken;
       const response = await fetch('/api/admin-proxy/notifications/broadcast', {
         method: 'POST',
         credentials: 'include',
