@@ -24,6 +24,13 @@
       "android": {
         "buildType": "apk"
       }
+    },
+    "aab": {
+      "distribution": "store",
+      "autoIncrement": true,
+      "android": {
+        "buildType": "app-bundle"
+      }
     }
   },
   "submit": {
