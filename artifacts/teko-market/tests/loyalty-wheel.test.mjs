@@ -1,11 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
   computeTargetWheelRotation,
   DEFAULT_LOYALTY_WHEEL_SEGMENTS,
   estimateTekoCoinsXof,
 } from '../src/loyaltyWheel.mjs';
 import { getReferralWalletSummary } from '../src/referrals.mjs';
+
+const screenSource = readFileSync(new URL('../src/screens/LoyaltyWheelScreen.js', import.meta.url), 'utf8');
+const appSource = readFileSync(new URL('../App.js', import.meta.url), 'utf8');
 
 test('estimateTekoCoinsXof computes F CFA equivalent from active conversion rate', () => {
   assert.equal(estimateTekoCoinsXof(75, 75, 105), 105);
@@ -31,4 +35,16 @@ test('loyalty_wheel transactions credit the shared Teko coins wallet balance', (
   assert.equal(summary.coins, 75);
   assert.equal(summary.commissionXof, 0);
   assert.equal(summary.invitedCount, 0);
+});
+
+test('the loyalty wheel uses the real TEKO Market logo at its center', () => {
+  assert.match(screenSource, /require\('\.\.\/\.\.\/assets\/teko-logo\.png'\)/);
+  assert.match(screenSource, /accessibilityLabel="Logo TEKO Market"/);
+  assert.doesNotMatch(screenSource, /<SvgText[\s\S]*?>\s*TEKO\s*<\/SvgText>/);
+});
+
+test('the fifth client tab opens the loyalty wheel and its back button returns home', () => {
+  assert.match(appSource, /function ClientLoyaltyTab[\s\S]*?isTabScreen/);
+  assert.match(screenSource, /const handleBack = \(\) => isTabScreen[\s\S]*?navigation\.navigate\('Accueil'\)/);
+  assert.match(screenSource, /isTabScreen \? \['top'\] : \['top', 'bottom'\]/);
 });

@@ -71,6 +71,10 @@ function CustomerAccountTab(props) {
     : <CustomerAuthRequiredScreen {...props} target="Profil" />;
 }
 
+function ClientLoyaltyTab(props) {
+  return <LoyaltyWheelScreen {...props} isTabScreen />;
+}
+
 function ClientTabs() {
   const insets = useSafeAreaInsets();
   const [scrolling, setScrolling] = useState(false);
@@ -101,6 +105,15 @@ function ClientTabs() {
       <Tab.Screen name="Accueil" component={HomeScreen} options={contentUnderSystemBar} />
       <Tab.Screen name="Market" component={MarketScreen} options={contentUnderSystemBar} />
       <Tab.Screen name="Commandes" component={CustomerOrdersTab} />
+      <Tab.Screen
+        name="Fidélité"
+        component={ClientLoyaltyTab}
+        options={{
+          tabBarLabel: 'Fidélité',
+          tabBarAccessibilityLabel: 'Fidélité TEKO',
+          title: 'Fidélité TEKO',
+        }}
+      />
       <Tab.Screen name="Profil" component={CustomerAccountTab} options={contentUnderSystemBar} />
       </Tab.Navigator>
     </ClientTabScrollProvider>

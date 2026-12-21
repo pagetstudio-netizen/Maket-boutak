@@ -70,8 +70,8 @@ test('client tabs float above the bottom and keep every destination label visibl
   const clientTabs = appSource.match(/function ClientTabs\(\)[\s\S]*?\n}\n\nconst T/)?.[0];
 
   assert.ok(clientTabs, 'ClientTabs navigator should be present');
-  for (const screen of ['Accueil', 'Market', 'Commandes', 'Profil']) {
-    assert.match(clientTabs, new RegExp(`<Tab\\.Screen name="${screen}"`));
+  for (const screen of ['Accueil', 'Market', 'Commandes', 'Fidélité', 'Profil']) {
+    assert.match(clientTabs, new RegExp(`name="${screen}"`));
   }
   assert.match(clientTabs, /tabBar=\{\(props\) =>/);
   assert.match(clientTabs, /compact=\{scrolling\}/);
@@ -83,6 +83,9 @@ test('client tabs float above the bottom and keep every destination label visibl
   assert.match(appSource, /<Stack\.Screen name="Cart" component=\{CartScreen\}/);
   assert.match(clientTabs, /name="Profil" component=\{CustomerAccountTab\} options=\{contentUnderSystemBar\}/);
   assert.match(clientTabs, /name="Commandes" component=\{CustomerOrdersTab\}/);
+  assert.match(clientTabs, /tabBarLabel: 'Fidélité'/);
+  assert.match(clientTabs, /tabBarAccessibilityLabel: 'Fidélité TEKO'/);
+  assert.match(clientTabBarSource, /Fidélité: 'gift-outline'/);
   assert.match(homeSource, /contentContainerStyle=\{\{ padding: 16, paddingBottom: 132 \}\}/);
   assert.match(profileScreenSource, /contentContainerStyle=\{\{ padding: 16, paddingBottom: 132 \}\}/);
   assert.match(appConfigSource, /"expo-navigation-bar"[\s\S]*"enforceContrast": false[\s\S]*"style": "light"/);

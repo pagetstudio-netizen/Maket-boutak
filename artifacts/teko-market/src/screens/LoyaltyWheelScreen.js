@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
   Easing,
+  Image,
   Modal,
   RefreshControl,
   ScrollView,
@@ -29,6 +30,7 @@ import {
 const WHEEL_SIZE = 248;
 const WHEEL_CENTER = WHEEL_SIZE / 2;
 const WHEEL_RADIUS = 112;
+const tekoMarketLogo = require('../../assets/teko-logo.png');
 
 function polarToCartesian(cx, cy, r, angleDeg) {
   const rad = (angleDeg * Math.PI) / 180;
@@ -55,7 +57,7 @@ function formatOrderLabel(reference) {
   return clean.startsWith('#') ? `Commande ${clean}` : `Commande #${clean}`;
 }
 
-export default function LoyaltyWheelScreen({ navigation }) {
+export default function LoyaltyWheelScreen({ navigation, isTabScreen = false }) {
   const {
     user,
     referralTransactions = [],
@@ -111,6 +113,10 @@ export default function LoyaltyWheelScreen({ navigation }) {
   const canConvert = summary.coins >= referralProgramConfig.conversionCoins;
   const hasAvailableBalance = summary.commissionXof > 0;
   const canSpin = wheelEnabled && availableSpinsCount > 0 && !spinning;
+  const safeAreaEdges = isTabScreen ? ['top'] : ['top', 'bottom'];
+  const handleBack = () => isTabScreen
+    ? navigation.navigate('Accueil')
+    : goBackOrNavigate(navigation, 'Client');
 
   const spinInterpolation = rotationAnim.interpolate({
     inputRange: [0, 360000],
@@ -211,8 +217,8 @@ export default function LoyaltyWheelScreen({ navigation }) {
 
   if (!user) {
     return (
-      <SafeAreaView style={s.screen} edges={['top', 'bottom']}>
-        <TopBar onBack={() => goBackOrNavigate(navigation, 'Client')} onInfo={() => setInfoVisible(true)} />
+      <SafeAreaView style={s.screen} edges={safeAreaEdges}>
+        <TopBar onBack={handleBack} onInfo={() => setInfoVisible(true)} />
         <View style={s.authEmpty}>
           <View style={s.authIconWrap}>
             <Ionicons name="gift-outline" size={32} color={colors.forest} />
@@ -230,8 +236,8 @@ export default function LoyaltyWheelScreen({ navigation }) {
   }
 
   return (
-    <SafeAreaView style={s.screen} edges={['top', 'bottom']}>
-      <TopBar onBack={() => goBackOrNavigate(navigation, 'Client')} onInfo={() => setInfoVisible(true)} />
+    <SafeAreaView style={s.screen} edges={safeAreaEdges}>
+      <TopBar onBack={handleBack} onInfo={() => setInfoVisible(true)} />
       <ScrollView
         contentContainerStyle={s.content}
         showsVerticalScrollIndicator={false}
@@ -329,19 +335,16 @@ export default function LoyaltyWheelScreen({ navigation }) {
                     );
                   })}
                   <Circle cx={WHEEL_CENTER} cy={WHEEL_CENTER} r="24" fill="#F2BD53" stroke="#FFFFFF" strokeWidth="3.5" />
-                  <Circle cx={WHEEL_CENTER} cy={WHEEL_CENTER} r="17" fill="#E6A93B" />
-                  <SvgText
-                    x={WHEEL_CENTER}
-                    y={WHEEL_CENTER + 5}
-                    fill="#19352B"
-                    fontSize="13"
-                    fontWeight="900"
-                    textAnchor="middle"
-                  >
-                    TEKO
-                  </SvgText>
+                  <Circle cx={WHEEL_CENTER} cy={WHEEL_CENTER} r="21" fill="#E6A93B" />
                 </Svg>
               </Animated.View>
+              <Image
+                source={tekoMarketLogo}
+                style={s.wheelCenterLogo}
+                resizeMode="contain"
+                accessible
+                accessibilityLabel="Logo TEKO Market"
+              />
             </View>
           </View>
 
@@ -620,6 +623,15 @@ const s = StyleSheet.create({
     shadowRadius: 16,
     shadowOffset: { width: 0, height: 8 },
     elevation: 5,
+  },
+  wheelCenterLogo: {
+    position: 'absolute',
+    left: '50%',
+    top: '50%',
+    width: 38,
+    height: 19,
+    transform: [{ translateX: -19 }, { translateY: -9.5 }],
+    zIndex: 2,
   },
   winBanner: {
     flexDirection: 'row',

@@ -8,6 +8,7 @@ const icons = {
   Accueil: 'home-outline',
   Market: 'storefront-outline',
   Commandes: 'receipt-outline',
+  Fidélité: 'gift-outline',
   Profil: 'person-outline',
 };
 
