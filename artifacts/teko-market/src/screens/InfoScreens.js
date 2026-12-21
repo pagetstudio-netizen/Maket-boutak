@@ -442,7 +442,6 @@ export function ProfileScreen({ navigation }) {
         <View key={l} style={[s.card, { flex: 1, alignItems: 'center', marginBottom: 0 }]}><Ionicons name={ic} size={20} /><Text style={{ fontWeight: '800', fontSize: 18 }}>{n}</Text><Text style={{ color: colors.muted, fontSize: 12 }}>{l}</Text></View>))}
     </View>
     {!user && <View style={{ gap: 10, marginVertical: 12 }}><Btn t="Se connecter" icon="log-in-outline" onPress={go('Login')} /><Btn light t="Créer un compte" icon="person-add-outline" onPress={go('Role')} /></View>}
-    {user && <Row icon="create-outline" t="Modifier mon profil" onPress={go('ProfileEdit')} />}
     {user?.role === 'Vendeur' && <Row icon="storefront-outline" t="Espace vendeur" onPress={go('Vendeur')} />}
     {user?.role === 'Livreur' && <Row icon="bicycle-outline" t="Espace livreur" onPress={go('Livreur')} />}
     {user?.role === 'Client' && <Row icon="card-outline" t="Historique des transactions" onPress={go('ClientTransactions')} />}
@@ -452,9 +451,6 @@ export function ProfileScreen({ navigation }) {
     <Row icon="gift-outline" t="Fidélité TEKO · Roue" onPress={go('LoyaltyWheel')} />
     <Row icon="chatbubbles-outline" t="Mes discussions & négociation" onPress={go('NegotiationsInbox')} />
     <Row icon="share-social-outline" t="Inviter des amis" onPress={go('ReferralWallet')} />
-    <Row icon="document-text-outline" t="Conditions d'utilisation" onPress={() => openLegalPage('terms')} />
-    <Row icon="cash-outline" t="Politique de remboursement" onPress={() => openLegalPage('refund')} />
-    <Row icon="information-circle-outline" t="À propos de TEKO" onPress={() => openLegalPage('about')} />
     {user && <Row icon="log-out-outline" t="Déconnexion" onPress={signOut} />}
   </ScrollView></Top>;
 }

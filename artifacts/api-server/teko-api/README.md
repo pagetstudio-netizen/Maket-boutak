@@ -173,6 +173,14 @@ npm run certification:reminders
 
 The task sends persisted in-app notifications and Expo push reminders five and two days before expiry, then marks expired subscriptions and removes their certification badge. Push reminders remain pending until the seller has registered an iOS or Android device. The API server itself does not run this schedule.
 
+Add a second Plesk scheduled task that runs this command once per day from the API application root:
+
+```sh
+npm run seller:growth-reminders
+```
+
+This task checks each seller’s current account, shop, product, certification, advertising, and discount-code state before creating a reminder. It waits 24 hours after account creation before prompting for a first shop, or three hours after the seller opens an unfinished first-shop setup. It prompts to add products only when the shop has none, and only offers publishing, certification, advertising, or discount-code actions when their prerequisites are met and the seller has not already completed that action. In-app reminders are saved in `teko_notifications`; unread reminders also appear as one contextual pop-up in the seller dashboard. Push delivery retries are bounded and pending reminders expire after seven days. This task uses existing database tables and does not require a schema migration.
+
 ## Administrator console
 
 The production React console is served by this Plesk Node.js app only on the host and private path in `RESPONSABLE_PANEL_URL`. Use a private path segment; a bare domain root or `/login` is rejected. If the URL ends in `/login`, it is the login page; otherwise the API app adds `/login` to the configured path. All other browser page paths return a neutral 404, including `/admin`. The app bundle stays outside `public`, and the Node server serves its hashed assets only to requests referred from the configured panel path.

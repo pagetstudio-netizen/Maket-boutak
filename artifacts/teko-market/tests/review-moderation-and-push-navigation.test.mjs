@@ -45,6 +45,10 @@ test('push notifications route to the seller destination that matches their even
     { role: 'Vendeur' },
   ), { routeName: 'Certification' });
   assert.deepEqual(getNotificationDestination(
+    { type: 'seller_growth_reminder', route: 'SellerCodes' },
+    { role: 'Vendeur' },
+  ), { routeName: 'SellerCodes' });
+  assert.deepEqual(getNotificationDestination(
     { type: 'seller_ad_activated' },
     { role: 'Vendeur' },
   ), { routeName: 'SellerAds' });

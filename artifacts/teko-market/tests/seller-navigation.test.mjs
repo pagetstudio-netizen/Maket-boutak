@@ -116,15 +116,21 @@ test('account removes the tracking shortcut and offers one clear contact action'
   assert.match(profile, /t="Contacter nous" onPress=\{go\('Contact'\)\}/);
 });
 
-test('account legal links open the supplied pages in the device browser', () => {
+test('account removes duplicate profile and legal links while Settings keeps them', () => {
+  const profile = profileScreenSource.match(/export function ProfileScreen\([\s\S]*?\n}\n/)?.[0] || '';
+  const settings = profileScreenSource.match(/export function SettingsScreen\([\s\S]*?(?=\nfunction SettingsActionRow)/)?.[0] || '';
+
+  assert.ok(profile, 'ProfileScreen should be present');
+  assert.ok(settings, 'SettingsScreen should be present');
+  assert.doesNotMatch(profile, /Modifier mon profil/);
+  assert.doesNotMatch(profile, /Conditions d'utilisation|Politique de remboursement|À propos de TEKO/);
+  assert.match(settings, /title="Conditions d’utilisation"[\s\S]*?openLegalPage\('terms'\)/);
+  assert.match(settings, /title="Politique de remboursement"[\s\S]*?openLegalPage\('refund'\)/);
+  assert.match(settings, /title="À propos de TEKO"[\s\S]*?openLegalPage\('about'\)/);
   assert.match(profileScreenSource, /refund: 'https:\/\/myteko\.africa\/politique-remboursement\.html'/);
   assert.match(profileScreenSource, /about: 'https:\/\/myteko\.africa\/a-propos\.html'/);
   assert.match(profileScreenSource, /terms: 'https:\/\/myteko\.africa\/conditions-utilisation\.html'/);
   assert.match(profileScreenSource, /const openLegalPage = \(page\) => Linking\.openURL\(LEGAL_PAGE_URLS\[page\]\)/);
-  assert.match(profileScreenSource, /t="Politique de remboursement" onPress=\{\(\) => openLegalPage\('refund'\)\}/);
-  assert.match(profileScreenSource, /t="Conditions d'utilisation" onPress=\{\(\) => openLegalPage\('terms'\)\}/);
-  assert.match(profileScreenSource, /t="À propos de TEKO" onPress=\{\(\) => openLegalPage\('about'\)\}/);
-  assert.match(profileScreenSource, /title="Politique de remboursement"[\s\S]*?openLegalPage\('refund'\)/);
 });
 
 test('seller tools keep routes registered but remove the two requested menu entries', () => {

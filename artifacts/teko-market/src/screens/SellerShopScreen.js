@@ -51,7 +51,7 @@ const storeCategoryOptions = [
 ];
 
 export function SellerShop({ navigation, route }) {
-  const { sv, saveShop, updateShop, deleteShop, user, hasVerifiedKyc, showActionModal } = useCart();
+  const { sv, saveShop, updateShop, deleteShop, user, hasVerifiedKyc, showActionModal, markSellerShopSetupStarted } = useCart();
   const insets = useSafeAreaInsets();
   const shop = route?.params?.createNew ? null : sv.shop;
   const shopIsPublished = shop?.status === 'published';
@@ -94,6 +94,11 @@ export function SellerShop({ navigation, route }) {
       setStepIndex(Math.max(0, Math.min(6, route.params.initialStep)));
     }
   }, [route?.params?.initialStep]);
+  useEffect(() => {
+    if (!shop && !(sv.shops?.length) && user?.role === 'Vendeur') {
+      void markSellerShopSetupStarted();
+    }
+  }, [markSellerShopSetupStarted, shop, sv.shops?.length, user?.role]);
   const transition = useRef(new Animated.Value(1)).current;
   const [transitioning, setTransitioning] = useState(false);
   const saveInProgress = useRef(false);

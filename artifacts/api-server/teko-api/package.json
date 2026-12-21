@@ -13,6 +13,7 @@
     "device-security:cleanup": "node teko-device-retention.js",
     "kyc:cleanup": "node teko-api-kyc-cleanup.js",
     "certification:reminders": "node teko-api-certification-reminders.js",
+    "seller:growth-reminders": "node teko-api-seller-growth-reminders.js",
     "telegram:setup": "node teko-telegram.js setup",
     "telegram:dispatch": "node teko-telegram.js dispatch",
     "telegram:test": "node teko-telegram.js test"

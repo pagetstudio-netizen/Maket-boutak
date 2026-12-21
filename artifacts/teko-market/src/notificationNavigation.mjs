@@ -50,6 +50,9 @@ export function getNotificationDestination(data = {}, user = null) {
   ) {
     return { routeName: 'SellerProducts' };
   }
+  if (user?.role === 'Vendeur' && requestedRoute === 'SellerCodes') {
+    return { routeName: 'SellerCodes' };
+  }
   if (
     user?.role === 'Vendeur'
     && (type === 'seller_certification_activated' || requestedRoute === 'SellerCertification')

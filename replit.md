@@ -46,6 +46,8 @@ TEKO is a marketplace with a customer mobile app, a seller workspace, a Plesk-ho
 
 Customers discover and buy marketplace products, sellers manage shops and orders, and administrators review marketplace operations, payments, KYC, withdrawals, certifications, reports, and audit events.
 
+- Seller growth reminders must match the current account and shop state; do not recommend an action the seller has already completed.
+
 ## User preferences
 
 - Do not expose internal KYC duplicate-detection language in seller-facing UI.

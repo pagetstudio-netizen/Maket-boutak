@@ -1,8 +1,9 @@
 import React, { useMemo, useState } from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { Modal, View, Text, StyleSheet } from 'react-native';
 import { Pressable } from '../TekoPressable';
 import { FontAwesome5, Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '../theme';
 import { fcfa } from '../demo';
 import { useCart } from '../cart';
@@ -13,9 +14,25 @@ import { getSellerDailySales, getSellerWalletSummary } from '../sellerLedger.mjs
 import { getShopProducts, getShopRecords } from '../sellerShops.mjs';
 import { SellerWithdrawalModal } from './SellerWithdrawalModal';
 import { getOrderReference } from '../orderReferences.mjs';
+import {
+  getSellerGrowthReminderRoute,
+  isSellerGrowthReminder,
+  selectSellerGrowthReminder,
+} from '../sellerGrowthReminders.mjs';
 
 export default function SellerScreen({ navigation }) {
-  const { user, sv, orders, selectShop, showActionFeedback, hasVerifiedKyc } = useCart();
+  const {
+    user,
+    sv,
+    orders,
+    selectShop,
+    showActionFeedback,
+    hasVerifiedKyc,
+    notifs,
+    settings,
+    markNotificationRead,
+  } = useCart();
+  const insets = useSafeAreaInsets();
   const [balanceHidden, setBalanceHidden] = useState(false);
   const [balanceRefresh, setBalanceRefresh] = useState(0);
   const [withdrawalModalVisible, setWithdrawalModalVisible] = useState(false);
@@ -39,6 +56,7 @@ export default function SellerScreen({ navigation }) {
   ];
   const completedSteps = onboardingSteps.filter((step) => step.done).length;
   const showOnboarding = completedSteps < onboardingSteps.length;
+  const growthReminder = selectSellerGrowthReminder(notifs, user, settings);
   const stats = [
     { label: 'En attente', value: fcfa(wallet.pending), icon: 'wallet', iconColor: '#138F77', labelColor: colors.forest, route: 'SellerWallet' },
     { label: 'Ventes du jour', value: fcfa(todaySales), icon: 'chart-line', iconColor: '#2D9E8A', labelColor: colors.muted, route: 'SellerWallet' },
@@ -55,6 +73,25 @@ export default function SellerScreen({ navigation }) {
     } catch {
       showActionFeedback('Copie impossible', 'L’identifiant de la boutique n’a pas pu être copié.', 'alert-circle-outline', 'error');
     }
+  };
+  const dismissGrowthReminders = () => {
+    for (const notification of notifs) {
+      if (isSellerGrowthReminder(notification) && !notification.read) {
+        void markNotificationRead(notification.id);
+      }
+    }
+  };
+  const openGrowthReminderAction = () => {
+    const routeName = getSellerGrowthReminderRoute(growthReminder);
+    const targetShopId = growthReminder?.data?.shopId;
+    dismissGrowthReminders();
+    if (targetShopId && String(targetShopId) !== String(shop?.id || '')) {
+      selectShop(targetShopId);
+    }
+    navigation.navigate(
+      routeName,
+      routeName === 'SellerShop' && !targetShopId ? { createNew: true } : undefined,
+    );
   };
   return (
     <SellerPage
@@ -239,6 +276,52 @@ export default function SellerScreen({ navigation }) {
         visible={withdrawalModalVisible}
         onClose={() => setWithdrawalModalVisible(false)}
       />
+      <Modal
+        visible={Boolean(growthReminder)}
+        transparent
+        statusBarTranslucent
+        animationType="fade"
+        onRequestClose={dismissGrowthReminders}
+      >
+        <View style={s.growthReminderOverlay}>
+          <Pressable
+            style={StyleSheet.absoluteFillObject}
+            onPress={dismissGrowthReminders}
+            accessibilityRole="button"
+            accessibilityLabel="Fermer le rappel vendeur"
+          />
+          <View style={[s.growthReminderCard, { paddingBottom: Math.max(insets.bottom, 20) }]}>
+            <View style={s.growthReminderIcon}>
+              <Ionicons
+                name={growthReminder?.icon || 'notifications-outline'}
+                size={26}
+                color={colors.forest}
+              />
+            </View>
+            <Text style={s.growthReminderTitle}>{growthReminder?.title}</Text>
+            <Text style={s.growthReminderBody}>{growthReminder?.body}</Text>
+            <Pressable
+              style={s.growthReminderAction}
+              onPress={openGrowthReminderAction}
+              accessibilityRole="button"
+              accessibilityLabel="Ouvrir l’action recommandée"
+              testID="seller-growth-reminder-action"
+            >
+              <Text style={s.growthReminderActionText}>Continuer</Text>
+              <Ionicons name="arrow-forward" size={18} color={colors.forest} />
+            </Pressable>
+            <Pressable
+              style={s.growthReminderDismiss}
+              onPress={dismissGrowthReminders}
+              accessibilityRole="button"
+              accessibilityLabel="Afficher ce rappel plus tard"
+              testID="seller-growth-reminder-dismiss"
+            >
+              <Text style={s.growthReminderDismissText}>Plus tard</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
     </SellerPage>
   );
 }
@@ -306,4 +389,13 @@ const s = StyleSheet.create({
   orderName: { color: colors.forest, fontSize: 12, fontWeight: '700' },
   orderMeta: { color: colors.muted, fontSize: 10 },
   orderAmount: { color: colors.forest, fontSize: 12, fontWeight: '800' },
+  growthReminderOverlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(20,28,24,0.42)' },
+  growthReminderCard: { width: '100%', maxWidth: 440, alignSelf: 'center', alignItems: 'center', gap: 12, paddingHorizontal: 22, paddingTop: 24, borderTopLeftRadius: 26, borderTopRightRadius: 26, backgroundColor: colors.white },
+  growthReminderIcon: { width: 58, height: 58, alignItems: 'center', justifyContent: 'center', borderRadius: 29, backgroundColor: colors.softGreen },
+  growthReminderTitle: { color: colors.forest, fontSize: 19, lineHeight: 25, fontWeight: '900', textAlign: 'center' },
+  growthReminderBody: { color: colors.muted, fontSize: 14, lineHeight: 21, textAlign: 'center' },
+  growthReminderAction: { width: '100%', minHeight: 50, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 5, borderRadius: 25, backgroundColor: colors.green },
+  growthReminderActionText: { color: colors.forest, fontSize: 14, fontWeight: '900' },
+  growthReminderDismiss: { minHeight: 38, justifyContent: 'center', paddingHorizontal: 14 },
+  growthReminderDismissText: { color: colors.muted, fontSize: 13, fontWeight: '700' },
 });
