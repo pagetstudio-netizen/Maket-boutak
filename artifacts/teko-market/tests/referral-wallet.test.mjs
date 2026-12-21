@@ -138,3 +138,7 @@ test('wallet action sheets preserve readable contrast and fit small devices', ()
   assert.match(walletSource, /mutedSmall: \{ color: '#43564D', fontSize: 13/);
   assert.match(walletSource, /disabledModalPrimaryText: \{ color: colors\.forest \}/);
 });
+
+test('the loyalty wheel shortcut is visible only in the customer referral wallet', () => {
+  assert.match(walletSource, /\{user\.role === 'Client' && \([\s\S]*?navigation\.navigate\('LoyaltyWheel'\)/);
+});

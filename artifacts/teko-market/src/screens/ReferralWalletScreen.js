@@ -195,21 +195,23 @@ export default function ReferralWalletScreen({ navigation }) {
           </Pressable>
         </View>
 
-        <Pressable
-          onPress={() => navigation.navigate('LoyaltyWheel')}
-          style={s.loyaltyBanner}
-          accessibilityRole="button"
-          accessibilityLabel="Ouvrir la roue Fidélité TEKO"
-        >
-          <View style={s.loyaltyBannerIcon}>
-            <Ionicons name="sparkles-outline" size={20} color={colors.forest} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={s.loyaltyBannerTitle}>Roue Fidélité TEKO</Text>
-            <Text style={s.loyaltyBannerSubtitle}>Tournez la roue après chaque achat confirmé pour gagner plus de Teko coins.</Text>
-          </View>
-          <Ionicons name="chevron-forward" size={18} color={colors.forest} />
-        </Pressable>
+        {user.role === 'Client' && (
+          <Pressable
+            onPress={() => navigation.navigate('LoyaltyWheel')}
+            style={s.loyaltyBanner}
+            accessibilityRole="button"
+            accessibilityLabel="Ouvrir la roue Fidélité TEKO"
+          >
+            <View style={s.loyaltyBannerIcon}>
+              <Ionicons name="sparkles-outline" size={20} color={colors.forest} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={s.loyaltyBannerTitle}>Roue Fidélité TEKO</Text>
+              <Text style={s.loyaltyBannerSubtitle}>Tournez la roue après chaque achat confirmé pour gagner plus de Teko coins.</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.forest} />
+          </Pressable>
+        )}
 
         <View style={s.stepsCard}>
           <Text style={s.stepsTitle}>Comment ça marche ?</Text>
