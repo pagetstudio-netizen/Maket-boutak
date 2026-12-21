@@ -2,21 +2,42 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
-const source = readFileSync(new URL('../src/screens/SellerManagementScreens.js', import.meta.url), 'utf8');
+const sellerSource = readFileSync(new URL('../src/screens/SellerManagementScreens.js', import.meta.url), 'utf8');
+const personalInfoSource = readFileSync(new URL('../src/components/PersonalInfoScreen.js', import.meta.url), 'utf8');
+const clientSource = readFileSync(new URL('../src/screens/InfoScreens.js', import.meta.url), 'utf8');
+const cartSource = readFileSync(new URL('../src/cart.js', import.meta.url), 'utf8');
+const appSource = readFileSync(new URL('../App.js', import.meta.url), 'utf8');
 
-test('birth date uses native pickers instead of manual text entry', () => {
-  assert.match(source, /type="date"/);
-  assert.match(source, /DateTimePickerAndroid\.open\(\{/);
-  assert.match(source, /function IOSBirthDatePicker/);
-  assert.match(source, /display="spinner"/);
-  assert.match(source, /testID="birth-date-native-trigger"/);
-  assert.doesNotMatch(source, /<SellerField\s+label="Date de naissance \*"/);
+test('client and seller personal information use the same profile screen', () => {
+  assert.match(clientSource, /return <PersonalInfoScreen navigation=\{navigation\} fallbackRoute="Client" \/>/);
+  assert.match(sellerSource, /return <PersonalInfoScreen navigation=\{navigation\} fallbackRoute="Vendeur" \/>/);
+  assert.match(appSource, /name="ProfileEdit" component=\{ProfileEditScreen\} options=\{NH\}/);
+  assert.match(appSource, /name="SellerPersonalInfo" component=\{SellerPersonalInfoScreen\} options=\{NH\}/);
+  assert.match(personalInfoSource, /Mes informations\{'\s*\\n\s*'\}personnelles/);
+  assert.match(personalInfoSource, /label="Téléphone"/);
+  assert.match(personalInfoSource, /label="Email"/);
+  assert.match(personalInfoSource, /label="Date de naissance"/);
+  assert.match(personalInfoSource, /label="Genre"/);
+  assert.match(personalInfoSource, /label="Commune"/);
 });
 
-test('birth date selection keeps the existing date format and blocks future dates', () => {
-  assert.match(source, /function formatBirthDate\(date\)/);
-  assert.match(source, /birthDate: normalizedBirthDate/);
-  assert.match(source, /maximumDate=\{new Date\(\)\}/);
-  assert.match(source, /max=\{formatLocalISODate\(new Date\(\)\)\}/);
-  assert.match(source, /if \(date > new Date\(\)\) return null/);
+test('birth date can be added later with native and web date pickers', () => {
+  assert.match(personalInfoSource, /type="date"/);
+  assert.match(personalInfoSource, /DateTimePickerAndroid\.open\(\{/);
+  assert.match(personalInfoSource, /function IOSBirthDatePicker/);
+  assert.match(personalInfoSource, /display="spinner"/);
+  assert.match(personalInfoSource, /testID="personal-info-birth-date"/);
+  assert.match(personalInfoSource, /if \(event\?\.type === 'set' && selectedDate\)/);
+  assert.doesNotMatch(sellerSource, /Date de naissance \*/);
+  assert.doesNotMatch(sellerSource, /if \(!gender\)/);
+});
+
+test('birth date selection is persisted in the existing profile with optional clearing', () => {
+  assert.match(personalInfoSource, /function formatBirthDate\(value\)/);
+  assert.match(personalInfoSource, /birthDate: dateToISO\(draftBirthDate\)/);
+  assert.match(personalInfoSource, /birthDate: null/);
+  assert.match(personalInfoSource, /maximumDate=\{new Date\(\)\}/);
+  assert.match(personalInfoSource, /max=\{dateToISO\(new Date\(\)\)\}/);
+  assert.match(cartSource, /hasOwnProperty\.call\(patch, 'birthDate'\)[\s\S]*birthDate: patch\.birthDate \|\| null/);
+  assert.match(cartSource, /hasOwnProperty\.call\(patch, 'gender'\)[\s\S]*gender: patch\.gender \|\| null/);
 });

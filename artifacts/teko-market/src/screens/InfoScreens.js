@@ -7,9 +7,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors } from '../theme';
 import { products, fcfa } from '../demo';
 import { useCart } from '../cart';
-import { EmptyStateIllustration, PCard, Row, Btn, SelectField, confirmAction } from '../ui';
+import { EmptyStateIllustration, PCard, Row, Btn, confirmAction } from '../ui';
 import { useClientTabScroll } from '../clientTabScroll';
 import { BackButton } from '../components/BackButton';
+import PersonalInfoScreen from '../components/PersonalInfoScreen';
 import { goBackOrNavigate } from '../navigation.mjs';
 import { requestLocalNotificationPermission } from '../localNotifications';
 import { isNotificationVisibleToUser } from '../notificationEvents.mjs';
@@ -455,74 +456,8 @@ export function ProfileScreen({ navigation }) {
   </ScrollView></Top>;
 }
 
-const avatarChoices = [
-  ['person', 'Personne'],
-  ['happy-outline', 'Souriant'],
-  ['leaf-outline', 'Nature'],
-  ['star-outline', 'Étoile'],
-];
-const avatarColors = [
-  { value: colors.green, label: 'Vert TEKO' },
-  { value: '#F2BD53', label: 'Ocre' },
-  { value: '#F9E3DC', label: 'Rose clair' },
-  { value: '#E2EEF0', label: 'Bleu clair' },
-  { value: '#EEE8F3', label: 'Lavande' },
-];
-
 export function ProfileEditScreen({ navigation }) {
-  const { user, updateProfile } = useCart();
-  const [avatarIcon, setAvatarIcon] = useState(user?.avatar?.icon || 'person');
-  const [avatarColor, setAvatarColor] = useState(user?.avatar?.color || avatarColors[0].value);
-  const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
-  const updateField = (setter, value) => { setter(value); setError(''); setSuccess(''); };
-
-  const save = async () => {
-    setError('');
-    setSuccess('');
-    if (await updateProfile({ avatar: { icon: avatarIcon, color: avatarColor } })) {
-      setSuccess('Profil enregistré sur votre compte.');
-    } else {
-      setError('Impossible d’enregistrer votre profil. Réessayez.');
-    }
-  };
-
-  if (!user) return <ScrollView style={{ flex: 1, backgroundColor: colors.canvas }} contentContainerStyle={s.editPage}>
-    <View style={s.localNotice}><Ionicons name="lock-closed-outline" size={19} color={colors.forest} /><Text style={s.localNoticeText}>Connectez-vous pour modifier vos informations personnelles.</Text></View>
-    <Btn t="Se connecter" icon="log-in-outline" onPress={() => navigation.navigate('Login')} />
-  </ScrollView>;
-
-  return <ScrollView style={{ flex: 1, backgroundColor: colors.canvas }} contentContainerStyle={s.editPage} keyboardShouldPersistTaps="handled">
-    <View style={s.profilePreview}>
-      <View style={[s.av, { backgroundColor: avatarColor }]}><Ionicons name={avatarIcon} size={32} color={colors.black} /></View>
-      <View style={{ flex: 1 }}><Text style={s.settingTitle}>{user?.name || 'Votre profil'}</Text><Text style={s.settingHelp}>Personnalisez votre avatar.</Text></View>
-    </View>
-    <SelectField
-      label="Avatar"
-      value={avatarIcon}
-      options={avatarChoices.map(([value, label]) => ({ value, label, icon: value }))}
-      onChange={(value) => updateField(setAvatarIcon, value)}
-      placeholder="Choisir un avatar"
-    />
-    <SelectField
-      label="Couleur de l’avatar"
-      value={avatarColor}
-      options={avatarColors.map(({ value, label }) => ({ value, label, color: value }))}
-      onChange={(value) => updateField(setAvatarColor, value)}
-    />
-    <Text style={s.section}>Informations personnelles</Text>
-    <View style={s.formGroup}>
-      <Text style={s.fieldLabel}>Nom complet</Text>
-      <TextInput style={[s.formInput, s.formInputReadOnly]} value={user?.name || ''} editable={false} selectTextOnFocus={false} />
-      <Text style={s.fieldLabel}>Téléphone</Text>
-      <TextInput style={[s.formInput, s.formInputReadOnly]} value={user?.phone || ''} editable={false} selectTextOnFocus={false} />
-      <Text style={s.fieldLabel}>Adresse e-mail</Text>
-      <TextInput style={[s.formInput, s.formInputReadOnly]} value={user?.email || ''} editable={false} selectTextOnFocus={false} />
-      <Text style={s.settingHelp}>Votre nom, numéro de téléphone et adresse e-mail ne sont pas modifiables.</Text>
-    </View>
-    {!!error && <Text style={s.formError} accessibilityRole="alert">{error}</Text>}
-    {success ? <Btn light t="Terminer" icon="chevron-back" onPress={() => goBackOrNavigate(navigation, 'Client')} /> : <Btn t="Enregistrer les modifications" icon="checkmark" onPress={save} />}
-  </ScrollView>;
+  return <PersonalInfoScreen navigation={navigation} fallbackRoute="Client" />;
 }
 
 const termsSections = [

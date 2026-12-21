@@ -491,8 +491,8 @@ export function CartProvider({ children }) {
           phone: String(patch.phone ?? user.phone ?? '').trim(),
           profile: {
             ...(user.profile || {}),
-            ...(patch.gender ? { gender: patch.gender } : {}),
-            ...(patch.birthDate ? { birthDate: patch.birthDate } : {}),
+            ...(Object.prototype.hasOwnProperty.call(patch, 'gender') ? { gender: patch.gender || null } : {}),
+            ...(Object.prototype.hasOwnProperty.call(patch, 'birthDate') ? { birthDate: patch.birthDate || null } : {}),
             ...(patch.avatar ? { avatar: patch.avatar } : {}),
           },
         },

@@ -316,7 +316,7 @@ function AppNavigation() {
           <Stack.Screen name="Support" component={SupportScreen} options={T('Assistance')} />
           <Stack.Screen name="Settings" component={SettingsScreen} options={NH} />
           <Stack.Screen name="ChangePassword" component={ChangePasswordScreen} options={NH} />
-          <Stack.Screen name="ProfileEdit" component={ProfileEditScreen} options={T('Modifier mon profil')} />
+          <Stack.Screen name="ProfileEdit" component={ProfileEditScreen} options={NH} />
           <Stack.Screen name="LegalInfo" component={LegalInfoScreen} options={({ route }) => T(route.params?.type === 'terms' ? 'Conditions d’utilisation' : route.params?.type === 'privacy' ? 'Politique de confidentialité' : 'À propos de TEKO')} />
           <Stack.Screen name="ReferralWallet" component={ReferralWalletScreen} options={NH} />
           <Stack.Screen name="LoyaltyWheel" component={LoyaltyWheelScreen} options={NH} />
@@ -329,7 +329,7 @@ function AppNavigation() {
           <Stack.Screen name="SellerShopDetails" component={SellerShopDetailsScreen} options={T('Compléter ma boutique')} />
           <Stack.Screen name="SellerLocations" component={SellerShop} initialParams={{ initialStep: 4 }} options={T('Ma boutique')} />
           <Stack.Screen name="SellerStorage" component={SellerStorageScreen} options={T('Stockage et médias')} />
-          <Stack.Screen name="SellerPersonalInfo" component={SellerPersonalInfoScreen} options={T('Informations personnelles')} />
+          <Stack.Screen name="SellerPersonalInfo" component={SellerPersonalInfoScreen} options={NH} />
           <Stack.Screen name="SellerProducts" component={SellerProducts} options={T('Mes produits')} />
           <Stack.Screen
             name="SellerProductForm"

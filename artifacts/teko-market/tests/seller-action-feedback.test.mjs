@@ -40,7 +40,7 @@ test('success, error, warning, and info feedback use dismissible status toasts',
 });
 
 test('client profile asks for confirmation before logging out', () => {
-  const profileScreen = infoScreensSource.match(/export function ProfileScreen\([\s\S]*?(?=\nconst avatarChoices)/)?.[0] || '';
+  const profileScreen = infoScreensSource.match(/export function ProfileScreen\([\s\S]*?(?=\nexport function ProfileEditScreen)/)?.[0] || '';
   assert.ok(profileScreen);
   assert.match(profileScreen, /confirmAction\(\{/);
   assert.match(profileScreen, /confirmLabel: 'Déconnexion'/);
