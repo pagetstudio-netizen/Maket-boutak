@@ -43,10 +43,13 @@ test('email is the credential for login, registration, and password reset', () =
   assert.match(auth, /placeholder="Adresse e-mail"/);
 });
 
-test('login failures use a generic message without exposing technical details', () => {
+test('login errors distinguish invalid credentials from service failures', () => {
   const generic = 'Service de connexion indisponible. Veuillez réessayer plus tard.';
   assert.equal(getLoginErrorMessage({ code: 'API_TIMEOUT', status: 408 }), generic);
-  assert.equal(getLoginErrorMessage({ code: 'INVALID_CREDENTIALS', status: 401 }), generic);
+  assert.equal(
+    getLoginErrorMessage({ code: 'INVALID_CREDENTIALS', status: 401 }),
+    'Adresse e-mail ou mot de passe incorrect.',
+  );
   assert.equal(getLoginErrorMessage({ code: 'DATABASE_FAILURE', status: 500, message: 'relation missing' }), generic);
   assert.doesNotMatch(loginErrors, /HTTP \$\{|error\.status/);
   assert.match(loginErrors, /error\?\.code === 'LOGIN_DISABLED'/);
