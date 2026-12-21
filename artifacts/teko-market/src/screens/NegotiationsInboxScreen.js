@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, Image, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, FlatList, Image, RefreshControl, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Pressable } from '../TekoPressable';
@@ -15,6 +15,7 @@ export default function NegotiationsInboxScreen({ navigation }) {
   const [conversations, setConversations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [search, setSearch] = useState('');
 
   const load = useCallback(async ({ silent = false } = {}) => {
     if (!user?.id) {
@@ -39,6 +40,18 @@ export default function NegotiationsInboxScreen({ navigation }) {
     return unsubscribe;
   }, [load, navigation]);
 
+  const isSeller = user?.role === 'Vendeur';
+  const filteredConversations = useMemo(() => {
+    const query = normalizeSearch(search);
+    if (!query) return conversations;
+    return conversations.filter((item) => normalizeSearch([
+      item.buyerName,
+      item.shop?.name,
+      item.product?.name,
+      item.lastMessage?.body,
+    ].filter(Boolean).join(' ')).includes(query));
+  }, [conversations, search]);
+
   if (!user) {
     return (
       <SafeAreaView style={s.screen} edges={['top', 'bottom']}>
@@ -56,84 +69,123 @@ export default function NegotiationsInboxScreen({ navigation }) {
 
   return (
     <SafeAreaView style={s.screen} edges={['top', 'bottom']}>
-      <TopBar onBack={() => goBackOrNavigate(navigation, 'Client')} />
-      {loading ? (
-        <View style={s.empty}>
-          <ActivityIndicator size="large" color={colors.forest} />
-        </View>
-      ) : (
-        <FlatList
-          data={conversations}
-          keyExtractor={(item) => item.id}
-          contentContainerStyle={s.list}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={() => { setRefreshing(true); void load({ silent: true }); }}
-              colors={[colors.forest]}
-              tintColor={colors.forest}
-            />
-          }
-          ListEmptyComponent={(
-            <View style={s.empty}>
-              <Ionicons name="chatbubbles-outline" size={38} color={colors.muted} />
-              <Text style={s.emptyTitle}>Aucune discussion en cours</Text>
-              <Text style={s.emptySub}>
-                Cliquez sur « Négocier le prix » sur un produit négociable pour démarrer une discussion avec le vendeur.
-              </Text>
-            </View>
+      <TopBar onBack={() => goBackOrNavigate(navigation, isSeller ? 'Vendeur' : 'Client')} isSeller={isSeller} />
+      <View style={s.content}>
+        <View style={s.searchBox}>
+          <Ionicons name="search-outline" size={19} color={colors.muted} />
+          <TextInput
+            value={search}
+            onChangeText={setSearch}
+            style={s.searchInput}
+            placeholder="Rechercher une discussion"
+            placeholderTextColor={colors.muted}
+            returnKeyType="search"
+            accessibilityLabel="Rechercher dans les discussions"
+            testID="negotiations-search"
+          />
+          {!!search && (
+            <Pressable
+              onPress={() => setSearch('')}
+              accessibilityRole="button"
+              accessibilityLabel="Effacer la recherche"
+            >
+              <Ionicons name="close-circle" size={19} color={colors.muted} />
+            </Pressable>
           )}
-          renderItem={({ item }) => {
-            const isSeller = item.role === 'seller';
-            const title = isSeller ? item.buyerName : item.shop?.name;
-            return (
-              <Pressable
-                onPress={() => navigation.navigate('NegotiationChat', { conversationId: item.id })}
-                style={s.card}
-                accessibilityRole="button"
-              >
-                <View style={s.thumb}>
-                  {item.product?.image ? (
-                    <Image source={{ uri: item.product.image }} style={s.thumbImg} resizeMode="cover" />
-                  ) : (
-                    <Ionicons name="cube-outline" size={22} color={colors.forest} />
-                  )}
-                </View>
-                <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                  <View style={s.cardTop}>
-                    <Text style={s.counterparty} numberOfLines={1}>{title || 'Discussion TEKO'}</Text>
-                    <Text style={s.roleBadge}>{isSeller ? 'Client' : 'Vendeur'}</Text>
+        </View>
+        {loading ? (
+          <View style={s.empty}>
+            <ActivityIndicator size="large" color={colors.forest} />
+          </View>
+        ) : (
+          <FlatList
+            data={filteredConversations}
+            keyExtractor={(item) => item.id}
+            contentContainerStyle={s.list}
+            scrollEnabled={filteredConversations.length > 0}
+            keyboardDismissMode="interactive"
+            keyboardShouldPersistTaps="handled"
+            refreshControl={
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={() => { setRefreshing(true); void load({ silent: true }); }}
+                colors={[colors.forest]}
+                tintColor={colors.forest}
+              />
+            }
+            ListEmptyComponent={(
+              <View style={s.empty}>
+                <Ionicons name="chatbubbles-outline" size={38} color={colors.muted} />
+                <Text style={s.emptyTitle}>
+                  {conversations.length > 0
+                    ? 'Aucun résultat'
+                    : isSeller ? 'Aucun message client pour le moment' : 'Aucune discussion en cours'}
+                </Text>
+                <Text style={s.emptySub}>
+                  {conversations.length > 0
+                    ? 'Essayez un autre nom, produit ou message.'
+                    : isSeller
+                      ? 'Quand un client clique sur « Négocier le prix », tous ses messages vous parviennent ici.'
+                      : 'Quand vous cliquez sur « Négocier le prix » sur un produit, votre échange avec le vendeur apparaît ici.'}
+                </Text>
+              </View>
+            )}
+            renderItem={({ item }) => {
+              const isSellerConversation = item.role === 'seller';
+              const title = isSellerConversation ? item.buyerName : item.shop?.name;
+              return (
+                <Pressable
+                  onPress={() => navigation.navigate('NegotiationChat', { conversationId: item.id })}
+                  style={s.card}
+                  accessibilityRole="button"
+                >
+                  <View style={s.thumb}>
+                    {item.product?.image ? (
+                      <Image source={{ uri: item.product.image }} style={s.thumbImg} resizeMode="cover" />
+                    ) : (
+                      <Ionicons name="cube-outline" size={22} color={colors.forest} />
+                    )}
                   </View>
-                  <Text style={s.productName} numberOfLines={1}>{item.product?.name} · {fcfa(item.product?.price || 0)}</Text>
-                  <Text style={s.preview} numberOfLines={1}>
-                    {item.lastMessage?.body || 'Discussion ouverte'}
-                  </Text>
-                  {item.activeOffer && (
-                    <View style={s.offerPill}>
-                      <Ionicons name="pricetag-outline" size={12} color={colors.forest} />
-                      <Text style={s.offerPillText}>
-                        {item.activeOffer.status === 'accepted'
-                          ? `Prix validé : ${fcfa(item.activeOffer.proposedPrice)}`
-                          : `Offre : ${fcfa(item.activeOffer.proposedPrice)}`}
-                      </Text>
+                  <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                    <View style={s.cardTop}>
+                      <Text style={s.counterparty} numberOfLines={1}>{title || 'Discussion TEKO'}</Text>
+                      <Text style={s.roleBadge}>{isSellerConversation ? 'Client' : 'Vendeur'}</Text>
                     </View>
-                  )}
-                </View>
-                <Ionicons name="chevron-forward" size={18} color={colors.muted} />
-              </Pressable>
-            );
-          }}
-        />
-      )}
+                    <Text style={s.productName} numberOfLines={1}>{item.product?.name} · {fcfa(item.product?.price || 0)}</Text>
+                    <Text style={s.preview} numberOfLines={1}>
+                      {item.lastMessage?.body || 'Discussion ouverte'}
+                    </Text>
+                    {item.activeOffer && (
+                      <View style={s.offerPill}>
+                        <Ionicons name="pricetag-outline" size={12} color={colors.forest} />
+                        <Text style={s.offerPillText}>
+                          {item.activeOffer.status === 'accepted'
+                            ? `Prix validé : ${fcfa(item.activeOffer.proposedPrice)}`
+                            : `Offre : ${fcfa(item.activeOffer.proposedPrice)}`}
+                        </Text>
+                      </View>
+                    )}
+                  </View>
+                  <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+                </Pressable>
+              );
+            }}
+          />
+        )}
+      </View>
     </SafeAreaView>
   );
 }
 
-function TopBar({ onBack }) {
+function normalizeSearch(value) {
+  return String(value || '').trim().toLocaleLowerCase('fr').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+}
+
+function TopBar({ onBack, isSeller }) {
   return (
     <View style={s.topBar}>
       <BackButton onPress={onBack} style={s.backBtn} color={colors.black} />
-      <Text style={s.topTitle}>Mes discussions</Text>
+      <Text style={s.topTitle}>{isSeller ? 'Messages & négociations' : 'Mes discussions'}</Text>
       <View style={s.backBtn} />
     </View>
   );
@@ -141,6 +193,7 @@ function TopBar({ onBack }) {
 
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.canvas },
+  content: { flex: 1 },
   topBar: {
     minHeight: 62,
     paddingHorizontal: 14,
@@ -154,6 +207,8 @@ const s = StyleSheet.create({
   backBtn: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
   topTitle: { color: colors.black, fontSize: 16, fontWeight: '800' },
   list: { padding: 14, gap: 10, flexGrow: 1 },
+  searchBox: { minHeight: 46, flexDirection: 'row', alignItems: 'center', gap: 9, marginHorizontal: 14, marginTop: 12, marginBottom: 2, paddingHorizontal: 12, borderRadius: 14, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white },
+  searchInput: { flex: 1, minWidth: 0, paddingVertical: 9, color: colors.black, fontSize: 13 },
   card: {
     flexDirection: 'row',
     alignItems: 'center',
