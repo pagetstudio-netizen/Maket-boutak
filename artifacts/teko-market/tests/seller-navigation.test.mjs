@@ -119,6 +119,18 @@ test('account removes the tracking shortcut and offers one clear contact action'
   assert.match(profile, /t="Contacter nous" onPress=\{go\('Contact'\)\}/);
 });
 
+test('account removes the loyalty shortcut and prioritizes discussions', () => {
+  const profile = profileScreenSource.match(/export function ProfileScreen\([\s\S]*?\n}\n/)?.[0] || '';
+
+  assert.ok(profile, 'ProfileScreen should be present');
+  assert.doesNotMatch(profile, /Fidélité TEKO · Roue/);
+  assert.match(profile, /t="Mes discussions et négociation" onPress=\{go\('NegotiationsInbox'\)\}/);
+  assert.ok(
+    profile.indexOf('t="Mes discussions et négociation"') < profile.indexOf('t="Contacter nous"'),
+    'discussions should appear before general contact and settings actions',
+  );
+});
+
 test('account removes duplicate profile and legal links while Settings keeps them', () => {
   const profile = profileScreenSource.match(/export function ProfileScreen\([\s\S]*?\n}\n/)?.[0] || '';
   const settings = profileScreenSource.match(/export function SettingsScreen\([\s\S]*?(?=\nfunction SettingsActionRow)/)?.[0] || '';

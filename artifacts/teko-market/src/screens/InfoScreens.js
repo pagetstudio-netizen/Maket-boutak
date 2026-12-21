@@ -446,11 +446,10 @@ export function ProfileScreen({ navigation }) {
     {user?.role === 'Vendeur' && <Row icon="storefront-outline" t="Espace vendeur" onPress={go('Vendeur')} />}
     {user?.role === 'Livreur' && <Row icon="bicycle-outline" t="Espace livreur" onPress={go('Livreur')} />}
     {user?.role === 'Client' && <Row icon="card-outline" t="Historique des transactions" onPress={go('ClientTransactions')} />}
+    <Row icon="chatbubbles-outline" t="Mes discussions et négociation" onPress={go('NegotiationsInbox')} />
     <Row icon="logo-whatsapp" t="Contacter nous" onPress={go('Contact')} />
     <Row icon="help-circle-outline" t="Assistance" onPress={go('Support')} />
     <Row icon="settings-outline" t="Paramètres" onPress={go('Settings')} />
-    <Row icon="gift-outline" t="Fidélité TEKO · Roue" onPress={go('LoyaltyWheel')} />
-    <Row icon="chatbubbles-outline" t="Mes discussions & négociation" onPress={go('NegotiationsInbox')} />
     <Row icon="share-social-outline" t="Inviter des amis" onPress={go('ReferralWallet')} />
     {user && <Row icon="log-out-outline" t="Déconnexion" onPress={signOut} />}
   </ScrollView></Top>;
