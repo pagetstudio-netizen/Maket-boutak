@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, View, Text, Image, Animated } from 'react-native';
+import { AppState, Platform, View, Text, Image, Animated } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
 import { StatusBar } from 'expo-status-bar';
 import { Asset } from 'expo-asset';
 import { createNavigationContainerRef, NavigationContainer } from '@react-navigation/native';
@@ -25,6 +26,7 @@ import {
 } from './src/remotePushNotifications';
 import { getNotificationDestination } from './src/notificationNavigation.mjs';
 import { syncAppVisualIdentity } from './src/appVisualIdentity.mjs';
+import { clearImagePickerRequest, readImagePickerRequest } from './src/imagePickerRecovery.mjs';
 import HomeScreen from './src/screens/HomeScreen';
 import MarketScreen from './src/screens/MarketScreen';
 import CartScreen from './src/screens/CartScreen';
@@ -250,7 +252,9 @@ function AppNavigation() {
   const [pushPermissionGranted, setPushPermissionGranted] = useState(false);
   const [readySessionKey, setReadySessionKey] = useState(null);
   const [pendingPushResponse, setPendingPushResponse] = useState(null);
+  const [pendingImageRecovery, setPendingImageRecovery] = useState(null);
   const handledPushResponseId = useRef(null);
+  const imageRecoveryInProgress = useRef(false);
   useEffect(() => {
     let active = true;
     requestFirstLaunchNotificationPermission()
@@ -268,6 +272,37 @@ function AppNavigation() {
   useEffect(() => {
     if (user?.id && pushPermissionGranted) void registerPushDevice();
   }, [user?.id, pushPermissionGranted, registerPushDevice]);
+  const recoverPendingImagePicker = useCallback(async () => {
+    if (Platform.OS !== 'android' || !navigationRef.isReady() || imageRecoveryInProgress.current) return;
+    imageRecoveryInProgress.current = true;
+    try {
+      const result = await ImagePicker.getPendingResultAsync();
+      if (!result) return;
+      const request = await readImagePickerRequest();
+      if (!request) return;
+      await clearImagePickerRequest();
+      if (!('assets' in result) || result.canceled || !Array.isArray(result.assets) || result.assets.length === 0) return;
+      const assets = result.assets
+        .filter((asset) => typeof asset?.uri === 'string' && asset.uri.length > 0)
+        .map((asset) => ({
+          uri: asset.uri,
+          mimeType: asset.mimeType || null,
+          fileName: asset.fileName || null,
+          fileSize: Number.isFinite(asset.fileSize) ? asset.fileSize : null,
+        }));
+      if (assets.length) setPendingImageRecovery({ request, assets });
+    } catch {
+      await clearImagePickerRequest();
+    } finally {
+      imageRecoveryInProgress.current = false;
+    }
+  }, []);
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void recoverPendingImagePicker();
+    });
+    return () => subscription.remove();
+  }, [recoverPendingImagePicker]);
   const handlePushResponse = useCallback((response) => {
     if (!response) return;
     const responseId = response.notification?.request?.identifier || null;
@@ -294,12 +329,30 @@ function AppNavigation() {
     navigationRef.navigate(destination.routeName);
     setPendingPushResponse(null);
   }, [pendingPushResponse, readySessionKey, sessionKey, user]);
+  useEffect(() => {
+    if (!pendingImageRecovery || readySessionKey !== sessionKey || !navigationRef.isReady()) return;
+    if (!user?.id) {
+      setPendingImageRecovery(null);
+      return;
+    }
+    navigationRef.navigate(pendingImageRecovery.request.screen, {
+      ...(pendingImageRecovery.request.params || {}),
+      imagePickerRecovery: {
+        assets: pendingImageRecovery.assets,
+        field: pendingImageRecovery.request.field || null,
+      },
+    });
+    setPendingImageRecovery(null);
+  }, [pendingImageRecovery, readySessionKey, sessionKey, user?.id]);
   return (
     <NetworkBoundary>
       <NavigationContainer
         key={sessionKey}
         ref={navigationRef}
-        onReady={() => setReadySessionKey(sessionKey)}
+        onReady={() => {
+          setReadySessionKey(sessionKey);
+          void recoverPendingImagePicker();
+        }}
         linking={linking}
       >
         <StatusBar style="auto" />

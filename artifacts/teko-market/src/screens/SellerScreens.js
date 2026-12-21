@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Image, Platform, ScrollView, View, Text, TextInput, StyleSheet } from 'react-native';
 import { Pressable } from '../TekoPressable';
 import { Ionicons, MaterialIcons } from '@expo/vector-icons';
@@ -11,6 +11,7 @@ import { Btn, confirmAction, EmptyStateIllustration, SelectField } from '../ui';
 import { SellerNotice, SellerPage } from './SellerShared';
 import { getShopProducts } from '../sellerShops.mjs';
 import { isSponsoredCampaignActive } from '../sponsoredShops.mjs';
+import { clearImagePickerRequest, saveImagePickerRequest } from '../imagePickerRecovery.mjs';
 
 export { SellerShop } from './SellerShopScreen';
 export { SellerProducts, SellerProductForm } from './SellerProductScreens';
@@ -113,6 +114,29 @@ export function SellerKyc({ navigation, route }) {
     if (user?.phone) setPhone((current) => current || user.phone);
     if (user?.birthDate) setDateOfBirth((current) => current || user.birthDate);
   }, [user?.id]);
+  const applyPhoto = useCallback((key, asset) => {
+    const extension = String(asset?.fileName || asset?.uri || '').toLowerCase();
+    const mimeType = String(asset?.mimeType || (
+      extension.endsWith('.png') ? 'image/png'
+        : extension.endsWith('.webp') ? 'image/webp'
+          : 'image/jpeg'
+    )).toLowerCase();
+    if (!asset?.uri || !['image/jpeg', 'image/png', 'image/webp'].includes(mimeType)) {
+      setError('Choisissez une photo JPEG, PNG ou WebP lisible.');
+      return;
+    }
+    if (Number(asset.fileSize) > 3 * 1024 * 1024) {
+      setError('Chaque photo doit faire 3 Mo maximum. Choisissez une image plus légère.');
+      return;
+    }
+    setPhotos((current) => ({ ...current, [key]: { uri: asset.uri, mimeType } }));
+  }, []);
+  useEffect(() => {
+    const recovery = route?.params?.imagePickerRecovery;
+    const asset = recovery?.assets?.[0];
+    if (asset?.uri && recovery?.field) applyPhoto(recovery.field, asset);
+    if (recovery) navigation.setParams({ imagePickerRecovery: undefined });
+  }, [applyPhoto, navigation, route?.params?.imagePickerRecovery]);
 
   const openBirthDatePicker = () => {
     setError('');
@@ -151,6 +175,11 @@ export function SellerKyc({ navigation, route }) {
         setError('Autorisez l’accès aux photos pour joindre vos justificatifs.');
         return;
       }
+      await saveImagePickerRequest({
+        screen: route?.name || 'SellerKyc',
+        params: route?.params || {},
+        field: key,
+      });
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
         allowsEditing: false,
@@ -158,24 +187,11 @@ export function SellerKyc({ navigation, route }) {
         base64: false,
         exif: false,
       });
+      await clearImagePickerRequest();
       if (result.canceled) return;
-      const asset = result.assets?.[0];
-      const extension = String(asset?.fileName || asset?.uri || '').toLowerCase();
-      const mimeType = String(asset?.mimeType || (
-        extension.endsWith('.png') ? 'image/png'
-          : extension.endsWith('.webp') ? 'image/webp'
-            : 'image/jpeg'
-      )).toLowerCase();
-      if (!asset?.uri || !['image/jpeg', 'image/png', 'image/webp'].includes(mimeType)) {
-        setError('Choisissez une photo JPEG, PNG ou WebP lisible.');
-        return;
-      }
-      if (Number(asset.fileSize) > 3 * 1024 * 1024) {
-        setError('Chaque photo doit faire 3 Mo maximum. Choisissez une image plus légère.');
-        return;
-      }
-      setPhotos((current) => ({ ...current, [key]: { uri: asset.uri, mimeType } }));
+      applyPhoto(key, result.assets?.[0]);
     } catch {
+      await clearImagePickerRequest();
       setError('La photo n’a pas pu être sélectionnée. Réessayez.');
     }
   };

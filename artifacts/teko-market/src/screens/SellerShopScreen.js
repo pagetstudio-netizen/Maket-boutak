@@ -23,6 +23,7 @@ import { SellerField, SellerPage } from './SellerShared';
 import ShopBanner, { getShopBannerUri } from '../components/ShopBanner';
 import { categories as productCategories } from '../demo';
 import { DIGITAL_STORE_CATEGORY } from '../digitalProducts.mjs';
+import { clearImagePickerRequest, saveImagePickerRequest } from '../imagePickerRecovery.mjs';
 import {
   areShopDeliveryRatesValid,
   normalizeShopDeliveryRates,
@@ -162,12 +163,17 @@ export function SellerShop({ navigation, route }) {
         setError('Autorisez l’accès à vos photos pour ajouter le logo de votre boutique.');
         return '';
       }
+      await saveImagePickerRequest({
+        screen: route?.name || 'SellerShop',
+        params: { ...(route?.params || {}), initialStep: stepIndex },
+      });
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
         allowsEditing: true,
         aspect: [1, 1],
         quality: 0.75,
       });
+      await clearImagePickerRequest();
       if (result.canceled) return '';
       const asset = result.assets?.[0];
       if (!asset?.uri) {
@@ -196,10 +202,42 @@ export function SellerShop({ navigation, route }) {
       }
       return asset.uri;
     } catch {
+      await clearImagePickerRequest();
       setError('La galerie photo n’a pas pu être ouverte. Réessayez depuis votre téléphone.');
       return '';
     }
   };
+  useEffect(() => {
+    const recovery = route?.params?.imagePickerRecovery;
+    const asset = recovery?.assets?.[0];
+    if (!asset?.uri) return;
+    let active = true;
+    void (async () => {
+      const mimeType = String(asset.mimeType || '').toLowerCase();
+      const imagePath = String(asset.fileName || asset.uri).toLowerCase();
+      let fileSize = asset.fileSize;
+      if (!Number.isFinite(fileSize)) {
+        try {
+          const fileInfo = await FileSystem.getInfoAsync(asset.uri);
+          fileSize = fileInfo?.size;
+        } catch {}
+      }
+      if (!active) return;
+      if (
+        (mimeType && !['image/png', 'image/jpeg', 'image/webp'].includes(mimeType))
+        || (!mimeType && !/\.(png|jpe?g|webp)(?:$|[?#])/i.test(imagePath))
+      ) {
+        setError('Choisissez une image PNG, JPG ou WEBP.');
+      } else if (Number.isFinite(fileSize) && fileSize > 1024 * 1024) {
+        setError('Choisissez un logo de 1 Mo maximum.');
+      } else {
+        setLogoUri(asset.uri);
+        setError('');
+      }
+      navigation.setParams({ imagePickerRecovery: undefined });
+    })();
+    return () => { active = false; };
+  }, [navigation, route?.params?.imagePickerRecovery]);
   const pickLogo = async () => {
     const uri = await pickShopLogo();
     if (uri) setLogoUri(uri);

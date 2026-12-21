@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Image, Modal, ScrollView, Text, View, StyleSheet, useWindowDimensions } from 'react-native';
 import { Pressable } from '../TekoPressable';
 import { Ionicons } from '@expo/vector-icons';
@@ -15,6 +15,7 @@ import { DIGITAL_PRODUCT_FORMATS, DIGITAL_STORE_CATEGORY, formatFileSize, valida
 import { getShopProducts } from '../sellerShops.mjs';
 import { BackButton } from '../components/BackButton';
 import { goBackOrNavigate } from '../navigation.mjs';
+import { clearImagePickerRequest, saveImagePickerRequest } from '../imagePickerRecovery.mjs';
 
 const colorsList = [
   ['Noir', '#111827'], ['Blanc', '#E5E7EB'], ['Rouge', '#EF4444'], ['Bleu', '#3B82F6'],
@@ -214,6 +215,7 @@ export function SellerProductForm({ navigation, route }) {
   const [imageAssetIds, setImageAssetIds] = useState(() => (
     Array.isArray(existing?.mediaAssetIds) ? existing.mediaAssetIds : initialImages.map(() => null)
   ));
+  const imagesRef = useRef(initialImages);
   const [imageMimeTypes, setImageMimeTypes] = useState(() => (
     Array.isArray(existing?.imageMimeTypes) ? existing.imageMimeTypes : initialImages.map(() => 'image/jpeg')
   ));
@@ -234,9 +236,36 @@ export function SellerProductForm({ navigation, route }) {
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const applyPickedAssets = useCallback((assets) => {
+    const currentImages = imagesRef.current;
+    const currentUris = new Set(currentImages);
+    const selectedAssets = assets
+      .filter((asset) => asset.uri && !currentUris.has(asset.uri))
+      .map((asset) => ({
+        uri: asset.uri,
+        mimeType: String(asset.mimeType || 'image/jpeg').toLowerCase(),
+      }));
+    const supportedAssets = selectedAssets.filter((asset) => ['image/jpeg', 'image/png', 'image/webp'].includes(asset.mimeType));
+    if (supportedAssets.length !== selectedAssets.length) {
+      setImageError('Une photo a un format non pris en charge. Choisissez une image JPEG, PNG ou WebP.');
+    }
+    const uniqueSelected = [...new Map(supportedAssets.map((asset) => [asset.uri, asset])).values()]
+      .slice(0, Math.max(0, MAX_IMAGES - currentImages.length));
+    const nextImages = [...currentImages, ...uniqueSelected.map((asset) => asset.uri)].slice(0, MAX_IMAGES);
+    imagesRef.current = nextImages;
+    setImages(nextImages);
+    setImageAssetIds((current) => [...current, ...uniqueSelected.map(() => null)].slice(0, MAX_IMAGES));
+    setImageMimeTypes((current) => [...current, ...uniqueSelected.map((asset) => asset.mimeType)].slice(0, MAX_IMAGES));
+  }, []);
   useEffect(() => {
     if (route?.params?.openPreview) setPreviewOpen(true);
   }, [route?.params?.openPreview]);
+  useEffect(() => {
+    const recovery = route?.params?.imagePickerRecovery;
+    if (!recovery) return;
+    if (Array.isArray(recovery.assets)) applyPickedAssets(recovery.assets);
+    navigation.setParams({ imagePickerRecovery: undefined });
+  }, [applyPickedAssets, navigation, route?.params?.imagePickerRecovery]);
 
   const pickImages = async () => {
     if (images.length >= MAX_IMAGES) {
@@ -250,31 +279,22 @@ export function SellerProductForm({ navigation, route }) {
         setImageError('Autorisez l’accès aux photos pour importer des images. Vous pourrez réessayer plus tard.');
         return;
       }
+      await saveImagePickerRequest({
+        screen: route?.name || 'SellerProductForm',
+        params: route?.params || {},
+      });
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
         allowsMultipleSelection: true,
         selectionLimit: Math.max(1, MAX_IMAGES - images.length),
         quality: 0.76,
       });
+      await clearImagePickerRequest();
       if (!result.canceled) {
-        const currentUris = new Set(images);
-        const selectedAssets = (result.assets || [])
-          .filter((asset) => asset.uri && !currentUris.has(asset.uri))
-          .map((asset) => ({
-            uri: asset.uri,
-            mimeType: String(asset.mimeType || 'image/jpeg').toLowerCase(),
-          }));
-        const supportedAssets = selectedAssets.filter((asset) => ['image/jpeg', 'image/png', 'image/webp'].includes(asset.mimeType));
-        if (supportedAssets.length !== selectedAssets.length) {
-          setImageError('Une photo a un format non pris en charge. Choisissez une image JPEG, PNG ou WebP.');
-        }
-        const uniqueSelected = [...new Map(supportedAssets.map((asset) => [asset.uri, asset])).values()]
-          .slice(0, Math.max(0, MAX_IMAGES - images.length));
-        setImages((current) => [...current, ...uniqueSelected.map((asset) => asset.uri)].slice(0, MAX_IMAGES));
-        setImageAssetIds((current) => [...current, ...uniqueSelected.map(() => null)].slice(0, MAX_IMAGES));
-        setImageMimeTypes((current) => [...current, ...uniqueSelected.map((asset) => asset.mimeType)].slice(0, MAX_IMAGES));
+        applyPickedAssets(result.assets || []);
       }
     } catch {
+      await clearImagePickerRequest();
       setImageError('La galerie photo n’a pas pu être ouverte. Réessayez depuis votre téléphone.');
     }
   };
@@ -402,6 +422,7 @@ export function SellerProductForm({ navigation, route }) {
       }
       resolvedImages[index] = uploaded.asset.url;
       resolvedAssetIds[index] = uploaded.asset.id;
+      imagesRef.current = [...resolvedImages];
       setImages([...resolvedImages]);
       setImageAssetIds([...resolvedAssetIds]);
     }
@@ -539,7 +560,9 @@ export function SellerProductForm({ navigation, route }) {
                     <Image source={{ uri }} style={s.photo} resizeMode="cover" accessibilityLabel={`Photo ${index + 1} du produit`} />
                     <Pressable
                       onPress={() => {
-                        setImages((current) => current.filter((_, itemIndex) => itemIndex !== index));
+                        const nextImages = imagesRef.current.filter((_, itemIndex) => itemIndex !== index);
+                        imagesRef.current = nextImages;
+                        setImages(nextImages);
                         setImageAssetIds((current) => current.filter((_, itemIndex) => itemIndex !== index));
                         setImageMimeTypes((current) => current.filter((_, itemIndex) => itemIndex !== index));
                       }}
