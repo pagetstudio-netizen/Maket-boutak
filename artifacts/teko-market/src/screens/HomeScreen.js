@@ -107,8 +107,6 @@ export default function HomeScreen({ navigation }) {
   };
   const goToAccount = () => user ? navigation.navigate('Profil') : goRoot('Login');
   const menuItems = [
-    ['grid-outline', 'Explorer les catégories', () => { setMenuOpen(false); go({}); }],
-    ['options-outline', 'Filtres de produits', () => { setMenuOpen(false); go({ q, filter: true }); }],
     ['heart-outline', 'Mes favoris', () => runAuthenticatedMenuAction('favorites', () => navigation.getParent()?.navigate('Favoris'))],
     ['cart-outline', 'Mon panier', () => runAuthenticatedMenuAction('cart', () => navigation.getParent()?.navigate('Cart'))],
     ['gift-outline', 'Fidélité TEKO', () => runAuthenticatedMenuAction('referrals', () => navigation.getParent()?.navigate('LoyaltyWheel'))],
