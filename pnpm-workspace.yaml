@@ -78,6 +78,9 @@ overrides:
   "proxy-addr@^2": "^2.0.8"
   "source-map-js@^1": "^1.2.2"
   "fast-uri@^3": "^3.1.9"
+  # Patch vulnerable transitive Expo and SVG selector dependencies without changing the native packages.
+  "@expo/fingerprint>minimatch": "11.0.19"
+  "react-native-svg>css-select": "7.0.0"
   "body-parser@^2": "^2.4.0"
   "undici@^7": "^7.30.1"
   "qs@^6": "^6.16.1"
