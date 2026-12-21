@@ -49,6 +49,8 @@ test('login explains known credential errors without revealing codes or server f
   assert.equal(getLoginErrorMessage({ code: 'API_TIMEOUT', status: 408 }), 'Le service de connexion est temporairement indisponible. Réessayez plus tard.');
   assert.equal(getLoginErrorMessage({ code: 'DATABASE_FAILURE', status: 500, message: 'relation missing' }), 'Le service de connexion est temporairement indisponible. Réessayez plus tard.');
   assert.equal(getLoginErrorMessage({ code: 'LOGIN_DISABLED', message: 'LOGIN_DISABLED SQLSTATE 503' }), 'Le service de connexion est temporairement indisponible. Réessayez plus tard.');
+  assert.equal(getLoginErrorMessage({ code: 'RATE_LIMITED', status: 429, retryAfterSeconds: 17 }), 'Trop de requêtes, veuillez réessayer dans 17 secondes.');
+  assert.equal(getLoginErrorMessage({ status: 429 }), 'Trop de requêtes, veuillez réessayer dans quelques instants.');
   assert.doesNotMatch(loginErrors, /HTTP \$\{|error\.status|error\?\.message/);
 });
 

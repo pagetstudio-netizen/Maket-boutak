@@ -24,6 +24,17 @@ test('uncertain payment failures ask customers to check orders before retrying',
   assert.equal(getCheckoutErrorMessage({ name: 'TypeError', message: 'Failed to fetch' }), message);
 });
 
+test('checkout rate limits display the real cooldown without showing a technical code', () => {
+  assert.equal(
+    getCheckoutErrorMessage({ code: 'RATE_LIMITED', status: 429, retryAfterSeconds: 12 }),
+    'Trop de requêtes, veuillez réessayer dans 12 secondes.',
+  );
+  assert.equal(
+    getCheckoutErrorMessage({ status: 429 }),
+    'Trop de requêtes, veuillez réessayer dans quelques instants.',
+  );
+});
+
 test('service notices remove technical codes and hide internal exception text', () => {
   assert.equal(
     getServiceUnavailableMessage('Paiements momentanément suspendus (PAYMENTS_DISABLED).', 'Le paiement est indisponible.'),

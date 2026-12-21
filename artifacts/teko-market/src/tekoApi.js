@@ -10,11 +10,15 @@ const API_BASE_URL = String(Constants.expoConfig?.extra?.apiBaseUrl || '').repla
 let tokenCache;
 
 export class TekoApiError extends Error {
-  constructor(message, code, status) {
+  constructor(message, code, status, retryAfterSeconds = null) {
     super(message);
     this.name = 'TekoApiError';
     this.code = code || 'API_ERROR';
     this.status = status || 500;
+    const retryAfter = Number(retryAfterSeconds);
+    this.retryAfterSeconds = Number.isFinite(retryAfter) && retryAfter > 0
+      ? Math.ceil(retryAfter)
+      : null;
   }
 }
 
@@ -120,7 +124,13 @@ export async function tekoApi(path, options = {}) {
   }
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const apiError = new TekoApiError(data.message || data.error || 'The API request failed.', data.error, response.status);
+    const retryAfterSeconds = Number(response.headers?.get?.('Retry-After'));
+    const apiError = new TekoApiError(
+      data.message || data.error || 'The API request failed.',
+      data.error,
+      response.status,
+      retryAfterSeconds,
+    );
     void reportClientApiError(path, fetchOptions.method, apiError);
     throw apiError;
   }
@@ -163,7 +173,13 @@ export async function tekoApiUpload(path, fileUri, { mimeType, timeoutMs = 90_00
   }
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const apiError = new TekoApiError(data.message || data.error || 'The image could not be uploaded.', data.error, response.status);
+    const retryAfterSeconds = Number(response.headers?.get?.('Retry-After'));
+    const apiError = new TekoApiError(
+      data.message || data.error || 'The image could not be uploaded.',
+      data.error,
+      response.status,
+      retryAfterSeconds,
+    );
     void reportClientApiError(path, 'POST', apiError);
     throw apiError;
   }

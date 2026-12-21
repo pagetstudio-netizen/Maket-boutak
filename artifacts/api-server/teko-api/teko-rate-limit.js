@@ -46,10 +46,12 @@ function buildRateLimitBuckets({
 }
 
 function rateLimitError(retryAfterSeconds) {
-  const error = new Error('Trop de demandes rapprochées. Réessayez dans quelques instants.');
+  const delay = Math.max(1, Math.ceil(Number(retryAfterSeconds) || 1));
+  const unit = delay === 1 ? 'seconde' : 'secondes';
+  const error = new Error(`Trop de requêtes, veuillez réessayer dans ${delay} ${unit}.`);
   error.status = 429;
   error.code = 'RATE_LIMITED';
-  error.retryAfterSeconds = retryAfterSeconds;
+  error.retryAfterSeconds = delay;
   return error;
 }
 
@@ -96,6 +98,7 @@ async function assertRateLimit(pool, req, {
   const client = await pool.connect();
   let blocked = false;
   let activeCooldown = false;
+  let retryAfterMs = 0;
   const exceededBuckets = [];
   try {
     await client.query('BEGIN');
@@ -107,33 +110,53 @@ async function assertRateLimit(pool, req, {
 
     for (const bucket of buckets) {
       const state = await client.query(
-        `SELECT
-           COUNT(*) FILTER (WHERE event_type = $2)::int AS hit_count,
-           MAX((data->>'blockedUntil')::timestamptz)
-             FILTER (WHERE event_type = $3) AS blocked_until
-         FROM teko_security_events
-         WHERE event_type = ANY($4::text[])
-           AND data->>'bucketHash' = $1
-           AND occurred_at >= now() - ($5::bigint * interval '1 millisecond')`,
+        `WITH bucket_events AS (
+           SELECT event_type, occurred_at, data
+             FROM teko_security_events
+            WHERE event_type = ANY($4::text[])
+              AND data->>'bucketHash' = $1
+              AND occurred_at >= now() - ($5::bigint * interval '1 millisecond')
+         ),
+         block_state AS (
+           SELECT MAX(occurred_at) AS last_blocked_at,
+                  MAX((data->>'blockedUntil')::timestamptz) AS blocked_until
+             FROM bucket_events
+            WHERE event_type = $3
+         )
+         SELECT COUNT(*) FILTER (
+                  WHERE bucket_events.event_type = $2
+                    AND bucket_events.occurred_at > COALESCE(
+                      block_state.last_blocked_at,
+                      now() - ($5::bigint * interval '1 millisecond')
+                    )
+                )::int AS hit_count,
+                block_state.blocked_until
+           FROM bucket_events
+           CROSS JOIN block_state
+          GROUP BY block_state.blocked_until`,
         [bucket.hash, HIT_EVENT, BLOCK_EVENT, RATE_LIMIT_EVENT_TYPES, bucket.windowMs],
       );
       const blockedUntil = state.rows[0]?.blocked_until
         ? new Date(state.rows[0].blocked_until).getTime()
         : 0;
-      if (blockedUntil > Date.now()) {
+      const now = Date.now();
+      if (blockedUntil > now) {
         blocked = true;
         activeCooldown = true;
+        retryAfterMs = Math.max(retryAfterMs, blockedUntil - now);
         continue;
       }
       if (Number(state.rows[0]?.hit_count || 0) >= bucket.max) {
         blocked = true;
         exceededBuckets.push(bucket);
+        retryAfterMs = Math.max(retryAfterMs, blockMs);
       }
     }
 
     if (blocked) {
       if (!activeCooldown && exceededBuckets.length) {
         const blockedUntil = new Date(Date.now() + blockMs).toISOString();
+        retryAfterMs = Math.max(retryAfterMs, Date.parse(blockedUntil) - Date.now());
         for (const bucket of exceededBuckets) {
           await client.query(
             `INSERT INTO teko_security_events
@@ -187,7 +210,7 @@ async function assertRateLimit(pool, req, {
   }
 
   await pruneOldRateLimitEvents(pool, Date.now());
-  if (blocked) throw rateLimitError(Math.max(1, Math.ceil(blockMs / 1000)));
+  if (blocked) throw rateLimitError(Math.max(1, Math.ceil(retryAfterMs / 1000)));
 }
 
 module.exports = {

@@ -25,6 +25,7 @@ import { DEFAULT_LOYALTY_WHEEL_STATE } from './loyaltyWheel.mjs';
 import { clearApiSessionToken, setApiSessionToken, tekoApi, tekoApiUpload } from './tekoApi';
 import { getDeviceRegistrationPayload } from './deviceSecurity.mjs';
 import { getLoginErrorMessage } from './authErrorMessages.mjs';
+import { getRateLimitMessage } from './rateLimitMessage.mjs';
 import { getGoogleAuthErrorMessage } from './googleAuthErrors.mjs';
 const Ctx = createContext(null);
 const DEFAULT_PLATFORM_CONTROLS = {
@@ -747,11 +748,11 @@ export function CartProvider({ children }) {
         ? await refreshReferralProgramConfig()
         : null;
       const requiredCoins = currentConfig?.conversionCoins || referralProgramConfig.conversionCoins;
-      return { ok: false, error: error.code === 'INSUFFICIENT_REFERRAL_COINS'
+      return { ok: false, error: getRateLimitMessage(error) || (error.code === 'INSUFFICIENT_REFERRAL_COINS'
         ? `Il faut ${requiredCoins} Teko coins pour convertir.`
         : error.code === 'REFERRALS_DISABLED'
           ? error.message
-          : 'La conversion n’a pas pu être enregistrée.' };
+          : 'La conversion n’a pas pu être enregistrée.') };
     } finally {
       referralActionLock.current = false;
     }
@@ -848,7 +849,11 @@ export function CartProvider({ children }) {
       showActionFeedback('Demande enregistrée', 'Votre demande de retrait est enregistrée et reste à traiter manuellement.', 'wallet-outline');
       return { ok: true, transaction };
     } catch (error) {
-      return { ok: false, error: error.code === 'REFERRALS_DISABLED' ? error.message : 'La demande de retrait n’a pas pu être enregistrée.' };
+      return {
+        ok: false,
+        error: getRateLimitMessage(error)
+          || (error.code === 'REFERRALS_DISABLED' ? error.message : 'La demande de retrait n’a pas pu être enregistrée.'),
+      };
     } finally {
       referralActionLock.current = false;
     }
@@ -1384,7 +1389,7 @@ export function CartProvider({ children }) {
       };
       setSv((current) => ({ ...current, withdrawals: [withdrawal, ...(current.withdrawals || [])] }));
     } catch (error) {
-      const message = error.code === 'WITHDRAWALS_DISABLED'
+      const message = getRateLimitMessage(error) || (error.code === 'WITHDRAWALS_DISABLED'
         ? error.message
         : error.code === 'KYC_REQUIRED'
         ? 'Le retrait attend l’approbation KYC réelle du vendeur.'
@@ -1394,7 +1399,7 @@ export function CartProvider({ children }) {
             ? `Le montant minimum de retrait est de ${Number(selectedOperator.minWithdrawalXof).toLocaleString('fr-FR')} FCFA.`
             : error.code === 'PAYMENT_AMOUNT_ABOVE_MAXIMUM' && selectedOperator?.maxWithdrawalXof != null
               ? `Le montant maximum de retrait est de ${Number(selectedOperator.maxWithdrawalXof).toLocaleString('fr-FR')} FCFA.`
-              : 'Impossible d’enregistrer cette demande de retrait. Réessayez.';
+              : 'Impossible d’enregistrer cette demande de retrait. Réessayez.');
       if (!suppressFeedback) showActionFeedback('Demande de retrait impossible', message, 'alert-circle-outline', 'error');
       return { ok: false, error: message, code: error.code };
     }

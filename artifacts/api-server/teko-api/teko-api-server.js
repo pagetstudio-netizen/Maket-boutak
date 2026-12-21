@@ -3033,13 +3033,30 @@ async function handleRequest(req, res) {
   }
 
   if (req.method === 'POST' && route === GOMBO_CALLBACK_PATH) {
+    await assertRateLimit(pool, req, {
+      action: 'provider:gombo-callback',
+      ipLimit: { max: 300, windowMs: 60_000 },
+      blockMs: 30_000,
+    });
     return sendJson(res, 200, await processGomboCallback(req));
   }
   if (req.method === 'POST' && route === FEEXPAY_CALLBACK_PATH) {
+    await assertRateLimit(pool, req, {
+      action: 'provider:feexpay-callback',
+      ipLimit: { max: 300, windowMs: 60_000 },
+      blockMs: 30_000,
+    });
     return sendJson(res, 200, await processFeexPayCallback(req));
   }
 
   const user = await authenticatedUser(req);
+  if (!user && route.startsWith('/v1/')) {
+    await assertRateLimit(pool, req, {
+      action: 'public:api',
+      ipLimit: { max: 600, windowMs: 60_000 },
+      blockMs: 30_000,
+    });
+  }
   if (user?.session_scope === 'admin') {
     req.adminActor = user;
     setAdminAuditActor(user);

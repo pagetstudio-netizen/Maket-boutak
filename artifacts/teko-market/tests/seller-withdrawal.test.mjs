@@ -175,6 +175,7 @@ test('withdrawal modal selects a saved account and requests only the amount', as
   assert.doesNotMatch(modal, /setAmount\(String\(SELLER_WITHDRAWAL_MIN_AMOUNT\)\)/);
   assert.match(modal, /<ActionFeedbackToast[\s\S]*?style=\{\{ top: Math\.max\(insets\.top \+ 12, 24\)/);
   assert.match(cart, /const addWithdrawal = async \(\{ amount, accountId \}, \{ suppressFeedback = false \} = \{\}\) =>/);
+  assert.match(cart, /getRateLimitMessage\(error\) \|\|/);
   assert.match(cart, /if \(!suppressFeedback\) showActionFeedback\('Demande de retrait impossible'/);
   assert.match(modal, /minimumAmount == null \? 'sans minimum'/);
   assert.doesNotMatch(modal, /Retirer des fonds|Disponible :|Vérification KYC|aucun transfert réel/i);

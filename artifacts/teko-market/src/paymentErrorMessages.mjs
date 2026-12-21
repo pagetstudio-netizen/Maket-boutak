@@ -1,3 +1,5 @@
+import { getRateLimitMessage } from './rateLimitMessage.mjs';
+
 const PAYMENT_SERVICE_UNAVAILABLE = 'Le paiement est temporairement indisponible. Réessayez plus tard.';
 const ORDER_UNCONFIRMED = 'La commande n’a pas pu être confirmée. Consultez « Mes commandes » avant de réessayer.';
 
@@ -40,6 +42,8 @@ export function getServiceUnavailableMessage(reason, fallback) {
 }
 
 export function getCheckoutErrorMessage(error = {}) {
+  const rateLimitMessage = getRateLimitMessage(error);
+  if (rateLimitMessage) return rateLimitMessage;
   if (CHECKOUT_MESSAGES[error?.code]) return CHECKOUT_MESSAGES[error.code];
   if (
     error?.code === 'API_TIMEOUT'

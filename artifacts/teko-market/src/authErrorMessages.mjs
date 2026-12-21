@@ -1,3 +1,5 @@
+import { getRateLimitMessage } from './rateLimitMessage.mjs';
+
 const CONNECTION_UNAVAILABLE = 'Le service de connexion est temporairement indisponible. Réessayez plus tard.';
 
 const LOGIN_MESSAGES = {
@@ -10,8 +12,9 @@ const LOGIN_MESSAGES = {
 };
 
 export function getLoginErrorMessage(error = {}) {
+  const rateLimitMessage = getRateLimitMessage(error);
+  if (rateLimitMessage) return rateLimitMessage;
   if (LOGIN_MESSAGES[error?.code]) return LOGIN_MESSAGES[error.code];
-  if (Number(error?.status) === 429) return LOGIN_MESSAGES.TOO_MANY_ATTEMPTS;
   if (Number(error?.status) >= 500 || Number(error?.status) === 408) return CONNECTION_UNAVAILABLE;
   if (error?.name === 'TypeError' || error?.code === 'NETWORK_ERROR') {
     return 'Impossible de joindre le service de connexion. Vérifiez votre connexion Internet puis réessayez.';

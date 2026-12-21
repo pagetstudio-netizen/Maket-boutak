@@ -2,10 +2,13 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const path = require('node:path');
 const {
   assertRateLimit,
   buildRateLimitBuckets,
 } = require('../teko-rate-limit');
+const apiServer = readFileSync(path.join(__dirname, '..', 'teko-api-server.js'), 'utf8');
 
 function createRateLimitPool() {
   const events = [];
@@ -27,12 +30,14 @@ function createRateLimitPool() {
               && Date.now() - event.createdAt < Number(windowMs));
             const blocks = recent
               .filter((event) => event.eventType === blockEvent)
-              .map((event) => Date.parse(event.data.blockedUntil));
+              .sort((left, right) => right.createdAt - left.createdAt);
+            const lastBlockAt = blocks[0]?.createdAt ?? 0;
             return {
               rowCount: 1,
               rows: [{
-                hit_count: recent.filter((event) => event.eventType === hitEvent).length,
-                blocked_until: blocks.length ? new Date(Math.max(...blocks)).toISOString() : null,
+                hit_count: recent.filter((event) => event.eventType === hitEvent
+                  && (!lastBlockAt || event.createdAt > lastBlockAt)).length,
+                blocked_until: blocks.length ? blocks[0].data.blockedUntil : null,
               }],
             };
           }
@@ -132,4 +137,89 @@ test('rate-limit identities are isolated across accounts sharing an IP', async (
     (error) => error.status === 429,
   );
   await assertRateLimit(pool, req('203.0.113.10'), { ...config, accountKey: 'second@example.com' });
+});
+
+test('an account remains blocked when requests move to a different IP', async () => {
+  const pool = createRateLimitPool();
+  const config = {
+    action: 'auth-login',
+    ipLimit: { max: 5, windowMs: 60_000 },
+    identityLimit: { max: 1, windowMs: 60_000 },
+  };
+  await assertRateLimit(pool, req('203.0.113.9'), { ...config, accountKey: 'seller@example.com' });
+  await assert.rejects(
+    assertRateLimit(pool, req('203.0.113.10'), { ...config, accountKey: 'seller@example.com' }),
+    (error) => error.status === 429
+      && error.retryAfterSeconds === 30
+      && error.message === 'Trop de requêtes, veuillez réessayer dans 30 secondes.',
+  );
+});
+
+test('an active cooldown reports its remaining time instead of restarting the full delay', async () => {
+  const pool = createRateLimitPool();
+  const config = {
+    action: 'auth-login',
+    includeIp: false,
+    accountKey: 'seller@example.com',
+    identityLimit: { max: 1, windowMs: 60_000 },
+  };
+  const bucket = buildRateLimitBuckets({
+    action: config.action,
+    accountKey: config.accountKey,
+    includeIp: false,
+    identityLimit: config.identityLimit,
+  })[0];
+  pool.events.push({
+    eventType: 'request.rate_limit.blocked',
+    createdAt: Date.now(),
+    data: {
+      bucketHash: bucket.hash,
+      blockedUntil: new Date(Date.now() + 4_000).toISOString(),
+    },
+  });
+  await assert.rejects(
+    assertRateLimit(pool, req(), config),
+    (error) => error.status === 429
+      && error.retryAfterSeconds >= 1
+      && error.retryAfterSeconds <= 4
+      && error.message.includes(`dans ${error.retryAfterSeconds} seconde`),
+  );
+});
+
+test('an expired cooldown resets the quota so the next request can proceed', async () => {
+  const pool = createRateLimitPool();
+  const config = {
+    action: 'auth-login',
+    includeIp: false,
+    accountKey: 'seller@example.com',
+    identityLimit: { max: 1, windowMs: 15 * 60_000 },
+  };
+  const bucket = buildRateLimitBuckets({
+    action: config.action,
+    accountKey: config.accountKey,
+    includeIp: false,
+    identityLimit: config.identityLimit,
+  })[0];
+  const now = Date.now();
+  pool.events.push(
+    {
+      eventType: 'request.rate_limit.hit',
+      createdAt: now - 5_000,
+      data: { bucketHash: bucket.hash },
+    },
+    {
+      eventType: 'request.rate_limit.blocked',
+      createdAt: now - 4_000,
+      data: { bucketHash: bucket.hash, blockedUntil: new Date(now - 1_000).toISOString() },
+    },
+  );
+
+  await assertRateLimit(pool, req(), config);
+  assert.equal(pool.events.filter((event) => event.eventType === 'request.rate_limit.hit').length, 2);
+});
+
+test('public API requests and signed payment callbacks have IP limits', () => {
+  assert.match(apiServer, /if \(!user && route\.startsWith\('\/v1\/'\)\) \{\s*await assertRateLimit\(pool, req, \{\s*action: 'public:api',\s*ipLimit: \{ max: 600, windowMs: 60_000 \}/);
+  assert.match(apiServer, /action: 'provider:gombo-callback',\s*ipLimit: \{ max: 300, windowMs: 60_000 \}/);
+  assert.match(apiServer, /action: 'provider:feexpay-callback',\s*ipLimit: \{ max: 300, windowMs: 60_000 \}/);
 });

@@ -23,7 +23,7 @@ test('payment, shop setup, and seller product forms use the shared selection pop
   assert.match(shop, /SHOP_THEMES/);
   assert.match(shop, /toggleCategory/);
   assert.match(shop, /label="Nom de la boutique \*"/);
-  assert.doesNotMatch(profile, /label="Couleur de l’avatar"/);
+  assert.match(profile, /return <PersonalInfoScreen navigation=\{navigation\} fallbackRoute="Client" \/>;/);
   assert.match(product, /label="Type de produit"/);
   assert.match(product, /label="Catégorie"/);
   assert.match(product, /label="Couleurs disponibles"/);

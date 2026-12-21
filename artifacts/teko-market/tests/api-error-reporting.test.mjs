@@ -17,6 +17,8 @@ test('mobile API failures are reported without sending action bodies or session 
   assert.match(reportFunction, /technicalMessage/);
   assert.doesNotMatch(reportFunction, /fetchOptions\.body|Authorization|password|paymentPin|otp/i);
   assert.match(apiClient, /Number\(error\?\.status\) >= 500/);
+  assert.match(apiClient, /response\.headers\?\.get\?\.\('Retry-After'\)/);
+  assert.match(apiClient, /retryAfterSeconds/);
   assert.match(apiClient, /export function reportClientActionError/);
 });
 
