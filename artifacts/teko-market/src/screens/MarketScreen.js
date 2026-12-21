@@ -24,8 +24,7 @@ import { chunkSponsoredItems } from '../sponsoredCarousel.mjs';
 import SponsoredShopsSection from '../components/SponsoredShopsSection';
 import { getSponsoredShopCards } from '../sponsoredShops.mjs';
 import { useClientTabScroll } from '../clientTabScroll';
-import { PCard } from '../ui';
-import EmptyStateIllustration from '../components/EmptyStateIllustration';
+import { EmptyStateIllustration, PCard } from '../ui';
 import { getHomeProductCatalog } from '../homeProducts.mjs';
 import { filterMarketProducts } from '../marketProducts.mjs';
 
