@@ -87,6 +87,54 @@ async function reportClientApiError(path, method, error) {
   }
 }
 
+function renderErrorFingerprint(error, componentStack) {
+  const value = `${String(error?.name || 'Error')}\n${String(componentStack || '')}`;
+  let hash = 2166136261;
+  for (let index = 0; index < value.length; index += 1) {
+    hash = Math.imul(hash ^ value.charCodeAt(index), 16777619);
+  }
+  return `APP_RENDER_${(hash >>> 0).toString(16)}`;
+}
+
+export function reportClientRenderError(error, componentStack) {
+  if (!API_BASE_URL) return;
+
+  void (async () => {
+    const device = await getDeviceRegistrationPayload().catch(() => null);
+    const deviceHeaders = await getDeviceRequestHeaders().catch(() => ({}));
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 3_500);
+
+    try {
+      await fetch(`${API_BASE_URL}/v1/client-errors`, {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+          ...deviceHeaders,
+        },
+        body: JSON.stringify({
+          failedPath: '/v1/mobile/native-action',
+          failedMethod: 'POST',
+          status: 0,
+          errorCode: renderErrorFingerprint(error, componentStack),
+          errorName: String(error?.name || 'Error').slice(0, 100),
+          technicalMessage: String(error?.message || 'A rendering error occurred.').slice(0, 1_200),
+          clientStack: String(componentStack || '').slice(0, 4_000),
+          platform: Platform.OS,
+          appVersion: device?.appVersion || Constants.expoConfig?.version || null,
+          appBuild: device?.appBuild || null,
+        }),
+        signal: controller.signal,
+      });
+    } catch {
+      // Crash reporting is best-effort and must not replace the recovery screen.
+    } finally {
+      clearTimeout(timeout);
+    }
+  })();
+}
+
 export function reportClientActionError(action, error) {
   if (error instanceof TekoApiError) return;
   const safeAction = new Set(['share', 'export', 'native-action']).has(String(action)) ? String(action) : 'native-action';

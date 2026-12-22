@@ -55,6 +55,27 @@ test('client error reports keep technical context but drop raw identifiers and r
   assert.doesNotMatch(JSON.stringify(report), /user@example\.com|device-identifier|private-token|supersecret/);
 });
 
+test('render error reports preserve a static app path and redact personal data', () => {
+  const report = normalizeClientErrorReport({
+    failedPath: '/v1/mobile/native-action',
+    failedMethod: 'POST',
+    status: 0,
+    errorCode: 'APP_RENDER_abc123',
+    errorName: 'TypeError',
+    technicalMessage: 'Cannot render user@example.com with token=secret-value',
+    clientStack: '\n in HomeScreen\n in NavigationContainer',
+    platform: 'android',
+    appVersion: '1.0.0',
+    appBuild: '42',
+  });
+
+  assert.equal(report.failedPath, '/v1/mobile/native-action');
+  assert.equal(report.errorCode, 'APP_RENDER_abc123');
+  assert.equal(report.technicalMessage, 'Cannot render [EMAIL] with token=[REDACTED]');
+  assert.match(report.clientStack, /HomeScreen/);
+  assert.doesNotMatch(JSON.stringify(report), /user@example\.com|secret-value/);
+});
+
 test('client error deduplication distinguishes routes and error codes', () => {
   const first = normalizeClientErrorReport({
     failedPath: '/v1/auth/login',

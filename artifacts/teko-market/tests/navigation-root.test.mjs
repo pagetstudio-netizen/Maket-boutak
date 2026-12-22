@@ -22,7 +22,7 @@ test('React Navigation is the only root navigator and owns deep-link handling', 
 
 test('the custom root entry retains the application error boundary', () => {
   assert.match(entrySource, /registerRootComponent\(TekoRoot\)/);
-  assert.match(entrySource, /<ErrorBoundary>[\s\S]*?<App\s*\/>[\s\S]*?<\/ErrorBoundary>/);
+  assert.match(entrySource, /<ErrorBoundary(?:\s[^>]*)?>[\s\S]*?<App\s*\/>[\s\S]*?<\/ErrorBoundary>/);
 });
 
 test('the static app bundle is built from the same React Navigation entry', () => {
