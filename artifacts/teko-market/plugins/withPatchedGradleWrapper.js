@@ -2,9 +2,9 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { withDangerousMod } = require('expo/config-plugins');
 
-const GRADLE_VERSION = '9.9.4';
+const GRADLE_VERSION = '9.3.1';
 const GRADLE_DISTRIBUTION_URL = `https\\://services.gradle.org/distributions/gradle-${GRADLE_VERSION}-bin.zip`;
-const GRADLE_DISTRIBUTION_SHA256 = 'b2e9488498a2495d12f499d55c9a16fc48b1961ef051d384e13276e333de9f9b';
+const GRADLE_DISTRIBUTION_SHA256 = 'b266d5ff6b90eada6dc3b20cb090e3731302e553a27c5d3e4df1f0d76beaff06';
 
 function patchGradleWrapperProperties(content) {
   const normalized = String(content || '');
