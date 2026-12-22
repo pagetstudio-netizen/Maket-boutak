@@ -263,6 +263,79 @@ paths:
               schema:
                 $ref: "#/components/schemas/AdminUserPage"
 
+  /admin-proxy/users/{id}:
+    get:
+      operationId: getAdminUser
+      tags: [admin]
+      summary: Read a customer's or seller's account details
+      parameters:
+        - $ref: "#/components/parameters/EntityId"
+      responses:
+        "200":
+          description: Full safe account details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminUserDetailResponse"
+        "403":
+          $ref: "#/components/responses/ApiError"
+        "404":
+          $ref: "#/components/responses/ApiError"
+    patch:
+      operationId: updateAdminUser
+      tags: [admin]
+      summary: Update a customer's or seller's profile details
+      parameters:
+        - $ref: "#/components/parameters/EntityId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminUserUpdateInput"
+      responses:
+        "200":
+          description: Updated account details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminUserDetailResponse"
+        "400":
+          $ref: "#/components/responses/ApiError"
+        "403":
+          $ref: "#/components/responses/ApiError"
+        "404":
+          $ref: "#/components/responses/ApiError"
+        "409":
+          $ref: "#/components/responses/ApiError"
+
+  /admin-proxy/users/{id}/password-reset:
+    post:
+      operationId: resetAdminUserPassword
+      tags: [admin]
+      summary: Set a new password and revoke the user's active sessions
+      parameters:
+        - $ref: "#/components/parameters/EntityId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminUserPasswordResetInput"
+      responses:
+        "200":
+          description: Password updated without returning or logging its value
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminUserPasswordResetResponse"
+        "400":
+          $ref: "#/components/responses/ApiError"
+        "403":
+          $ref: "#/components/responses/ApiError"
+        "404":
+          $ref: "#/components/responses/ApiError"
+
   /admin-proxy/users/{id}/status:
     post:
       operationId: setAdminUserStatus
@@ -2047,6 +2120,52 @@ components:
         shopCount: { type: integer }
         orderCount: { type: integer }
       required: [id, name, email, role, status, inviteCode, kycStatus, createdAt, shopCount, orderCount]
+    AdminUserDetail:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        email: { type: string, format: email }
+        phone: { type: ["string", "null"] }
+        role: { type: string, enum: [Client, Vendeur] }
+        status: { type: string, enum: [active, disabled] }
+        inviteCode: { type: ["string", "null"] }
+        referredById: { type: ["string", "null"] }
+        provider: { type: string, enum: [email, google] }
+        gender: { type: ["string", "null"] }
+        birthDate: { type: ["string", "null"] }
+        kycStatus: { type: string }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        shopCount: { type: integer }
+        productCount: { type: integer }
+        orderCount: { type: integer }
+        sellerOrderCount: { type: integer }
+      required: [id, name, email, role, status, inviteCode, referredById, provider, gender, birthDate, kycStatus, createdAt, updatedAt, shopCount, productCount, orderCount, sellerOrderCount]
+    AdminUserDetailResponse:
+      type: object
+      properties:
+        account: { $ref: "#/components/schemas/AdminUserDetail" }
+      required: [account]
+    AdminUserUpdateInput:
+      type: object
+      properties:
+        name: { type: string, minLength: 2, maxLength: 120 }
+        email: { type: string, format: email, maxLength: 254 }
+        phone: { type: ["string", "null"], maxLength: 40 }
+      required: [name, email, phone]
+    AdminUserPasswordResetInput:
+      type: object
+      properties:
+        newPassword: { type: string, minLength: 8, maxLength: 200 }
+      required: [newPassword]
+    AdminUserPasswordResetResponse:
+      type: object
+      properties:
+        id: { type: string }
+        sessionsRevoked: { type: integer }
+        updatedAt: { type: string, format: date-time }
+      required: [id, sessionsRevoked, updatedAt]
     AdminShop:
       type: object
       properties:

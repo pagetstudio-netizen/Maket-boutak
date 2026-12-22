@@ -139,6 +139,89 @@ export interface AdminUser {
   orderCount: number;
 }
 
+export type AdminUserDetailRole = typeof AdminUserDetailRole[keyof typeof AdminUserDetailRole];
+
+
+export const AdminUserDetailRole = {
+  Client: 'Client',
+  Vendeur: 'Vendeur',
+} as const;
+
+export type AdminUserDetailStatus = typeof AdminUserDetailStatus[keyof typeof AdminUserDetailStatus];
+
+
+export const AdminUserDetailStatus = {
+  active: 'active',
+  disabled: 'disabled',
+} as const;
+
+export type AdminUserDetailProvider = typeof AdminUserDetailProvider[keyof typeof AdminUserDetailProvider];
+
+
+export const AdminUserDetailProvider = {
+  email: 'email',
+  google: 'google',
+} as const;
+
+export interface AdminUserDetail {
+  id: string;
+  name: string;
+  email: string;
+  /** @nullable */
+  phone?: string | null;
+  role: AdminUserDetailRole;
+  status: AdminUserDetailStatus;
+  /** @nullable */
+  inviteCode: string | null;
+  /** @nullable */
+  referredById: string | null;
+  provider: AdminUserDetailProvider;
+  /** @nullable */
+  gender: string | null;
+  /** @nullable */
+  birthDate: string | null;
+  kycStatus: string;
+  createdAt: string;
+  updatedAt: string;
+  shopCount: number;
+  productCount: number;
+  orderCount: number;
+  sellerOrderCount: number;
+}
+
+export interface AdminUserDetailResponse {
+  account: AdminUserDetail;
+}
+
+export interface AdminUserUpdateInput {
+  /**
+     * @minLength 2
+     * @maxLength 120
+     */
+  name: string;
+  /** @maxLength 254 */
+  email: string;
+  /**
+     * @maxLength 40
+     * @nullable
+     */
+  phone: string | null;
+}
+
+export interface AdminUserPasswordResetInput {
+  /**
+     * @minLength 8
+     * @maxLength 200
+     */
+  newPassword: string;
+}
+
+export interface AdminUserPasswordResetResponse {
+  id: string;
+  sessionsRevoked: number;
+  updatedAt: string;
+}
+
 export interface AdminShop {
   id: string;
   name: string;

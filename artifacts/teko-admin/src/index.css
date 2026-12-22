@@ -300,11 +300,34 @@ tbody tr:hover { background:hsl(var(--primary)/.025); }
 .page-error { border:1px solid #d98c83; background:#fff3f1; color:#843c34; padding:13px 15px; border-radius:9px; font-size:11px; margin-bottom:14px; }
 .pagination { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-top:12px; color:hsl(var(--muted-foreground)); font-size:10px; }
 .mobile-nav { display:none; }
+.admin-user-details-page { display:grid; gap:14px; }
+.user-details-back-row { display:flex; justify-content:space-between; align-items:center; gap:10px; }
+.user-details-layout { display:grid; gap:14px; }
+.user-detail-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:0 18px; border:1px solid hsl(var(--border)); border-radius:10px; overflow:hidden; }
+.detail-field { min-width:0; padding:12px 14px; border-bottom:1px solid hsl(var(--border)); }
+.detail-field:nth-last-child(-n+3) { border-bottom:0; }
+.detail-field .cell-sub { display:block; margin:0 0 5px; text-transform:uppercase; letter-spacing:.06em; font-size:9px; }
+.detail-field strong { display:block; overflow-wrap:anywhere; font-size:11px; }
+.user-detail-actions { margin-top:14px; }
+.user-detail-metrics { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; }
+.user-detail-metrics > div { display:grid; gap:5px; padding:14px; border:1px solid hsl(var(--border)); border-radius:9px; background:hsl(var(--muted)/.2); }
+.user-detail-metrics strong { font-family:'Manrope',sans-serif; font-size:19px; letter-spacing:-.04em; overflow-wrap:anywhere; }
+.user-detail-metrics span { color:hsl(var(--muted-foreground)); font-size:10px; }
+.user-detail-metrics-four { grid-template-columns:repeat(4,minmax(0,1fr)); }
+.user-detail-form { max-width:760px; }
+.user-detail-form .form-label { margin:0 0 14px; }
+.user-detail-form .field, .user-detail-form .textarea { margin-top:7px; }
+.user-detail-form-actions { display:flex; align-items:center; flex-wrap:wrap; gap:10px; margin-top:14px; }
+.user-detail-form-actions .form-error, .user-detail-form-actions .form-success { margin:0; }
+.user-detail-form .confidential-note { margin-top:12px; }
+.section-title h2 svg { vertical-align:-3px; margin-right:5px; }
 @media(max-width:1000px) { .metric-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } .admin-shell { grid-template-columns:220px minmax(0,1fr); } }
 @media(max-width:900px) { .update-platform-grid { grid-template-columns:1fr; } }
 @media(max-width:760px) { .admin-shell { display:block; } .sidebar { display:none; } .topbar { height:60px; } .content { padding-top:24px; } .mobile-nav { display:flex; gap:7px; overflow:auto; padding:10px 16px; background:hsl(var(--sidebar)); } .mobile-nav .nav-link { flex:none; padding:8px 10px; font-size:10px; margin:0; } .grid-two { grid-template-columns:1fr; } .page-head { align-items:flex-start; flex-direction:column; } .auth-wrap { grid-template-columns:1fr; } .auth-story { min-height:300px; padding:30px; } .auth-message { margin:45px 0 26px; } .auth-message h1 { font-size:40px; } .auth-footer { display:none; } .auth-panel { min-height:55vh; padding:30px 22px; } }
 @media(max-width:640px) { .block-ip-form,.push-broadcast-fields { grid-template-columns:minmax(0,1fr); } }
 @media(max-width:480px) { .metric-grid { gap:8px; } .metric { padding:14px; min-height:105px; } .metric-value { font-size:22px; } .section-card { padding:16px; } .form-grid { grid-template-columns:1fr; } .form-grid .span-2 { grid-column:span 1; } }
+@media(max-width:640px) { .user-detail-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } .detail-field:nth-last-child(-n+3) { border-bottom:1px solid hsl(var(--border)); } .detail-field:nth-last-child(-n+2) { border-bottom:0; } .user-detail-metrics-four { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media(max-width:420px) { .user-detail-grid { grid-template-columns:1fr; } .detail-field:nth-last-child(-n+2) { border-bottom:1px solid hsl(var(--border)); } .detail-field:last-child { border-bottom:0; } .user-detail-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); } .user-details-back-row { align-items:stretch; flex-direction:column; } }
 
 /* Visual identity: an operational control surface, not a brand mockup. */
 .vi-page { display:grid; gap:16px; max-width:1480px; margin:0 auto; }

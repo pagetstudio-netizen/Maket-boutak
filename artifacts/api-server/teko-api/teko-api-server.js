@@ -625,6 +625,7 @@ const handleAdminRoute = createAdminRouteHandler({
   readJson,
   fail,
   sendJson,
+  hashPassword,
   dispatchPushNotification,
   verifyProviderTransaction,
   uploadAppUpdateBanner,

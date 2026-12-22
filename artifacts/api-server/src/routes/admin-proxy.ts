@@ -123,6 +123,14 @@ import {
   SetAdminUserStatusBody,
   SetAdminUserReferralCodeBody,
   SetAdminUserReferralCodeResponse,
+  GetAdminUserParams,
+  GetAdminUserResponse,
+  UpdateAdminUserParams,
+  UpdateAdminUserBody,
+  UpdateAdminUserResponse,
+  ResetAdminUserPasswordParams,
+  ResetAdminUserPasswordBody,
+  ResetAdminUserPasswordResponse,
   GetAdminUserReferralsQueryParams,
   GetAdminUserReferralsResponse,
   ListAdminReferralWalletsQueryParams,
@@ -627,6 +635,53 @@ router.get(
     try {
       const query = queryString(req.query, ListAdminUsersQueryParams);
       void proxyRequest(req, res, { method: "GET", upstreamPath: "/v1/admin/users", query, responseSchema: ListAdminUsersResponse }).catch(next);
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+router.get(
+  "/admin-proxy/users/:id",
+  (req, res, next) => {
+    try {
+      const { id } = GetAdminUserParams.parse(req.params);
+      void proxyRequest(req, res, {
+        method: "GET",
+        upstreamPath: `/v1/admin/users/${validatedId(id)}`,
+        responseSchema: GetAdminUserResponse,
+      }).catch(next);
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+router.patch(
+  "/admin-proxy/users/:id",
+  (req, res, next) => {
+    try {
+      const { id } = UpdateAdminUserParams.parse(req.params);
+      void proxyRequest(req, res, {
+        method: "PATCH",
+        upstreamPath: `/v1/admin/users/${validatedId(id)}`,
+        bodySchema: UpdateAdminUserBody,
+        responseSchema: UpdateAdminUserResponse,
+      }).catch(next);
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+router.post(
+  "/admin-proxy/users/:id/password-reset",
+  (req, res, next) => {
+    try {
+      const { id } = ResetAdminUserPasswordParams.parse(req.params);
+      void proxyRequest(req, res, {
+        method: "POST",
+        upstreamPath: `/v1/admin/users/${validatedId(id)}/password-reset`,
+        bodySchema: ResetAdminUserPasswordBody,
+        responseSchema: ResetAdminUserPasswordResponse,
+      }).catch(next);
     } catch (error) {
       next(error);
     }

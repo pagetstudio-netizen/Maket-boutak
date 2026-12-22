@@ -60,6 +60,7 @@ const {
 } = require('./teko-loyalty-wheel');
 const { getDefaultSellerAdsConfig, normalizeSellerAdsConfig, readSellerAdsConfig } = require('./teko-seller-ads');
 const { sendPushBroadcast } = require('./teko-api-push');
+const { validateAccountEmail } = require('./teko-account-email');
 
 const NATIVE_SHARE_DOMAIN = 'share.myteko.africa';
 
@@ -69,12 +70,54 @@ function isShareActivationReady(associations) {
     && associations.iosAppIdMatches;
 }
 
+async function readAdminUserDetail(queryable, userId) {
+  const result = await queryable.query(
+    `SELECT u.id, u.full_name, u.email, u.phone, u.role, u.invite_code, u.referred_by,
+            u.provider, u.profile->>'gender' AS gender, u.profile->>'birthDate' AS birth_date,
+            u.disabled_at, u.created_at, u.updated_at,
+            COALESCE((SELECT k.status FROM teko_seller_kyc_submissions k
+                       WHERE k.owner_id = u.id ORDER BY k.created_at DESC LIMIT 1),
+                     u.profile->>'kycStatus', 'unverified') AS kyc_status,
+            (SELECT count(*)::int FROM teko_shops s WHERE s.owner_id = u.id) AS shop_count,
+            (SELECT count(*)::int FROM teko_products p
+               JOIN teko_shops s ON s.id = p.shop_id WHERE s.owner_id = u.id) AS product_count,
+            (SELECT count(*)::int FROM teko_orders o WHERE o.buyer_id = u.id) AS order_count,
+            (SELECT count(DISTINCT oi.order_id)::int FROM teko_order_items oi WHERE oi.seller_id = u.id) AS seller_order_count
+       FROM teko_users u
+      WHERE u.id = $1`,
+    [userId],
+  );
+  const row = result.rows[0];
+  if (!row) return null;
+  return {
+    id: row.id,
+    name: row.full_name,
+    email: row.email,
+    phone: row.phone || null,
+    role: row.role,
+    status: row.disabled_at ? 'disabled' : 'active',
+    inviteCode: row.invite_code || null,
+    referredById: row.referred_by || null,
+    provider: row.provider || 'email',
+    gender: row.gender || null,
+    birthDate: row.birth_date || null,
+    kycStatus: row.kyc_status || 'unverified',
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    shopCount: Number(row.shop_count) || 0,
+    productCount: Number(row.product_count) || 0,
+    orderCount: Number(row.order_count) || 0,
+    sellerOrderCount: Number(row.seller_order_count) || 0,
+  };
+}
+
 function createAdminRouteHandler({
   pool,
   ensureAdmin,
   readJson,
   fail,
   sendJson,
+  hashPassword,
   dispatchPushNotification,
   verifyProviderTransaction,
   uploadAppUpdateBanner,
@@ -2977,6 +3020,135 @@ function createAdminRouteHandler({
         shopCount: Number(row.shop_count) || 0, orderCount: Number(row.order_count) || 0,
       }));
       return sendJson(res, 200, pagedResponse(items, count.rows[0]?.total, options));
+    }
+
+    const adminUserDetailMatch = route.match(/^\/v1\/admin\/users\/([A-Za-z0-9_-]{1,100})$/);
+    if (req.method === 'GET' && adminUserDetailMatch) {
+      ensureAdmin(user, 'users.read');
+      const account = await readAdminUserDetail(pool, adminUserDetailMatch[1]);
+      if (!account) throw fail(404, 'USER_NOT_FOUND', 'Account not found.');
+      if (account.role === 'Admin') {
+        throw fail(403, 'ADMIN_ACCOUNT_PROTECTED', 'Administrator profiles are managed separately.');
+      }
+      return sendJson(res, 200, { account });
+    }
+
+    if (req.method === 'PATCH' && adminUserDetailMatch) {
+      ensureAdmin(user, 'users.manage');
+      const body = await readJson(req);
+      const name = String(body.name || '').trim().replace(/\s+/g, ' ');
+      const email = String(body.email || '').trim().toLowerCase();
+      const phone = String(body.phone || '').trim() || null;
+      if (name.length < 2 || name.length > 120) {
+        throw fail(400, 'INVALID_USER_NAME', 'Enter a name between 2 and 120 characters.');
+      }
+      const emailError = validateAccountEmail(email);
+      if (emailError) throw fail(400, emailError, 'Veuillez utiliser un e-mail valide.');
+      if (phone) {
+        const phoneLength = phone.replace(/\D/g, '').length;
+        if (!/^\+?[0-9\s().-]+$/.test(phone) || phoneLength < 8 || phoneLength > 15 || phone.length > 40) {
+          throw fail(400, 'INVALID_USER_PHONE', 'Enter a valid phone number.');
+        }
+      }
+
+      const targetId = adminUserDetailMatch[1];
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const current = await client.query(
+          'SELECT id, role, full_name, email, phone FROM teko_users WHERE id = $1 FOR UPDATE',
+          [targetId],
+        );
+        if (!current.rowCount) throw fail(404, 'USER_NOT_FOUND', 'Account not found.');
+        if (current.rows[0].role === 'Admin') {
+          throw fail(403, 'ADMIN_ACCOUNT_PROTECTED', 'Administrator profiles are managed separately.');
+        }
+
+        const changedFields = [];
+        if (current.rows[0].full_name !== name) changedFields.push('name');
+        if (current.rows[0].email !== email) changedFields.push('email');
+        if ((current.rows[0].phone || null) !== phone) changedFields.push('phone');
+        await client.query(
+          `UPDATE teko_users
+              SET full_name = $2, email = $3, phone = $4, updated_at = now()
+            WHERE id = $1`,
+          [targetId, name, email, phone],
+        );
+
+        let sessionsRevoked = 0;
+        if (changedFields.includes('email')) {
+          const removedSessions = await client.query(
+            'DELETE FROM teko_sessions WHERE user_id = $1 RETURNING id',
+            [targetId],
+          );
+          sessionsRevoked = Number(removedSessions.rowCount) || 0;
+        }
+        await writeAdminAudit(client, user.id, 'user_profile_updated', 'user', targetId, {
+          changedFields,
+          sessionsRevoked,
+        });
+        const account = await readAdminUserDetail(client, targetId);
+        await client.query('COMMIT');
+        return sendJson(res, 200, { account });
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => {});
+        if (error.code === '23505') {
+          throw fail(409, 'ACCOUNT_CONFLICT', 'Email or phone is already assigned to another account.');
+        }
+        throw error;
+      } finally {
+        client.release();
+      }
+    }
+
+    const adminUserPasswordResetMatch = route.match(/^\/v1\/admin\/users\/([A-Za-z0-9_-]{1,100})\/password-reset$/);
+    if (req.method === 'POST' && adminUserPasswordResetMatch) {
+      ensureAdmin(user, 'users.manage');
+      const body = await readJson(req);
+      const newPassword = String(body.newPassword || '');
+      if (newPassword.length < 8 || newPassword.length > 200) {
+        throw fail(400, 'WEAK_PASSWORD', 'Use a password between 8 and 200 characters.');
+      }
+      if (typeof hashPassword !== 'function') {
+        throw fail(503, 'PASSWORD_RESET_UNAVAILABLE', 'Password reset is temporarily unavailable.');
+      }
+      const passwordHash = await hashPassword(newPassword);
+      const targetId = adminUserPasswordResetMatch[1];
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const current = await client.query(
+          'SELECT id, role FROM teko_users WHERE id = $1 FOR UPDATE',
+          [targetId],
+        );
+        if (!current.rowCount) throw fail(404, 'USER_NOT_FOUND', 'Account not found.');
+        if (current.rows[0].role === 'Admin') {
+          throw fail(403, 'ADMIN_ACCOUNT_PROTECTED', 'Administrator passwords are managed separately.');
+        }
+        const updated = await client.query(
+          'UPDATE teko_users SET password_hash = $2, updated_at = now() WHERE id = $1 RETURNING updated_at',
+          [targetId, passwordHash],
+        );
+        const removedSessions = await client.query(
+          'DELETE FROM teko_sessions WHERE user_id = $1 RETURNING id',
+          [targetId],
+        );
+        const sessionsRevoked = Number(removedSessions.rowCount) || 0;
+        await writeAdminAudit(client, user.id, 'user_password_reset', 'user', targetId, {
+          sessionsRevoked,
+        });
+        await client.query('COMMIT');
+        return sendJson(res, 200, {
+          id: targetId,
+          sessionsRevoked,
+          updatedAt: updated.rows[0].updated_at,
+        });
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw error;
+      } finally {
+        client.release();
+      }
     }
 
     const userStatusMatch = route.match(/^\/v1\/admin\/users\/([A-Za-z0-9_-]{1,100})\/status$/);

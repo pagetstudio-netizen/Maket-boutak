@@ -4,3 +4,4 @@
 - [Messages d’erreur côté client](teko-client-error-messages.md) — garder les erreurs d’authentification génériques dans l’application, sans révéler les codes ni détails internes.
 - [En-tête des informations personnelles](personal-info-header.md) — garder un titre sur une ligne et supprimer l’espace supérieur web qui dépasse le vrai retrait système.
 - [Politique e-mail TEKO](teko-account-email-policy.md) — Gmail et iCloud sont autorisés pour les comptes client/vendeur; la vérification OTP reste reportée.
+- [Réinitialisation admin des mots de passe](teko-admin-password-reset.md) — garder la récupération côté utilisateur séparée de l’action admin de réinitialisation.

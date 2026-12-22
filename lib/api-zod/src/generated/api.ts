@@ -388,6 +388,121 @@ export const ListAdminUsersResponse = zod.object({
 
 
 /**
+ * @summary Read a customer's or seller's account details
+ */
+export const getAdminUserPathIdMin = 1;
+export const getAdminUserPathIdMax = 100;
+
+
+
+export const GetAdminUserParams = zod.object({
+  "id": zod.coerce.string().min(getAdminUserPathIdMin).max(getAdminUserPathIdMax)
+})
+
+export const GetAdminUserResponse = zod.object({
+  "account": zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "email": zod.email(),
+  "phone": zod.string().nullish(),
+  "role": zod.enum(['Client', 'Vendeur']),
+  "status": zod.enum(['active', 'disabled']),
+  "inviteCode": zod.string().nullable(),
+  "referredById": zod.string().nullable(),
+  "provider": zod.enum(['email', 'google']),
+  "gender": zod.string().nullable(),
+  "birthDate": zod.string().nullable(),
+  "kycStatus": zod.string(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date(),
+  "shopCount": zod.int(),
+  "productCount": zod.int(),
+  "orderCount": zod.int(),
+  "sellerOrderCount": zod.int()
+})
+})
+
+
+/**
+ * @summary Update a customer's or seller's profile details
+ */
+export const updateAdminUserPathIdMin = 1;
+export const updateAdminUserPathIdMax = 100;
+
+
+
+export const UpdateAdminUserParams = zod.object({
+  "id": zod.coerce.string().min(updateAdminUserPathIdMin).max(updateAdminUserPathIdMax)
+})
+
+export const updateAdminUserBodyNameMin = 2;
+export const updateAdminUserBodyNameMax = 120;
+
+export const updateAdminUserBodyEmailMax = 254;
+
+export const updateAdminUserBodyPhoneMax = 40;
+
+
+
+export const UpdateAdminUserBody = zod.object({
+  "name": zod.string().min(updateAdminUserBodyNameMin).max(updateAdminUserBodyNameMax),
+  "email": zod.email().max(updateAdminUserBodyEmailMax),
+  "phone": zod.string().max(updateAdminUserBodyPhoneMax).nullable()
+})
+
+export const UpdateAdminUserResponse = zod.object({
+  "account": zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "email": zod.email(),
+  "phone": zod.string().nullish(),
+  "role": zod.enum(['Client', 'Vendeur']),
+  "status": zod.enum(['active', 'disabled']),
+  "inviteCode": zod.string().nullable(),
+  "referredById": zod.string().nullable(),
+  "provider": zod.enum(['email', 'google']),
+  "gender": zod.string().nullable(),
+  "birthDate": zod.string().nullable(),
+  "kycStatus": zod.string(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date(),
+  "shopCount": zod.int(),
+  "productCount": zod.int(),
+  "orderCount": zod.int(),
+  "sellerOrderCount": zod.int()
+})
+})
+
+
+/**
+ * @summary Set a new password and revoke the user's active sessions
+ */
+export const resetAdminUserPasswordPathIdMin = 1;
+export const resetAdminUserPasswordPathIdMax = 100;
+
+
+
+export const ResetAdminUserPasswordParams = zod.object({
+  "id": zod.coerce.string().min(resetAdminUserPasswordPathIdMin).max(resetAdminUserPasswordPathIdMax)
+})
+
+export const resetAdminUserPasswordBodyNewPasswordMin = 8;
+export const resetAdminUserPasswordBodyNewPasswordMax = 200;
+
+
+
+export const ResetAdminUserPasswordBody = zod.object({
+  "newPassword": zod.string().min(resetAdminUserPasswordBodyNewPasswordMin).max(resetAdminUserPasswordBodyNewPasswordMax)
+})
+
+export const ResetAdminUserPasswordResponse = zod.object({
+  "id": zod.string(),
+  "sessionsRevoked": zod.int(),
+  "updatedAt": zod.coerce.date()
+})
+
+
+/**
  * @summary Disable or restore a user account
  */
 export const setAdminUserStatusPathIdMin = 1;
