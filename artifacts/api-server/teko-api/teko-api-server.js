@@ -2355,9 +2355,16 @@ async function handleRequest(req, res) {
 
   if (await serveAdminPanelAsset(req, res, url.pathname, adminPanel)) return;
 
+  if (
+    route.startsWith(`${adminProxyPrefix}/`)
+    && !matchesConfiguredAdminRequest(req, adminPanel, { requirePanelPath: true })
+  ) {
+    return sendJson(res, 404, { error: 'NOT_FOUND' });
+  }
+
   if (req.method === 'GET' && route === `${adminProxyPrefix}/panel-access`) {
     return sendJson(res, 200, {
-      allowed: matchesConfiguredAdminRequest(req, adminPanel, { requirePanelPath: true }),
+      allowed: true,
     });
   }
 
@@ -2777,10 +2784,11 @@ async function handleRequest(req, res) {
     const email = normalizedEmail(body.email);
     await rateLimitAuth(req, email, 'admin-login', { includeIp: false });
     const password = String(body.password || '');
-    if (url.pathname.startsWith('/api/admin-proxy/')) {
-      if (!matchesConfiguredAdminRequest(req, adminPanel, { requireLoginPath: true })) {
-        return sendJson(res, 404, { error: 'NOT_FOUND' });
-      }
+    const viaPanelProxy = url.pathname.startsWith(`${adminProxyPrefix}/`);
+    if (viaPanelProxy && !matchesConfiguredAdminRequest(req, adminPanel, { requireLoginPath: true })) {
+      return sendJson(res, 404, { error: 'NOT_FOUND' });
+    }
+    if (viaPanelProxy) {
       const configuredCredentialsMatch = matchesConfiguredAdminCredentials(email, password);
       if (configuredCredentialsMatch === null) {
         return sendJson(res, 503, { error: 'ADMIN_CREDENTIALS_NOT_CONFIGURED' });
@@ -2798,6 +2806,7 @@ async function handleRequest(req, res) {
       }
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 8 || password.length > 200) {
+      if (!viaPanelProxy) return sendJson(res, 404, { error: 'NOT_FOUND' });
       await recordSecurityEvent(pool, req, {
         eventType: 'admin.login.failed',
         severity: 'high',
@@ -2818,6 +2827,7 @@ async function handleRequest(req, res) {
     );
     const account = result.rows[0];
     if (!account || !(await verifyPassword(password, account.password_hash))) {
+      if (!viaPanelProxy) return sendJson(res, 404, { error: 'NOT_FOUND' });
       await recordSecurityEvent(pool, req, {
         eventType: 'admin.login.failed',
         severity: 'high',
@@ -3071,6 +3081,13 @@ async function handleRequest(req, res) {
   }
 
   const user = await authenticatedUser(req);
+  if (
+    url.pathname.startsWith('/v1/admin/')
+    && route !== '/v1/admin/auth/login'
+    && user?.session_scope !== 'admin'
+  ) {
+    return sendJson(res, 404, { error: 'NOT_FOUND' });
+  }
   if (!user && route.startsWith('/v1/')) {
     await assertRateLimit(pool, req, {
       action: 'public:api',
