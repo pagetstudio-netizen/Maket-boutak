@@ -42,6 +42,7 @@ const {
 const { publicSupportContact, readSupportContact } = require('./teko-support-contact');
 const { publicReferralConfig, readReferralConfig } = require('./teko-referral-config');
 const { verifyGoogleIdToken } = require('./teko-google-auth');
+const { validateAccountEmail } = require('./teko-account-email');
 const {
   grantLoyaltySpinForOrder,
   pickWeightedSegment,
@@ -367,6 +368,16 @@ function matchesConfiguredAdminCredentials(email, password) {
 
 function normalizedEmail(value) {
   return String(value || '').trim().toLowerCase();
+}
+
+function assertAllowedAccountEmail(email) {
+  const validationError = validateAccountEmail(email);
+  if (validationError === 'INVALID_EMAIL') {
+    throw fail(400, validationError, 'Enter a valid email address.');
+  }
+  if (validationError) {
+    throw fail(400, validationError, 'Use a valid Gmail or iCloud email address.');
+  }
 }
 
 function publicUser(row) {
@@ -2624,6 +2635,7 @@ async function handleRequest(req, res) {
     await rateLimitAuth(req, null, 'register');
     const body = await readJson(req);
     const email = normalizedEmail(body.email);
+    assertAllowedAccountEmail(email);
     await rateLimitAuth(req, email, 'register', { includeIp: false });
     const currentControls = await readPlatformControls(pool);
     const registrationsError = serviceUnavailableError(currentControls, 'registrations');
@@ -2632,7 +2644,6 @@ async function handleRequest(req, res) {
     const password = String(body.password || '');
     const phone = String(body.phone || '').trim().slice(0, 40) || null;
     const role = body.role === 'Vendeur' ? 'Vendeur' : 'Client';
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw fail(400, 'INVALID_EMAIL', 'Enter a valid email address.');
     if (fullName.length < 2) throw fail(400, 'INVALID_NAME', 'Enter your name.');
     if (password.length < 8) throw fail(400, 'WEAK_PASSWORD', 'Use a password with at least 8 characters.');
     const client = await pool.connect();
@@ -2709,6 +2720,7 @@ async function handleRequest(req, res) {
     await rateLimitAuth(req, null, 'login');
     const body = await readJson(req);
     const email = normalizedEmail(body.email);
+    assertAllowedAccountEmail(email);
     await rateLimitAuth(req, email, 'login', { includeIp: false });
     const currentControls = await readPlatformControls(pool);
     const loginError = serviceUnavailableError(currentControls, 'logins');
@@ -2847,6 +2859,7 @@ async function handleRequest(req, res) {
         error.message || 'Google sign-in could not be verified.',
       );
     }
+    assertAllowedAccountEmail(identity.email);
     await rateLimitAuth(req, identity.email, 'google-account', { includeIp: false });
 
     const client = await pool.connect();

@@ -1,10 +1,12 @@
 import { getRateLimitMessage } from './rateLimitMessage.mjs';
+import { ACCOUNT_EMAIL_MESSAGE } from './emailPolicy.mjs';
 
 const CONNECTION_UNAVAILABLE = 'Le service de connexion est temporairement indisponible. Réessayez plus tard.';
 
 const LOGIN_MESSAGES = {
   INVALID_CREDENTIALS: 'Adresse e-mail ou mot de passe incorrect.',
-  INVALID_EMAIL: 'Saisissez une adresse e-mail valide.',
+  INVALID_EMAIL: ACCOUNT_EMAIL_MESSAGE,
+  UNSUPPORTED_EMAIL_DOMAIN: ACCOUNT_EMAIL_MESSAGE,
   TOO_MANY_ATTEMPTS: 'Trop de tentatives de connexion. Attendez un peu avant de réessayer.',
   LOGIN_DISABLED: CONNECTION_UNAVAILABLE,
   API_NOT_CONFIGURED: CONNECTION_UNAVAILABLE,

@@ -26,12 +26,13 @@ import { BackButton } from '../components/BackButton';
 import { CountryFlag, WestAfricaCountryPickerModal } from '../components/WestAfricaCountryPicker';
 import { goBackOrNavigate } from '../navigation.mjs';
 import { DEFAULT_PHONE_COUNTRY, formatRegistrationPhone } from '../phoneCountry.mjs';
+import { ACCOUNT_EMAIL_MESSAGE, isAllowedAccountEmail } from '../emailPolicy.mjs';
 
 WebBrowser.maybeCompleteAuthSession();
 
 const authBlack = '#000000';
 const authGreen = '#13E875';
-const isValidEmail = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value || '').trim());
+const isValidEmail = isAllowedAccountEmail;
 
 const authWindowHeight = Dimensions.get('window').height;
 const useCompactAuth = () => authWindowHeight < 780;
@@ -366,7 +367,7 @@ export function LoginScreen({ navigation, route }) {
   const submit = async () => {
     const normalizedEmail = email.trim().toLowerCase();
     if (!isValidEmail(normalizedEmail)) {
-      showActionFeedback('Adresse e-mail invalide', 'Saisissez une adresse e-mail valide.', 'alert-circle-outline', 'warning');
+      showActionFeedback('Adresse e-mail non acceptée', ACCOUNT_EMAIL_MESSAGE, 'alert-circle-outline', 'warning');
       return;
     }
     try {
@@ -575,7 +576,7 @@ export function RegisterScreen({ navigation, route }) {
       return;
     }
     if (step === 0 && !isValidEmail(email)) {
-      showActionFeedback('Adresse e-mail invalide', 'Saisissez une adresse e-mail valide.', 'alert-circle-outline', 'warning');
+      showActionFeedback('Adresse e-mail non acceptée', ACCOUNT_EMAIL_MESSAGE, 'alert-circle-outline', 'warning');
       return;
     }
     const internationalPhone = formatRegistrationPhone(phoneCountry, phone);

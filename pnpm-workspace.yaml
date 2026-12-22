@@ -78,6 +78,8 @@ overrides:
   "proxy-addr@^2": "^2.0.8"
   "source-map-js@^1": "^1.2.2"
   "fast-uri@^3": "^3.1.9"
+  # plist 3.x has an unbounded binary parser; keep Expo's build tooling on the patched release.
+  "plist": "5.0.1"
   # Patch vulnerable transitive Expo and SVG selector dependencies without changing the native packages.
   "@expo/fingerprint>minimatch": "11.0.19"
   "react-native-svg>css-select": "7.0.0"

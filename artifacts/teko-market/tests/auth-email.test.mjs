@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, statSync } from 'node:fs';
 import test from 'node:test';
 import { getLoginErrorMessage } from '../src/authErrorMessages.mjs';
+import { ACCOUNT_EMAIL_MESSAGE, isAllowedAccountEmail } from '../src/emailPolicy.mjs';
 
 const auth = readFileSync(new URL('../src/screens/AuthScreens.js', import.meta.url), 'utf8');
 const cart = readFileSync(new URL('../src/cart.js', import.meta.url), 'utf8');
@@ -43,9 +44,31 @@ test('email is the credential for login, registration, and password reset', () =
   assert.match(auth, /placeholder="Adresse e-mail"/);
 });
 
+test('only Gmail and iCloud account addresses are accepted by the client', () => {
+  for (const email of [
+    'teko.user@gmail.com',
+    'TEKO.USER@googlemail.com',
+    'teko.user@icloud.com',
+    'teko.user@me.com',
+    'teko.user@mac.com',
+  ]) {
+    assert.equal(isAllowedAccountEmail(email), true, email);
+  }
+  for (const email of [
+    'teko.user@outlook.com',
+    'teko.user@gmail.com.example.org',
+    'not-an-email',
+    'teko user@gmail.com',
+  ]) {
+    assert.equal(isAllowedAccountEmail(email), false, email);
+  }
+  assert.equal(ACCOUNT_EMAIL_MESSAGE, 'Bonjour, veuillez utiliser une adresse Gmail ou iCloud valide.');
+});
+
 test('login explains known credential errors without revealing codes or server failures', () => {
   assert.equal(getLoginErrorMessage({ code: 'INVALID_CREDENTIALS', status: 401 }), 'Adresse e-mail ou mot de passe incorrect.');
-  assert.equal(getLoginErrorMessage({ code: 'INVALID_EMAIL', status: 400 }), 'Saisissez une adresse e-mail valide.');
+  assert.equal(getLoginErrorMessage({ code: 'INVALID_EMAIL', status: 400 }), ACCOUNT_EMAIL_MESSAGE);
+  assert.equal(getLoginErrorMessage({ code: 'UNSUPPORTED_EMAIL_DOMAIN', status: 400 }), ACCOUNT_EMAIL_MESSAGE);
   assert.equal(getLoginErrorMessage({ code: 'API_TIMEOUT', status: 408 }), 'Le service de connexion est temporairement indisponible. Réessayez plus tard.');
   assert.equal(getLoginErrorMessage({ code: 'DATABASE_FAILURE', status: 500, message: 'relation missing' }), 'Le service de connexion est temporairement indisponible. Réessayez plus tard.');
   assert.equal(getLoginErrorMessage({ code: 'LOGIN_DISABLED', message: 'LOGIN_DISABLED SQLSTATE 503' }), 'Le service de connexion est temporairement indisponible. Réessayez plus tard.');

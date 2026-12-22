@@ -3,6 +3,9 @@ export function getGoogleAuthErrorMessage(error) {
     case 'GOOGLE_TOKEN_INVALID':
     case 'GOOGLE_EMAIL_UNVERIFIED':
       return 'La vérification Google n’a pas abouti. Réessayez avec un compte Google vérifié.';
+    case 'INVALID_EMAIL':
+    case 'UNSUPPORTED_EMAIL_DOMAIN':
+      return 'Bonjour, veuillez utiliser une adresse Gmail ou iCloud valide.';
     case 'GOOGLE_AUTH_NOT_CONFIGURED':
       return 'La connexion Google n’est pas encore configurée sur le serveur TEKO.';
     case 'GOOGLE_ACCOUNT_CONFLICT':
