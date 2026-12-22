@@ -92,8 +92,7 @@
     "extra": {
       "eas": {
         "projectId": "2fc666b8-bcd5-464c-b690-04fdcf8e3802"
-      },
-      "origin": "https://replit.com"
+      }
     },
     "web": {
       "favicon": "./assets/icon.png",
