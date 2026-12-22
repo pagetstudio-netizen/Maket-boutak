@@ -130,6 +130,51 @@ export const ListAdminNotificationsResponse = zod.object({
 
 
 /**
+ * @summary Send an in-app announcement and push notification to a selected audience
+ */
+export const broadcastAdminNotificationBodyTitleMin = 3;
+export const broadcastAdminNotificationBodyTitleMax = 100;
+
+export const broadcastAdminNotificationBodyBodyMin = 3;
+export const broadcastAdminNotificationBodyBodyMax = 400;
+
+
+
+export const BroadcastAdminNotificationBody = zod.object({
+  "audience": zod.enum(['all', 'Client', 'Vendeur', 'kyc_unverified', 'kyc_verified']),
+  "title": zod.string().min(broadcastAdminNotificationBodyTitleMin).max(broadcastAdminNotificationBodyTitleMax),
+  "body": zod.string().min(broadcastAdminNotificationBodyBodyMin).max(broadcastAdminNotificationBodyBodyMax)
+})
+
+export const broadcastAdminNotificationResponseRecipientsMin = 0;
+
+export const broadcastAdminNotificationResponseTargetedTokensMin = 0;
+
+export const broadcastAdminNotificationResponseAcceptedMin = 0;
+
+export const broadcastAdminNotificationResponseFailedMin = 0;
+
+export const broadcastAdminNotificationResponsePushErrorsItemCodeMax = 100;
+
+export const broadcastAdminNotificationResponsePushErrorsItemCountMin = 0;
+
+
+
+export const BroadcastAdminNotificationResponse = zod.object({
+  "ok": zod.boolean(),
+  "audience": zod.enum(['all', 'Client', 'Vendeur', 'kyc_unverified', 'kyc_verified']),
+  "recipients": zod.int().min(broadcastAdminNotificationResponseRecipientsMin),
+  "targetedTokens": zod.int().min(broadcastAdminNotificationResponseTargetedTokensMin),
+  "accepted": zod.int().min(broadcastAdminNotificationResponseAcceptedMin),
+  "failed": zod.int().min(broadcastAdminNotificationResponseFailedMin),
+  "pushErrors": zod.array(zod.object({
+  "code": zod.string().max(broadcastAdminNotificationResponsePushErrorsItemCodeMax),
+  "count": zod.int().min(broadcastAdminNotificationResponsePushErrorsItemCountMin)
+}))
+})
+
+
+/**
  * @summary Mark an administrator notification as read
  */
 export const markAdminNotificationReadPathIdMin = 1;

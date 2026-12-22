@@ -681,6 +681,63 @@ export interface AdminNotification {
   createdAt: string;
 }
 
+export type AdminNotificationBroadcastInputAudience = typeof AdminNotificationBroadcastInputAudience[keyof typeof AdminNotificationBroadcastInputAudience];
+
+
+export const AdminNotificationBroadcastInputAudience = {
+  all: 'all',
+  Client: 'Client',
+  Vendeur: 'Vendeur',
+  kyc_unverified: 'kyc_unverified',
+  kyc_verified: 'kyc_verified',
+} as const;
+
+export interface AdminNotificationBroadcastInput {
+  audience: AdminNotificationBroadcastInputAudience;
+  /**
+     * @minLength 3
+     * @maxLength 100
+     */
+  title: string;
+  /**
+     * @minLength 3
+     * @maxLength 400
+     */
+  body: string;
+}
+
+export interface AdminNotificationPushError {
+  /** @maxLength 100 */
+  code: string;
+  /** @minimum 0 */
+  count: number;
+}
+
+export type AdminNotificationBroadcastResponseAudience = typeof AdminNotificationBroadcastResponseAudience[keyof typeof AdminNotificationBroadcastResponseAudience];
+
+
+export const AdminNotificationBroadcastResponseAudience = {
+  all: 'all',
+  Client: 'Client',
+  Vendeur: 'Vendeur',
+  kyc_unverified: 'kyc_unverified',
+  kyc_verified: 'kyc_verified',
+} as const;
+
+export interface AdminNotificationBroadcastResponse {
+  ok: boolean;
+  audience: AdminNotificationBroadcastResponseAudience;
+  /** @minimum 0 */
+  recipients: number;
+  /** @minimum 0 */
+  targetedTokens: number;
+  /** @minimum 0 */
+  accepted: number;
+  /** @minimum 0 */
+  failed: number;
+  pushErrors: AdminNotificationPushError[];
+}
+
 export interface AdminSeriesPoint {
   date: string;
   orders: number;

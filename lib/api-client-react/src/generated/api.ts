@@ -55,6 +55,8 @@ import type {
   AdminLoyaltyWheelConfigResponse,
   AdminNegotiationModerationLogsResponse,
   AdminNegotiationsListResponse,
+  AdminNotificationBroadcastInput,
+  AdminNotificationBroadcastResponse,
   AdminNotificationPage,
   AdminOrderPage,
   AdminPanelAccess,
@@ -858,6 +860,78 @@ export function useListAdminNotifications<TData = Awaited<ReturnType<typeof list
 
 
 
+
+export const getBroadcastAdminNotificationUrl = () => {
+
+
+
+
+  return `/api/admin-proxy/notifications/broadcast`
+}
+
+/**
+ * @summary Send an in-app announcement and push notification to a selected audience
+ */
+export const broadcastAdminNotification = async (adminNotificationBroadcastInput: AdminNotificationBroadcastInput, options?: Parameters<typeof customFetch>[1]): Promise<AdminNotificationBroadcastResponse> => {
+
+  return customFetch<AdminNotificationBroadcastResponse>(getBroadcastAdminNotificationUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(adminNotificationBroadcastInput)
+  }
+);}
+
+
+
+
+
+export const getBroadcastAdminNotificationMutationKey = () => ['broadcastAdminNotification'] as const;
+
+export const getBroadcastAdminNotificationMutationOptions = <TError = ErrorType<ApiErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof broadcastAdminNotification>>, TError,BroadcastAdminNotificationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof broadcastAdminNotification>>, TError,BroadcastAdminNotificationMutationVariables, TContext> => {
+
+const mutationKey = getBroadcastAdminNotificationMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof broadcastAdminNotification>>, BroadcastAdminNotificationMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  broadcastAdminNotification(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type BroadcastAdminNotificationMutationResult = NonNullable<Awaited<ReturnType<typeof broadcastAdminNotification>>>
+    export type BroadcastAdminNotificationMutationBody = BodyType<AdminNotificationBroadcastInput>
+    export type BroadcastAdminNotificationMutationError = ErrorType<ApiErrorResponse>
+    export type BroadcastAdminNotificationMutationVariables = {data: BodyType<AdminNotificationBroadcastInput>}
+
+    /** @summary Send an in-app announcement and push notification to a selected audience */
+export const useBroadcastAdminNotification = <TError = ErrorType<ApiErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof broadcastAdminNotification>>, TError,BroadcastAdminNotificationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof broadcastAdminNotification>>,
+        TError,
+        BroadcastAdminNotificationMutationVariables,
+        TContext
+      > => {
+      return useMutation(getBroadcastAdminNotificationMutationOptions(options), queryClient);
+    }
 
 export const getMarkAdminNotificationReadUrl = (id: string,) => {
 

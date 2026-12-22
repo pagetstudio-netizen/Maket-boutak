@@ -7337,7 +7337,9 @@ const server = http.createServer(async (req, res) => {
       if (status >= 500) console.error(JSON.stringify({ code: error.code || 'API_ERROR', message: 'Request failed.' }));
       sendJson(res, status, {
         error: error.code || 'API_ERROR',
-        message: status >= 500 ? 'The request could not be completed.' : error.message,
+        message: status >= 500
+          ? (typeof error.safeMessage === 'string' ? error.safeMessage : 'The request could not be completed.')
+          : error.message,
       });
     }
   });

@@ -27,6 +27,7 @@ import {
   useListAdminReports, useSetAdminReportStatus, useListAdminKyc, useReviewAdminKyc,
   useGetAdminKycFile, useListAdminCertifications, useConfirmAdminCertificationPayment,
   useListAdminAuditEvents, useListAdminNotifications, useMarkAdminNotificationRead,
+  useBroadcastAdminNotification,
   useListAdminAccounts, useCreateAdminAccount, useUpdateAdminAccountRole, useListAdminRefunds,
   useListAdminSecurityEvents, useListAdminIpBlocks, useCreateAdminIpBlock, useUnblockAdminIp,
   useListAdminSecurityDevices, useListAdminSecurityDeviceEvents, useListAdminSecurityRisks,
@@ -981,9 +982,10 @@ function AdminPushBroadcastPanel() {
   const [audience, setAudience] = useState<'all' | 'Client' | 'Vendeur' | 'kyc_unverified' | 'kyc_verified'>('all');
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
-  const [busy, setBusy] = useState(false);
   const [result, setResult] = useState('');
   const [error, setError] = useState('');
+  const broadcast = useBroadcastAdminNotification();
+  const busy = broadcast.isPending;
 
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -999,33 +1001,30 @@ function AdminPushBroadcastPanel() {
       setError('Saisissez un message d’au moins 3 caractères.');
       return;
     }
-    setBusy(true);
     try {
-      const token = adminAuthToken;
-      const response = await fetch('/api/admin-proxy/notifications/broadcast', {
-        method: 'POST',
-        credentials: 'include',
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        body: JSON.stringify({ audience, title: cleanTitle, body: cleanBody }),
-      });
-      const payload = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        throw new Error(payload?.message || payload?.error || 'Impossible d’envoyer la notification.');
-      }
+      const payload = await broadcast.mutateAsync({ data: { audience, title: cleanTitle, body: cleanBody } });
       setTitle('');
       setBody('');
-      setResult(
-        `Notification diffusée : ${payload.recipients ?? 0} utilisateur(s) notifié(s), `
-        + `${payload.accepted ?? 0} push envoyé(s) sur ${payload.targetedTokens ?? 0} appareil(s) enregistré(s).`,
-      );
+      if (!payload.recipients) {
+        setResult('Aucun utilisateur actif ne correspond à cette audience.');
+        return;
+      }
+      const inboxSummary = `Alerte ajoutée dans l’application pour ${payload.recipients} utilisateur(s).`;
+      if (!payload.targetedTokens) {
+        const issue = payload.pushErrors[0]?.code;
+        setError(issue
+          ? `${inboxSummary} Aucun appareil n’a pu être vérifié (${describePushError(issue)}).`
+          : `${inboxSummary} Aucun appareil n’a enregistré les notifications push. Les utilisateurs doivent autoriser les notifications dans TEKO.`);
+      } else if (payload.failed > 0 || payload.pushErrors.length > 0) {
+        const issueSummary = payload.pushErrors
+          .map(({ code, count }) => `${describePushError(code)}${count ? ` (${count})` : ''}`)
+          .join(' ; ');
+        setError(`${inboxSummary} ${payload.accepted} push accepté(s), ${payload.failed} en échec sur ${payload.targetedTokens} appareil(s). ${issueSummary}`);
+      } else {
+        setResult(`${inboxSummary} ${payload.accepted} push accepté(s) sur ${payload.targetedTokens} appareil(s) TEKO enregistré(s).`);
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Impossible d’envoyer la notification.');
-    } finally {
-      setBusy(false);
+      setError(friendlyError(err));
     }
   };
 
@@ -1034,14 +1033,15 @@ function AdminPushBroadcastPanel() {
       <div className="section-title">
         <div>
           <h2>Diffuser une notification push</h2>
-          <p>Envoie une notification push (même application fermée) ainsi qu’une alerte dans l’application aux utilisateurs ciblés.</p>
+          <p>Ajoute une alerte dans l’application et tente un push sur les appareils TEKO enregistrés et autorisés.</p>
         </div>
       </div>
       <form onSubmit={submit} style={{ display: 'grid', gap: 12 }}>
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(220px, 280px) 1fr', gap: 12 }}>
+        <div className="push-broadcast-fields">
           <select
             className="select"
             aria-label="Destinataires"
+            data-testid="select-push-audience"
             value={audience}
             onChange={(event) => setAudience(event.target.value as 'all' | 'Client' | 'Vendeur' | 'kyc_unverified' | 'kyc_verified')}
             disabled={busy}
@@ -1055,33 +1055,68 @@ function AdminPushBroadcastPanel() {
           <input
             className="field"
             type="text"
+            aria-label="Titre de la notification"
+            data-testid="input-push-title"
             value={title}
             onChange={(event) => setTitle(event.target.value)}
             placeholder="Titre (ex. 🎉 Promo Flash Teko Market)"
+            minLength={3}
             maxLength={100}
+            required
             disabled={busy}
           />
         </div>
         <textarea
           className="field"
+          aria-label="Message de la notification"
+          data-testid="input-push-body"
           rows={3}
           value={body}
           onChange={(event) => setBody(event.target.value)}
           placeholder="Message envoyé sur les téléphones des utilisateurs…"
+          minLength={3}
           maxLength={400}
+          required
           disabled={busy}
           style={{ height: 'auto', padding: '10px 12px', resize: 'vertical' }}
         />
-        {error && <p style={{ color: '#b42318', margin: 0, fontSize: 13 }}>{error}</p>}
-        {result && <p style={{ color: '#067647', margin: 0, fontSize: 13 }}>{result}</p>}
+        {error && <p data-testid="text-push-error" role="alert" style={{ color: '#b42318', margin: 0, fontSize: 13 }}>{error}</p>}
+        {result && <p data-testid="text-push-result" role="status" style={{ color: '#067647', margin: 0, fontSize: 13 }}>{result}</p>}
         <div className="action-row">
-          <button className="btn btn-primary" type="submit" disabled={busy}>
+          <button className="btn btn-primary" type="submit" disabled={busy} data-testid="button-send-push">
             <Bell size={14} /> {busy ? 'Envoi en cours…' : 'Envoyer la notification push'}
           </button>
         </div>
       </form>
     </section>
   );
+}
+
+function describePushError(code: string) {
+  switch (code) {
+    case 'EXPO_PUSH_ACCESS_DENIED':
+      return 'Expo a refusé le jeton d’accès configuré dans les variables Plesk';
+    case 'EXPO_PUSH_RATE_LIMITED':
+      return 'Expo a limité les envois; réessayez dans quelques instants';
+    case 'EXPO_PUSH_HTTP_ERROR':
+      return 'Expo a refusé la demande; vérifiez l’accès au projet';
+    case 'EXPO_PUSH_NETWORK_ERROR':
+      return 'Le serveur Plesk ne parvient pas à joindre Expo en HTTPS';
+    case 'EXPO_PUSH_INVALID_RESPONSE':
+      return 'Expo a renvoyé une réponse inattendue';
+    case 'PUSH_DEVICE_REGISTRATION_NOT_READY':
+      return 'Le stockage des appareils push doit être installé dans PostgreSQL Plesk';
+    case 'PUSH_DEVICE_LOOKUP_FAILED':
+      return 'L’API Plesk n’a pas pu lire les appareils enregistrés';
+    case 'InvalidCredentials':
+      return 'Les identifiants APNs/FCM doivent être vérifiés dans Expo';
+    case 'DeviceNotRegistered':
+      return 'Un appareil n’est plus enregistré pour les notifications';
+    case 'PUSH_TOKEN_CLEANUP_FAILED':
+      return 'Les appareils invalides n’ont pas pu être désactivés';
+    default:
+      return 'Le service de notifications a refusé certains appareils; vérifiez sa configuration dans Expo';
+  }
 }
 
 function AdminNotificationsList({ items, busy, onMarkRead }: { items: AdminNotification[]; busy: boolean; onMarkRead: (id: string) => void }) {
