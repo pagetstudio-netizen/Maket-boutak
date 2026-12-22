@@ -21,6 +21,7 @@ import {
 } from '../appUpdateManager.mjs';
 
 const ALLOWED_STATES = new Set(['disabled', 'current', 'recommended', 'required']);
+const UPDATE_SERVICE_UNAVAILABLE = 'Impossible de contacter le service TEKO pour vérifier la version. Réessaie dans un instant.';
 
 function decisionKey(policy) {
   return `${policy?.platform || ''}:${policy?.currentVersion || ''}:${policy?.currentBuild || ''}`;
@@ -42,7 +43,7 @@ function getInitialGateState() {
       recommendedVisible: false,
       storeError: primed.error?.code === 'API_NOT_CONFIGURED'
         ? 'Le service de mise à jour n’est pas configuré.'
-        : 'Vérifiez votre connexion internet puis réessayez.',
+        : UPDATE_SERVICE_UNAVAILABLE,
     };
   }
   if (!ALLOWED_STATES.has(primed.policy?.status)) {
@@ -51,7 +52,7 @@ function getInitialGateState() {
       phase: 'error',
       policy: null,
       recommendedVisible: false,
-      storeError: 'Vérifiez votre connexion internet puis réessayez.',
+      storeError: UPDATE_SERVICE_UNAVAILABLE,
     };
   }
   return {
@@ -106,7 +107,7 @@ export default function AppUpdateGate({ children }) {
       setPhase('error');
       setStoreError(error?.code === 'API_NOT_CONFIGURED'
         ? 'Le service de mise à jour n’est pas configuré.'
-        : 'Vérifiez votre connexion internet puis réessayez.');
+        : UPDATE_SERVICE_UNAVAILABLE);
     } finally {
       if (mounted.current && requestId === requestSequence.current) setRetrying(false);
     }

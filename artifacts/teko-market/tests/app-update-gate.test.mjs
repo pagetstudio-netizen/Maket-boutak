@@ -19,6 +19,8 @@ test('mobile app checks the Plesk version policy and gates its navigation', asyn
   assert.doesNotMatch(gate, /Vérification de TEKO|Nous vérifions les mises à jour/);
   assert.match(gate, /Mise à jour nécessaire/);
   assert.match(gate, /Mettre à jour maintenant/);
+  assert.match(gate, /Impossible de contacter le service TEKO pour vérifier la version/);
+  assert.doesNotMatch(gate, /Vérifiez votre connexion internet/);
   assert.match(gate, /Plus tard/);
   assert.match(gate, /TekoPressable/);
 });

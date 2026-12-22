@@ -15,9 +15,9 @@ export default function OfflineScreen({ onRetry, retrying = false }) {
           <Ionicons name="cloud-offline-outline" size={42} color={colors.forest} />
         </View>
         <Text style={styles.eyebrow}>TEKO MARKET</Text>
-        <Text style={styles.title}>Connexion Internet indisponible</Text>
+        <Text style={styles.title}>Aucun réseau détecté</Text>
         <Text style={styles.message}>
-          Vérifie ta connexion Wi-Fi ou tes données mobiles. La page reviendra automatiquement dès que le réseau sera rétabli.
+          Ton téléphone ne semble pas connecté au Wi-Fi ou aux données mobiles. Réactive le réseau ou réessaie. La page reviendra automatiquement dès que la connexion sera rétablie.
         </Text>
         <Pressable
           style={[styles.retryButton, retrying && styles.retryButtonDisabled]}
