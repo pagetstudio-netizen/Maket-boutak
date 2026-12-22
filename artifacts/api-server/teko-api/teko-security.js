@@ -3,6 +3,35 @@
 const net = require('node:net');
 const { randomUUID } = require('node:crypto');
 const { enqueueTelegramMessage, formatSecurityAlert } = require('./teko-telegram');
+const { getConfiguredAdminPanel } = require('./teko-admin-panel');
+
+const EMAIL_PATTERN = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
+
+function redactEmailValues(value, key = '') {
+  if (/email/i.test(key) && typeof value === 'string') return '[EMAIL REDACTED]';
+  if (typeof value === 'string') return value.replace(EMAIL_PATTERN, '[EMAIL REDACTED]');
+  if (Array.isArray(value)) return value.map((item) => redactEmailValues(item));
+  if (!value || typeof value !== 'object') return value;
+  return Object.fromEntries(
+    Object.entries(value).map(([entryKey, entryValue]) => [
+      entryKey,
+      redactEmailValues(entryValue, entryKey),
+    ]),
+  );
+}
+
+function sanitizeSecurityEventData(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  return redactEmailValues(value);
+}
+
+function redactAdminPath(value, panel = getConfiguredAdminPanel()) {
+  const pathname = String(value || '/').slice(0, 200);
+  const basePath = String(panel?.basePath || '').replace(/\/+$/, '');
+  if (!basePath || basePath === '/') return pathname;
+  if (pathname !== basePath && !pathname.startsWith(`${basePath}/`)) return pathname;
+  return `/[admin-panel]${pathname.slice(basePath.length)}`.slice(0, 200);
+}
 
 function normalizeIp(value) {
   let address = String(value || '').trim();
@@ -54,10 +83,11 @@ function getClientContext(req) {
   };
   let path = '/';
   try {
-    path = new URL(req.url || '/', 'http://localhost').pathname.slice(0, 200);
+    path = new URL(req.url || '/', 'http://localhost').pathname;
   } catch {
     // Keep a safe, query-free path when the request URL is malformed.
   }
+  path = redactAdminPath(path);
   return {
     ipAddress,
     city: trustedHeader('x-geo-city') || trustedHeader('cf-ipcity'),
@@ -96,8 +126,8 @@ async function recordSecurityEvent(pool, req, {
     : null;
   const eventId = `security-${randomUUID()}`;
   const normalizedDedupeKey = dedupeKey ? String(dedupeKey).slice(0, 300) : null;
-  const eventData = data && typeof data === 'object' && !Array.isArray(data) ? { ...data } : {};
-  if (normalizedDedupeKey) eventData.dedupeKey = normalizedDedupeKey;
+  const eventData = sanitizeSecurityEventData(data);
+  if (normalizedDedupeKey) eventData.dedupeKey = redactEmailValues(normalizedDedupeKey);
   const inserted = await pool.query(
     `INSERT INTO teko_security_events
        (id, event_type, severity, actor_user_id, actor_name, target_user_id,
@@ -145,7 +175,7 @@ async function recordSecurityEvent(pool, req, {
     await enqueueTelegramMessage(
       pool,
       'security.alert',
-      formatSecurityAlert({ eventType: normalizedEventType, severity: normalizedSeverity, actorName, data, context }),
+      formatSecurityAlert({ eventType: normalizedEventType, severity: normalizedSeverity, actorName, data: eventData, context }),
       `security-event:${eventId}`,
     );
   }
@@ -168,5 +198,7 @@ module.exports = {
   findActiveIpBlock,
   getClientContext,
   normalizeIp,
+  redactAdminPath,
   recordSecurityEvent,
+  sanitizeSecurityEventData,
 };

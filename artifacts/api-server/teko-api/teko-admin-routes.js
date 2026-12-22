@@ -1,6 +1,12 @@
 const { randomUUID } = require('node:crypto');
 const { adminListOptions, pagedResponse, writeAdminAudit } = require('./teko-admin-utils');
-const { getClientContext, normalizeIp, recordSecurityEvent } = require('./teko-security');
+const {
+  getClientContext,
+  normalizeIp,
+  redactAdminPath,
+  sanitizeSecurityEventData,
+  recordSecurityEvent,
+} = require('./teko-security');
 const { invalidateShareConfigCache, loadShareConfig, validateShareConfig } = require('./teko-share');
 const {
   getAdminUpdatePolicy,
@@ -1658,8 +1664,8 @@ function createAdminRouteHandler({
         actorUserId: row.actor_user_id, actorName: row.actor_name,
         targetUserId: row.target_user_id, targetName: row.target_name,
         ipAddress: row.ip_address, city: row.city, country: row.country,
-        method: row.method, path: row.path, userAgent: row.user_agent,
-        data: row.data || {}, occurredAt: row.occurred_at,
+        method: row.method, path: redactAdminPath(row.path), userAgent: row.user_agent,
+        data: sanitizeSecurityEventData(row.data), occurredAt: row.occurred_at,
       })), count.rows[0]?.total, options));
     }
 
