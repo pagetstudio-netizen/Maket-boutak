@@ -3297,7 +3297,9 @@ async function handleRequest(req, res) {
     const suppliedProfile = body.profile && typeof body.profile === 'object' ? body.profile : {};
     const profilePatch = sanitizeSelfProfilePatch(suppliedProfile);
     const result = await pool.query(
-      `UPDATE teko_users SET profile = profile || $2::jsonb, updated_at = now()
+      `UPDATE teko_users
+          SET profile = (profile - ARRAY['__proto__', 'constructor', 'prototype']::text[]) || $2::jsonb,
+              updated_at = now()
        WHERE id = $1 RETURNING *`,
       [user.id, JSON.stringify(profilePatch)],
     );

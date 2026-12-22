@@ -23,11 +23,21 @@ test('self-service profile updates retain normal fields but discard role and adm
 
 test('self-service profile updates cannot change KYC decisions or accept invalid objects', () => {
   assert.deepEqual(sanitizeSelfProfilePatch({
-    city: 'Lomé',
+    gender: 'Femme',
     kycStatus: 'approved',
     kycApprovedAt: 'now',
     KYCReviewer: 'user-supplied',
-  }), { city: 'Lomé' });
+  }), { gender: 'Femme' });
   assert.deepEqual(sanitizeSelfProfilePatch([]), {});
   assert.deepEqual(sanitizeSelfProfilePatch(null), {});
+});
+
+test('self-service profile updates discard prototype keys recursively', () => {
+  const submitted = JSON.parse('{"__proto__":{"role":"Admin"},"constructor":{"prototype":{"isAdmin":true}},"sellerOnboarding":{"shopCreationStartedAt":"2026-12-22T00:00:00.000Z","__proto__":{"role":"Admin"},"constructor":{"prototype":{"permissions":["*"]}}}}');
+
+  assert.deepEqual(sanitizeSelfProfilePatch(submitted), {
+    sellerOnboarding: {
+      shopCreationStartedAt: '2026-12-22T00:00:00.000Z',
+    },
+  });
 });
