@@ -189,7 +189,6 @@ function publicShopFromRow(row) {
   const data = row.data && typeof row.data === 'object' ? row.data : {};
   const logoUrl = publicImageUrl(data.logo || data.avatar || data.photo);
   const imageUrl = publicImageUrl(data.banner || data.cover || data.image) || logoUrl;
-  const expiresAt = Date.parse(data.certificationExpiresAt || '');
   return {
     id: row.id,
     name: String(row.name || '').slice(0, 120),
@@ -201,15 +200,19 @@ function publicShopFromRow(row) {
     cover: imageUrl,
     logoUrl,
     imageUrl,
-    certified: data.cert === true && (!Number.isFinite(expiresAt) || expiresAt > Date.now()),
+    certified: row.active_certification === true,
   };
 }
 
 async function getPublicShareShop(pool, shopId) {
   const result = await pool.query(
-    `SELECT id, name, city, data
-       FROM teko_shops
-      WHERE id = $1 AND status = 'published' AND visibility = 'public'
+    `SELECT s.id, s.name, s.city, s.data,
+            EXISTS (
+              SELECT 1 FROM teko_seller_certification_subscriptions c
+               WHERE c.shop_id = s.id AND c.status = 'active' AND c.expires_at > now()
+            ) AS active_certification
+       FROM teko_shops s
+      WHERE s.id = $1 AND s.status = 'published' AND s.visibility = 'public'
       LIMIT 1`,
     [String(shopId || '').slice(0, 100)],
   );

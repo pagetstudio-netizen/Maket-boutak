@@ -3247,8 +3247,9 @@ function createAdminRouteHandler({
       const rows = await pool.query(
         `SELECT s.id, s.name, s.owner_id, u.full_name AS owner_name, u.email AS owner_email,
                 s.status, s.visibility, COALESCE(s.city, '') AS city,
-                COALESCE(s.data->>'kycStatus', (SELECT k.status FROM teko_seller_kyc_submissions k
-                   WHERE k.owner_id = s.owner_id ORDER BY k.created_at DESC LIMIT 1), 'unverified') AS kyc_status,
+                 COALESCE((SELECT k.status FROM teko_seller_kyc_submissions k
+                    WHERE k.owner_id = s.owner_id ORDER BY k.created_at DESC LIMIT 1),
+                    u.profile->>'kycStatus', 'unverified') AS kyc_status,
                 (SELECT count(*)::int FROM teko_products p WHERE p.shop_id = s.id) AS product_count,
                 s.created_at
            FROM teko_shops s JOIN teko_users u ON u.id = s.owner_id ${where}
@@ -3275,9 +3276,22 @@ function createAdminRouteHandler({
       let sellerNotification;
       try {
         await client.query('BEGIN');
-        const shop = await client.query('SELECT id, owner_id, name, data FROM teko_shops WHERE id = $1 FOR UPDATE', [shopStatusMatch[1]]);
+        const shop = await client.query(
+          `SELECT s.id, s.owner_id, s.name, u.profile,
+                  EXISTS (
+                    SELECT 1 FROM teko_seller_kyc_submissions k
+                     WHERE k.owner_id = s.owner_id AND k.status = 'approved'
+                  ) AS has_approved_kyc
+             FROM teko_shops s JOIN teko_users u ON u.id = s.owner_id
+            WHERE s.id = $1 FOR UPDATE OF s`,
+          [shopStatusMatch[1]],
+        );
         if (!shop.rowCount) throw fail(404, 'SHOP_NOT_FOUND', 'Shop not found.');
-        if (status === 'published' && shop.rows[0].data?.kycStatus !== 'approved') throw fail(409, 'KYC_REQUIRED', 'Approved seller verification is required before publishing this shop.');
+        if (status === 'published'
+          && shop.rows[0].profile?.kycStatus !== 'approved'
+          && !shop.rows[0].has_approved_kyc) {
+          throw fail(409, 'KYC_REQUIRED', 'Approved seller verification is required before publishing this shop.');
+        }
         const result = await client.query(
           `UPDATE teko_shops SET status = $2,
              data = COALESCE(data, '{}'::jsonb) || jsonb_build_object('adminNote', $3, 'moderatedBy', $4),
@@ -3358,7 +3372,7 @@ function createAdminRouteHandler({
         await client.query('BEGIN');
         const current = await client.query(
           `SELECT p.id, p.name, p.shop_id, p.owner_id,
-                  s.status AS shop_status, s.data AS shop_data, u.profile AS owner_profile
+                  s.status AS shop_status, u.profile AS owner_profile
              FROM teko_products p JOIN teko_shops s ON s.id = p.shop_id
              JOIN teko_users u ON u.id = p.owner_id
             WHERE p.id = $1 FOR UPDATE OF p`,
@@ -3366,7 +3380,7 @@ function createAdminRouteHandler({
         );
         if (!current.rowCount) throw fail(404, 'PRODUCT_NOT_FOUND', 'Product not found.');
         if (status === 'published' && (current.rows[0].shop_status !== 'published'
-          || (current.rows[0].shop_data?.kycStatus || current.rows[0].owner_profile?.kycStatus) !== 'approved')) {
+          || current.rows[0].owner_profile?.kycStatus !== 'approved')) {
           throw fail(409, 'SHOP_NOT_READY', 'The shop must be published and seller verification approved first.');
         }
         const result = await client.query(

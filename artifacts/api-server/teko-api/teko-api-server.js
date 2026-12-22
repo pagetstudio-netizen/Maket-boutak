@@ -44,6 +44,9 @@ const { publicSupportContact, readSupportContact } = require('./teko-support-con
 const { publicReferralConfig, readReferralConfig } = require('./teko-referral-config');
 const { verifyGoogleIdToken } = require('./teko-google-auth');
 const { validateAccountEmail } = require('./teko-account-email');
+const { sanitizeSellerShopDataPatch, sanitizeStoredShopData } = require('./teko-shop-data');
+const { applyApiSecurityHeaders } = require('./teko-http-security');
+const { markNotificationRead } = require('./teko-notifications');
 const {
   grantLoyaltySpinForOrder,
   pickWeightedSegment,
@@ -634,11 +637,10 @@ const handleAdminRoute = createAdminRouteHandler({
 });
 
 function asShop(row) {
-  const data = { ...(row.data || {}) };
-  const certificationExpiresAt = Date.parse(data.certificationExpiresAt);
-  if (data.certificationExpiresAt && Number.isFinite(certificationExpiresAt) && certificationExpiresAt <= Date.now()) {
-    data.cert = false;
-  }
+  const data = sanitizeStoredShopData(row.data || {});
+  data.cert = row.active_certification === true;
+  data.certificationExpiresAt = row.active_certification_expires_at || null;
+  data.kycStatus = row.seller_kyc_status || 'unverified';
   return {
     ...data,
     id: row.id,
@@ -650,6 +652,36 @@ function asShop(row) {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
+}
+
+async function getShopWithCertification(db, shopId) {
+  const result = await db.query(
+    `SELECT s.*, u.profile->>'kycStatus' AS seller_kyc_status,
+            EXISTS (
+              SELECT 1 FROM teko_seller_certification_subscriptions c
+               WHERE c.shop_id = s.id AND c.status = 'active' AND c.expires_at > now()
+            ) AS active_certification,
+            (
+              SELECT max(c.expires_at) FROM teko_seller_certification_subscriptions c
+               WHERE c.shop_id = s.id AND c.status = 'active' AND c.expires_at > now()
+            ) AS active_certification_expires_at
+       FROM teko_shops s
+       JOIN teko_users u ON u.id = s.owner_id
+      WHERE s.id = $1
+      LIMIT 1`,
+    [shopId],
+  );
+  return result.rows[0] || null;
+}
+
+async function sellerHasApprovedKyc(db, ownerId, profile) {
+  if (profile?.kycStatus === 'approved') return true;
+  const result = await db.query(
+    `SELECT 1 FROM teko_seller_kyc_submissions
+      WHERE owner_id = $1 AND status = 'approved' LIMIT 1`,
+    [ownerId],
+  );
+  return result.rowCount > 0;
 }
 
 function asProduct(row) {
@@ -2309,6 +2341,7 @@ function statusIndex(status) {
 }
 
 async function handleRequest(req, res) {
+  applyApiSecurityHeaders(res);
   if (!applyCors(req, res)) {
     await recordSecurityEvent(pool, req, { eventType: 'request.origin_denied', severity: 'medium' }).catch(() => {});
     return sendJson(res, 403, { error: 'ORIGIN_NOT_ALLOWED' });
@@ -2475,10 +2508,20 @@ async function handleRequest(req, res) {
   if (req.method === 'GET' && route === '/v1/catalog') {
     const [shops, products, ads] = await Promise.all([
       pool.query(
-        `SELECT id, owner_id, name, status, visibility, city, data, created_at, updated_at
-           FROM teko_shops
-          WHERE status = 'published' AND visibility <> 'private'
-          ORDER BY updated_at DESC LIMIT 500`,
+        `SELECT s.id, s.owner_id, s.name, s.status, s.visibility, s.city, s.data, s.created_at, s.updated_at,
+                u.profile->>'kycStatus' AS seller_kyc_status,
+                EXISTS (
+                  SELECT 1 FROM teko_seller_certification_subscriptions c
+                   WHERE c.shop_id = s.id AND c.status = 'active' AND c.expires_at > now()
+                ) AS active_certification,
+                (
+                  SELECT max(c.expires_at) FROM teko_seller_certification_subscriptions c
+                   WHERE c.shop_id = s.id AND c.status = 'active' AND c.expires_at > now()
+                ) AS active_certification_expires_at
+           FROM teko_shops s
+           JOIN teko_users u ON u.id = s.owner_id
+          WHERE s.status = 'published' AND s.visibility <> 'private'
+          ORDER BY s.updated_at DESC LIMIT 500`,
       ),
       pool.query(
         `SELECT p.id, p.shop_id, p.owner_id, p.name, p.category, p.price, p.stock, p.product_type, p.status, p.data, p.created_at, p.updated_at,
@@ -3535,7 +3578,19 @@ async function handleRequest(req, res) {
   if (shopCollection && req.method === 'GET') {
     ensureSeller(user);
     const result = await pool.query(
-      "SELECT * FROM teko_shops WHERE owner_id = $1 AND status <> 'deleted' ORDER BY updated_at DESC",
+      `SELECT s.*, u.profile->>'kycStatus' AS seller_kyc_status,
+              EXISTS (
+                SELECT 1 FROM teko_seller_certification_subscriptions c
+                 WHERE c.shop_id = s.id AND c.status = 'active' AND c.expires_at > now()
+              ) AS active_certification,
+              (
+                SELECT max(c.expires_at) FROM teko_seller_certification_subscriptions c
+                 WHERE c.shop_id = s.id AND c.status = 'active' AND c.expires_at > now()
+              ) AS active_certification_expires_at
+         FROM teko_shops s
+         JOIN teko_users u ON u.id = s.owner_id
+        WHERE s.owner_id = $1 AND s.status <> 'deleted'
+        ORDER BY s.updated_at DESC`,
       [user.id],
     );
     return sendJson(res, 200, { shops: result.rows.map(asShop) });
@@ -3548,8 +3603,8 @@ async function handleRequest(req, res) {
     const id = `shop-${randomUUID()}`;
     const sourceData = body.data && typeof body.data === 'object' ? body.data : body;
     const data = {
-      ...sourceData,
-      kycStatus: user.profile?.kycStatus === 'approved' ? 'approved' : 'pending',
+      ...sanitizeSellerShopDataPatch(sourceData),
+      kycStatus: user.profile?.kycStatus || 'pending',
     };
     if (data.logo) {
       data.logo = await validateShopLogoAsset(pool, { ownerId: user.id, shopId: null, logo: data.logo });
@@ -3582,7 +3637,8 @@ async function handleRequest(req, res) {
         ],
       );
       await client.query('COMMIT');
-      return sendJson(res, 201, { shop: asShop(result.rows[0]) });
+      const savedShop = await getShopWithCertification(pool, id);
+      return sendJson(res, 201, { shop: asShop(savedShop || result.rows[0]) });
     } catch (error) {
       await client.query('ROLLBACK').catch(() => {});
       throw error;
@@ -3602,17 +3658,14 @@ async function handleRequest(req, res) {
     const currentData = row.data || {};
     const sourcePatch = body.data && typeof body.data === 'object' ? body.data : body;
     const requestedVisibility = body.visibility ?? sourcePatch.visibility;
-    const patch = { ...sourcePatch };
-    delete patch.visibility;
+    const patch = sanitizeSellerShopDataPatch(sourcePatch);
     if (patch.logo) {
       patch.logo = await validateShopLogoAsset(pool, { ownerId: user.id, shopId: row.id, logo: patch.logo });
     }
     const data = {
-      ...currentData,
+      ...sanitizeStoredShopData(currentData),
       ...patch,
-      kycStatus: user.profile?.kycStatus === 'approved' || currentData.kycStatus === 'approved'
-        ? 'approved'
-        : 'pending',
+      kycStatus: user.profile?.kycStatus || 'pending',
     };
     const name = String(body.name || data.name || row.name).trim().slice(0, 120);
     const status = row.status === 'published' ? 'published' : 'draft';
@@ -3622,23 +3675,17 @@ async function handleRequest(req, res) {
     if (!['public', 'private'].includes(visibility)) throw fail(400, 'INVALID_SHOP_VISIBILITY', 'Shop visibility must be public or private.');
     if (visibility === 'public') {
       if (status !== 'published') throw fail(409, 'SHOP_REVIEW_REQUIRED', 'TEKO must approve the shop before it can be made public.');
-      const approvedKyc = user.profile?.kycStatus === 'approved'
-        || currentData.kycStatus === 'approved'
-        || (await pool.query(
-          `SELECT 1 FROM teko_seller_kyc_submissions
-            WHERE owner_id = $1 AND status = 'approved' LIMIT 1`,
-          [user.id],
-        )).rowCount > 0;
+      const approvedKyc = await sellerHasApprovedKyc(pool, user.id, user.profile);
       if (!approvedKyc) throw fail(403, 'KYC_REQUIRED', 'An approved seller identity verification is required before making the shop public.');
     }
-    const result = await pool.query(
+    await pool.query(
       `UPDATE teko_shops
           SET name = $3, city = $4, status = $5, visibility = $6, data = $7::jsonb, updated_at = now()
-        WHERE id = $1 AND owner_id = $2
-        RETURNING *`,
+        WHERE id = $1 AND owner_id = $2`,
       [row.id, user.id, name, String(data.city || row.city || '').trim(), status, visibility, JSON.stringify(data)],
     );
-    return sendJson(res, 200, { shop: asShop(result.rows[0]) });
+    const savedShop = await getShopWithCertification(pool, row.id);
+    return sendJson(res, 200, { shop: asShop(savedShop || { ...row, name, data, status, visibility }) });
   }
   if (shopMatch && req.method === 'DELETE') {
     ensureSeller(user);
@@ -3796,13 +3843,7 @@ async function handleRequest(req, res) {
         if (product.shop_status !== 'published' || product.shop_visibility === 'private') {
           throw fail(409, 'SHOP_REVIEW_REQUIRED', 'The shop must be approved and public before publishing this product.');
         }
-        const approvedKyc = user.profile?.kycStatus === 'approved'
-          || product.shop_data?.kycStatus === 'approved'
-          || (await client.query(
-            `SELECT 1 FROM teko_seller_kyc_submissions
-              WHERE owner_id = $1 AND status = 'approved' LIMIT 1`,
-            [user.id],
-          )).rowCount > 0;
+        const approvedKyc = await sellerHasApprovedKyc(client, user.id, user.profile);
         if (!approvedKyc) throw fail(403, 'KYC_REQUIRED', 'An approved seller identity verification is required before publishing.');
         status = 'published';
       }
@@ -5262,13 +5303,7 @@ async function handleRequest(req, res) {
         [adminShopPublish[1]],
       );
       if (!shop.rowCount) throw fail(404, 'SHOP_NOT_FOUND', 'Shop not found.');
-      const approvedKyc = shop.rows[0].data?.kycStatus === 'approved'
-        || shop.rows[0].profile?.kycStatus === 'approved'
-        || (await client.query(
-          `SELECT 1 FROM teko_seller_kyc_submissions
-            WHERE owner_id = $1 AND status = 'approved' LIMIT 1`,
-          [shop.rows[0].owner_id],
-        )).rowCount > 0;
+      const approvedKyc = await sellerHasApprovedKyc(client, shop.rows[0].owner_id, shop.rows[0].profile);
       if (!approvedKyc) throw fail(403, 'KYC_REQUIRED', 'An approved seller identity verification is required before publishing.');
       const result = await client.query(
         `UPDATE teko_shops
@@ -5321,8 +5356,13 @@ async function handleRequest(req, res) {
       `UPDATE teko_products p SET status = 'published', updated_at = now()
         WHERE p.id = $1
           AND EXISTS (
-            SELECT 1 FROM teko_shops s
-             WHERE s.id = p.shop_id AND s.status = 'published' AND s.data->>'kycStatus' = 'approved'
+             SELECT 1 FROM teko_shops s
+             JOIN teko_users u ON u.id = s.owner_id
+              WHERE s.id = p.shop_id AND s.status = 'published'
+                AND (u.profile->>'kycStatus' = 'approved' OR EXISTS (
+                  SELECT 1 FROM teko_seller_kyc_submissions k
+                   WHERE k.owner_id = u.id AND k.status = 'approved'
+                ))
           )
         RETURNING p.id`,
       [adminProductPublish[1]],
@@ -5623,6 +5663,12 @@ async function handleRequest(req, res) {
               c.last_message_at, c.created_at, c.updated_at,
               p.name AS product_name, p.price AS product_price, p.data AS product_data,
               s.name AS shop_name, s.data AS shop_data,
+               (
+                 EXISTS (SELECT 1 FROM teko_seller_kyc_submissions k
+                          WHERE k.owner_id = c.seller_id AND k.status = 'approved')
+                 OR EXISTS (SELECT 1 FROM teko_seller_certification_subscriptions cs
+                             WHERE cs.shop_id = s.id AND cs.status = 'active' AND cs.expires_at > now())
+               ) AS shop_verified,
               buyer.full_name AS buyer_name,
               seller.full_name AS seller_name,
               last_msg.body AS last_message_body,
@@ -5679,7 +5725,7 @@ async function handleRequest(req, res) {
         id: row.shop_id,
         name: row.shop_name,
         logo: row.shop_data?.logo || null,
-        verified: Boolean(row.shop_data?.verified || row.shop_data?.certified),
+        verified: row.shop_verified === true,
       },
       buyerName: row.buyer_name,
       sellerName: row.seller_name,
@@ -5753,6 +5799,12 @@ async function handleRequest(req, res) {
               c.last_message_at, c.created_at,
               p.name AS product_name, p.price AS product_price, p.data AS product_data,
               s.name AS shop_name, s.data AS shop_data,
+              (
+                EXISTS (SELECT 1 FROM teko_seller_kyc_submissions k
+                         WHERE k.owner_id = c.seller_id AND k.status = 'approved')
+                OR EXISTS (SELECT 1 FROM teko_seller_certification_subscriptions cs
+                            WHERE cs.shop_id = s.id AND cs.status = 'active' AND cs.expires_at > now())
+              ) AS shop_verified,
               buyer.full_name AS buyer_name,
               seller.full_name AS seller_name
          FROM teko_negotiation_conversations c
@@ -5828,7 +5880,7 @@ async function handleRequest(req, res) {
           id: conv.shop_id,
           name: conv.shop_name,
           logo: conv.shop_data?.logo || null,
-          verified: Boolean(conv.shop_data?.verified || conv.shop_data?.certified),
+          verified: conv.shop_verified === true,
         },
       },
       messages: messagesResult.rows.map((row) => ({
@@ -6351,7 +6403,13 @@ async function handleRequest(req, res) {
       `UPDATE teko_seller_codes c SET status = $2, updated_at = now()
         WHERE c.id = $1
           AND ($2 <> 'active' OR EXISTS (
-            SELECT 1 FROM teko_shops s WHERE s.id = c.shop_id AND s.status = 'published' AND s.data->>'kycStatus' = 'approved'
+             SELECT 1 FROM teko_shops s
+             JOIN teko_users u ON u.id = s.owner_id
+              WHERE s.id = c.shop_id AND s.status = 'published'
+                AND (u.profile->>'kycStatus' = 'approved' OR EXISTS (
+                  SELECT 1 FROM teko_seller_kyc_submissions k
+                   WHERE k.owner_id = u.id AND k.status = 'approved'
+                ))
           ))
         RETURNING c.id, c.owner_id`,
       [adminCodeMatch[1], status],
@@ -6399,8 +6457,13 @@ async function handleRequest(req, res) {
     const product = await pool.query(
       `SELECT p.id, p.name AS product_name, p.shop_id, s.name AS shop_name, s.data AS shop_data
          FROM teko_products p JOIN teko_shops s ON s.id = p.shop_id
+         JOIN teko_users u ON u.id = s.owner_id
         WHERE p.id = $1 AND p.owner_id = $2 AND p.status = 'published'
-          AND s.status = 'published' AND s.data->>'kycStatus' = 'approved'`,
+          AND s.status = 'published'
+          AND (u.profile->>'kycStatus' = 'approved' OR EXISTS (
+            SELECT 1 FROM teko_seller_kyc_submissions k
+             WHERE k.owner_id = u.id AND k.status = 'approved'
+          ))`,
       [productId, user.id],
     );
     if (!product.rowCount) throw fail(403, 'AD_NOT_AVAILABLE', 'A published product and approved shop are required.');
@@ -6585,7 +6648,7 @@ async function handleRequest(req, res) {
     const withdrawalsEnabled = withdrawalControl.enabled;
     const [shopResult, withdrawals] = await Promise.all([
       pool.query(
-        `SELECT id, data FROM teko_shops WHERE owner_id = $1 AND ($2 = '' OR id = $2)
+        `SELECT id FROM teko_shops WHERE owner_id = $1 AND ($2 = '' OR id = $2)
          ORDER BY updated_at DESC LIMIT 1`,
         [user.id, shopId],
       ),
@@ -6614,7 +6677,7 @@ async function handleRequest(req, res) {
       .filter((row) => !['rejected', 'cancelled'].includes(row.status))
       .reduce((sum, row) => sum + Number(row.amount), 0);
     return sendJson(res, 200, {
-      kycApproved: shopResult.rows[0]?.data?.kycStatus === 'approved',
+      kycApproved: await sellerHasApprovedKyc(pool, user.id, user.profile),
       earned: Number(earnings.rows[0].gross),
       reserved,
       available: Math.max(0, Number(ledgerBalance.rows[0].balance) || 0),
@@ -6648,14 +6711,16 @@ async function handleRequest(req, res) {
     try {
       await client.query('BEGIN');
       const shop = await client.query(
-        "SELECT id, status, data FROM teko_shops WHERE id = $1 AND owner_id = $2 FOR UPDATE",
+        "SELECT id, status FROM teko_shops WHERE id = $1 AND owner_id = $2 FOR UPDATE",
         [shopId, user.id],
       );
       if (!shop.rowCount) throw fail(404, 'SHOP_NOT_FOUND', 'Shop not found.');
-      if (shop.rows[0].status === 'deleted' || shop.rows[0].data?.deletedAt) {
+      if (shop.rows[0].status === 'deleted') {
         throw fail(410, 'SHOP_DELETED', 'This shop is no longer available.');
       }
-      if (shop.rows[0].data?.kycStatus !== 'approved') throw fail(403, 'KYC_REQUIRED', 'Approved seller verification is required before withdrawals.');
+      if (!await sellerHasApprovedKyc(client, user.id, user.profile)) {
+        throw fail(403, 'KYC_REQUIRED', 'Approved seller verification is required before withdrawals.');
+      }
       const withdrawalError = serviceUnavailableError(
         await readPlatformControls(client),
         'sellerWithdrawals',
@@ -7080,7 +7145,8 @@ async function handleRequest(req, res) {
   const notificationReadMatch = route.match(/^\/v1\/notifications\/([A-Za-z0-9_-]{1,100})\/read$/);
   if (notificationReadMatch && req.method === 'POST') {
     ensureAuth(user);
-    await pool.query('UPDATE teko_notifications SET read_at = now() WHERE id = $1 AND user_id = $2', [notificationReadMatch[1], user.id]);
+    const marked = await markNotificationRead(pool, user.id, notificationReadMatch[1]);
+    if (!marked) throw fail(404, 'NOTIFICATION_NOT_FOUND', 'Notification not found.');
     return sendJson(res, 200, { ok: true });
   }
 

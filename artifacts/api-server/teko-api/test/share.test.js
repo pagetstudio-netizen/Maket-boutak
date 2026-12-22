@@ -72,18 +72,33 @@ test('public share payload excludes private fields and rejects unsafe image URLs
     id: 'shop-123',
     name: 'Boutique Démo',
     city: 'Lomé',
+    active_certification: false,
     data: {
       description: 'Description publique',
       logo: { uri: 'javascript:alert(1)' },
       banner: 'https://cdn.example.test/banner.jpg',
       phone: '+22800000000',
       ownerEmail: 'private@example.test',
+      cert: true,
+      certificationExpiresAt: '2099-01-01T00:00:00.000Z',
     },
   });
   assert.equal(shop.logoUrl, '');
   assert.equal(shop.imageUrl, 'https://cdn.example.test/banner.jpg');
   assert.equal('phone' in shop, false);
   assert.equal('ownerEmail' in shop, false);
+  assert.equal(shop.certified, false);
+});
+
+test('public share certification comes from an active server subscription', () => {
+  const shop = publicShopFromRow({
+    id: 'shop-123',
+    name: 'Boutique Démo',
+    city: 'Lomé',
+    active_certification: true,
+    data: { cert: false },
+  });
+  assert.equal(shop.certified, true);
 });
 
 test('share page includes accessible shop details, store routes, and re-open guidance', () => {
