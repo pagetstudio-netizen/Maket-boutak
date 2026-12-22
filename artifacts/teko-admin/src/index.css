@@ -164,6 +164,9 @@ button { cursor: pointer; }
 .sharing-top-shops { margin-top:0; }
 .app-update-settings { display:grid; gap:16px; }
 .update-security-notice { border-color:#d99a4b55; background:#fff7e9; color:#946000; }
+.update-help-notice { border-color:hsl(var(--primary)/.2); background:hsl(var(--primary)/.045); color:hsl(var(--primary)); }
+.update-build-example { grid-column:1 / -1; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; padding:11px 12px; border:1px solid hsl(var(--border)); border-radius:9px; color:hsl(var(--muted-foreground)); font-size:10px; line-height:1.55; }
+.update-build-example strong { color:hsl(var(--foreground)); }
 .update-platform-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
 .update-platform { min-width:0; }
 .update-platform .form-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 12px; }

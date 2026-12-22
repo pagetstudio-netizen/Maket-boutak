@@ -799,9 +799,63 @@ function AppUpdatesSettingsPage() {
     setNotice('');
   };
 
+  const validateConfig = (config: AdminAppUpdatePolicyInput['config']) => {
+    const versionPattern = /^\d{1,4}(?:\.\d{1,4}){1,3}$/;
+    const buildPattern = /^\d{1,12}$/;
+    const compareVersion = (left: string, right: string) => {
+      const a = left.split('.').map(Number);
+      const b = right.split('.').map(Number);
+      for (let index = 0; index < Math.max(a.length, b.length); index += 1) {
+        const difference = (a[index] || 0) - (b[index] || 0);
+        if (difference !== 0) return difference;
+      }
+      return 0;
+    };
+    for (const platform of ['android', 'ios'] as const) {
+      const label = platform === 'android' ? 'Android' : 'iOS';
+      const rule = config[platform];
+      if (rule.mode !== 'disabled' && !versionPattern.test(rule.currentVersion)) {
+        return `${label} : saisis une version à proposer au format 1.2.3, par exemple 1.0.1.`;
+      }
+      if (rule.mode !== 'disabled' && !buildPattern.test(rule.currentBuild)) {
+        return `${label} : le build à proposer doit contenir uniquement des chiffres, par exemple 101.`;
+      }
+      if (rule.currentVersion && !versionPattern.test(rule.currentVersion)) {
+        return `${label} : la version doit contenir des nombres séparés par des points, par exemple 1.0.1.`;
+      }
+      if (rule.currentBuild && !buildPattern.test(rule.currentBuild)) {
+        return `${label} : le build doit contenir uniquement des chiffres, par exemple 101.`;
+      }
+      if (rule.minimumVersion && !versionPattern.test(rule.minimumVersion)) {
+        return `${label} : la version minimale doit être au format 1.2.3, par exemple 1.0.1.`;
+      }
+      if (rule.minimumBuild && !buildPattern.test(rule.minimumBuild)) {
+        return `${label} : le build minimum doit contenir uniquement des chiffres, par exemple 101.`;
+      }
+      if (rule.mode === 'required' && !rule.minimumVersion) {
+        return `${label} : renseigne la version minimale pour rendre la mise à jour obligatoire.`;
+      }
+      if (rule.mode === 'required' && !rule.minimumBuild) {
+        return `${label} : renseigne le build minimum pour rendre la mise à jour obligatoire.`;
+      }
+      if (rule.mode === 'required' && compareVersion(rule.minimumVersion, rule.currentVersion) > 0) {
+        return `${label} : la version minimale ne peut pas dépasser la version à proposer.`;
+      }
+      if (rule.mode === 'required' && Number(rule.minimumBuild) > Number(rule.currentBuild)) {
+        return `${label} : le build minimum ne peut pas dépasser le build à proposer.`;
+      }
+    }
+    return '';
+  };
+
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!form) return;
+    const validationError = validateConfig(form);
+    if (validationError) {
+      setNotice(validationError);
+      return;
+    }
     setNotice('');
     save.mutate({ data: { config: form } }, {
       onSuccess: (result) => {
@@ -836,6 +890,7 @@ function AppUpdatesSettingsPage() {
 
   const formatCount = (value: number | undefined) => typeof value === 'number' ? new Intl.NumberFormat('fr-FR').format(value) : '—';
   const policyResult = policy.data;
+  const versionRows = stats.data?.versions ?? [];
   const statsErrorText = stats.error
     ? friendlyError(stats.error)
     : '';
@@ -848,6 +903,16 @@ function AppUpdatesSettingsPage() {
     const current = form[platform];
     const details = policyResult.platforms[platform];
     const uploading = upload.isPending && bannerPlatform === platform;
+    const observedBuilds = versionRows
+      .filter((row) => row.platform === platform && /^\d+$/.test(String(row.appBuild ?? '')))
+      .map((row) => Number(row.appBuild));
+    const observedMaxBuild = Math.max(0, ...observedBuilds);
+    const savedBuild = /^\d+$/.test(details.currentBuild) ? Number(details.currentBuild) : 0;
+    const highestKnownBuild = Math.max(observedMaxBuild, savedBuild);
+    const nextBuildExample = highestKnownBuild > 0 ? String(highestKnownBuild + 1) : '';
+    const versionExampleLabel = current.currentVersion.trim()
+      ? `Pour la version ${current.currentVersion.trim()}, `
+      : '';
     return <section className="surface section-card update-platform" key={platform}>
       <div className="section-title">
         <div><h2><Smartphone size={15} style={{ verticalAlign: 'middle', marginRight: 7 }} />{label}</h2>
@@ -867,17 +932,27 @@ function AppUpdatesSettingsPage() {
             ? <a className="update-store-link" href={details.storeUrl} target="_blank" rel="noreferrer">{details.storeUrl}</a>
             : <span className="update-store-missing">Configurez ce lien dans « Partage et liens » avant d’activer une règle.</span>}
         </label>
-        <label className="form-label">Version actuelle
+        <label className="form-label">Version de la mise à jour à proposer
           <input className="field" value={current.currentVersion} onChange={(event) => setField(platform, 'currentVersion', event.target.value)} placeholder="Ex. 1.2.0" maxLength={32} data-testid={`input-update-current-version-${platform}`} />
+          <small>La version visible dans TEKO, au format chiffres et points. Exemple : 1.0.1.</small>
         </label>
-        <label className="form-label">Build actuel
+        <label className="form-label">Build de la mise à jour à proposer
           <input className="field" inputMode="numeric" value={current.currentBuild} onChange={(event) => setField(platform, 'currentBuild', event.target.value)} placeholder="Ex. 120" maxLength={12} data-testid={`input-update-current-build-${platform}`} />
+          <small>Le numéro de compilation du fichier Android ou iOS. La version seule ne permet pas de le calculer.</small>
         </label>
+        <div className="update-build-example">
+          {nextBuildExample
+            ? <span>{versionExampleLabel}exemple de prochain build : <strong>{nextBuildExample}</strong> (plus grand numéro configuré ou observé : {highestKnownBuild}). Vérifie le numéro réellement attribué au fichier EAS.</span>
+            : <span>{versionExampleLabel}le build n’est pas déduit de la version. Exemple de format : <strong>101</strong>; utilise le numéro indiqué par le build de l’application.</span>}
+          {nextBuildExample && <button className="btn btn-small" type="button" onClick={() => setField(platform, 'currentBuild', nextBuildExample)}>Utiliser {nextBuildExample}</button>}
+        </div>
         <label className="form-label">Version minimale autorisée
           <input className="field" value={current.minimumVersion} onChange={(event) => setField(platform, 'minimumVersion', event.target.value)} placeholder="Ex. 1.1.0" maxLength={32} data-testid={`input-update-minimum-version-${platform}`} />
+          <small>En mode Recommandée, laisse ce champ vide. En mode Obligatoire, saisis la plus ancienne version encore autorisée.</small>
         </label>
         <label className="form-label">Build minimum autorisé
           <input className="field" inputMode="numeric" value={current.minimumBuild} onChange={(event) => setField(platform, 'minimumBuild', event.target.value)} placeholder="Ex. 110" maxLength={12} data-testid={`input-update-minimum-build-${platform}`} />
+          <small>En mode Obligatoire, ce numéro doit être inférieur ou égal au build à proposer.</small>
         </label>
         <label className="form-label span-2">Titre affiché
           <input className="field" value={current.title} onChange={(event) => setField(platform, 'title', event.target.value)} maxLength={120} data-testid={`input-update-title-${platform}`} />
@@ -909,9 +984,9 @@ function AppUpdatesSettingsPage() {
     </section>;
   };
 
-  const versionRows = stats.data?.versions ?? [];
   return <div className="app-update-settings">
     <div className="notice-card update-security-notice"><ShieldAlert size={17} /><div><strong>Limite de vérification à connaître</strong><span>Le serveur compare les numéros de version et de build transmis par l’application, mais Play Integrity et App Attest ne sont pas configurés dans les binaires actuels. Un client modifié pourrait falsifier ces valeurs. Les règles fonctionnent pour les applications TEKO officielles; l’attestation native est nécessaire pour une protection anti-falsification.</span></div></div>
+    <div className="notice-card update-help-notice"><Smartphone size={17} /><div><strong>Pour voir l’avis sur un téléphone</strong><span>Choisis « Recommandée », puis indique une version et un build supérieurs à ceux installés sur le téléphone. Exemple : téléphone en 1.0.0 / 100, cible en 1.0.1 / 101. La règle agit dans l’application mobile, pas dans un navigateur. Le mode « Obligatoire » bloque l’ancienne version; ne l’active pas avant que la nouvelle application soit disponible dans le store.</span></div></div>
     {policyResult.enforcement !== 'client-reported-version' ? <div className="page-error">Le type de contrôle renvoyé par l’API n’est pas reconnu. Les changements restent désactivés.</div> : null}
     {policy.isError && <div className="page-error" role="alert">{friendlyError(policy.error)} <button className="btn btn-small" onClick={() => void policy.refetch()}>Réessayer</button></div>}
     {notice && <div className={save.isError || upload.isError ? 'page-error' : 'form-success'} role={save.isError || upload.isError ? 'alert' : 'status'}>{notice}</div>}
