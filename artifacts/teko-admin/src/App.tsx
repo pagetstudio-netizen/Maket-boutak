@@ -930,7 +930,7 @@ function AppUpdatesSettingsPage() {
         <label className="form-label">Lien du store configuré
           {details.storeUrl
             ? <a className="update-store-link" href={details.storeUrl} target="_blank" rel="noreferrer">{details.storeUrl}</a>
-            : <span className="update-store-missing">Configurez ce lien dans « Partage et liens » avant d’activer une règle.</span>}
+            : <span className="update-store-missing">Facultatif pour tester la règle. Sans lien, le bouton de téléchargement ne pourra pas ouvrir le store.</span>}
         </label>
         <label className="form-label">Version de la mise à jour à proposer
           <input className="field" value={current.currentVersion} onChange={(event) => setField(platform, 'currentVersion', event.target.value)} placeholder="Ex. 1.2.0" maxLength={32} data-testid={`input-update-current-version-${platform}`} />
@@ -980,13 +980,13 @@ function AppUpdatesSettingsPage() {
           {current.bannerAssetId && <span className="cell-sub">Bannière sélectionnée · ID {current.bannerAssetId}</span>}
         </div>
       </div>
-      <p className="update-store-note">Le bouton « Mettre à jour » ouvre le store configuré et l’application revérifie la version à son retour.</p>
+      <p className="update-store-note">Le bouton « Mettre à jour » ouvre le store configuré. Sans lien, tu peux tester la règle, mais pas télécharger l’application depuis ce bouton.</p>
     </section>;
   };
 
   return <div className="app-update-settings">
     <div className="notice-card update-security-notice"><ShieldAlert size={17} /><div><strong>Limite de vérification à connaître</strong><span>Le serveur compare les numéros de version et de build transmis par l’application, mais Play Integrity et App Attest ne sont pas configurés dans les binaires actuels. Un client modifié pourrait falsifier ces valeurs. Les règles fonctionnent pour les applications TEKO officielles; l’attestation native est nécessaire pour une protection anti-falsification.</span></div></div>
-    <div className="notice-card update-help-notice"><Smartphone size={17} /><div><strong>Pour voir l’avis sur un téléphone</strong><span>Choisis « Recommandée », puis indique une version et un build supérieurs à ceux installés sur le téléphone. Exemple : téléphone en 1.0.0 / 100, cible en 1.0.1 / 101. La règle agit dans l’application mobile, pas dans un navigateur. Le mode « Obligatoire » bloque l’ancienne version; ne l’active pas avant que la nouvelle application soit disponible dans le store.</span></div></div>
+    <div className="notice-card update-help-notice"><Smartphone size={17} /><div><strong>Pour tester le mode obligatoire</strong><span>Tu peux l’activer avant la publication et sans URL de store. Il bloque uniquement les anciennes versions de l’application mobile — jamais le panneau administrateur. Sans URL, le bouton de téléchargement affichera une erreur. Avant le lancement public, publie la nouvelle application et configure le lien du store. Exemple pour tester sur un téléphone en 1.0.0 / 100 : cible 1.0.1 / 101, minimum 1.0.1 / 101.</span></div></div>
     {policyResult.enforcement !== 'client-reported-version' ? <div className="page-error">Le type de contrôle renvoyé par l’API n’est pas reconnu. Les changements restent désactivés.</div> : null}
     {policy.isError && <div className="page-error" role="alert">{friendlyError(policy.error)} <button className="btn btn-small" onClick={() => void policy.refetch()}>Réessayer</button></div>}
     {notice && <div className={save.isError || upload.isError ? 'page-error' : 'form-success'} role={save.isError || upload.isError ? 'alert' : 'status'}>{notice}</div>}

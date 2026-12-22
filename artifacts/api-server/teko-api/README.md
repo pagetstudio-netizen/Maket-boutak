@@ -99,7 +99,7 @@ FeexPay credentials stay on Plesk and are never returned by the admin readiness 
 
 ## Mobile app update policy
 
-The administrator console stores Android/iOS update rules in `teko_runtime_settings` and serves the public policy from `/v1/app/update-policy`. The mobile app checks at launch and when it returns to the foreground, sends its native version/build headers, and opens the store URL already configured in **Partage et liens**. Required rules also return HTTP `426 APP_UPDATE_REQUIRED` from authenticated mobile API calls until the reported version and build meet the configured minimum.
+The administrator console stores Android/iOS update rules in `teko_runtime_settings` and serves the public policy from `/v1/app/update-policy`. The mobile app checks at launch and when it returns to the foreground, sends its native version/build headers, and opens the store URL configured in **Partage et liens** when one exists. A store URL is optional while testing; without one, the update screen still appears but its download button cannot open a store. Required rules also return HTTP `426 APP_UPDATE_REQUIRED` from authenticated mobile API calls until the reported version and build meet the configured minimum. This enforcement applies only to mobile user sessions, not the administrator console or its API sessions.
 
 The v12 schema adds `teko_app_update_events` for de-duplicated installation states and 90-day retention. Apply the normal additive migration before using the version statistics page; the API health check remains compatible with schema v11 while the migration is pending.
 
@@ -110,7 +110,7 @@ Important current limits:
 - EAS Update is not enabled. Server policy and banner changes do not need OTA; a new store binary is required for native capabilities.
 - Update banners are streamed to public `public/media` storage and referenced by asset ID. Never use this path for KYC or other private material.
 
-Before enabling a required rule, publish a TEKO binary that includes the update gate, confirm its real platform build number, configure the store links and minimum values, and run the v12 migration. Do not infer or guess production build numbers.
+For testing, a required rule can be enabled before the app is published; it can block older app versions, so scope the minimum values to the intended test and expect downloads to fail until a store URL exists. Before a public rollout, publish a TEKO binary that includes the update gate, confirm its real platform build number, configure the store links and minimum values, and run the v12 migration. Do not infer or guess production build numbers.
 
 ## Platform service controls
 

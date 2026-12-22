@@ -11,7 +11,6 @@ const { invalidateShareConfigCache, loadShareConfig, validateShareConfig } = req
 const {
   getAdminUpdatePolicy,
   getAppUpdateStats,
-  getStoreUrls,
   loadAppUpdateConfig,
   invalidateAppUpdateConfigCache,
   normalizeAppUpdateConfig,
@@ -1069,13 +1068,6 @@ function createAdminRouteHandler({
       ensureAdmin(user, 'admins.manage');
       const body = await readJson(req);
       const config = normalizeAppUpdateConfig(body.config || body);
-      const storeUrls = await getStoreUrls(pool);
-      if (config.android.mode !== 'disabled' && !storeUrls.android) {
-        throw fail(400, 'ANDROID_STORE_URL_REQUIRED', 'Configure the Google Play URL in « Partage et liens » before enabling Android updates.');
-      }
-      if (config.ios.mode !== 'disabled' && !storeUrls.ios) {
-        throw fail(400, 'IOS_STORE_URL_REQUIRED', 'Configure the App Store URL in « Partage et liens » before enabling iOS updates.');
-      }
       const client = await pool.connect();
       try {
         await client.query('BEGIN');
