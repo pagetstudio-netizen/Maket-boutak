@@ -373,10 +373,10 @@ function normalizedEmail(value) {
 function assertAllowedAccountEmail(email) {
   const validationError = validateAccountEmail(email);
   if (validationError === 'INVALID_EMAIL') {
-    throw fail(400, validationError, 'Enter a valid email address.');
+    throw fail(400, validationError, 'Veuillez utiliser un e-mail valide.');
   }
   if (validationError) {
-    throw fail(400, validationError, 'Use a valid Gmail or iCloud email address.');
+    throw fail(400, validationError, 'Veuillez utiliser un e-mail valide.');
   }
 }
 

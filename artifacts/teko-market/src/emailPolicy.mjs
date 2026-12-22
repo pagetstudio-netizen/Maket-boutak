@@ -6,7 +6,7 @@ export const ALLOWED_ACCOUNT_EMAIL_DOMAINS = Object.freeze([
   'mac.com',
 ]);
 
-export const ACCOUNT_EMAIL_MESSAGE = 'Bonjour, veuillez utiliser une adresse Gmail ou iCloud valide.';
+export const ACCOUNT_EMAIL_MESSAGE = 'Veuillez utiliser un e-mail valide.';
 
 const allowedDomains = new Set(ALLOWED_ACCOUNT_EMAIL_DOMAINS);
 

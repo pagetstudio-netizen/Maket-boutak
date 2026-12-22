@@ -917,7 +917,7 @@ export function ForgotScreen({ navigation }) {
   const [email, setEmail] = useState('');
   const [msg, setMsg] = useState('');
   const submit = () => {
-    if (!isValidEmail(email)) return setMsg('Saisissez une adresse e-mail valide.');
+    if (!isValidEmail(email)) return setMsg('Veuillez utiliser un e-mail valide.');
     setMsg('La récupération par e-mail n’est pas encore configurée. Aucun mot de passe n’a été modifié.');
   };
   return (
