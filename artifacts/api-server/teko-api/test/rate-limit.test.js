@@ -12,10 +12,17 @@ const apiServer = readFileSync(path.join(__dirname, '..', 'teko-api-server.js'),
 
 function createRateLimitPool() {
   const events = [];
+  const telegramOutbox = [];
   return {
     events,
+    telegramOutbox,
     async query(sql, params = []) {
       if (sql.includes('DELETE FROM teko_security_events')) return { rowCount: 0, rows: [] };
+      if (sql.includes('INSERT INTO teko_security_events')) return { rowCount: 1, rows: [{ id: params[0] }] };
+      if (sql.includes('INSERT INTO teko_telegram_outbox')) {
+        telegramOutbox.push(params);
+        return { rowCount: 1, rows: [] };
+      }
       throw new Error(`Unexpected pool query: ${sql}`);
     },
     async connect() {
@@ -216,6 +223,37 @@ test('an expired cooldown resets the quota so the next request can proceed', asy
 
   await assertRateLimit(pool, req(), config);
   assert.equal(pool.events.filter((event) => event.eventType === 'request.rate_limit.hit').length, 2);
+});
+
+test('blocked administrator logins queue a deduplicated Telegram security alert', async () => {
+  const previousToken = process.env.TELEGRAM_BOT_TOKEN;
+  const previousChatId = process.env.TELEGRAM_ADMIN_CHAT_ID;
+  process.env.TELEGRAM_BOT_TOKEN = 'test-token-not-sent';
+  process.env.TELEGRAM_ADMIN_CHAT_ID = '-1001234567890';
+  const pool = createRateLimitPool();
+  const request = { ...req(), url: '/v1/admin/auth/login' };
+  const config = {
+    action: 'auth:admin-login',
+    accountKey: 'administrator@example.com',
+    ipLimit: { max: 1, windowMs: 60_000 },
+    identityLimit: { max: 2, windowMs: 60_000 },
+  };
+
+  try {
+    await assertRateLimit(pool, request, config);
+    await assert.rejects(assertRateLimit(pool, request, config), (error) => error.status === 429);
+  } finally {
+    if (previousToken === undefined) delete process.env.TELEGRAM_BOT_TOKEN;
+    else process.env.TELEGRAM_BOT_TOKEN = previousToken;
+    if (previousChatId === undefined) delete process.env.TELEGRAM_ADMIN_CHAT_ID;
+    else process.env.TELEGRAM_ADMIN_CHAT_ID = previousChatId;
+  }
+
+  const alert = pool.telegramOutbox.find((params) => params[2] === 'security.alert');
+  assert.ok(alert, 'the blocked admin login should create a Telegram security alert');
+  assert.match(alert[3], /Limitation de tentatives de connexion/);
+  assert.match(alert[3], /admin_login/);
+  assert.doesNotMatch(alert[3], /administrator@example\.com/);
 });
 
 test('public API requests and signed payment callbacks have IP limits', () => {

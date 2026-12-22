@@ -2784,6 +2784,11 @@ async function handleRequest(req, res) {
       }
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 8 || password.length > 200) {
+      await recordSecurityEvent(pool, req, {
+        eventType: 'admin.login.failed',
+        severity: 'high',
+        data: { reason: 'invalid_credentials_format', errorCode: 'INVALID_CREDENTIALS_FORMAT', status: 400 },
+      }).catch(() => {});
       throw fail(400, 'INVALID_CREDENTIALS_FORMAT', 'Enter a valid email address and password.');
     }
     const result = await pool.query(

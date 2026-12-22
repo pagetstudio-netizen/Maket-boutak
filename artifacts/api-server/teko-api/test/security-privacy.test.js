@@ -92,3 +92,44 @@ test('new security events store redacted email data and administrator paths', as
     else process.env.RESPONSABLE_PANEL_URL = previous;
   }
 });
+
+test('failed administrator logins are queued to Telegram without exposing the attempted email', async () => {
+  const previousToken = process.env.TELEGRAM_BOT_TOKEN;
+  const previousChatId = process.env.TELEGRAM_ADMIN_CHAT_ID;
+  process.env.TELEGRAM_BOT_TOKEN = 'test-token-not-sent';
+  process.env.TELEGRAM_ADMIN_CHAT_ID = '-1001234567890';
+  const queries = [];
+  const pool = {
+    async query(sql, values) {
+      queries.push({ sql, values });
+      if (sql.includes('INSERT INTO teko_security_events')) return { rowCount: 1, rows: [{ id: values[0] }] };
+      if (sql.includes('INSERT INTO teko_telegram_outbox')) return { rowCount: 1, rows: [] };
+      throw new Error(`Unexpected query: ${sql}`);
+    },
+  };
+
+  try {
+    await recordSecurityEvent(pool, {
+      method: 'POST',
+      url: '/v1/admin/auth/login',
+      headers: { 'user-agent': 'Test Browser' },
+      socket: { remoteAddress: '203.0.113.10' },
+    }, {
+      eventType: 'admin.login.failed',
+      severity: 'high',
+      data: { attemptedEmail: 'admin@example.com', errorCode: 'INVALID_CREDENTIALS', status: 401 },
+    });
+  } finally {
+    if (previousToken === undefined) delete process.env.TELEGRAM_BOT_TOKEN;
+    else process.env.TELEGRAM_BOT_TOKEN = previousToken;
+    if (previousChatId === undefined) delete process.env.TELEGRAM_ADMIN_CHAT_ID;
+    else process.env.TELEGRAM_ADMIN_CHAT_ID = previousChatId;
+  }
+
+  const outbox = queries.find(({ sql }) => sql.includes('INSERT INTO teko_telegram_outbox'));
+  assert.ok(outbox, 'failed admin credentials should create a Telegram outbox message');
+  assert.equal(outbox.values[2], 'security.alert');
+  assert.match(outbox.values[3], /Tentative de connexion administrateur refusée/);
+  assert.doesNotMatch(outbox.values[3], /admin@example\.com/);
+  assert.doesNotMatch(JSON.stringify(queries), /admin@example\.com/);
+});

@@ -1,7 +1,7 @@
 'use strict';
 
 const { createHash, randomUUID } = require('node:crypto');
-const { getClientContext } = require('./teko-security');
+const { getClientContext, recordSecurityEvent } = require('./teko-security');
 
 const HIT_EVENT = 'request.rate_limit.hit';
 const BLOCK_EVENT = 'request.rate_limit.blocked';
@@ -210,7 +210,16 @@ async function assertRateLimit(pool, req, {
   }
 
   await pruneOldRateLimitEvents(pool, Date.now());
-  if (blocked) throw rateLimitError(Math.max(1, Math.ceil(retryAfterMs / 1000)));
+  if (blocked) {
+    if (String(action).toLowerCase() === 'auth:admin-login') {
+      await recordSecurityEvent(pool, req, {
+        eventType: 'auth.rate_limited',
+        severity: 'high',
+        data: { category: 'admin_login', action: 'auth:admin-login', status: 429 },
+      }).catch(() => {});
+    }
+    throw rateLimitError(Math.max(1, Math.ceil(retryAfterMs / 1000)));
+  }
 }
 
 module.exports = {

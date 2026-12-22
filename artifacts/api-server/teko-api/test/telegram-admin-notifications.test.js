@@ -2,7 +2,12 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { readFile } = require('node:fs/promises');
 const path = require('node:path');
-const { createAdminNotification } = require('../teko-admin-utils');
+const {
+  createAdminNotification,
+  runWithAdminAuditContext,
+  setAdminAuditActor,
+  writeAdminAudit,
+} = require('../teko-admin-utils');
 
 test('admin notifications queue a Telegram message with advertising request details', async () => {
   const previousToken = process.env.TELEGRAM_BOT_TOKEN;
@@ -86,4 +91,48 @@ test('order payments, KYC, and seller withdrawals all create Telegram-enabled ad
   const referralEnd = server.indexOf("if (route === '/v1/seller/ads' && req.method === 'GET')", referralStart);
   assert.ok(referralStart >= 0 && referralEnd > referralStart);
   assert.match(server.slice(referralStart, referralEnd), /enqueueTelegramMessage\(/);
+});
+
+test('a successful administrator login queues a Telegram audit message', async () => {
+  const previousToken = process.env.TELEGRAM_BOT_TOKEN;
+  const previousChatId = process.env.TELEGRAM_ADMIN_CHAT_ID;
+  process.env.TELEGRAM_BOT_TOKEN = 'test-token-not-sent';
+  process.env.TELEGRAM_ADMIN_CHAT_ID = '-1001234567890';
+  const queries = [];
+  const client = {
+    async query(sql, params) {
+      queries.push({ sql, params });
+      return { rowCount: 1 };
+    },
+  };
+
+  try {
+    await runWithAdminAuditContext({
+      method: 'POST',
+      url: '/v1/admin/auth/login',
+      headers: { 'user-agent': 'Test Browser' },
+      socket: { remoteAddress: '203.0.113.10' },
+    }, async () => {
+      setAdminAuditActor({
+        id: 'admin-test',
+        full_name: 'Administrateur test',
+        admin_role: 'owner',
+        session_scope: 'admin',
+      });
+      await writeAdminAudit(client, 'admin-test', 'admin_session_created', 'admin_account', 'admin-test', {
+        adminRole: 'owner',
+      });
+    });
+  } finally {
+    if (previousToken === undefined) delete process.env.TELEGRAM_BOT_TOKEN;
+    else process.env.TELEGRAM_BOT_TOKEN = previousToken;
+    if (previousChatId === undefined) delete process.env.TELEGRAM_ADMIN_CHAT_ID;
+    else process.env.TELEGRAM_ADMIN_CHAT_ID = previousChatId;
+  }
+
+  const outbox = queries.find(({ sql }) => sql.includes('INSERT INTO teko_telegram_outbox'));
+  assert.ok(outbox, 'successful admin login should create a Telegram outbox message');
+  assert.equal(outbox.params[2], 'admin.action');
+  assert.match(outbox.params[3], /Connexion administrateur/);
+  assert.match(outbox.params[3], /Administrateur test/);
 });
