@@ -35,6 +35,7 @@ function normalizeShareDomain(value) {
   ) {
     throw shareError(400, 'INVALID_SHARE_DOMAIN', 'Enter a valid share subdomain without a scheme or path.');
   }
+  if (domain === 'share.myteko.me') return DEFAULT_SHARE_CONFIG.shareDomain;
   return domain;
 }
 

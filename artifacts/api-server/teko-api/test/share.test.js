@@ -24,6 +24,19 @@ test('share configuration accepts store links and normalizes Android fingerprint
   assert.equal(config.shareDomain, 'share.myteko.africa');
 });
 
+test('legacy share.myteko.me configuration is normalized to the official .africa domain', () => {
+  const config = validateShareConfig({
+    ...DEFAULT_SHARE_CONFIG,
+    enabled: true,
+    shareDomain: 'share.myteko.me',
+    googlePlayUrl: 'https://play.google.com/store/apps/details?id=tg.teko.app',
+    appleAppStoreUrl: 'https://apps.apple.com/app/teko/id123456789',
+    androidSha256CertFingerprint: 'ab'.repeat(32),
+    iosTeamId: 'ABCDEFGHIJ',
+  });
+  assert.equal(config.shareDomain, 'share.myteko.africa');
+});
+
 test('share configuration rejects non-store links and incomplete enabled setup', () => {
   assert.throws(() => validateShareConfig({ googlePlayUrl: 'https://evil.example/store' }), { code: 'INVALID_GOOGLE_PLAY_URL' });
   assert.throws(() => validateShareConfig({ ...DEFAULT_SHARE_CONFIG, enabled: true }), { code: 'SHARE_SETUP_INCOMPLETE' });

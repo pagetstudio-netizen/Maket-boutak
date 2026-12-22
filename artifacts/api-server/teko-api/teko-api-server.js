@@ -29,6 +29,7 @@ const {
   writeAdminAudit,
 } = require('./teko-admin-utils');
 const { createAdminRouteHandler } = require('./teko-admin-routes');
+const { mapAdminProxyRoute } = require('./teko-admin-proxy-paths');
 const { nextTekoReference } = require('./teko-reference-codes');
 const { assessRefundPayoutEligibility, refundStatusFromProvider } = require('./teko-refund-state');
 const { listSellerCodes } = require('./teko-seller-codes');
@@ -2376,7 +2377,7 @@ async function handleRequest(req, res) {
   }
 
   if (route.startsWith(`${adminProxyPrefix}/`)) {
-    route = `/v1/admin${route.slice(adminProxyPrefix.length)}`;
+    route = mapAdminProxyRoute(route);
   }
 
   if (req.method === 'GET' && route === '/health') {
