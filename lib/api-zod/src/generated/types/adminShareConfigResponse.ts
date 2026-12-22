@@ -11,5 +11,6 @@ import type { AdminShareConfigResponseAssociations } from './adminShareConfigRes
 export interface AdminShareConfigResponse {
   config: AdminShareConfig;
   associations: AdminShareConfigResponseAssociations;
+  /** True when the official share domain and Android/iOS app identifiers are ready to activate web shop sharing. Store links and signing details are optional until native store integration is needed. */
   ready: boolean;
 }

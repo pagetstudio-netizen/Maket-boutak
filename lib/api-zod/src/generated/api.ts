@@ -1518,7 +1518,7 @@ export const GetAdminShareConfigResponse = zod.object({
   "googlePlay": zod.boolean(),
   "appStore": zod.boolean()
 }),
-  "ready": zod.boolean()
+  "ready": zod.boolean().describe('True when the official share domain and Android/iOS app identifiers are ready to activate web shop sharing. Store links and signing details are optional until native store integration is needed.')
 })
 
 
@@ -1596,7 +1596,7 @@ export const UpdateAdminShareConfigResponse = zod.object({
   "googlePlay": zod.boolean(),
   "appStore": zod.boolean()
 }),
-  "ready": zod.boolean()
+  "ready": zod.boolean().describe('True when the official share domain and Android/iOS app identifiers are ready to activate web shop sharing. Store links and signing details are optional until native store integration is needed.')
 })
 
 

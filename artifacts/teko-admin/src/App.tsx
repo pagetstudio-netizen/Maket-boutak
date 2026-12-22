@@ -648,13 +648,13 @@ function ShareSettingsPage() {
   ];
   const count = (value?: number) => typeof value === 'number' ? new Intl.NumberFormat('fr-FR').format(value) : '—';
   const setupItems = [
-    ['Domaine associé à l’application', status?.domainMatchesApp],
+    ['Domaine de partage conforme', status?.domainMatchesApp],
     ['Identifiant Android conforme', status?.androidAppIdMatches],
     ['Identifiant iOS conforme', status?.iosAppIdMatches],
-    ['Lien Google Play configuré', status?.googlePlay],
-    ['Empreinte Android configurée', status?.android],
-    ['Lien App Store configuré', status?.appStore],
-    ['Équipe Apple configurée', status?.ios],
+    ['Lien Google Play prêt (facultatif)', status?.googlePlay],
+    ['Signature Android prête (facultatif)', status?.android],
+    ['Lien App Store prêt (facultatif)', status?.appStore],
+    ['Équipe Apple prête (facultatif)', status?.ios],
   ] as const;
 
   return <div className="share-settings">
@@ -667,6 +667,10 @@ function ShareSettingsPage() {
       {config.isLoading ? <div className="skeleton" style={{ height: 180 }} /> : <>
         <div className="setup-checks">
           {setupItems.map(([label, ready]) => <span key={label} className={`setup-check ${ready ? 'setup-check-ready' : ''}`}><span>{ready ? '✓' : '•'}</span>{label}</span>)}
+        </div>
+        <div className="share-technical-note" role="note">
+          <Share2 size={16} />
+          <div><strong>Tu peux activer le partage dès maintenant pour le tester.</strong><p>Les pages web des boutiques fonctionnent sans publication sur Google Play ou l’App Store. Les liens des stores et les signatures servent seulement aux redirections d’installation et à l’ouverture native.</p></div>
         </div>
         <form className="form-grid sharing-form" onSubmit={submit}>
           <label className="form-label">Sous-domaine de partage
@@ -693,7 +697,7 @@ function ShareSettingsPage() {
           <label className="form-label">Destination par défaut
             <input className="field" type="url" value={form.defaultDestination} onChange={(event) => updateField('defaultDestination', event.target.value)} maxLength={2048} placeholder="URL du site TEKO si elle est définie" data-testid="input-share-default-destination" />
           </label>
-          <label className="sharing-toggle span-2"><input type="checkbox" checked={form.enabled} onChange={(event) => updateField('enabled', event.target.checked)} data-testid="input-share-enabled" /><span><strong>Activer le partage des boutiques</strong><small>L’activation exige les deux liens des stores et les informations de signature Android et iOS.</small></span></label>
+          <label className="sharing-toggle span-2"><input type="checkbox" checked={form.enabled} onChange={(event) => updateField('enabled', event.target.checked)} data-testid="input-share-enabled" /><span><strong>Activer le partage des boutiques</strong><small>Active les pages de partage web pour les tester. Les réglages des stores restent facultatifs.</small></span></label>
           <div className="span-2 sharing-actions">
             <button className="btn btn-primary" type="submit" disabled={save.isPending} data-testid="button-save-sharing">{save.isPending ? 'Enregistrement…' : 'Enregistrer la configuration'}</button>
             {notice && <span className={save.isError ? 'form-error' : 'form-success'} role={save.isError ? 'alert' : 'status'}>{notice}</span>}

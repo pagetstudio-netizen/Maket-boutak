@@ -2619,7 +2619,9 @@ components:
             googlePlay: { type: boolean }
             appStore: { type: boolean }
           required: [domainMatchesApp, androidAppIdMatches, iosAppIdMatches, android, ios, googlePlay, appStore]
-        ready: { type: boolean }
+        ready:
+          type: boolean
+          description: True when the official share domain and Android/iOS app identifiers are ready to activate web shop sharing. Store links and signing details are optional until native store integration is needed.
       required: [config, associations, ready]
     PaymentOperatorStatus:
       type: string

@@ -37,9 +37,14 @@ test('legacy share.myteko.me configuration is normalized to the official .africa
   assert.equal(config.shareDomain, 'share.myteko.africa');
 });
 
-test('share configuration rejects non-store links and incomplete enabled setup', () => {
+test('share configuration rejects invalid store links but allows enabling without store setup', () => {
   assert.throws(() => validateShareConfig({ googlePlayUrl: 'https://evil.example/store' }), { code: 'INVALID_GOOGLE_PLAY_URL' });
-  assert.throws(() => validateShareConfig({ ...DEFAULT_SHARE_CONFIG, enabled: true }), { code: 'SHARE_SETUP_INCOMPLETE' });
+  const config = validateShareConfig({ ...DEFAULT_SHARE_CONFIG, enabled: true });
+  assert.equal(config.enabled, true);
+  assert.equal(config.googlePlayUrl, '');
+  assert.equal(config.appleAppStoreUrl, '');
+  assert.equal(config.androidSha256CertFingerprint, '');
+  assert.equal(config.iosTeamId, '');
 });
 
 test('Android App Links and iOS Universal Links use configured app identities', () => {
@@ -108,10 +113,6 @@ test('share hostname serves only published public shops and increments landing c
   const configured = validateShareConfig({
     ...DEFAULT_SHARE_CONFIG,
     enabled: true,
-    googlePlayUrl: 'https://play.google.com/store/apps/details?id=tg.teko.app',
-    appleAppStoreUrl: 'https://apps.apple.com/app/teko/id123456789',
-    androidSha256CertFingerprint: '12'.repeat(32),
-    iosTeamId: 'ABCDEFGHIJ',
   });
   const queries = [];
   const pool = {
@@ -156,6 +157,8 @@ test('share hostname serves only published public shops and increments landing c
   assert.equal(handled, true);
   assert.equal(response.statusCode, 200);
   assert.match(response.body, /Boutique &amp; TEKO/);
+  assert.match(response.body, /teko:\/\/boutique\/shop-123\?source=share/);
+  assert.doesNotMatch(response.body, /installer\/(?:android|ios)\//);
   assert.equal(queries.some(({ sql }) => sql.includes('INSERT INTO teko_share_stats_daily')), true);
   assert.equal(queries.at(-1).params[0], 'shop-123');
 });
@@ -165,10 +168,6 @@ test('share hostname does not serve a shop that is not public', async () => {
   const configured = validateShareConfig({
     ...DEFAULT_SHARE_CONFIG,
     enabled: true,
-    googlePlayUrl: 'https://play.google.com/store/apps/details?id=tg.teko.app',
-    appleAppStoreUrl: 'https://apps.apple.com/app/teko/id123456789',
-    androidSha256CertFingerprint: '34'.repeat(32),
-    iosTeamId: 'ABCDEFGHIJ',
   });
   const pool = {
     async query(sql) {

@@ -63,6 +63,12 @@ const { sendPushBroadcast } = require('./teko-api-push');
 
 const NATIVE_SHARE_DOMAIN = 'share.myteko.africa';
 
+function isShareActivationReady(associations) {
+  return associations.domainMatchesApp
+    && associations.androidAppIdMatches
+    && associations.iosAppIdMatches;
+}
+
 function createAdminRouteHandler({
   pool,
   ensureAdmin,
@@ -1482,7 +1488,7 @@ function createAdminRouteHandler({
       return sendJson(res, 200, {
         config,
         associations,
-        ready: Object.values(associations).every(Boolean),
+        ready: isShareActivationReady(associations),
       });
     }
 
@@ -1535,7 +1541,7 @@ function createAdminRouteHandler({
       } finally {
         client.release();
       }
-      return sendJson(res, 200, { config, associations, ready: Object.values(associations).every(Boolean) });
+       return sendJson(res, 200, { config, associations, ready: isShareActivationReady(associations) });
     }
 
     if (req.method === 'GET' && route === '/v1/admin/share/stats') {

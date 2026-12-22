@@ -111,18 +111,6 @@ function validateShareConfig(input = {}) {
     throw shareError(400, 'INVALID_IOS_BUNDLE_ID', 'Enter a valid iOS bundle identifier.');
   }
   if (enabled && (
-    !config.googlePlayUrl
-    || !config.appleAppStoreUrl
-    || !config.androidSha256CertFingerprint
-    || !config.iosTeamId
-  )) {
-    throw shareError(
-      409,
-      'SHARE_SETUP_INCOMPLETE',
-      'Configure both store links and the Android/iOS signing details before enabling sharing.',
-    );
-  }
-  if (enabled && (
     config.shareDomain !== 'share.myteko.africa'
     || config.androidPackageName !== 'tg.teko.app'
     || config.iosBundleId !== 'tg.teko.app'
