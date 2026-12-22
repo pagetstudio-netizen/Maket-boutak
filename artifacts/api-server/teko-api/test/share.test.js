@@ -134,15 +134,16 @@ test('share hostname serves only published public shops and increments landing c
     async query(sql, params) {
       queries.push({ sql, params });
       if (sql.includes('SELECT setting_value')) return { rowCount: 1, rows: [{ setting_value: configured }] };
-      if (sql.includes('SELECT id, name, city, data')) {
-        assert.match(sql, /status = 'published' AND visibility = 'public'/);
+      if (sql.includes('FROM teko_shops s')) {
+        assert.match(sql, /s\.status = 'published' AND s\.visibility = 'public'/);
         return {
           rowCount: 1,
           rows: [{
             id: 'shop-123',
             name: 'Boutique & TEKO',
             city: 'Lomé',
-            data: { description: 'Sélection locale', logo: 'https://cdn.example.test/logo.jpg' },
+            active_certification: false,
+            data: { description: 'Sélection locale', logo: 'https://cdn.example.test/logo.jpg', cert: true },
           }],
         };
       }
@@ -187,7 +188,7 @@ test('share hostname does not serve a shop that is not public', async () => {
   const pool = {
     async query(sql) {
       if (sql.includes('SELECT setting_value')) return { rowCount: 1, rows: [{ setting_value: configured }] };
-      if (sql.includes('SELECT id, name, city, data')) return { rowCount: 0, rows: [] };
+      if (sql.includes('FROM teko_shops s')) return { rowCount: 0, rows: [] };
       throw new Error(`Unexpected query: ${sql}`);
     },
   };

@@ -80,9 +80,6 @@ function getSellerGrowthReminder(row, now = Date.now()) {
   const isKycApproved = row.kyc_approved === true;
   const isShopApproved = String(row.shop_status || '') === 'published';
   const isShopPublic = isShopApproved && String(row.shop_visibility || '') !== 'private';
-  const certificationExpiresAt = timeOf(row.shop_data?.certificationExpiresAt);
-  const hasLegacyActiveCertification = row.shop_data?.cert === true
-    && (certificationExpiresAt === null || certificationExpiresAt > now);
 
   if (productCount === 0 && shopAgeDays >= 1) {
     return makeReminder({
@@ -138,7 +135,6 @@ function getSellerGrowthReminder(row, now = Date.now()) {
     && productCount >= 3
     && Number(row.active_certification_count || 0) === 0
     && Number(row.pending_certification_count || 0) === 0
-    && !hasLegacyActiveCertification
   ) {
     return makeReminder({
       kind: 'certify_shop',
@@ -228,7 +224,6 @@ async function getSellerProgressRows(client) {
             shop.name AS shop_name,
             shop.status AS shop_status,
             shop.visibility AS shop_visibility,
-            shop.data AS shop_data,
             shop.created_at AS shop_created_at,
             COALESCE(products.product_count, 0)::int AS product_count,
             COALESCE(products.published_product_count, 0)::int AS published_product_count,

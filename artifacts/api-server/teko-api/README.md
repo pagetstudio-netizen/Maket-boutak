@@ -25,6 +25,7 @@ Set these values in the Plesk Node.js application environment:
 Do not set Replit's reserved `DATABASE_URL`; TEKO uses the distinct `SUPABASE_DATABASE_URL` name.
 The API requires Node.js 22.13 or newer and HTTPS at the Plesk reverse proxy.
 The Expo project must also have valid APNs/FCM credentials configured in EAS before native devices can receive remote push notifications.
+API responses enable HSTS and remove the application `X-Powered-By` header. Passenger and nginx can still add their own `X-Powered-By` or `Server` fingerprints after the Node response; remove those at the Plesk/reverse-proxy layer, since application code cannot reliably override headers injected upstream.
 
 ### Domain setup
 

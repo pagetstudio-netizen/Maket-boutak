@@ -60,6 +60,10 @@ test('growth prompts respect shop approval, KYC, certification and existing camp
     existing_code_count: 0,
   };
   assert.equal(getSellerGrowthReminder(eligibleShop, now)?.kind, 'certify_shop');
+  assert.equal(getSellerGrowthReminder({
+    ...eligibleShop,
+    shop_data: { cert: true, certificationExpiresAt: '2099-01-01T00:00:00.000Z' },
+  }, now)?.kind, 'certify_shop');
   assert.notEqual(getSellerGrowthReminder({
     ...eligibleShop,
     active_certification_count: 1,
