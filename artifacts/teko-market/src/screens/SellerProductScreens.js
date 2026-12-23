@@ -25,9 +25,39 @@ const MAX_IMAGES = 5;
 const deliveryOptions = ['À convenir', '24 à 48 h', '2 à 3 jours', '3 à 5 jours', 'Personnalisé'];
 
 export function SellerProducts({ navigation }) {
-  const { sv, deleteProduct, publishProduct, unpublishProduct, hasVerifiedKyc } = useCart();
+  const {
+    sv,
+    deleteProduct,
+    publishProduct,
+    unpublishProduct,
+    hasVerifiedKyc,
+    sellerProductPagination,
+    loadMoreSellerProducts,
+    getSellerProductDetails,
+  } = useCart();
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [openingProductId, setOpeningProductId] = useState('');
   const products = getShopProducts(sv.products, sv.shop?.id, Math.max(sv.shops?.length || 0, 1));
   const shopIsPublic = sv.shop?.status === 'published' && sv.shop.visibility !== 'private';
+  const openProduct = async (product, params = {}) => {
+    if (openingProductId) return;
+    setOpeningProductId(product.id);
+    try {
+      const details = await getSellerProductDetails(product.id);
+      if (details) navigation.push('SellerProductForm', { ...params, productId: product.id, productData: details });
+    } finally {
+      setOpeningProductId('');
+    }
+  };
+  const loadMore = async () => {
+    if (loadingMore) return;
+    setLoadingMore(true);
+    try {
+      await loadMoreSellerProducts();
+    } finally {
+      setLoadingMore(false);
+    }
+  };
   const remove = (product) => confirmAction({
     title: 'Supprimer ce produit ?',
     message: `${product.name} sera retiré de votre liste de produits.`,
@@ -58,7 +88,7 @@ export function SellerProducts({ navigation }) {
             tone="blue"
             onPress={() => navigation.push('SellerProductForm')}
           />
-          <SellerSectionTitle>Mes produits · {products.length}</SellerSectionTitle>
+          <SellerSectionTitle>Mes produits</SellerSectionTitle>
           {products.length === 0 ? (
             <View style={s.empty}>
               <EmptyStateIllustration variant="default" width={180} height={132} />
@@ -99,7 +129,7 @@ export function SellerProducts({ navigation }) {
                 />
               </Pressable>
               <Pressable
-                onPress={() => navigation.push('SellerProductForm', { productId: product.id, openPreview: true })}
+                onPress={() => void openProduct(product, { openPreview: true })}
                 style={s.action}
                 accessibilityRole="button"
                 accessibilityLabel={`Aperçu de ${product.name}`}
@@ -107,7 +137,7 @@ export function SellerProducts({ navigation }) {
                 <Ionicons name="eye-outline" size={21} color="#477A86" />
               </Pressable>
               <Pressable
-                onPress={() => navigation.push('SellerProductForm', { productId: product.id })}
+                onPress={() => void openProduct(product)}
                 style={s.action}
                 accessibilityRole="button"
                 accessibilityLabel={`Modifier ${product.name}`}
@@ -124,6 +154,14 @@ export function SellerProducts({ navigation }) {
               </Pressable>
             </View>
           ))}
+          {sellerProductPagination.hasMore && (
+            <Btn
+              t={loadingMore ? 'Chargement…' : 'Charger plus de produits'}
+              icon={loadingMore ? 'hourglass-outline' : 'chevron-down-outline'}
+              tone="blue"
+              onPress={loadMore}
+            />
+          )}
         </>
       )}
     </SellerPage>
@@ -169,7 +207,7 @@ export function SellerProductForm({ navigation, route }) {
   const { width: screenWidth } = useWindowDimensions();
   const productId = route?.params?.productId;
   const shopProducts = getShopProducts(sv.products, sv.shop?.id, Math.max(sv.shops?.length || 0, 1));
-  const existing = shopProducts.find((item) => item.id === productId);
+  const existing = shopProducts.find((item) => item.id === productId) || route?.params?.productData;
   const selectedShopCategories = Array.isArray(sv.shop?.categories) && sv.shop.categories.length
     ? sv.shop.categories
     : sv.shop?.category ? [sv.shop.category] : [];

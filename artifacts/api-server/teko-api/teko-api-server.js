@@ -702,6 +702,77 @@ function asProduct(row) {
   };
 }
 
+const SELLER_PRODUCT_PAGE_DEFAULT = 50;
+const SELLER_PRODUCT_PAGE_MAX = 100;
+
+function sellerProductPageOptions(url) {
+  const requestedLimit = url.searchParams.get('limit');
+  const limit = requestedLimit === null ? SELLER_PRODUCT_PAGE_DEFAULT : Number(requestedLimit);
+  if (!Number.isInteger(limit) || limit < 1 || limit > SELLER_PRODUCT_PAGE_MAX) {
+    throw fail(400, 'INVALID_PRODUCT_PAGE_SIZE', `Product page size must be between 1 and ${SELLER_PRODUCT_PAGE_MAX}.`);
+  }
+
+  const cursor = url.searchParams.get('cursor');
+  if (!cursor) return { limit, updatedAt: null, id: null };
+  if (cursor.length > 512) throw fail(400, 'INVALID_PRODUCT_CURSOR', 'The product page cursor is invalid.');
+  try {
+    const decoded = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
+    if (
+      !decoded
+      || typeof decoded.updatedAt !== 'string'
+      || !Number.isFinite(Date.parse(decoded.updatedAt))
+      || typeof decoded.id !== 'string'
+      || decoded.id.length < 1
+      || decoded.id.length > 100
+    ) {
+      throw new Error('Invalid product cursor');
+    }
+    return { limit, updatedAt: new Date(decoded.updatedAt).toISOString(), id: decoded.id };
+  } catch {
+    throw fail(400, 'INVALID_PRODUCT_CURSOR', 'The product page cursor is invalid.');
+  }
+}
+
+function sellerProductNextCursor(row) {
+  if (!row) return null;
+  return Buffer.from(JSON.stringify({
+    updatedAt: new Date(row.updated_at).toISOString(),
+    id: row.id,
+  })).toString('base64url');
+}
+
+const SELLER_PRODUCT_LIST_COLUMNS = `
+  p.id, p.shop_id, p.owner_id, p.name, p.category, p.price, p.stock,
+  p.product_type, p.status, p.created_at, p.updated_at,
+  jsonb_strip_nulls(jsonb_build_object(
+    'image', COALESCE(NULLIF(p.data->'image', 'null'::jsonb), p.data->'images'->0),
+    'icon', p.data->'icon',
+    'digitalFile', CASE
+      WHEN p.data->'digitalFile'->'name' IS NOT NULL
+        THEN jsonb_build_object('name', p.data->'digitalFile'->'name')
+      ELSE NULL
+    END,
+    'oldPrice', p.data->'oldPrice',
+    'promoType', p.data->'promoType',
+    'promoValue', p.data->'promoValue',
+    'promo', p.data->'promo',
+    'qty', p.data->'qty'
+  )) AS data
+`;
+
+function sellerProductPage(result, limit) {
+  const hasMore = result.rows.length > limit;
+  const rows = hasMore ? result.rows.slice(0, limit) : result.rows;
+  return {
+    products: rows.map(asProduct),
+    pagination: {
+      limit,
+      hasMore,
+      nextCursor: hasMore ? sellerProductNextCursor(rows[rows.length - 1]) : null,
+    },
+  };
+}
+
 function normalizeArea(value) {
   return String(value || '')
     .normalize('NFD')
@@ -3377,15 +3448,26 @@ async function handleRequest(req, res) {
 
   if (req.method === 'GET' && route === '/v1/bootstrap') {
     ensureAuth(user);
+    const productPageOptions = sellerProductPageOptions(url);
+    const cursorPredicate = productPageOptions.updatedAt
+      ? 'AND (p.updated_at, p.id) < ($2::timestamptz, $3::text)'
+      : '';
+    const limitParameter = productPageOptions.updatedAt ? '$4' : '$2';
+    const productQueryParams = productPageOptions.updatedAt
+      ? [user.id, productPageOptions.updatedAt, productPageOptions.id, productPageOptions.limit + 1]
+      : [user.id, productPageOptions.limit + 1];
     const [settings, shops, products, orders, favorites, follows, notifications, cart, reports, referrals, codes, ads, withdrawalAccounts, withdrawals] = await Promise.all([
       pool.query('SELECT settings FROM teko_user_settings WHERE user_id = $1', [user.id]),
       pool.query("SELECT * FROM teko_shops WHERE owner_id = $1 AND status <> 'deleted' ORDER BY updated_at DESC", [user.id]),
       pool.query(
-        `SELECT p.* FROM teko_products p
+        `SELECT ${SELLER_PRODUCT_LIST_COLUMNS}
+           FROM teko_products p
           JOIN teko_shops s ON s.id = p.shop_id
          WHERE p.owner_id = $1 AND s.status <> 'deleted'
-         ORDER BY p.updated_at DESC`,
-        [user.id],
+           ${cursorPredicate}
+         ORDER BY p.updated_at DESC, p.id DESC
+         LIMIT ${limitParameter}`,
+        productQueryParams,
       ),
       listOrders(user),
       pool.query('SELECT product_id FROM teko_favorites WHERE user_id = $1 ORDER BY created_at DESC', [user.id]),
@@ -3416,11 +3498,13 @@ async function handleRequest(req, res) {
       ),
       pool.query('SELECT id, shop_id, account_id, amount, fee_amount, payout_amount, status, data, created_at, updated_at FROM teko_withdrawals WHERE owner_id = $1 ORDER BY created_at DESC LIMIT 200', [user.id]),
     ]);
+    const productPage = sellerProductPage(products, productPageOptions.limit);
     return sendJson(res, 200, {
       user: publicUser(user),
       settings: settings.rows[0]?.settings || { notifications: true, promotions: true },
       shops: shops.rows.map(asShop),
-      products: products.rows.map(asProduct),
+      products: productPage.products,
+      productsPagination: productPage.pagination,
       orders,
       cart: cart.rows.map((row) => ({ p: { ...(row.product_data || {}), id: row.product_id, name: row.name, cat: row.category, price: Number(row.price), productType: row.product_type }, q: row.quantity, ...row.data })),
       favorites: favorites.rows.map((row) => row.product_id),
@@ -3761,14 +3845,38 @@ async function handleRequest(req, res) {
   const productMatch = route.match(/^\/v1\/products\/([A-Za-z0-9_-]{1,100})$/);
   if (productCollection && req.method === 'GET') {
     ensureSeller(user);
+    const pageOptions = sellerProductPageOptions(url);
+    const cursorPredicate = pageOptions.updatedAt
+      ? 'AND (p.updated_at, p.id) < ($2::timestamptz, $3::text)'
+      : '';
+    const limitParameter = pageOptions.updatedAt ? '$4' : '$2';
+    const queryParams = pageOptions.updatedAt
+      ? [user.id, pageOptions.updatedAt, pageOptions.id, pageOptions.limit + 1]
+      : [user.id, pageOptions.limit + 1];
     const result = await pool.query(
-      `SELECT p.* FROM teko_products p
+      `SELECT ${SELLER_PRODUCT_LIST_COLUMNS}
+         FROM teko_products p
         JOIN teko_shops s ON s.id = p.shop_id
        WHERE p.owner_id = $1 AND s.status <> 'deleted'
-       ORDER BY p.updated_at DESC`,
-      [user.id],
+         ${cursorPredicate}
+       ORDER BY p.updated_at DESC, p.id DESC
+       LIMIT ${limitParameter}`,
+      queryParams,
     );
-    return sendJson(res, 200, { products: result.rows.map(asProduct) });
+    return sendJson(res, 200, sellerProductPage(result, pageOptions.limit));
+  }
+  if (productMatch && req.method === 'GET') {
+    ensureSeller(user);
+    const result = await pool.query(
+      `SELECT p.*
+         FROM teko_products p
+         JOIN teko_shops s ON s.id = p.shop_id
+        WHERE p.id = $1 AND p.owner_id = $2 AND s.status <> 'deleted'
+        LIMIT 1`,
+      [productMatch[1], user.id],
+    );
+    if (!result.rowCount) throw fail(404, 'PRODUCT_NOT_FOUND', 'Product not found.');
+    return sendJson(res, 200, { product: asProduct(result.rows[0]) });
   }
   if (productCollection && req.method === 'POST') {
     ensureSeller(user);
