@@ -113,7 +113,7 @@ const styles = StyleSheet.create({
     height: '100%',
   },
   illustration: {
-    transform: [{ scale: 1.12 }],
+    transform: [{ scale: 1.28 }, { translateY: -8 }],
   },
   photoShade: {
     ...StyleSheet.absoluteFillObject,
