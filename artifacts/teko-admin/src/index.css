@@ -123,7 +123,7 @@ button { cursor: pointer; }
 .nav-link svg { opacity:.8; }
 .sidebar-bottom { margin-top:auto; padding:18px 12px 0; border-top:1px solid hsl(var(--sidebar-border)); }
 .main-area { min-width:0; }
-.topbar { height:72px; border-bottom:1px solid hsl(var(--border)); background:hsl(var(--background)/.88); display:flex; align-items:center; justify-content:space-between; padding:0 clamp(18px,3vw,42px); position:sticky; top:0; z-index:10; backdrop-filter:blur(14px); }
+.topbar { height:72px; border-bottom:1px solid hsl(var(--border)); background:hsl(var(--background)); display:flex; align-items:center; justify-content:space-between; padding:0 clamp(18px,3vw,42px); position:sticky; top:0; z-index:10; }
 .crumb { font-size:11px; color:hsl(var(--muted-foreground)); letter-spacing:.1em; text-transform:uppercase; }
 .top-actions { display:flex; align-items:center; gap:12px; }
 .content { max-width:1480px; margin:0 auto; padding:34px clamp(18px,3vw,42px) 64px; }
@@ -324,11 +324,13 @@ tbody tr:hover { background:hsl(var(--primary)/.025); }
 .user-detail-form-actions .form-error, .user-detail-form-actions .form-success { margin:0; }
 .user-detail-form .confidential-note { margin-top:12px; }
 .section-title h2 svg { vertical-align:-3px; margin-right:5px; }
-@media(max-width:1000px) { .metric-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } .admin-shell { grid-template-columns:220px minmax(0,1fr); } }
+@media(max-width:1120px) { .metric-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } .admin-shell { grid-template-columns:220px minmax(0,1fr); } }
+@media(max-width:920px) { .grid-two { grid-template-columns:minmax(0,1fr); } }
 @media(max-width:900px) { .update-platform-grid { grid-template-columns:1fr; } }
-@media(max-width:760px) { .admin-shell { display:block; } .sidebar { display:none; } .topbar { height:60px; } .content { padding-top:24px; } .mobile-nav { display:flex; gap:7px; overflow:auto; padding:10px 16px; background:hsl(var(--sidebar)); } .mobile-nav .nav-link { flex:none; padding:8px 10px; font-size:10px; margin:0; } .grid-two { grid-template-columns:1fr; } .page-head { align-items:flex-start; flex-direction:column; } .auth-wrap { grid-template-columns:1fr; } .auth-story { min-height:300px; padding:30px; } .auth-message { margin:45px 0 26px; } .auth-message h1 { font-size:40px; } .auth-footer { display:none; } .auth-panel { min-height:55vh; padding:30px 22px; } }
+@media(max-width:760px) { .admin-shell { display:block; } .sidebar { display:none; } .topbar { height:60px; padding:0 16px; } .content { padding:24px 16px 48px; } .mobile-nav { display:flex; gap:7px; overflow:auto; padding:10px 16px; background:hsl(var(--sidebar)); } .mobile-nav .nav-link { flex:none; padding:8px 10px; font-size:10px; margin:0; } .page-head { align-items:flex-start; flex-direction:column; } .auth-wrap { grid-template-columns:1fr; } .auth-story { min-height:300px; padding:30px; } .auth-message { margin:45px 0 26px; } .auth-message h1 { font-size:40px; } .auth-footer { display:none; } .auth-panel { min-height:55vh; padding:30px 22px; } }
 @media(max-width:640px) { .block-ip-form,.push-broadcast-fields { grid-template-columns:minmax(0,1fr); } }
 @media(max-width:480px) { .metric-grid { gap:8px; } .metric { padding:14px; min-height:105px; } .metric-value { font-size:22px; } .section-card { padding:16px; } .form-grid { grid-template-columns:1fr; } .form-grid .span-2 { grid-column:span 1; } }
+@media(max-width:420px) { .topbar { padding:0 12px; } .crumb { font-size:9px; letter-spacing:.06em; } .top-actions { gap:6px; } .top-actions .mono { display:none; } .top-actions .status-pill { font-size:8px; padding:4px 6px; } .content { padding-right:12px; padding-left:12px; } }
 @media(max-width:640px) { .user-detail-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } .detail-field:nth-last-child(-n+3) { border-bottom:1px solid hsl(var(--border)); } .detail-field:nth-last-child(-n+2) { border-bottom:0; } .user-detail-metrics-four { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @media(max-width:420px) { .user-detail-grid { grid-template-columns:1fr; } .detail-field:nth-last-child(-n+2) { border-bottom:1px solid hsl(var(--border)); } .detail-field:last-child { border-bottom:0; } .user-detail-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); } .user-details-back-row { align-items:stretch; flex-direction:column; } }
 
