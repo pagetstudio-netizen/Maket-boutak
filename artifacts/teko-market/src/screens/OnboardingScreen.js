@@ -104,6 +104,9 @@ const styles = StyleSheet.create({
   illustrationArtwork: {
     backgroundColor: colors.warmWhite,
     paddingTop: 8,
+    marginHorizontal: 12,
+    borderRadius: 24,
+    overflow: 'hidden',
   },
   image: {
     width: '100%',

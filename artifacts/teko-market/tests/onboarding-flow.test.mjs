@@ -18,6 +18,7 @@ test('onboarding presents both French pages and routes to client or login', asyn
   assert.match(screen, /navigation\.replace\('Login'\)/);
   assert.match(screen, /onboarding-primary-action/);
   assert.match(screen, /onboarding-login-action/);
+  assert.match(screen, /illustrationArtwork: \{[^}]*marginHorizontal: 12[^}]*borderRadius: 24[^}]*overflow: 'hidden'/);
 });
 
 test('startup source includes both supplied onboarding images for splash preloading', async () => {
