@@ -58,7 +58,7 @@ const {
   readLoyaltyWheelConfig,
 } = require('./teko-loyalty-wheel');
 const { getDefaultSellerAdsConfig, normalizeSellerAdsConfig, readSellerAdsConfig } = require('./teko-seller-ads');
-const { sendPushBroadcast } = require('./teko-api-push');
+const { enqueuePushBroadcast, startPushBroadcast, cancelPushBroadcast } = require('./teko-api-push');
 const { validateAccountEmail } = require('./teko-account-email');
 
 const NATIVE_SHARE_DOMAIN = 'share.myteko.africa';
@@ -2671,23 +2671,50 @@ function createAdminRouteHandler({
       if (message.length < 3 || message.length > 400) {
         throw fail(400, 'INVALID_BROADCAST_BODY', 'Le message doit contenir entre 3 et 400 caractères.');
       }
-      const delivery = await sendPushBroadcast(pool, { audience, title, body: message });
+      const jobId = enqueuePushBroadcast(
+        pool,
+        { audience, title, body: message },
+        async ({ jobId: completedJobId, result, error }) => {
+          const client = await pool.connect();
+          try {
+            await client.query('BEGIN');
+            await writeAdminAudit(
+              client,
+              user.id,
+              'admin_push_broadcast_completed',
+              'notification',
+              completedJobId,
+              error
+                ? { audience, title, status: 'failed', errorCode: error.code || 'PUSH_BROADCAST_FAILED' }
+                : { audience, title, status: 'completed', ...result },
+            );
+            await client.query('COMMIT');
+          } catch (auditError) {
+            await client.query('ROLLBACK').catch(() => {});
+            throw auditError;
+          } finally {
+            client.release();
+          }
+        },
+      );
       const client = await pool.connect();
       try {
         await client.query('BEGIN');
-        await writeAdminAudit(client, user.id, 'admin_push_broadcast', 'notification', `broadcast-${randomUUID()}`, {
+        await writeAdminAudit(client, user.id, 'admin_push_broadcast', 'notification', jobId, {
           audience,
           title,
-          ...delivery,
+          status: 'queued',
         });
         await client.query('COMMIT');
       } catch (error) {
         await client.query('ROLLBACK').catch(() => {});
+        cancelPushBroadcast(jobId);
         throw error;
       } finally {
         client.release();
       }
-      return sendJson(res, 200, { ok: true, audience, ...delivery });
+      startPushBroadcast(jobId);
+      return sendJson(res, 202, { ok: true, status: 'queued', audience, jobId });
     }
 
     if (req.method === 'GET' && route === '/v1/admin/notifications') {

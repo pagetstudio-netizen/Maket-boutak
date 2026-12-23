@@ -1,6 +1,20 @@
 const { randomUUID } = require('node:crypto');
 
 const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
+const EXPO_BATCH_SIZE = 100;
+const EXPO_BATCH_CONCURRENCY = 3;
+const EXPO_REQUESTS_PER_SECOND = 5;
+const BROADCAST_USER_PAGE_SIZE = 250;
+const BROADCAST_TOKEN_PAGE_SIZE = 500;
+const MAX_QUEUED_BROADCASTS = 25;
+
+const broadcastQueue = [];
+let broadcastQueueRunning = false;
+let broadcastQueueScheduled = false;
+const expoRequestQueue = [];
+let activeExpoRequests = 0;
+let nextExpoRequestAt = 0;
+let expoRequestTimer = null;
 
 function expoPushError(code, status) {
   return Object.assign(new Error('The Expo Push service request failed.'), {
@@ -38,12 +52,42 @@ async function sendExpoPushMessages(tokens, message, fetchImpl = globalThis.fetc
   let accepted = 0;
   const errors = [];
   const accessToken = process.env.EXPO_ACCESS_TOKEN;
+  const batches = [];
+  for (let offset = 0; offset < tokens.length; offset += EXPO_BATCH_SIZE) {
+    batches.push(tokens.slice(offset, offset + EXPO_BATCH_SIZE));
+  }
+  let nextBatchIndex = 0;
+  let firstError;
 
-  for (let offset = 0; offset < tokens.length; offset += 100) {
-    const batch = tokens.slice(offset, offset + 100);
-    let response;
-    try {
-      response = await fetchImpl(EXPO_PUSH_URL, {
+  async function sendNextBatches() {
+    while (!firstError && nextBatchIndex < batches.length) {
+      const batch = batches[nextBatchIndex++];
+      try {
+        const result = await sendExpoPushBatch(batch, message, fetchImpl, accessToken);
+        accepted += result.accepted;
+        errors.push(...result.errors);
+      } catch (error) {
+        firstError = error;
+      }
+    }
+  }
+
+  await Promise.all(
+    Array.from(
+      { length: Math.min(EXPO_BATCH_CONCURRENCY, batches.length) },
+      () => sendNextBatches(),
+    ),
+  );
+  if (firstError) throw firstError;
+  return { accepted, errors };
+}
+
+async function sendExpoPushBatch(batch, message, fetchImpl, accessToken) {
+  let response;
+  let payload;
+  try {
+    ({ response, payload } = await withExpoRequestSlot(async () => {
+      const response = await fetchImpl(EXPO_PUSH_URL, {
         method: 'POST',
         headers: {
           Accept: 'application/json',
@@ -61,32 +105,62 @@ async function sendExpoPushMessages(tokens, message, fetchImpl = globalThis.fetc
           data: message.data,
         }))),
       });
-    } catch {
-      throw expoPushError('EXPO_PUSH_NETWORK_ERROR');
-    }
-    const payload = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      const code = response.status === 401 || response.status === 403
-        ? 'EXPO_PUSH_ACCESS_DENIED'
-        : response.status === 429
-          ? 'EXPO_PUSH_RATE_LIMITED'
-          : 'EXPO_PUSH_HTTP_ERROR';
-      throw expoPushError(code, response.status);
-    }
-
-    const tickets = Array.isArray(payload.data) ? payload.data : [];
-    if (tickets.length !== batch.length) {
-      throw expoPushError('EXPO_PUSH_INVALID_RESPONSE', response.status);
-    }
-    tickets.forEach((ticket, index) => {
-      if (ticket?.status === 'ok') accepted += 1;
-      else errors.push({
-        token: batch[index],
-        code: ticket?.details?.error || 'PUSH_SEND_FAILED',
-      });
-    });
+      return { response, payload: await response.json().catch(() => ({})) };
+    }));
+  } catch {
+    throw expoPushError('EXPO_PUSH_NETWORK_ERROR');
   }
+  if (!response.ok) {
+    const code = response.status === 401 || response.status === 403
+      ? 'EXPO_PUSH_ACCESS_DENIED'
+      : response.status === 429
+        ? 'EXPO_PUSH_RATE_LIMITED'
+        : 'EXPO_PUSH_HTTP_ERROR';
+    throw expoPushError(code, response.status);
+  }
+
+  const tickets = Array.isArray(payload.data) ? payload.data : [];
+  if (tickets.length !== batch.length) {
+    throw expoPushError('EXPO_PUSH_INVALID_RESPONSE', response.status);
+  }
+  let accepted = 0;
+  const errors = [];
+  tickets.forEach((ticket, index) => {
+    if (ticket?.status === 'ok') accepted += 1;
+    else errors.push({
+      token: batch[index],
+      code: ticket?.details?.error || 'PUSH_SEND_FAILED',
+    });
+  });
   return { accepted, errors };
+}
+
+function withExpoRequestSlot(send) {
+  return new Promise((resolve, reject) => {
+    expoRequestQueue.push({ send, resolve, reject });
+    drainExpoRequestQueue();
+  });
+}
+
+function drainExpoRequestQueue() {
+  if (expoRequestTimer || !expoRequestQueue.length || activeExpoRequests >= EXPO_BATCH_CONCURRENCY) return;
+  const delay = Math.max(0, nextExpoRequestAt - Date.now());
+  if (delay > 0) {
+    expoRequestTimer = setTimeout(() => {
+      expoRequestTimer = null;
+      drainExpoRequestQueue();
+    }, delay);
+    return;
+  }
+
+  const request = expoRequestQueue.shift();
+  activeExpoRequests += 1;
+  nextExpoRequestAt = Date.now() + 1000 / EXPO_REQUESTS_PER_SECOND;
+  Promise.resolve().then(request.send).then(request.resolve, request.reject).finally(() => {
+    activeExpoRequests -= 1;
+    drainExpoRequestQueue();
+  });
+  drainExpoRequestQueue();
 }
 
 async function sendPushToUser(pool, userId, message) {
@@ -139,23 +213,6 @@ function buildAudienceWhereClause(audience) {
 async function sendPushBroadcast(pool, { audience = 'all', title, body, data = {} }, pushSender = sendExpoPushMessages) {
   const normalizedAudience = ALLOWED_BROADCAST_AUDIENCES.has(audience) ? audience : 'all';
   const audienceWhere = buildAudienceWhereClause(normalizedAudience);
-  let usersResult;
-  try {
-    usersResult = await pool.query(
-      `SELECT u.id
-         FROM teko_users u
-        WHERE u.status = 'active'
-          AND ${audienceWhere}`,
-    );
-  } catch (error) {
-    if (isPushSchemaError(error)) throw pushStorageError();
-    throw error;
-  }
-  const userIds = usersResult.rows.map((row) => row.id);
-  if (!userIds.length) {
-    return { recipients: 0, targetedTokens: 0, accepted: 0, failed: 0, pushErrors: [] };
-  }
-
   const recipientRole = normalizedAudience === 'Client'
     ? 'Client'
     : ['Vendeur', 'kyc_verified', 'kyc_unverified'].includes(normalizedAudience)
@@ -168,95 +225,208 @@ async function sendPushBroadcast(pool, { audience = 'all', title, body, data = {
     ...(recipientRole ? { recipientRole } : {}),
   };
   const payloadData = JSON.stringify(notificationData);
-  for (let offset = 0; offset < userIds.length; offset += 250) {
-    const batchUserIds = userIds.slice(offset, offset + 250);
-    const ids = batchUserIds.map(() => `notif-${randomUUID()}`);
+
+  let recipients = 0;
+  let userCursor = '';
+  while (true) {
+    let usersResult;
     try {
-      await pool.query(
-        `INSERT INTO teko_notifications (id, user_id, category, title, body, data)
-         SELECT id, user_id, 'announcement', $3, $4, $5::jsonb
-           FROM unnest($1::text[], $2::text[]) AS t(id, user_id)`,
-        [ids, batchUserIds, title, body, payloadData],
+      usersResult = await pool.query(
+        `SELECT u.id
+           FROM teko_users u
+          WHERE u.status = 'active'
+            AND ${audienceWhere}
+            AND u.id > $1
+          ORDER BY u.id
+          LIMIT $2`,
+        [userCursor, BROADCAST_USER_PAGE_SIZE],
       );
     } catch (error) {
       if (isPushSchemaError(error)) throw pushStorageError();
       throw error;
     }
-  }
+    const userIds = usersResult.rows.map((row) => row.id);
+    if (!userIds.length) break;
 
-  let tokensResult;
-  try {
-    tokensResult = await pool.query(
-      `SELECT DISTINCT pt.token
-         FROM teko_push_tokens pt
-         JOIN teko_users u ON u.id = pt.user_id
-         LEFT JOIN teko_user_settings us ON us.user_id = u.id
-        WHERE pt.enabled = true
-          AND u.status = 'active'
-          AND ${audienceWhere}
-          AND COALESCE((us.settings->>'notifications')::boolean, true) = true`,
-    );
-  } catch (error) {
-    if (isPushSchemaError(error)) {
-      return {
-        recipients: userIds.length,
-        targetedTokens: 0,
-        accepted: 0,
-        failed: 0,
-        pushErrors: [{
-          code: isPushSchemaError(error) ? 'PUSH_DEVICE_REGISTRATION_NOT_READY' : 'PUSH_DEVICE_LOOKUP_FAILED',
-          count: 0,
-        }],
-      };
-    }
-    throw error;
-  }
-  const tokens = tokensResult.rows.map((row) => row.token);
-  if (!tokens.length) {
-    return { recipients: userIds.length, targetedTokens: 0, accepted: 0, failed: 0, pushErrors: [] };
-  }
-
-  let delivery;
-  try {
-    delivery = await pushSender(tokens, {
-      title,
-      body,
-      channelId: 'teko-notifications',
-      data: notificationData,
-    });
-  } catch (error) {
-    if (!error?.pushErrorCode) throw error;
-    return {
-      recipients: userIds.length,
-      targetedTokens: tokens.length,
-      accepted: 0,
-      failed: tokens.length,
-      pushErrors: [{ code: error.pushErrorCode, count: tokens.length }],
-    };
-  }
-  const invalidTokens = delivery.errors
-    .filter((item) => item.code === 'DeviceNotRegistered')
-    .map((item) => item.token);
-  const cleanupErrors = [];
-  if (invalidTokens.length) {
+    const ids = userIds.map(() => `notif-${randomUUID()}`);
     try {
       await pool.query(
-        'UPDATE teko_push_tokens SET enabled = false, updated_at = now() WHERE token = ANY($1::text[])',
-        [invalidTokens],
+        `INSERT INTO teko_notifications (id, user_id, category, title, body, data)
+         SELECT id, user_id, 'announcement', $3, $4, $5::jsonb
+           FROM unnest($1::text[], $2::text[]) AS t(id, user_id)`,
+        [ids, userIds, title, body, payloadData],
       );
-    } catch {
-      cleanupErrors.push({ code: 'PUSH_TOKEN_CLEANUP_FAILED', count: invalidTokens.length });
+    } catch (error) {
+      if (isPushSchemaError(error)) throw pushStorageError();
+      throw error;
+    }
+    recipients += userIds.length;
+    userCursor = userIds[userIds.length - 1];
+  }
+
+  if (!recipients) {
+    return { recipients: 0, targetedTokens: 0, accepted: 0, failed: 0, pushErrors: [] };
+  }
+
+  let targetedTokens = 0;
+  let accepted = 0;
+  let failed = 0;
+  let tokenCursor = '';
+  const pushErrorCounts = new Map();
+  const addPushErrorCount = (code, count) => {
+    pushErrorCounts.set(code, (pushErrorCounts.get(code) || 0) + count);
+  };
+  while (true) {
+    let tokensResult;
+    try {
+      tokensResult = await pool.query(
+        `SELECT DISTINCT pt.token
+           FROM teko_push_tokens pt
+           JOIN teko_users u ON u.id = pt.user_id
+           LEFT JOIN teko_user_settings us ON us.user_id = u.id
+          WHERE pt.enabled = true
+            AND u.status = 'active'
+            AND ${audienceWhere}
+            AND COALESCE((us.settings->>'notifications')::boolean, true) = true
+            AND pt.token > $1
+          ORDER BY pt.token
+          LIMIT $2`,
+        [tokenCursor, BROADCAST_TOKEN_PAGE_SIZE],
+      );
+    } catch (error) {
+      if (isPushSchemaError(error)) {
+        addPushErrorCount('PUSH_DEVICE_REGISTRATION_NOT_READY', 0);
+        break;
+      }
+      throw error;
+    }
+    const tokens = tokensResult.rows.map((row) => row.token);
+    if (!tokens.length) break;
+    targetedTokens += tokens.length;
+    tokenCursor = tokens[tokens.length - 1];
+
+    let delivery;
+    try {
+      delivery = await pushSender(tokens, {
+        title,
+        body,
+        channelId: 'teko-notifications',
+        data: notificationData,
+      });
+    } catch (error) {
+      if (!error?.pushErrorCode) throw error;
+      failed += tokens.length;
+      addPushErrorCount(error.pushErrorCode, tokens.length);
+      continue;
+    }
+
+    accepted += delivery.accepted;
+    failed += delivery.errors.length;
+    for (const { code, count } of pushErrorSummary(delivery.errors)) {
+      addPushErrorCount(code, count);
+    }
+    const invalidTokens = delivery.errors
+      .filter((item) => item.code === 'DeviceNotRegistered')
+      .map((item) => item.token);
+    if (invalidTokens.length) {
+      try {
+        await pool.query(
+          'UPDATE teko_push_tokens SET enabled = false, updated_at = now() WHERE token = ANY($1::text[])',
+          [invalidTokens],
+        );
+      } catch {
+        addPushErrorCount('PUSH_TOKEN_CLEANUP_FAILED', invalidTokens.length);
+      }
     }
   }
-  const pushErrors = pushErrorSummary(delivery.errors);
-  if (cleanupErrors.length) pushErrors.push(...cleanupErrors);
   return {
-    recipients: userIds.length,
-    targetedTokens: tokens.length,
-    accepted: delivery.accepted,
-    failed: delivery.errors.length,
-    pushErrors,
+    recipients,
+    targetedTokens,
+    accepted,
+    failed,
+    pushErrors: [...pushErrorCounts.entries()]
+      .map(([code, count]) => ({ code: String(code).slice(0, 100), count }))
+      .sort((left, right) => left.code.localeCompare(right.code)),
   };
 }
 
-module.exports = { sendExpoPushMessages, sendPushToUser, sendPushBroadcast };
+function enqueuePushBroadcast(pool, broadcast, onComplete = () => {}) {
+  if (broadcastQueue.length + Number(broadcastQueueRunning) >= MAX_QUEUED_BROADCASTS) {
+    throw Object.assign(new Error('The notification broadcast queue is full.'), {
+      status: 503,
+      code: 'PUSH_BROADCAST_QUEUE_FULL',
+      safeMessage: 'Le service de diffusion est occupé. Réessayez dans quelques instants.',
+    });
+  }
+  const jobId = randomUUID();
+  broadcastQueue.push({ jobId, pool, broadcast, onComplete, ready: false });
+  return jobId;
+}
+
+function startPushBroadcast(jobId) {
+  const job = broadcastQueue.find((item) => item.jobId === jobId);
+  if (!job) return false;
+  job.ready = true;
+  scheduleBroadcastQueue();
+  return true;
+}
+
+function cancelPushBroadcast(jobId) {
+  const index = broadcastQueue.findIndex((item) => item.jobId === jobId);
+  if (index < 0) return false;
+  broadcastQueue.splice(index, 1);
+  scheduleBroadcastQueue();
+  return true;
+}
+
+function scheduleBroadcastQueue() {
+  if (
+    broadcastQueueScheduled
+    || broadcastQueueRunning
+    || !broadcastQueue.length
+    || !broadcastQueue[0].ready
+  ) return;
+  broadcastQueueScheduled = true;
+  setImmediate(() => {
+    broadcastQueueScheduled = false;
+    void runBroadcastQueue();
+  });
+}
+
+async function runBroadcastQueue() {
+  if (broadcastQueueRunning) return;
+  broadcastQueueRunning = true;
+  try {
+    while (broadcastQueue.length && broadcastQueue[0].ready) {
+      const job = broadcastQueue.shift();
+      let result;
+      let error;
+      try {
+        result = await sendPushBroadcast(job.pool, job.broadcast);
+      } catch (caught) {
+        error = caught;
+      }
+      try {
+        await job.onComplete({ jobId: job.jobId, result, error });
+      } catch (auditError) {
+        console.error(JSON.stringify({
+          code: 'PUSH_BROADCAST_COMPLETION_AUDIT_FAILED',
+          jobId: job.jobId,
+          message: String(auditError?.message || 'unknown error').slice(0, 160),
+        }));
+      }
+    }
+  } finally {
+    broadcastQueueRunning = false;
+    scheduleBroadcastQueue();
+  }
+}
+
+module.exports = {
+  sendExpoPushMessages,
+  sendPushToUser,
+  sendPushBroadcast,
+  enqueuePushBroadcast,
+  startPushBroadcast,
+  cancelPushBroadcast,
+};

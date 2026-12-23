@@ -976,7 +976,7 @@ export const getBroadcastAdminNotificationUrl = () => {
 }
 
 /**
- * @summary Send an in-app announcement and push notification to a selected audience
+ * @summary Queue an in-app announcement and push notification for a selected audience
  */
 export const broadcastAdminNotification = async (adminNotificationBroadcastInput: AdminNotificationBroadcastInput, options?: Parameters<typeof customFetch>[1]): Promise<AdminNotificationBroadcastResponse> => {
 
@@ -1027,7 +1027,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type BroadcastAdminNotificationMutationError = ErrorType<ApiErrorResponse>
     export type BroadcastAdminNotificationMutationVariables = {data: BodyType<AdminNotificationBroadcastInput>}
 
-    /** @summary Send an in-app announcement and push notification to a selected audience */
+    /** @summary Queue an in-app announcement and push notification for a selected audience */
 export const useBroadcastAdminNotification = <TError = ErrorType<ApiErrorResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof broadcastAdminNotification>>, TError,BroadcastAdminNotificationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient): UseMutationResult<

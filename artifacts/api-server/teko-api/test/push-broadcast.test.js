@@ -3,19 +3,29 @@ const assert = require('node:assert/strict');
 const {
   sendExpoPushMessages,
   sendPushBroadcast,
+  enqueuePushBroadcast,
+  startPushBroadcast,
 } = require('../teko-api-push');
 
-function broadcastPool({ tokens = [], queryError } = {}) {
+function broadcastPool({ tokens = [], users = [{ id: 'client-1' }, { id: 'seller-1' }], queryError } = {}) {
   const calls = [];
   return {
     calls,
     async query(sql, params = []) {
       calls.push({ sql, params });
-      if (sql.includes('SELECT u.id')) return { rows: [{ id: 'client-1' }, { id: 'seller-1' }] };
+      if (sql.includes('SELECT u.id')) {
+        const cursor = params[0];
+        return { rows: users.filter((user) => cursor === null || user.id > cursor).slice(0, params[1]) };
+      }
       if (sql.includes('INSERT INTO teko_notifications')) return { rowCount: params[1].length };
       if (sql.includes('SELECT DISTINCT pt.token')) {
         if (queryError) throw queryError;
-        return { rows: tokens.map((token) => ({ token })) };
+        return {
+          rows: tokens
+            .filter((token) => token > params[0])
+            .slice(0, params[1])
+            .map((token) => ({ token })),
+        };
       }
       if (sql.includes('UPDATE teko_push_tokens')) return { rowCount: 1 };
       throw new Error(`Unexpected query: ${sql}`);
@@ -54,7 +64,7 @@ test('broadcast audience filters distinguish all users, clients, and sellers', a
       title: 'Bonjour',
       body: 'Information TEKO',
     }, async () => ({ accepted: 0, errors: [] }));
-    assert.ok(pool.calls[0].sql.includes(expectedClause), `${audience} should use its expected audience filter`);
+    assert.ok(pool.calls.find(({ sql }) => sql.includes('SELECT u.id')).sql.includes(expectedClause), `${audience} should use its expected audience filter`);
   }
 });
 
@@ -156,4 +166,86 @@ test('missing broadcast storage surfaces a safe Plesk schema message', async () 
       return true;
     },
   );
+});
+
+test('broadcast pages recipients and tokens and inserts notifications in bounded batches', async () => {
+  const users = Array.from({ length: 501 }, (_, index) => ({ id: `user-${String(index).padStart(4, '0')}` }));
+  const tokens = Array.from({ length: 501 }, (_, index) => `ExpoPushToken[${String(index).padStart(4, '0')}]`);
+  const pool = broadcastPool({ users, tokens });
+  const pushPages = [];
+
+  const result = await sendPushBroadcast(pool, {
+    audience: 'all',
+    title: 'Bonjour',
+    body: 'Information TEKO',
+  }, async (pageTokens) => {
+    pushPages.push(pageTokens.length);
+    return { accepted: pageTokens.length, errors: [] };
+  });
+
+  assert.equal(result.recipients, 501);
+  assert.equal(result.targetedTokens, 501);
+  assert.equal(result.accepted, 501);
+  assert.deepEqual(pushPages, [500, 1]);
+  assert.deepEqual(
+    pool.calls
+      .filter(({ sql }) => sql.includes('INSERT INTO teko_notifications'))
+      .map(({ params }) => params[1].length),
+    [250, 250, 1],
+  );
+});
+
+test('Expo sends independent 100-token batches with a concurrency limit of three', async () => {
+  const tokens = Array.from({ length: 450 }, (_, index) => `ExpoPushToken[${index}]`);
+  let active = 0;
+  let peak = 0;
+  const startedAt = [];
+  const result = await sendExpoPushMessages(tokens, {
+    title: 'Bonjour',
+    body: 'Information TEKO',
+  }, async (_url, options) => {
+    active += 1;
+    peak = Math.max(peak, active);
+    startedAt.push(Date.now());
+    await new Promise((resolve) => setTimeout(resolve, 450));
+    active -= 1;
+    const payload = JSON.parse(options.body);
+    return {
+      ok: true,
+      status: 200,
+      async json() {
+        return { data: payload.map(() => ({ status: 'ok' })) };
+      },
+    };
+  });
+
+  assert.equal(peak, 3);
+  assert.ok(startedAt.slice(1).every((time, index) => time - startedAt[index] >= 180));
+  assert.equal(result.accepted, 450);
+  assert.deepEqual(result.errors, []);
+});
+
+test('broadcast enqueue returns before its worker finishes', async () => {
+  const pool = broadcastPool();
+  let completeJob;
+  const completed = new Promise((resolve) => {
+    completeJob = resolve;
+  });
+  let completedSynchronously = false;
+  const jobId = enqueuePushBroadcast(pool, {
+    audience: 'all',
+    title: 'Bonjour',
+    body: 'Information TEKO',
+  }, (result) => {
+    completedSynchronously = true;
+    completeJob(result);
+  });
+
+  assert.match(jobId, /^[0-9a-f-]{36}$/i);
+  assert.equal(completedSynchronously, false);
+  assert.equal(pool.calls.length, 0);
+  assert.equal(startPushBroadcast(jobId), true);
+  const result = await completed;
+  assert.equal(result.result.recipients, 2);
+  assert.equal(completedSynchronously, true);
 });

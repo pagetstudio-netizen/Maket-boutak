@@ -800,12 +800,12 @@ export interface AdminNotificationBroadcastInput {
   body: string;
 }
 
-export interface AdminNotificationPushError {
-  /** @maxLength 100 */
-  code: string;
-  /** @minimum 0 */
-  count: number;
-}
+export type AdminNotificationBroadcastResponseStatus = typeof AdminNotificationBroadcastResponseStatus[keyof typeof AdminNotificationBroadcastResponseStatus];
+
+
+export const AdminNotificationBroadcastResponseStatus = {
+  queued: 'queued',
+} as const;
 
 export type AdminNotificationBroadcastResponseAudience = typeof AdminNotificationBroadcastResponseAudience[keyof typeof AdminNotificationBroadcastResponseAudience];
 
@@ -820,16 +820,9 @@ export const AdminNotificationBroadcastResponseAudience = {
 
 export interface AdminNotificationBroadcastResponse {
   ok: boolean;
+  status: AdminNotificationBroadcastResponseStatus;
   audience: AdminNotificationBroadcastResponseAudience;
-  /** @minimum 0 */
-  recipients: number;
-  /** @minimum 0 */
-  targetedTokens: number;
-  /** @minimum 0 */
-  accepted: number;
-  /** @minimum 0 */
-  failed: number;
-  pushErrors: AdminNotificationPushError[];
+  jobId: string;
 }
 
 export interface AdminSeriesPoint {

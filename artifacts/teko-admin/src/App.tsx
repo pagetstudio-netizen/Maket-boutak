@@ -1118,24 +1118,7 @@ function AdminPushBroadcastPanel() {
       const payload = await broadcast.mutateAsync({ data: { audience, title: cleanTitle, body: cleanBody } });
       setTitle('');
       setBody('');
-      if (!payload.recipients) {
-        setResult('Aucun utilisateur actif ne correspond à cette audience.');
-        return;
-      }
-      const inboxSummary = `Alerte ajoutée dans l’application pour ${payload.recipients} utilisateur(s).`;
-      if (!payload.targetedTokens) {
-        const issue = payload.pushErrors[0]?.code;
-        setError(issue
-          ? `${inboxSummary} Aucun appareil n’a pu être vérifié (${describePushError(issue)}).`
-          : `${inboxSummary} Aucun appareil n’a enregistré les notifications push. Les utilisateurs doivent autoriser les notifications dans TEKO.`);
-      } else if (payload.failed > 0 || payload.pushErrors.length > 0) {
-        const issueSummary = payload.pushErrors
-          .map(({ code, count }) => `${describePushError(code)}${count ? ` (${count})` : ''}`)
-          .join(' ; ');
-        setError(`${inboxSummary} ${payload.accepted} push accepté(s), ${payload.failed} en échec sur ${payload.targetedTokens} appareil(s). ${issueSummary}`);
-      } else {
-        setResult(`${inboxSummary} ${payload.accepted} push accepté(s) sur ${payload.targetedTokens} appareil(s) TEKO enregistré(s).`);
-      }
+      setResult('Diffusion mise en file d’attente. Les alertes et notifications push seront traitées en arrière-plan.');
     } catch (err) {
       setError(friendlyError(err));
     }
@@ -1203,33 +1186,6 @@ function AdminPushBroadcastPanel() {
       </form>
     </section>
   );
-}
-
-function describePushError(code: string) {
-  switch (code) {
-    case 'EXPO_PUSH_ACCESS_DENIED':
-      return 'Expo a refusé le jeton d’accès configuré dans les variables Plesk';
-    case 'EXPO_PUSH_RATE_LIMITED':
-      return 'Expo a limité les envois; réessayez dans quelques instants';
-    case 'EXPO_PUSH_HTTP_ERROR':
-      return 'Expo a refusé la demande; vérifiez l’accès au projet';
-    case 'EXPO_PUSH_NETWORK_ERROR':
-      return 'Le serveur Plesk ne parvient pas à joindre Expo en HTTPS';
-    case 'EXPO_PUSH_INVALID_RESPONSE':
-      return 'Expo a renvoyé une réponse inattendue';
-    case 'PUSH_DEVICE_REGISTRATION_NOT_READY':
-      return 'Le stockage des appareils push doit être installé dans PostgreSQL Plesk';
-    case 'PUSH_DEVICE_LOOKUP_FAILED':
-      return 'L’API Plesk n’a pas pu lire les appareils enregistrés';
-    case 'InvalidCredentials':
-      return 'Les identifiants APNs/FCM doivent être vérifiés dans Expo';
-    case 'DeviceNotRegistered':
-      return 'Un appareil n’est plus enregistré pour les notifications';
-    case 'PUSH_TOKEN_CLEANUP_FAILED':
-      return 'Les appareils invalides n’ont pas pu être désactivés';
-    default:
-      return 'Le service de notifications a refusé certains appareils; vérifiez sa configuration dans Expo';
-  }
 }
 
 function AdminNotificationsList({ items, busy, onMarkRead }: { items: AdminNotification[]; busy: boolean; onMarkRead: (id: string) => void }) {

@@ -153,7 +153,7 @@ paths:
     post:
       operationId: broadcastAdminNotification
       tags: [admin]
-      summary: Send an in-app announcement and push notification to a selected audience
+      summary: Queue an in-app announcement and push notification for a selected audience
       requestBody:
         required: true
         content:
@@ -161,8 +161,8 @@ paths:
             schema:
               $ref: "#/components/schemas/AdminNotificationBroadcastInput"
       responses:
-        "200":
-          description: Broadcast result, including push delivery failures
+        "202":
+          description: Broadcast accepted for background delivery
           content:
             application/json:
               schema:
@@ -2557,25 +2557,15 @@ components:
         title: { type: string, minLength: 3, maxLength: 100 }
         body: { type: string, minLength: 3, maxLength: 400 }
       required: [audience, title, body]
-    AdminNotificationPushError:
-      type: object
-      properties:
-        code: { type: string, maxLength: 100 }
-        count: { type: integer, minimum: 0 }
-      required: [code, count]
     AdminNotificationBroadcastResponse:
       type: object
+      additionalProperties: false
       properties:
         ok: { type: boolean }
+        status: { type: string, enum: [queued] }
         audience: { type: string, enum: [all, Client, Vendeur, kyc_unverified, kyc_verified] }
-        recipients: { type: integer, minimum: 0 }
-        targetedTokens: { type: integer, minimum: 0 }
-        accepted: { type: integer, minimum: 0 }
-        failed: { type: integer, minimum: 0 }
-        pushErrors:
-          type: array
-          items: { $ref: "#/components/schemas/AdminNotificationPushError" }
-      required: [ok, audience, recipients, targetedTokens, accepted, failed, pushErrors]
+        jobId: { type: string, format: uuid }
+      required: [ok, status, audience, jobId]
     AdminSeriesPoint:
       type: object
       properties:

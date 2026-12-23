@@ -6,18 +6,11 @@
  * OpenAPI spec version: 0.2.0
  */
 import type { AdminNotificationBroadcastResponseAudience } from './adminNotificationBroadcastResponseAudience';
-import type { AdminNotificationPushError } from './adminNotificationPushError';
+import type { AdminNotificationBroadcastResponseStatus } from './adminNotificationBroadcastResponseStatus';
 
 export interface AdminNotificationBroadcastResponse {
   ok: boolean;
+  status: AdminNotificationBroadcastResponseStatus;
   audience: AdminNotificationBroadcastResponseAudience;
-  /** @minimum 0 */
-  recipients: number;
-  /** @minimum 0 */
-  targetedTokens: number;
-  /** @minimum 0 */
-  accepted: number;
-  /** @minimum 0 */
-  failed: number;
-  pushErrors: AdminNotificationPushError[];
+  jobId: string;
 }
