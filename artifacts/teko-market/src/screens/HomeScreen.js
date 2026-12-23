@@ -121,14 +121,7 @@ export default function HomeScreen({ navigation }) {
   );
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.canvas }}>
-      <ScrollView
-        contentContainerStyle={{ padding: 16, paddingBottom: 132 }}
-        showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
-        onScroll={onScroll}
-        scrollEventThrottle={16}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.green]} tintColor={colors.green} />}
-      >
+      <View style={s.fixedHeader}>
         <View style={s.top}>
           <Pressable style={s.menuButton} onPress={() => setMenuOpen(true)} accessibilityRole="button" accessibilityLabel="Ouvrir le menu">
             <Ionicons name="menu-outline" size={28} color={colors.black} />
@@ -142,6 +135,15 @@ export default function HomeScreen({ navigation }) {
           </View>
           <AccountAvatarButton user={user} onPress={goToAccount} style={s.avatar} showEmojiAvatar />
         </View>
+      </View>
+      <ScrollView
+        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 132 }}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        onScroll={onScroll}
+        scrollEventThrottle={16}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.green]} tintColor={colors.green} />}
+      >
         <Modal visible={menuOpen} transparent animationType="fade" onRequestClose={() => setMenuOpen(false)}>
           <View style={s.menuOverlay}>
             <Pressable style={StyleSheet.absoluteFillObject} onPress={() => setMenuOpen(false)} accessibilityLabel="Fermer le menu" />
@@ -290,6 +292,7 @@ const s = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
   marketLink: { minHeight: 50, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 18, paddingHorizontal: 14, borderRadius: 16, backgroundColor: colors.forest },
   marketLinkText: { flexShrink: 1, color: colors.white, fontSize: 12, fontWeight: '800', textAlign: 'center' },
+  fixedHeader: { paddingHorizontal: 16, paddingTop: 16, backgroundColor: colors.canvas, zIndex: 2, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
   top: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 10 },
   menuButton: { width: 40, height: 44, alignItems: 'center', justifyContent: 'center' },
   search: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.white, borderRadius: 16, paddingHorizontal: 14, height: 48, borderWidth: 1, borderColor: colors.line },
