@@ -12,6 +12,7 @@ const MAX_KYC_UPLOAD_BYTES = 3 * 1024 * 1024;
 const MAX_APP_UPDATE_BANNER_BYTES = 2 * 1024 * 1024;
 const MAX_HOME_BANNER_BYTES = 5 * 1024 * 1024;
 const MAX_APP_ICON_BYTES = 5 * 1024 * 1024;
+const MAX_TEKO_AI_IMAGE_BYTES = 10 * 1024 * 1024;
 const MAX_PRODUCT_UPLOADS = 8;
 const MAX_KYC_UPLOADS = 4;
 const MAX_APP_UPDATE_BANNER_UPLOADS = 2;
@@ -197,6 +198,61 @@ function validateProductMediaIds(value, { required = true } = {}) {
     throw mediaError(400, 'INVALID_PRODUCT_MEDIA', 'The selected product photos are invalid.');
   }
   return ids;
+}
+
+async function readSellerProductImagesForAi(pool, { ownerId, shopId, assetIds }) {
+  const ids = validateProductMediaIds(assetIds);
+  const assets = await pool.query(
+    `SELECT id, storage_key, mime_type, byte_size
+       FROM teko_media_assets
+      WHERE id = ANY($1::text[])
+        AND owner_id = $2
+        AND shop_id = $3
+        AND is_private = false
+        AND data->>'purpose' = 'product_image'`,
+    [ids, ownerId, shopId],
+  );
+  if (assets.rowCount !== ids.length) {
+    throw mediaError(400, 'TEKO_AI_IMAGE_INVALID', 'Une photo est absente ou ne correspond pas à cette boutique.');
+  }
+
+  const byId = new Map(assets.rows.map((asset) => [asset.id, asset]));
+  const root = publicStorageRoot();
+  let totalBytes = 0;
+  const images = [];
+  for (const id of ids) {
+    const asset = byId.get(id);
+    const mimeType = normalizeImageMimeType(asset?.mime_type);
+    if (!asset || !MIME_EXTENSIONS[mimeType] || !isSafeProductStorageKey(asset.storage_key)) {
+      throw mediaError(400, 'TEKO_AI_IMAGE_INVALID', 'Une photo n’est pas valide pour cette génération.');
+    }
+
+    const targetPath = path.resolve(root, ...asset.storage_key.split('/'));
+    if (!targetPath.startsWith(`${root}${path.sep}`)) {
+      throw mediaError(400, 'TEKO_AI_IMAGE_INVALID', 'Une photo n’est pas valide pour cette génération.');
+    }
+    let file;
+    try {
+      const stat = await fs.stat(targetPath);
+      if (!stat.isFile() || stat.size < 1 || stat.size > MAX_PRODUCT_IMAGE_BYTES) {
+        throw mediaError(413, 'TEKO_AI_IMAGE_TOO_LARGE', 'Une photo dépasse la taille maximale autorisée.');
+      }
+      totalBytes += stat.size;
+      if (totalBytes > MAX_TEKO_AI_IMAGE_BYTES) {
+        throw mediaError(413, 'TEKO_AI_IMAGES_TOO_LARGE', 'La taille totale des photos est trop importante pour TEKO AI.');
+      }
+      file = await fs.readFile(targetPath);
+    } catch (error) {
+      if (error.status) throw error;
+      throw mediaError(503, 'TEKO_AI_IMAGE_UNAVAILABLE', 'Une photo n’est plus disponible dans le stockage TEKO.');
+    }
+
+    if (!imageSignatureMatches(file, mimeType)) {
+      throw mediaError(400, 'TEKO_AI_IMAGE_INVALID', 'Le contenu d’une photo ne correspond pas à son format.');
+    }
+    images.push({ id, mimeType, data: file.toString('base64') });
+  }
+  return images;
 }
 
 async function uploadSellerPublicImage(req, pool, { ownerId, shopId, purpose = 'product_image' }) {
@@ -546,6 +602,7 @@ module.exports = {
   productDataWithMedia,
   publicMediaUrl,
   purgeExpiredStagedMedia,
+  readSellerProductImagesForAi,
   removeProductMediaFiles,
   uploadAppUpdateBanner,
   uploadAppIconAsset,

@@ -118,9 +118,16 @@ const {
   uploadHomeBannerImage,
   uploadKycImage,
   uploadSellerPublicImage,
+  readSellerProductImagesForAi,
   validateShopLogoAsset,
   validateProductMediaIds,
 } = require('./teko-media');
+const {
+  dailySellerLimit,
+  generateProductContent,
+  normalizeProductAiRequest,
+  recordSellerAiRequest,
+} = require('./teko-ai');
 const { hasConfiguredHomeBanners, listHomeBanners } = require('./teko-home-banners');
 const {
   publicPlatformControls,
@@ -3376,6 +3383,43 @@ async function handleRequest(req, res) {
       );
     }
     return sendJson(res, 200, { ok: true, registered: Boolean(deviceActivity.deviceId) });
+  }
+
+  if (req.method === 'POST' && route === '/v1/seller/ai/product-content') {
+    ensureSeller(user);
+    const body = await readJson(req);
+    const input = normalizeProductAiRequest(body);
+    await assertRateLimit(pool, req, {
+      action: 'seller:ai-product',
+      userId: user.id,
+      ipLimit: { max: 24, windowMs: 15 * 60_000 },
+      identityLimit: { max: 8, windowMs: 15 * 60_000 },
+      blockMs: 30_000,
+    });
+    const shop = await pool.query(
+      "SELECT id FROM teko_shops WHERE id = $1 AND owner_id = $2 AND status <> 'deleted' LIMIT 1",
+      [input.shopId, user.id],
+    );
+    if (!shop.rowCount) throw fail(404, 'SHOP_NOT_FOUND', 'Create or select your shop first.');
+    const images = await readSellerProductImagesForAi(pool, {
+      ownerId: user.id,
+      shopId: input.shopId,
+      assetIds: input.mediaAssetIds,
+    });
+    if (!String(process.env.GEMINI_API_KEY || '').trim()) {
+      throw fail(503, 'TEKO_AI_NOT_CONFIGURED', 'TEKO AI n’est pas encore configuré sur le serveur.');
+    }
+    const limit = dailySellerLimit();
+    const requestCount = await recordSellerAiRequest(pool, user.id, limit);
+    const content = await generateProductContent({
+      mode: input.mode,
+      details: input.details,
+      images,
+    });
+    return sendJson(res, 200, {
+      content,
+      usage: { requestCount, dailyLimit: limit },
+    });
   }
 
   if (req.method === 'POST' && route === '/v1/seller/media') {

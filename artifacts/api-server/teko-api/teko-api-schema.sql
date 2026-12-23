@@ -471,6 +471,16 @@ CREATE INDEX IF NOT EXISTS teko_media_assets_staged_idx
   ON teko_media_assets (created_at)
   WHERE product_id IS NULL;
 
+CREATE TABLE IF NOT EXISTS teko_ai_daily_usage (
+  user_id text NOT NULL REFERENCES teko_users(id) ON DELETE CASCADE,
+  usage_day date NOT NULL,
+  request_count integer NOT NULL DEFAULT 0 CHECK (request_count >= 0),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, usage_day)
+);
+CREATE INDEX IF NOT EXISTS teko_ai_daily_usage_day_idx
+  ON teko_ai_daily_usage (usage_day);
+
 CREATE TABLE IF NOT EXISTS teko_seller_kyc_submissions (
   id text PRIMARY KEY,
   owner_id text NOT NULL REFERENCES teko_users(id) ON DELETE CASCADE,
@@ -1068,6 +1078,7 @@ ALTER TABLE teko_referral_transactions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE teko_seller_codes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE teko_ads ENABLE ROW LEVEL SECURITY;
 ALTER TABLE teko_media_assets ENABLE ROW LEVEL SECURITY;
+ALTER TABLE teko_ai_daily_usage ENABLE ROW LEVEL SECURITY;
 ALTER TABLE teko_seller_kyc_submissions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE teko_seller_kyc_fingerprints ENABLE ROW LEVEL SECURITY;
 ALTER TABLE teko_seller_kyc_files ENABLE ROW LEVEL SECURITY;
