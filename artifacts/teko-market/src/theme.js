@@ -37,7 +37,7 @@ export function applyRemoteTheme(theme) {
 export const shadowless = { borderRadius: 18 };
 
 // Couleurs d'accent (en plus du vert, noir et blanc) : badges, promotions, fonds pastel.
-export const accent = { gold: '#F2BD53', coral: '#E87967', blue: '#7DABB4', violet: '#A899C8', orange: '#E9955D' };
+export const accent = { gold: '#F2BD53', coral: '#E87967', blue: '#7DABB4', violet: '#A899C8', orange: '#E9955D', aiGreen: '#21FF79' };
 export const tints = ['#EAF4D9', '#F8EBCB', '#F9E3DC', '#E2EEF0', '#EEE8F3', '#F8E8D8'];
 export const catTint = {
   Mode: '#EEE8F3',

@@ -143,13 +143,18 @@ export function reportClientActionError(action, error) {
 
 export async function tekoApi(path, options = {}) {
   if (!API_BASE_URL) throw new TekoApiError('API base URL is not configured.', 'API_NOT_CONFIGURED', 503);
-  const { auth, timeoutMs = 12_000, ...fetchOptions } = options;
+  const { auth, timeoutMs = 12_000, signal: externalSignal, ...fetchOptions } = options;
+  if (externalSignal?.aborted) throw new TekoApiError('The request was cancelled.', 'REQUEST_CANCELLED', 0);
   const deviceHeaders = await getDeviceRequestHeaders().catch(() => ({}));
   const headers = { Accept: 'application/json', ...deviceHeaders, ...(fetchOptions.headers || {}) };
   const token = auth === false ? null : await readSessionToken();
+  if (externalSignal?.aborted) throw new TekoApiError('The request was cancelled.', 'REQUEST_CANCELLED', 0);
   if (token) headers.Authorization = `Bearer ${token}`;
   if (fetchOptions.body !== undefined && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
   const controller = new AbortController();
+  const abortFromCaller = () => controller.abort();
+  externalSignal?.addEventListener?.('abort', abortFromCaller, { once: true });
+  if (externalSignal?.aborted) controller.abort();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
   let response;
   try {
@@ -160,7 +165,10 @@ export async function tekoApi(path, options = {}) {
       body: fetchOptions.body === undefined || typeof fetchOptions.body === 'string' ? fetchOptions.body : JSON.stringify(fetchOptions.body),
     });
   } catch (error) {
-    if (error.name === 'AbortError') {
+    if (externalSignal?.aborted) {
+      throw new TekoApiError('The request was cancelled.', 'REQUEST_CANCELLED', 0);
+    }
+    if (error?.name === 'AbortError') {
       const timeoutError = new TekoApiError('The API request timed out.', 'API_TIMEOUT', 408);
       void reportClientApiError(path, fetchOptions.method, timeoutError);
       throw timeoutError;
@@ -169,6 +177,7 @@ export async function tekoApi(path, options = {}) {
     throw error;
   } finally {
     clearTimeout(timeout);
+    externalSignal?.removeEventListener?.('abort', abortFromCaller);
   }
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
@@ -185,15 +194,25 @@ export async function tekoApi(path, options = {}) {
   return data;
 }
 
-export async function tekoApiUpload(path, fileUri, { mimeType, timeoutMs = 90_000, maxBytes = 5 * 1024 * 1024 } = {}) {
+export async function tekoApiUpload(path, fileUri, {
+  mimeType,
+  timeoutMs = 90_000,
+  maxBytes = 5 * 1024 * 1024,
+  signal: externalSignal,
+} = {}) {
   if (!API_BASE_URL) throw new TekoApiError('API base URL is not configured.', 'API_NOT_CONFIGURED', 503);
+  if (externalSignal?.aborted) throw new TekoApiError('The request was cancelled.', 'REQUEST_CANCELLED', 0);
   const token = await readSessionToken();
   if (!token) throw new TekoApiError('Sign in to continue.', 'AUTH_REQUIRED', 401);
   const deviceHeaders = await getDeviceRequestHeaders().catch(() => ({}));
+  if (externalSignal?.aborted) throw new TekoApiError('The request was cancelled.', 'REQUEST_CANCELLED', 0);
   const file = new File(String(fileUri || ''));
   if (!file.exists) throw new TekoApiError('The selected image is no longer available.', 'UPLOAD_FILE_NOT_FOUND', 400);
   if (file.size > maxBytes) throw new TekoApiError('The image is larger than the allowed size.', 'MEDIA_FILE_TOO_LARGE', 413);
   const controller = new AbortController();
+  const abortFromCaller = () => controller.abort();
+  externalSignal?.addEventListener?.('abort', abortFromCaller, { once: true });
+  if (externalSignal?.aborted) controller.abort();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
   let response;
   try {
@@ -209,7 +228,10 @@ export async function tekoApiUpload(path, fileUri, { mimeType, timeoutMs = 90_00
       signal: controller.signal,
     });
   } catch (error) {
-    if (error.name === 'AbortError') {
+    if (externalSignal?.aborted) {
+      throw new TekoApiError('The request was cancelled.', 'REQUEST_CANCELLED', 0);
+    }
+    if (error?.name === 'AbortError') {
       const timeoutError = new TekoApiError('The image upload timed out.', 'API_TIMEOUT', 408);
       void reportClientApiError(path, 'POST', timeoutError);
       throw timeoutError;
@@ -218,6 +240,7 @@ export async function tekoApiUpload(path, fileUri, { mimeType, timeoutMs = 90_00
     throw error;
   } finally {
     clearTimeout(timeout);
+    externalSignal?.removeEventListener?.('abort', abortFromCaller);
   }
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {

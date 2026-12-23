@@ -3,7 +3,7 @@ export const TEKO_AI_GENERATION_MODES = Object.freeze({
   description: 'description',
 });
 
-export function generatedProductFieldPatch(mode, currentName, content) {
+export function generatedProductFieldPatch(mode, content) {
   const description = typeof content?.description === 'string'
     ? content.description.trim().slice(0, 1200)
     : '';
@@ -17,7 +17,7 @@ export function generatedProductFieldPatch(mode, currentName, content) {
     return { name, description };
   }
   if (mode === TEKO_AI_GENERATION_MODES.description) {
-    return { description, nameWasPreserved: currentName };
+    return { description };
   }
   throw new Error('TEKO_AI_INVALID_MODE');
 }
@@ -38,6 +38,9 @@ export function tekoAiProductErrorMessage(error) {
   }
   if (code === 'TEKO_AI_IMAGE_UNAVAILABLE' || code === 'UPLOAD_FILE_NOT_FOUND') {
     return 'Une photo n’est plus disponible. Réimportez-la depuis la page du produit.';
+  }
+  if (code === 'TEKO_AI_IMAGE_REIMPORT_REQUIRED') {
+    return 'Une ancienne photo n’est pas liée au stockage TEKO. Réimportez-la dans cette fiche avant de lancer la génération.';
   }
   if (code === 'TEKO_AI_NOT_CONFIGURED') {
     return 'TEKO AI n’est pas encore configuré sur le serveur.';

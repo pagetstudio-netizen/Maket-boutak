@@ -19,11 +19,11 @@ test('dashboard shows available and TEKO-held funds from the verified seller led
   assert.match(dashboard, /wallet\.available/);
   assert.match(dashboard, /wallet\.pending/);
   assert.match(dashboard, /Solde disponible/);
-  assert.match(dashboard, /shop\?\.reference \|\| shop\?\.id/);
-  assert.match(dashboard, /Réf\. boutique/);
-  assert.match(dashboard, /\{Boolean\(shopReference\) && <Ionicons name="copy-outline"/);
+  assert.match(dashboard, /const copyShopShareLink = async/);
+  assert.match(dashboard, /getShopShareUrl\(shop\.id\)/);
   assert.match(dashboard, /setBalanceHidden/);
-  assert.match(dashboard, /Clipboard\.setStringAsync\(shopReference\)/);
+  assert.match(dashboard, /Clipboard\.setStringAsync\(url\)/);
+  assert.match(dashboard, /Copier le lien de partage de la boutique/);
 });
 
 test('daily sales include only verified orders created today', () => {

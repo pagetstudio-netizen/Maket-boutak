@@ -17,6 +17,8 @@ import { BackButton } from '../components/BackButton';
 import { goBackOrNavigate } from '../navigation.mjs';
 import { clearImagePickerRequest, saveImagePickerRequest } from '../imagePickerRecovery.mjs';
 import { buildProductVariantOptions } from '../productVariants.mjs';
+import TekoAiProductDialog from './TekoAiProductDialog';
+import { generatedProductFieldPatch, TEKO_AI_GENERATION_MODES, tekoAiProductErrorMessage } from '../tekoAiProductGeneration.mjs';
 
 const colorsList = [
   ['Noir', '#111827'], ['Blanc', '#E5E7EB'], ['Rouge', '#EF4444'], ['Bleu', '#3B82F6'],
@@ -204,7 +206,7 @@ function ProductFormSection({ icon, title, subtitle, required, children }) {
 }
 
 export function SellerProductForm({ navigation, route }) {
-  const { sv, addProduct, updateProduct, uploadSellerProductImage } = useCart();
+  const { sv, addProduct, updateProduct, uploadSellerProductImage, generateSellerProductContent } = useCart();
   const { width: screenWidth } = useWindowDimensions();
   const productId = route?.params?.productId;
   const shopProducts = getShopProducts(sv.products, sv.shop?.id, Math.max(sv.shops?.length || 0, 1));
@@ -279,6 +281,102 @@ export function SellerProductForm({ navigation, route }) {
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [aiDialogVisible, setAiDialogVisible] = useState(false);
+  const [aiDialogStep, setAiDialogStep] = useState('question');
+  const [aiMode, setAiMode] = useState(TEKO_AI_GENERATION_MODES.nameAndDescription);
+  const [aiDetails, setAiDetails] = useState({});
+  const [aiError, setAiError] = useState('');
+  const [aiGenerating, setAiGenerating] = useState(false);
+  const aiAbortControllerRef = useRef(null);
+  useEffect(() => () => aiAbortControllerRef.current?.abort(), []);
+  const openTekoAi = (mode) => {
+    aiAbortControllerRef.current?.abort();
+    aiAbortControllerRef.current = null;
+    setAiMode(mode);
+    setAiDetails({});
+    setAiError('');
+    setAiGenerating(false);
+    setAiDialogStep('question');
+    setAiDialogVisible(true);
+  };
+  const cancelTekoAi = () => {
+    aiAbortControllerRef.current?.abort();
+    aiAbortControllerRef.current = null;
+    setAiGenerating(false);
+    setAiDialogVisible(false);
+    setAiDialogStep('question');
+  };
+  const runTekoAi = async (details, returnStep = 'question') => {
+    if (aiAbortControllerRef.current) return;
+    if (!sv.shop?.id) {
+      setAiDialogStep(returnStep);
+      setAiError('Enregistrez ou sélectionnez votre boutique avant de lancer la génération.');
+      return;
+    }
+    if (!images.length) {
+      setAiDialogStep(returnStep);
+      setAiError('Ajoutez une photo du produit dans la fiche avant de lancer la génération.');
+      return;
+    }
+
+    const controller = new AbortController();
+    aiAbortControllerRef.current = controller;
+    setAiGenerating(true);
+    setAiError('');
+    setAiDialogStep('loading');
+    try {
+      const resolvedImages = [...images];
+      const resolvedAssetIds = [...imageAssetIds];
+      for (let index = 0; index < resolvedImages.length; index += 1) {
+        const uri = resolvedImages[index];
+        if (resolvedAssetIds[index] && /^https?:\/\//i.test(uri)) continue;
+        if (/^https?:\/\//i.test(uri)) {
+          const imageError = new Error('Photo à réimporter');
+          imageError.code = 'TEKO_AI_IMAGE_REIMPORT_REQUIRED';
+          throw imageError;
+        }
+        const uploaded = await uploadSellerProductImage(
+          uri,
+          sv.shop.id,
+          imageMimeTypes[index],
+          controller.signal,
+        );
+        if (controller.signal.aborted) return;
+        if (!uploaded.ok || !uploaded.asset?.id || !uploaded.asset?.url) {
+          const uploadError = new Error('La photo ne peut pas être envoyée.');
+          uploadError.code = uploaded.code || 'UPLOAD_FAILED';
+          throw uploadError;
+        }
+        resolvedImages[index] = uploaded.asset.url;
+        resolvedAssetIds[index] = uploaded.asset.id;
+        imagesRef.current = [...resolvedImages];
+        setImages([...resolvedImages]);
+        setImageAssetIds([...resolvedAssetIds]);
+      }
+
+      const response = await generateSellerProductContent({
+        shopId: sv.shop.id,
+        mode: aiMode,
+        mediaAssetIds: resolvedAssetIds,
+        details,
+      }, { signal: controller.signal });
+      if (controller.signal.aborted) return;
+      const patch = generatedProductFieldPatch(aiMode, response?.content);
+      if (Object.prototype.hasOwnProperty.call(patch, 'name')) setName(patch.name);
+      setDescription(patch.description);
+      setAiDialogVisible(false);
+      setAiDialogStep('question');
+    } catch (generationError) {
+      if (controller.signal.aborted) return;
+      setAiDialogStep(returnStep);
+      setAiError(tekoAiProductErrorMessage(generationError));
+    } finally {
+      if (aiAbortControllerRef.current === controller) {
+        aiAbortControllerRef.current = null;
+        setAiGenerating(false);
+      }
+    }
+  };
   const applyPickedAssets = useCallback((assets) => {
     const currentImages = imagesRef.current;
     const currentUris = new Set(currentImages);
@@ -675,6 +773,28 @@ export function SellerProductForm({ navigation, route }) {
             <Text style={s.helper}>Minimum 5 caractères</Text>
             <Text style={s.characterCount}>{description.length}/1200</Text>
           </View>
+          <View style={s.aiActions}>
+            <Pressable
+              onPress={() => openTekoAi(TEKO_AI_GENERATION_MODES.nameAndDescription)}
+              style={({ pressed }) => [s.aiAction, pressed && s.aiActionPressed]}
+              accessibilityRole="button"
+              accessibilityLabel="Générer le nom et la description avec TEKO AI"
+              testID="teko-ai-generate-name"
+            >
+              <Ionicons name="sparkles" size={18} color={colors.forest} />
+              <Text style={s.aiActionText}>Générer le nom et la description avec TEKO AI</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => openTekoAi(TEKO_AI_GENERATION_MODES.description)}
+              style={({ pressed }) => [s.aiAction, s.aiActionSecondary, pressed && s.aiActionPressed]}
+              accessibilityRole="button"
+              accessibilityLabel="Générer la description avec TEKO AI"
+              testID="teko-ai-generate-description"
+            >
+              <Ionicons name="sparkles-outline" size={18} color={colors.forest} />
+              <Text style={s.aiActionText}>Générer la description avec TEKO AI</Text>
+            </Pressable>
+          </View>
         </ProductFormSection>
 
         <ProductFormSection icon="cube-outline" title="Type et catégorie" subtitle="Classez votre produit dans la boutique">
@@ -1041,6 +1161,20 @@ export function SellerProductForm({ navigation, route }) {
           <Text style={s.modalFoot}>Seule la boutique voit cet aperçu tant que le produit n’est pas publié.</Text>
         </ScrollView>
       </Modal>
+      <TekoAiProductDialog
+        visible={aiDialogVisible}
+        step={aiDialogStep}
+        mode={aiMode}
+        details={aiDetails}
+        error={aiError}
+        onCancel={cancelTekoAi}
+        onChooseDetails={() => {
+          setAiError('');
+          setAiDialogStep('details');
+        }}
+        onChangeDetail={(field, value) => setAiDetails((current) => ({ ...current, [field]: value }))}
+        onGenerate={(details) => runTekoAi(details, aiDialogStep)}
+      />
     </SellerPage>
   );
 }
@@ -1075,6 +1209,21 @@ const s = StyleSheet.create({
   photoDropHelp: { maxWidth: 120, color: '#87918D', fontSize: 10, lineHeight: 14, textAlign: 'center' },
   listingInput: { minHeight: 54, borderRadius: 15, borderColor: '#E7E5EA', backgroundColor: '#FEFCFF', fontSize: 15 },
   listingTextarea: { minHeight: 126, borderRadius: 16, borderColor: '#E7E5EA', backgroundColor: '#FEFCFF', fontSize: 14 },
+  aiActions: { gap: 9, marginTop: 8 },
+  aiAction: {
+    minHeight: 50,
+    borderRadius: 15,
+    borderWidth: 1,
+    borderColor: accent.aiGreen,
+    backgroundColor: accent.aiGreen,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 14,
+  },
+  aiActionSecondary: { backgroundColor: '#F3FBF6', borderColor: '#DCE9E0' },
+  aiActionText: { flex: 1, color: colors.forest, fontSize: 13, fontWeight: '800', lineHeight: 18 },
+  aiActionPressed: { opacity: 0.78 },
   fieldHintRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: -8 },
   characterCount: { color: '#9B9FA4', fontSize: 10 },
   uploadFileButton: { minHeight: 50, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, borderRadius: 14, borderWidth: 1, borderColor: '#C6DDE1', backgroundColor: '#F2F8F9' },

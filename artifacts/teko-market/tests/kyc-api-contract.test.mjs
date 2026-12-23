@@ -33,7 +33,7 @@ test('KYC documents are private and only administrator routes can inspect them',
 
 test('seller profile edits cannot grant KYC approval or publish without approval', () => {
   assert.match(api, /sanitizeSelfProfilePatch\(suppliedProfile\)/);
-  assert.match(userProfile, /PROTECTED_PROFILE_KEYS/);
-  assert.match(userProfile, /normalizedKey\.startsWith\('kyc'\)/);
+  assert.match(userProfile, /SELF_PROFILE_KEYS/);
+  assert.match(userProfile, /!SELF_PROFILE_KEYS\.has\(normalizedKey\)/);
   assert.match(api, /if \(!approvedKyc\) throw fail\(403, 'KYC_REQUIRED'/);
 });
