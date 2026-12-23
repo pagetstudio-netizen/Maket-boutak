@@ -280,11 +280,11 @@ function Login({ onLoggedIn, sessionLoading }: { onLoggedIn: (session: { token: 
   return <main className="auth-wrap">
     <section className="auth-story">
       <div className="auth-brand"><img src={logo} alt="TEKO" /><span>Console<br />Administration</span></div>
-      <div className="auth-message"><span className="eyebrow">Espace opérations sécurisé</span><h1>La confiance<br />se pilote ici.</h1><p>Un poste de contrôle pour les comptes, les vendeurs, les paiements et chaque décision qui protège le marché TEKO.</p></div>
-      <div className="auth-footer">TEKO · Administration interne · Accès réservé aux personnes habilitées</div>
+      <div className="auth-message"><span className="eyebrow">Espace sécurisé</span><h1>Bienvenue<br />sur TEKO.</h1><p>Connectez-vous pour continuer.</p></div>
+      <div className="auth-footer">TEKO</div>
     </section>
     <section className="auth-panel"><form className="auth-form" onSubmit={submit}>
-      <span className="eyebrow">Accès administrateur</span><h2>Connexion</h2><p>Utilisez vos identifiants d’administration TEKO.</p>
+      <span className="eyebrow">Connexion sécurisée</span><h2>Bienvenue</h2><p>Saisissez vos identifiants pour continuer.</p>
       <label className="form-label" htmlFor="admin-email">Adresse e-mail</label><input id="admin-email" className="field" type="email" autoComplete="username" required maxLength={254} value={email} onChange={(event) => setEmail(event.target.value)} placeholder="nom@teko.tg" data-testid="input-email" />
       <label className="form-label" htmlFor="admin-password">Mot de passe</label><input id="admin-password" className="field" type="password" autoComplete="current-password" required minLength={8} maxLength={200} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Votre mot de passe" data-testid="input-password" />
       {turnstileEnabled && turnstileConfig.data?.siteKey && <CloudflareTurnstile
@@ -296,7 +296,6 @@ function Login({ onLoggedIn, sessionLoading }: { onLoggedIn: (session: { token: 
       {turnstileConfig.isError && <div className="form-error" role="alert">La configuration de sécurité est indisponible. Réessayez avant de vous connecter.</div>}
       {error && <div role="alert" className="form-error">{error}</div>}
       <button className="btn btn-primary" style={{ width: '100%', marginTop: 22, padding: 12 }} disabled={login.isPending || sessionLoading || !configReady || (turnstileEnabled && !turnstileToken)} data-testid="button-login">{login.isPending || sessionLoading ? 'Vérification en cours…' : 'Ouvrir la session'} <ArrowRight size={14} /></button>
-      <div className="confidential-note"><LockKeyhole size={15} /><span>Session protégée. Les accès et actions sensibles sont enregistrés dans le journal d’audit.</span></div>
     </form></section>
   </main>;
 }
@@ -471,6 +470,9 @@ function Console() {
       if (!loginRoute && location !== '/login') setLocation('/login');
     }
   }, [session.isError, loginRoute, location, setLocation]);
+  useEffect(() => {
+    if (authenticated && loginRoute) setLocation('/');
+  }, [authenticated, loginRoute, setLocation]);
 
   const invalidateFor = (entity: string) => {
     const keys: Record<string, readonly unknown[]> = {
@@ -539,7 +541,7 @@ function Console() {
 
   if (panelAccess.isLoading) return <div style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', color: 'hsl(var(--muted-foreground))' }}><div style={{ width: 260 }}><div className="skeleton" style={{ height: 48, marginBottom: 15 }} /><div className="skeleton" style={{ height: 13, width: '65%' }} /><p style={{ fontSize: 11 }}>Vérification de l’accès administrateur…</p></div></div>;
   if (!panelAllowed) return <NotFoundPage />;
-  if (loginRoute || (!authenticated && session.isError)) return <Login sessionLoading={session.isLoading} onLoggedIn={(authSession) => { queryClient.setQueryData(getGetAdminSessionQueryKey(), { user: authSession.user, expiresAt: authSession.expiresAt }); setLocation('/'); }} />;
+  if ((loginRoute && !authenticated) || (!authenticated && session.isError)) return <Login sessionLoading={session.isLoading} onLoggedIn={(authSession) => { queryClient.setQueryData(getGetAdminSessionQueryKey(), { user: authSession.user, expiresAt: authSession.expiresAt }); setLocation('/'); }} />;
   if (session.isLoading || (!authenticated && !session.isError)) return <div style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', color: 'hsl(var(--muted-foreground))' }}><div style={{ width: 260 }}><div className="skeleton" style={{ height: 48, marginBottom: 15 }} /><div className="skeleton" style={{ height: 13, width: '65%' }} /><p style={{ fontSize: 11 }}>Vérification de la session administrateur…</p></div></div>;
 
   const pageMetaEntry = userDetailId

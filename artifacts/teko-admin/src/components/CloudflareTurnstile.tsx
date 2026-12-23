@@ -90,12 +90,12 @@ export default function CloudflareTurnstile({
           'expired-callback': () => onTokenRef.current(''),
           'error-callback': () => {
             onTokenRef.current('');
-            setError('La vérification Cloudflare a échoué. Réessayez.');
+            setError('La vérification de sécurité a échoué. Réessayez.');
           },
         });
       })
       .catch(() => {
-        if (!cancelled) setError('Impossible de charger la vérification Cloudflare.');
+        if (!cancelled) setError('Impossible de charger la vérification de sécurité.');
       });
 
     return () => {
@@ -106,8 +106,8 @@ export default function CloudflareTurnstile({
   }, [action, siteKey]);
 
   return <div className="turnstile-wrap">
-    <div ref={containerRef} aria-label="Vérification de sécurité Cloudflare" />
+    <div ref={containerRef} aria-label="Vérification de sécurité" />
     {error && <div className="form-error" role="alert">{error}</div>}
-    <small>Vérification anti-robot fournie par Cloudflare.</small>
+    <small>Vérification de sécurité requise.</small>
   </div>;
 }
