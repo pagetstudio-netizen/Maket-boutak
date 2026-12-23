@@ -30,6 +30,6 @@ test('new Google accounts require a selected customer or seller role and a valid
 test('Google account subjects are added with an additive schema migration', () => {
   assert.match(schema, /ADD COLUMN IF NOT EXISTS google_sub text/);
   assert.match(schema, /CREATE UNIQUE INDEX IF NOT EXISTS teko_users_google_sub_uq/);
-  assert.match(migration, /MIGRATION_VERSION = 27/);
+  assert.match(migration, /MIGRATION_VERSION = 28/);
   assert.match(schema, /CREATE TABLE IF NOT EXISTS teko_account_deletion_file_queue/);
 });

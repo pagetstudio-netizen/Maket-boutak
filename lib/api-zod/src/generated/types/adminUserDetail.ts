@@ -5,6 +5,7 @@
  * TEKO workspace API and secure administrator proxy
  * OpenAPI spec version: 0.2.0
  */
+import type { AdminUserDetailCurrentLocation } from './adminUserDetailCurrentLocation';
 import type { AdminUserDetailProvider } from './adminUserDetailProvider';
 import type { AdminUserDetailRole } from './adminUserDetailRole';
 import type { AdminUserDetailStatus } from './adminUserDetailStatus';
@@ -33,4 +34,6 @@ export interface AdminUserDetail {
   productCount: number;
   orderCount: number;
   sellerOrderCount: number;
+  /** @nullable */
+  currentLocation: AdminUserDetailCurrentLocation;
 }

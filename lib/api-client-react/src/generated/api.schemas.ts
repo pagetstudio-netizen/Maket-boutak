@@ -174,6 +174,26 @@ export const AdminUserDetailProvider = {
   google: 'google',
 } as const;
 
+/**
+ * @nullable
+ */
+export type AdminUserDetailCurrentLocation = {
+  latitude: number;
+  longitude: number;
+  /** @nullable */
+  accuracyMeters: number | null;
+  /** @nullable */
+  city: string | null;
+  /** @nullable */
+  region: string | null;
+  /** @nullable */
+  country: string | null;
+  /** @nullable */
+  consentAt: string | null;
+  /** @nullable */
+  updatedAt: string | null;
+} | null;
+
 export interface AdminUserDetail {
   id: string;
   name: string;
@@ -198,6 +218,8 @@ export interface AdminUserDetail {
   productCount: number;
   orderCount: number;
   sellerOrderCount: number;
+  /** @nullable */
+  currentLocation: AdminUserDetailCurrentLocation;
 }
 
 export interface AdminUserDetailResponse {

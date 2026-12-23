@@ -117,5 +117,5 @@ test('admin limits are per operator and later additive migrations preserve exist
   assert.match(schema, /maxPaymentXof":1000000/);
   assert.match(schema, /WHERE version = 17/);
   assert.match(schema, /ADD COLUMN IF NOT EXISTS date_of_birth date/);
-  assert.match(migrationRunner, /const MIGRATION_VERSION = 27/);
+  assert.match(migrationRunner, /const MIGRATION_VERSION = 28/);
 });

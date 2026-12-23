@@ -713,6 +713,7 @@ function Console() {
             userId={userDetailId}
             canManage={canManagePage(adminRole, '/users')}
             canViewReferrals={canReadPage(adminRole, '/finance')}
+            canViewLocation={canReadPage(adminRole, '/security')}
             onBack={() => setLocation('/users')}
             onChangeAccess={(account) => openReview('user', account.id, account.name, account.status)}
             onViewReferrals={openReferralTeam}

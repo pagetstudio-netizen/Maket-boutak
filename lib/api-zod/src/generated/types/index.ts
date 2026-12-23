@@ -181,6 +181,7 @@ export * from './adminSupportContactResponse';
 export * from './adminTurnstileConfig';
 export * from './adminUser';
 export * from './adminUserDetail';
+export * from './adminUserDetailCurrentLocation';
 export * from './adminUserDetailProvider';
 export * from './adminUserDetailResponse';
 export * from './adminUserDetailRole';

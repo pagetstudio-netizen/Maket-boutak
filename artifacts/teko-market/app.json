@@ -60,7 +60,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "TEKO utilise votre position, uniquement après autorisation, pour préciser l’adresse de livraison ou de votre boutique et la partager avec le client pendant une livraison active."
+          "locationWhenInUsePermission": "Cette application utilise votre position pour afficher les boutiques près de chez vous et permettre aux vendeurs de gérer la livraison de vos commandes. De plus, elle détecte automatiquement votre zone pour vous offrir une expérience optimale."
         }
       ],
       [

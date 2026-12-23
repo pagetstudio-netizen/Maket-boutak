@@ -1,4 +1,4 @@
--- TEKO API schema v23. Additive only; existing records and internal IDs are preserved.
+-- TEKO API schema v28. Additive only; existing records and internal IDs are preserved.
 
 CREATE TABLE IF NOT EXISTS teko_schema_migrations (
   version integer PRIMARY KEY,
@@ -27,6 +27,14 @@ CREATE UNIQUE INDEX IF NOT EXISTS teko_users_phone_uq ON teko_users (phone) WHER
 CREATE UNIQUE INDEX IF NOT EXISTS teko_users_invite_code_ci_uq ON teko_users (lower(invite_code)) WHERE invite_code IS NOT NULL;
 ALTER TABLE teko_users ADD COLUMN IF NOT EXISTS google_sub text;
 CREATE UNIQUE INDEX IF NOT EXISTS teko_users_google_sub_uq ON teko_users (google_sub) WHERE google_sub IS NOT NULL;
+ALTER TABLE teko_users ADD COLUMN IF NOT EXISTS current_location_latitude double precision;
+ALTER TABLE teko_users ADD COLUMN IF NOT EXISTS current_location_longitude double precision;
+ALTER TABLE teko_users ADD COLUMN IF NOT EXISTS current_location_accuracy_m double precision;
+ALTER TABLE teko_users ADD COLUMN IF NOT EXISTS current_location_city text;
+ALTER TABLE teko_users ADD COLUMN IF NOT EXISTS current_location_region text;
+ALTER TABLE teko_users ADD COLUMN IF NOT EXISTS current_location_country text;
+ALTER TABLE teko_users ADD COLUMN IF NOT EXISTS current_location_consent_at timestamptz;
+ALTER TABLE teko_users ADD COLUMN IF NOT EXISTS current_location_updated_at timestamptz;
 
 CREATE TABLE IF NOT EXISTS teko_device_installations (
   id text PRIMARY KEY,

@@ -423,6 +423,13 @@ export function ChangePasswordScreen({ navigation }) {
 export function ProfileScreen({ navigation }) {
   const { user, logout, orders, favs } = useCart();
   const onScroll = useClientTabScroll();
+  const currentLocation = user?.currentLocation || null;
+  const currentLocationLabel = currentLocation
+    ? [currentLocation.city, currentLocation.region, currentLocation.country].filter(Boolean).join(', ')
+    : '';
+  const currentLocationUpdatedAt = currentLocation?.updatedAt
+    ? new Date(currentLocation.updatedAt).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })
+    : null;
   const go = (n, p) => () => navigation.navigate(n, p);
   const signOut = () => confirmAction({
     title: 'Se déconnecter ?',
@@ -442,6 +449,18 @@ export function ProfileScreen({ navigation }) {
       {[['Commandes', orders.length, 'receipt-outline'], ['Favoris', favs.length, 'heart-outline']].map(([l, n, ic]) => (
         <View key={l} style={[s.card, { flex: 1, alignItems: 'center', marginBottom: 0 }]}><Ionicons name={ic} size={20} /><Text style={{ fontWeight: '800', fontSize: 18 }}>{n}</Text><Text style={{ color: colors.muted, fontSize: 12 }}>{l}</Text></View>))}
     </View>
+    {currentLocation && <View style={[s.card, { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 12 }]}>
+      <Ionicons name="location-outline" size={22} color={colors.forest} />
+      <View style={{ flex: 1 }}>
+        <Text style={{ color: colors.forest, fontWeight: '800' }}>Localisation actuelle</Text>
+        <Text style={{ color: colors.muted, fontSize: 12, marginTop: 3 }}>
+          {currentLocationLabel || 'Position enregistrée pour votre compte'}
+        </Text>
+        {!!currentLocationUpdatedAt && <Text style={{ color: colors.muted, fontSize: 10, marginTop: 2 }}>
+          Mise à jour : {currentLocationUpdatedAt}
+        </Text>}
+      </View>
+    </View>}
     {!user && <View style={{ gap: 10, marginVertical: 12 }}><Btn t="Se connecter" icon="log-in-outline" onPress={go('Login')} /><Btn light t="Créer un compte" icon="person-add-outline" onPress={go('Role')} /></View>}
     {user?.role === 'Vendeur' && <Row icon="storefront-outline" t="Espace vendeur" onPress={go('Vendeur')} />}
     {user?.role === 'Livreur' && <Row icon="bicycle-outline" t="Espace livreur" onPress={go('Livreur')} />}
@@ -477,9 +496,9 @@ const aboutSections = [
   { title: 'Informations de l’éditeur', body: 'La dénomination légale de l’entreprise, son adresse, ses coordonnées officielles et les informations relatives à la protection des données doivent être complétées avant la diffusion publique.' },
 ];
 const privacySections = [
-  { title: 'Informations collectées', body: 'Pour protéger les comptes, TEKO peut enregistrer le système et sa version, le fabricant et le modèle du téléphone, la version de l’application, ainsi qu’un identifiant aléatoire propre à cette installation. TEKO peut aussi traiter l’adresse IP de connexion et, lorsqu’elles sont disponibles, une ville et un pays approximatifs. Le système peut recevoir l’indication de l’OS qu’un appareil est virtuel; ce signal faible n’est pas une preuve de fraude. TEKO ne collecte pas l’IMEI, le numéro de série ni la position GPS pour cette protection.' },
+  { title: 'Informations collectées', body: 'Avec l’autorisation de localisation « pendant l’utilisation », TEKO reçoit votre position actuelle pour faciliter la saisie d’une adresse de livraison et actualiser la dernière position associée à votre compte lors de l’ouverture de l’application ou d’une connexion. TEKO conserve la position la plus récente, son niveau de précision et, si disponible, la ville, la région et le pays; elle est remplacée lors d’une nouvelle actualisation et supprimée avec le compte. TEKO ne suit pas votre position en arrière-plan. Pour protéger les comptes, TEKO peut aussi enregistrer le système et sa version, le fabricant et le modèle du téléphone, la version de l’application et un identifiant aléatoire propre à cette installation. L’adresse IP peut fournir une ville et un pays approximatifs. TEKO ne collecte pas l’IMEI ni le numéro de série.' },
   { title: 'Utilisation et décisions', body: 'Ces informations servent à rattacher les connexions aux appareils, repérer les appareils partagés entre plusieurs comptes, les inscriptions répétées et les connexions ou commandes inhabituelles. Les scores sont des indicateurs destinés à l’examen de l’administration; ils ne bloquent pas automatiquement un compte ou une commande.' },
-  { title: 'Accès aux données', body: 'Les appareils et alertes sont accessibles aux administrateurs TEKO disposant de l’autorisation de sécurité. Les alertes importantes peuvent être envoyées au groupe Telegram privé de l’administration. La localisation est approximative et dépend uniquement des informations de connexion disponibles.' },
+  { title: 'Accès aux données', body: 'La position actuelle du compte est accessible uniquement aux administrateurs TEKO disposant de l’autorisation de sécurité. Les connexions mobiles et certaines tentatives peuvent inclure une ville ou une région déclarée par l’appareil, sans coordonnées GPS exactes; cette indication n’est pas vérifiée. Les connexions administrateur et les événements sans position déclarée utilisent une estimation à partir de l’adresse IP. Les alertes importantes peuvent être envoyées au groupe Telegram privé de l’administration.' },
   { title: 'Durée de conservation', body: 'Les journaux détaillés de connexion et les adresses IP sont conservés 90 jours. Les scores de risque sont conservés au maximum 180 jours sans nouvelle évaluation. Les liens entre un compte et ses appareils sont supprimés après 365 jours sans activité; les installations orphelines sont ensuite purgées.' },
   { title: 'Attestation des applications', body: 'Google Play Integrity et Apple App Attest ne sont pas encore activés. Ils ne seront présentés comme vérifiés qu’après leur activation dans une version native signée et leur validation réelle par TEKO.' },
 ];

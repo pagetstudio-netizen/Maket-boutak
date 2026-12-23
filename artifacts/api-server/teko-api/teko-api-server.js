@@ -157,6 +157,11 @@ const {
   touchSessionDevice,
 } = require('./teko-device-security');
 const {
+  currentLocationAlertLabel,
+  normalizeCurrentLocation,
+  persistCurrentLocation,
+} = require('./teko-current-location');
+const {
   activateDueIdentitySchedule,
   normalizeClientVisualReport,
   recordIdentityDeviceReport,
@@ -428,8 +433,33 @@ function publicUser(row) {
     inviteCode: row.invite_code,
     referredBy: row.referred_by,
     profile: row.profile || {},
+    currentLocation: publicCurrentLocation(row),
     kycStatus: row.profile?.kycStatus || 'unverified',
     createdAt: row.created_at,
+  };
+}
+
+function publicCurrentLocation(row) {
+  if (row?.current_location_latitude == null || row?.current_location_longitude == null) return null;
+  const latitude = Number(row.current_location_latitude);
+  const longitude = Number(row.current_location_longitude);
+  if (
+    !Number.isFinite(latitude)
+    || !Number.isFinite(longitude)
+    || latitude < -90
+    || latitude > 90
+    || longitude < -180
+    || longitude > 180
+  ) return null;
+  return {
+    latitude,
+    longitude,
+    accuracyMeters: row.current_location_accuracy_m == null ? null : Number(row.current_location_accuracy_m),
+    city: row.current_location_city || null,
+    region: row.current_location_region || null,
+    country: row.current_location_country || null,
+    consentAt: row.current_location_consent_at || null,
+    updatedAt: row.current_location_updated_at || null,
   };
 }
 
@@ -654,9 +684,16 @@ function ensureAdmin(user, permission = 'admin.read') {
   return user;
 }
 
+function hasAdminPermission(user, permission) {
+  if (!user || user.role !== 'Admin' || user.session_scope !== 'admin' || !user.admin_role) return false;
+  const permissions = ADMIN_ROLE_PERMISSIONS[user.admin_role] || [];
+  return permissions.includes('*') || permissions.includes(permission);
+}
+
 const handleAdminRoute = createAdminRouteHandler({
   pool,
   ensureAdmin,
+  hasAdminPermission,
   readJson,
   fail,
   sendJson,
@@ -2796,6 +2833,7 @@ async function handleRequest(req, res) {
   if (req.method === 'POST' && route === '/v1/auth/register') {
     await rateLimitAuth(req, null, 'register');
     const body = await readJson(req);
+    const currentLocation = normalizeCurrentLocation(body.location);
     const email = normalizedEmail(body.email);
     assertAllowedAccountEmail(email);
     await rateLimitAuth(req, email, 'register', { includeIp: false });
@@ -2840,6 +2878,7 @@ async function handleRequest(req, res) {
         device: body.device,
         eventType: 'registration',
       });
+      await persistCurrentLocation(client, id, currentLocation);
       await createAdminNotification(client, {
         category: role === 'Vendeur' ? 'seller' : 'user',
         title: role === 'Vendeur' ? 'Nouveau vendeur inscrit' : 'Nouvelle inscription',
@@ -2881,6 +2920,7 @@ async function handleRequest(req, res) {
   if (req.method === 'POST' && route === '/v1/auth/login') {
     await rateLimitAuth(req, null, 'login');
     const body = await readJson(req);
+    const currentLocation = normalizeCurrentLocation(body.location);
     const email = normalizedEmail(body.email);
     assertAllowedAccountEmail(email);
     await rateLimitAuth(req, email, 'login', { includeIp: false });
@@ -2891,6 +2931,7 @@ async function handleRequest(req, res) {
     const result = await pool.query('SELECT * FROM teko_users WHERE lower(email) = $1 LIMIT 1', [email]);
     const account = result.rows[0];
     if (!account || account.disabled_at || !(await verifyPassword(password, account.password_hash))) {
+      const locationLabel = currentLocationAlertLabel(currentLocation);
       await recordDeviceActivity(pool, req, {
         device: body.device,
         eventType: 'login_failed',
@@ -2898,7 +2939,12 @@ async function handleRequest(req, res) {
       await recordSecurityEvent(pool, req, {
         eventType: 'user.login.failed',
         severity: 'medium',
-        data: { attemptedEmail: email, errorCode: 'INVALID_CREDENTIALS', status: 401 },
+        data: {
+          attemptedEmail: email,
+          errorCode: 'INVALID_CREDENTIALS',
+          status: 401,
+          ...(locationLabel ? { locationLabel } : {}),
+        },
       });
       throw fail(401, 'INVALID_CREDENTIALS', 'Email or password is incorrect.');
     }
@@ -2913,12 +2959,14 @@ async function handleRequest(req, res) {
         device: body.device,
         eventType: 'login_success',
       });
+      await persistCurrentLocation(client, account.id, currentLocation);
+      const locationLabel = currentLocationAlertLabel(currentLocation);
       await recordSecurityEvent(client, req, {
         eventType: 'user.login.success',
         severity: 'info',
         actorUserId: account.id,
         actorName: account.full_name,
-        data: { role: account.role },
+        data: { role: account.role, ...(locationLabel ? { locationLabel } : {}) },
       });
       const session = await persistSession(client, account.id, deviceActivity.deviceId);
       await client.query('COMMIT');
@@ -3034,6 +3082,7 @@ async function handleRequest(req, res) {
   if (req.method === 'POST' && route === '/v1/auth/google') {
     await rateLimitAuth(req, null, 'google');
     const body = await readJson(req);
+    const currentLocation = normalizeCurrentLocation(body.location);
     let identity;
     try {
       identity = await verifyGoogleIdToken(body.idToken);
@@ -3111,12 +3160,18 @@ async function handleRequest(req, res) {
           device: body.device,
           eventType: 'login_success',
         });
+        await persistCurrentLocation(client, account.id, currentLocation);
+        const locationLabel = currentLocationAlertLabel(currentLocation);
         await recordSecurityEvent(client, req, {
           eventType: 'user.login.success',
           severity: 'info',
           actorUserId: account.id,
           actorName: account.full_name,
-          data: { role: account.role, provider: 'google' },
+          data: {
+            role: account.role,
+            provider: 'google',
+            ...(locationLabel ? { locationLabel } : {}),
+          },
         });
         const session = await persistSession(client, account.id, deviceActivity.deviceId);
         await client.query('COMMIT');
@@ -3215,13 +3270,19 @@ async function handleRequest(req, res) {
         device: body.device,
         eventType: deviceEvent,
       });
+      await persistCurrentLocation(client, account.id, currentLocation);
       if (deviceEvent === 'login_success') {
+        const locationLabel = currentLocationAlertLabel(currentLocation);
         await recordSecurityEvent(client, req, {
           eventType: 'user.login.success',
           severity: 'info',
           actorUserId: account.id,
           actorName: account.full_name,
-          data: { role: account.role, provider: 'google' },
+          data: {
+            role: account.role,
+            provider: 'google',
+            ...(locationLabel ? { locationLabel } : {}),
+          },
         });
       }
       const session = await persistSession(client, account.id, deviceActivity.deviceId);
@@ -3371,11 +3432,14 @@ async function handleRequest(req, res) {
   if (req.method === 'POST' && route === '/v1/me/device') {
     ensureAuth(user);
     const body = await readJson(req);
-    const deviceActivity = await recordDeviceActivity(pool, req, {
-      user,
-      device: body.device,
-      eventType: 'device_refresh',
-    });
+    const deviceActivity = body.device
+      ? await recordDeviceActivity(pool, req, {
+        user,
+        device: body.device,
+        eventType: 'device_refresh',
+      })
+      : { deviceId: null };
+    await persistCurrentLocation(pool, user.id, body.location);
     if (deviceActivity.deviceId) {
       await pool.query(
         'UPDATE teko_sessions SET device_id = $2 WHERE token_hash = $1',

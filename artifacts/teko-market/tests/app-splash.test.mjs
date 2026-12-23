@@ -27,7 +27,8 @@ test('startup splash keeps only the logo and accessible progress bar', () => {
   assert.match(appSource, /MIN_SPLASH_DURATION_MS = 1000/);
 });
 
-test('notification permission waits for a signed-in session so guest onboarding stays uninterrupted', () => {
-  assert.match(appSource, /if \(!user\?\.id \|\| readySessionKey !== sessionKey\) return undefined/);
-  assert.match(appSource, /if \(active && user\?\.id && !permission\.granted\)/);
+test('notification permission follows the location decision, including a choice to continue without it', () => {
+  assert.match(appSource, /if \(!locationFlowResolved \|\| readySessionKey !== sessionKey\) return undefined/);
+  assert.doesNotMatch(appSource, /if \(!user\?\.id \|\| readySessionKey !== sessionKey\) return undefined/);
+  assert.match(appSource, /!permission\.granted\s+&&\s+!permission\.deferred\s+&&\s+!permission\.unavailable/);
 });

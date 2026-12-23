@@ -4,7 +4,7 @@ const { createDatabasePool } = require('./teko-api-db');
 const { buildShortReferralCodeUpdates } = require('./teko-referral-code');
 
 const REFERRAL_CODE_MIGRATION_VERSION = 25;
-const MIGRATION_VERSION = 27;
+const MIGRATION_VERSION = 28;
 
 async function migrate() {
   const pool = createDatabasePool();

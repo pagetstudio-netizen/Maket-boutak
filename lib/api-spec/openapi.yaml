@@ -2240,7 +2240,19 @@ components:
         productCount: { type: integer }
         orderCount: { type: integer }
         sellerOrderCount: { type: integer }
-      required: [id, name, email, role, status, inviteCode, referredById, provider, gender, birthDate, kycStatus, createdAt, updatedAt, shopCount, productCount, orderCount, sellerOrderCount]
+        currentLocation:
+          type: ["object", "null"]
+          properties:
+            latitude: { type: number }
+            longitude: { type: number }
+            accuracyMeters: { type: ["number", "null"] }
+            city: { type: ["string", "null"] }
+            region: { type: ["string", "null"] }
+            country: { type: ["string", "null"] }
+            consentAt: { type: ["string", "null"], format: date-time }
+            updatedAt: { type: ["string", "null"], format: date-time }
+          required: [latitude, longitude, accuracyMeters, city, region, country, consentAt, updatedAt]
+      required: [id, name, email, role, status, inviteCode, referredById, provider, gender, birthDate, kycStatus, createdAt, updatedAt, shopCount, productCount, orderCount, sellerOrderCount, currentLocation]
     AdminUserDetailResponse:
       type: object
       properties:

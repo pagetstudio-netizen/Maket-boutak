@@ -23,6 +23,7 @@ import {
 import { DEFAULT_LOYALTY_WHEEL_STATE } from './loyaltyWheel.mjs';
 import { clearApiSessionToken, setApiSessionToken, tekoApi, tekoApiUpload } from './tekoApi';
 import { getDeviceRegistrationPayload } from './deviceSecurity.mjs';
+import { getOptionalCurrentLocationPayload } from './currentLocation';
 import { getLoginErrorMessage } from './authErrorMessages.mjs';
 import { getRateLimitMessage } from './rateLimitMessage.mjs';
 import { getGoogleAuthErrorMessage } from './googleAuthErrors.mjs';
@@ -526,6 +527,30 @@ export function CartProvider({ children }) {
       return false;
     }
   };
+  const updateCurrentLocation = useCallback(async (location, { registerDevice = false } = {}) => {
+    if (
+      !location
+      || !Number.isFinite(Number(location.latitude))
+      || !Number.isFinite(Number(location.longitude))
+    ) return false;
+
+    const updatedLocation = { ...location, updatedAt: new Date().toISOString() };
+    setUser((current) => current
+      ? { ...current, currentLocation: { ...(current.currentLocation || {}), ...updatedLocation } }
+      : current);
+    if (!user?.id) return true;
+
+    try {
+      const body = { location };
+      if (registerDevice) {
+        body.device = await getDeviceRegistrationPayload().catch(() => null);
+      }
+      await tekoApi('/v1/me/device', { method: 'POST', body });
+      return true;
+    } catch {
+      return false;
+    }
+  }, [user?.id]);
   const saveSellerOnboardingProgress = useCallback(async (patch) => {
     if (!user || user.role !== 'Vendeur') return false;
     const currentProgress = user.profile?.sellerOnboarding || {};
@@ -1675,9 +1700,10 @@ export function CartProvider({ children }) {
     let apiLoginSucceeded = false;
     try {
       const device = await getDeviceRegistrationPayload();
+      const location = await getOptionalCurrentLocationPayload();
       const response = await tekoApi('/v1/auth/login', {
         method: 'POST',
-        body: { email: normalizedEmail, password: String(pass || ''), device },
+        body: { email: normalizedEmail, password: String(pass || ''), device, location },
       });
       apiLoginSucceeded = true;
       await setApiSessionToken(response.token);
@@ -1710,6 +1736,7 @@ export function CartProvider({ children }) {
     const email = String(account.email || '').trim().toLowerCase();
     try {
       const device = await getDeviceRegistrationPayload();
+      const location = await getOptionalCurrentLocationPayload();
       const response = await tekoApi('/v1/auth/register', {
         method: 'POST',
         body: {
@@ -1720,6 +1747,7 @@ export function CartProvider({ children }) {
           role: account.role === 'Vendeur' ? 'Vendeur' : 'Client',
           referralCode: String(account.referralCode || '').trim(),
           device,
+          location,
         },
       });
       await setApiSessionToken(response.token);
@@ -1791,6 +1819,7 @@ export function CartProvider({ children }) {
   const loginGoogle = async (idToken, role, profile = {}) => {
     try {
       const device = await getDeviceRegistrationPayload();
+      const location = await getOptionalCurrentLocationPayload();
       const response = await tekoApi('/v1/auth/google', {
         method: 'POST',
         auth: false,
@@ -1800,6 +1829,7 @@ export function CartProvider({ children }) {
           phone: String(profile.phone || ''),
           referralCode: String(profile.referralCode || '').trim(),
           device,
+          location,
         },
       });
       if (response.requiresProfileCompletion) return response;
@@ -2048,7 +2078,7 @@ export function CartProvider({ children }) {
       return false;
     }
   };
-  const value = { items, favs, followedShops, orders, productReviews, referralTransactions, referralProgramConfig, refreshReferralProgramConfig, loyaltyWheel, refreshLoyaltyWheel, spinLoyaltyWheel, orderReports, submitOrderReport, confirmReceipt, addProductReview, user, sessionChecked, catalog, refreshCatalog, recentlyViewedIds, recordProductView, apiStatus, paymentConfig, paymentConfigLoading, paymentConfigError, refreshPaymentConfig, sellerAdsPricing, sellerAdsPricingLoading, sellerAdsPricingError, platformControls, platformControlsError, add, setQty, remove, toggleFav, toggleFollowShop, total, count, login, loginGoogle, pendingGoogleRegistration, setPendingGoogleRegistration, register, resetPass, changePassword, logout, updateProfile, markSellerShopSetupStarted, markSellerShopSetupCompleted, getSellerKyc, submitSellerKyc, uploadSellerKycImage, uploadSellerProductImage, generateSellerProductContent, getSellerCertificationSubscriptions, prepareSellerCertificationSubscription, getSellerReviews, setSellerReviewVisibility, enableCertificationPushReminders, registerPushDevice, registeredPushToken, checkReferralCode, ensureReferralCode, updateReferralCode, convertReferralCoins, requestReferralWithdrawal, settings, updateSettings, placeOrder, updateOrder, transitionSellerOrder, cancelSellerOrder, sv, hasVerifiedKyc, sellerProductPagination, loadMoreSellerProducts, getSellerProductDetails, notifs, notify, refreshNotifications, markNotificationRead, showActionFeedback, showActionModal, saveShop, updateShop, deleteShop, publishShop, unpublishShop, selectShop, saveWithdrawalAccount, addProduct, updateProduct, deleteProduct, promote, stopAd, refreshSellerCodes, addCode, updateCode, removeCode };
+  const value = { items, favs, followedShops, orders, productReviews, referralTransactions, referralProgramConfig, refreshReferralProgramConfig, loyaltyWheel, refreshLoyaltyWheel, spinLoyaltyWheel, orderReports, submitOrderReport, confirmReceipt, addProductReview, user, sessionChecked, catalog, refreshCatalog, recentlyViewedIds, recordProductView, apiStatus, paymentConfig, paymentConfigLoading, paymentConfigError, refreshPaymentConfig, sellerAdsPricing, sellerAdsPricingLoading, sellerAdsPricingError, platformControls, platformControlsError, add, setQty, remove, toggleFav, toggleFollowShop, total, count, login, loginGoogle, pendingGoogleRegistration, setPendingGoogleRegistration, register, resetPass, changePassword, logout, updateProfile, updateCurrentLocation, markSellerShopSetupStarted, markSellerShopSetupCompleted, getSellerKyc, submitSellerKyc, uploadSellerKycImage, uploadSellerProductImage, generateSellerProductContent, getSellerCertificationSubscriptions, prepareSellerCertificationSubscription, getSellerReviews, setSellerReviewVisibility, enableCertificationPushReminders, registerPushDevice, registeredPushToken, checkReferralCode, ensureReferralCode, updateReferralCode, convertReferralCoins, requestReferralWithdrawal, settings, updateSettings, placeOrder, updateOrder, transitionSellerOrder, cancelSellerOrder, sv, hasVerifiedKyc, sellerProductPagination, loadMoreSellerProducts, getSellerProductDetails, notifs, notify, refreshNotifications, markNotificationRead, showActionFeedback, showActionModal, saveShop, updateShop, deleteShop, publishShop, unpublishShop, selectShop, saveWithdrawalAccount, addProduct, updateProduct, deleteProduct, promote, stopAd, refreshSellerCodes, addCode, updateCode, removeCode };
   return (
     <Ctx.Provider value={value}>
       <View style={{ flex: 1 }}>

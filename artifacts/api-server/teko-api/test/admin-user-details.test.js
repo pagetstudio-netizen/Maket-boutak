@@ -21,6 +21,14 @@ function createDetailRow(overrides = {}) {
     disabled_at: null,
     created_at: updatedAt,
     updated_at: updatedAt,
+    current_location_latitude: null,
+    current_location_longitude: null,
+    current_location_accuracy_m: null,
+    current_location_city: null,
+    current_location_region: null,
+    current_location_country: null,
+    current_location_consent_at: null,
+    current_location_updated_at: null,
     kyc_status: 'unverified',
     shop_count: 0,
     product_count: 0,
@@ -32,12 +40,17 @@ function createDetailRow(overrides = {}) {
   };
 }
 
-function createHarness({ accountRole = 'Client', hashPassword = async (value) => `hashed:${value}` } = {}) {
+function createHarness({
+  accountRole = 'Client',
+  hashPassword = async (value) => `hashed:${value}`,
+  securityAccess = false,
+  detailRow = createDetailRow(),
+} = {}) {
   const calls = [];
   const permissions = [];
   let connectCount = 0;
   let current = { id: userId, role: accountRole, full_name: 'Client TEKO', email: 'client@gmail.com', phone: '+22890123456' };
-  let detail = createDetailRow({ role: accountRole });
+  let detail = { ...detailRow, role: accountRole };
   const client = {
     async query(sql, params = []) {
       calls.push({ sql, params });
@@ -87,6 +100,9 @@ function createHarness({ accountRole = 'Client', hashPassword = async (value) =>
     ensureAdmin(_user, permission) {
       permissions.push(permission);
     },
+    hasAdminPermission(_user, permission) {
+      return securityAccess && permission === 'security.read';
+    },
     async readJson(req) {
       return req.body;
     },
@@ -127,6 +143,40 @@ test('account detail returns safe profile fields and never returns credentials',
   assert.equal(Object.hasOwn(response.body.account, 'passwordHash'), false);
   assert.equal(Object.hasOwn(response.body.account, 'googleSub'), false);
   assert.equal(Object.hasOwn(response.body.account, 'profile'), false);
+  assert.equal(response.body.account.currentLocation, null);
+  const detailQuery = harness.calls.find(({ sql }) => sql.includes('AS kyc_status'));
+  assert.doesNotMatch(detailQuery.sql, /u\.current_location_latitude/);
+});
+
+test('account detail returns the latest position only to administrators with security permission', async () => {
+  const harness = createHarness({
+    securityAccess: true,
+    detailRow: createDetailRow({
+    current_location_latitude: 6.1725,
+    current_location_longitude: 1.2314,
+    current_location_accuracy_m: 25,
+    current_location_city: 'Lomé',
+    current_location_region: 'Maritime',
+    current_location_country: 'Togo',
+    current_location_consent_at: '2026-12-20T09:00:00.000Z',
+    current_location_updated_at: updatedAt,
+    }),
+  });
+  const response = await harness.run('GET', `/v1/admin/users/${userId}`);
+
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual(response.body.account.currentLocation, {
+    latitude: 6.1725,
+    longitude: 1.2314,
+    accuracyMeters: 25,
+    city: 'Lomé',
+    region: 'Maritime',
+    country: 'Togo',
+    consentAt: '2026-12-20T09:00:00.000Z',
+    updatedAt,
+  });
+  const detailQuery = harness.calls.find(({ sql }) => sql.includes('AS kyc_status'));
+  assert.match(detailQuery.sql, /u\.current_location_latitude/);
 });
 
 test('profile updates normalize email, revoke sessions on email change, and audit field names only', async () => {

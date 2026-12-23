@@ -48,6 +48,21 @@ function formatMoney(value) {
   return Number.isFinite(amount) ? `${new Intl.NumberFormat('fr-FR').format(amount)} F CFA` : '—';
 }
 
+function formatSecurityTimestamp(value) {
+  const date = value instanceof Date ? value : new Date(value || Date.now());
+  if (!Number.isFinite(date.getTime())) return '—';
+  return new Intl.DateTimeFormat('fr-FR', {
+    timeZone: 'Africa/Lome',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+  }).format(date);
+}
+
 function auditActionLabel(eventType) {
   const labels = {
     seller_balance_adjusted: 'Solde vendeur modifié',
@@ -170,7 +185,7 @@ function formatAdminNotification({ category, title, entityType, entityId, data =
   return lines.join('\n').slice(0, 4000);
 }
 
-function formatSecurityAlert({ eventType, severity, actorName, data = {}, context = {} }) {
+function formatSecurityAlert({ eventType, severity, actorName, data = {}, context = {}, occurredAt = new Date() }) {
   const labels = {
     'user.login.success': 'Connexion utilisateur',
     'user.login.failed': 'Échec de connexion utilisateur',
@@ -188,6 +203,7 @@ function formatSecurityAlert({ eventType, severity, actorName, data = {}, contex
   const lines = [
     `[TEKO · SÉCURITÉ · ${safeText(severity, 20).toUpperCase()}]`,
     labels[eventType] || safeText(eventType, 100),
+    `Date/heure de l’événement : ${formatSecurityTimestamp(occurredAt)} (heure du Togo, UTC+00:00)`,
   ];
   if (actorName) lines.push(`Compte : ${safeText(actorName, 160)}`);
   if (data.errorCode) lines.push(`Code : ${safeText(data.errorCode, 100)}`);
@@ -208,7 +224,10 @@ function formatSecurityAlert({ eventType, severity, actorName, data = {}, contex
   if (trace) lines.push(`Trace technique :\n${sanitizeDiagnosticText(trace, 1600)}`);
   if (context.ipAddress) lines.push(`IP : ${safeText(context.ipAddress, 80)}`);
   const location = [context.city, context.country].filter(Boolean).map((part) => safeText(part, 80)).join(', ');
-  if (location) lines.push(`Lieu : ${location}`);
+  if (location) lines.push(`Lieu estimé via IP : ${location}`);
+  if (data.locationLabel) {
+    lines.push(`Ville/région déclarée par l’appareil (non vérifiée) : ${safeText(data.locationLabel, 180)}`);
+  }
   if (context.path) lines.push(`Route : ${safeText(context.method || 'API', 12)} ${safeText(context.path, 180)}`);
   return lines.join('\n').slice(0, 4000);
 }

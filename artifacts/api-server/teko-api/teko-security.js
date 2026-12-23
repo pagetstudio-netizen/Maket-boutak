@@ -140,7 +140,7 @@ async function recordSecurityEvent(pool, req, {
                 AND recent.occurred_at > now() - $14::interval
                 AND ($15::text IS NULL OR recent.data->>'dedupeKey' = $15)
           )
-     RETURNING id`,
+     RETURNING id, occurred_at`,
     [
       eventId,
       normalizedEventType,
@@ -175,7 +175,14 @@ async function recordSecurityEvent(pool, req, {
     await enqueueTelegramMessage(
       pool,
       'security.alert',
-      formatSecurityAlert({ eventType: normalizedEventType, severity: normalizedSeverity, actorName, data: eventData, context }),
+      formatSecurityAlert({
+        eventType: normalizedEventType,
+        severity: normalizedSeverity,
+        actorName,
+        data: eventData,
+        context,
+        occurredAt: inserted.rows?.[0]?.occurred_at || new Date(),
+      }),
       `security-event:${eventId}`,
     );
   }

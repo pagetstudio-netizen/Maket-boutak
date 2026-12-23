@@ -15,9 +15,16 @@ test('checkout opens a bottom sheet and requires a location before continuing', 
 test('buyer can enter a place manually or request foreground GPS themselves', () => {
   assert.match(checkout, /placeholder="Quartier, rue, ville ou village"/);
   assert.match(checkout, /Détecter ma position GPS/);
+  assert.match(checkout, /Location\.getForegroundPermissionsAsync\(\)/);
   assert.match(checkout, /Location\.requestForegroundPermissionsAsync\(\)/);
+  assert.match(checkout, /permission\.canAskAgain/);
+  assert.match(checkout, /Linking\.openSettings\(\)/);
+  assert.match(checkout, /locationNeedsSettings/);
+  assert.match(checkout, /Platform\.OS === 'web'[\s\S]*getCurrentLocationPayload\(\)/);
+  assert.match(checkout, /Dans les réglages du site de votre navigateur/);
   assert.match(checkout, /onPress=\{useCurrentLocation\}/);
   assert.match(checkout, /setDeliveryCoordinates\(coordinates\)/);
+  assert.match(checkout, /updateCurrentLocation\(/);
   assert.match(checkout, /Localisation ajoutée à cette commande/);
 });
 

@@ -268,7 +268,7 @@ test('product details let buyers select thumbnails and swipe through the gallery
 
 test('application safe-area provider protects fixed bottom actions on phones', () => {
   assert.match(appSource, /<SafeAreaProvider initialMetrics=\{initialWindowMetrics\}>[\s\S]*?<CartProvider>[\s\S]*?<AppNavigation/);
-  assert.match(appSource, /function AppNavigation\(\)[\s\S]*?<NavigationContainer/);
+  assert.match(appSource, /function AppNavigation\(\{ onboardingCompleted, onOnboardingCompleted \}\)[\s\S]*?<NavigationContainer/);
   assert.match(productDetailSource, /<SafeAreaView edges=\{\['bottom'\]\}/);
   assert.match(productDetailSource, /<View style=\{s\.bar\}>/);
   assert.match(checkoutSource, /const insets = useSafeAreaInsets\(\)/);

@@ -19,6 +19,7 @@ import { ClientTabScrollProvider } from './src/clientTabScroll';
 import ClientTabBar from './src/ClientTabBar';
 import { startupImageSources } from './src/startupImages';
 import { requestFirstLaunchNotificationPermission } from './src/localNotifications';
+import LocationPermissionGate from './src/components/LocationPermissionGate';
 import {
   addRemotePushResponseListener,
   clearLastRemotePushResponse,
@@ -246,31 +247,66 @@ const splashStyles = {
   progressTrack: { height: 5, overflow: 'hidden', borderRadius: 3, backgroundColor: '#E7E9E7' },
   progressFill: { height: '100%', borderRadius: 3, backgroundColor: colors.green },
 };
-function AppNavigation() {
-  const { user, updateSettings, registerPushDevice } = useCart();
+function AppNavigation({ onboardingCompleted, onOnboardingCompleted }) {
+  const { user, updateSettings, registerPushDevice, updateCurrentLocation } = useCart();
   const initialRouteName = getAuthStartRoute(user);
   const sessionKey = user?.id ? `user-${user.id}` : 'anonymous';
+  const locationGateRef = useRef(null);
+  const locationFlowEnabled = Boolean(onboardingCompleted || user?.id);
+  const [locationReady, setLocationReady] = useState(false);
+  const [locationFlowResolved, setLocationFlowResolved] = useState(false);
+  const [currentLocation, setCurrentLocation] = useState(null);
   const [pushPermissionGranted, setPushPermissionGranted] = useState(false);
   const [readySessionKey, setReadySessionKey] = useState(null);
   const [pendingPushResponse, setPendingPushResponse] = useState(null);
   const [pendingImageRecovery, setPendingImageRecovery] = useState(null);
   const handledPushResponseId = useRef(null);
   const imageRecoveryInProgress = useRef(false);
+  const handleLocationReady = useCallback((location) => {
+    setCurrentLocation(location);
+    setLocationReady(true);
+    setLocationFlowResolved(true);
+  }, []);
+  const handleLocationBlocked = useCallback(() => {
+    setLocationReady(false);
+  }, []);
+  const handleLocationSkipped = useCallback(() => {
+    setLocationFlowResolved(true);
+  }, []);
+  const completeOnboarding = useCallback(async (destination, navigation) => {
+    const permissionRequest = locationGateRef.current?.startFromUserGesture();
+    onOnboardingCompleted();
+    navigation.replace(destination);
+    void permissionRequest;
+  }, [onOnboardingCompleted]);
+
   useEffect(() => {
-    if (!user?.id || readySessionKey !== sessionKey) return undefined;
+    if (!locationReady || !user?.id || !currentLocation) return undefined;
+    void updateCurrentLocation(currentLocation, { registerDevice: true }).catch(() => {
+      // Location access remains device-controlled; a temporary API outage must not trap the marketplace.
+    });
+    return undefined;
+  }, [currentLocation, locationReady, updateCurrentLocation, user?.id]);
+
+  useEffect(() => {
+    if (!locationFlowResolved || readySessionKey !== sessionKey) return undefined;
     let active = true;
     requestFirstLaunchNotificationPermission()
       .then((permission) => {
         if (active) setPushPermissionGranted(Boolean(permission.granted));
-        if (active && user?.id && !permission.granted) {
+        if (
+          active
+          && user?.id
+          && !permission.granted
+          && !permission.deferred
+          && !permission.unavailable
+        ) {
           updateSettings({ notifications: false, promotions: false }, { silent: true });
         }
       })
-      .catch(() => {
-        if (active && user?.id) updateSettings({ notifications: false, promotions: false }, { silent: true });
-      });
+      .catch(() => {});
     return () => { active = false; };
-  }, [readySessionKey, sessionKey, user?.id]);
+  }, [locationFlowResolved, readySessionKey, sessionKey, user?.id, updateSettings]);
   useEffect(() => {
     if (user?.id && pushPermissionGranted) void registerPushDevice();
   }, [user?.id, pushPermissionGranted, registerPushDevice]);
@@ -322,7 +358,7 @@ function AppNavigation() {
     return () => subscription.remove();
   }, [handlePushResponse]);
   useEffect(() => {
-    if (!pendingPushResponse || readySessionKey !== sessionKey || !navigationRef.isReady()) return;
+    if (!pendingPushResponse || !locationFlowResolved || readySessionKey !== sessionKey || !navigationRef.isReady()) return;
     if (!user?.id) {
       navigationRef.navigate('Login');
       return;
@@ -330,7 +366,7 @@ function AppNavigation() {
     const destination = getNotificationDestination(pendingPushResponse.data, user);
     navigationRef.navigate(destination.routeName, destination.params);
     setPendingPushResponse(null);
-  }, [pendingPushResponse, readySessionKey, sessionKey, user]);
+  }, [locationFlowResolved, pendingPushResponse, readySessionKey, sessionKey, user]);
   useEffect(() => {
     if (!pendingImageRecovery || readySessionKey !== sessionKey || !navigationRef.isReady()) return;
     if (!user?.id) {
@@ -347,29 +383,37 @@ function AppNavigation() {
     setPendingImageRecovery(null);
   }, [pendingImageRecovery, readySessionKey, sessionKey, user?.id]);
   return (
-    <NetworkBoundary>
-      <NavigationContainer
-        key={sessionKey}
-        ref={navigationRef}
-        onReady={() => {
-          setReadySessionKey(sessionKey);
-          void recoverPendingImagePicker();
-        }}
-        linking={linking}
-      >
-        <StatusBar style="auto" />
-        <Stack.Navigator
-          initialRouteName={initialRouteName}
-          screenOptions={({ navigation, route }) => ({
-            headerBackVisible: false,
-            headerTitleAlign: 'center',
-            headerLeft: ({ canGoBack }) => {
-              if (!canGoBack || ['SellerTransactions', 'SellerAnalytics'].includes(route.name)) return null;
-              return <BackButton onPress={() => navigation.goBack()} />;
-            },
-          })}
+    <>
+      <NetworkBoundary>
+        <NavigationContainer
+          key={sessionKey}
+          ref={navigationRef}
+          onReady={() => {
+            setReadySessionKey(sessionKey);
+            void recoverPendingImagePicker();
+          }}
+          linking={user?.id ? linking : undefined}
         >
-          <Stack.Screen name="Onboarding" component={OnboardingScreen} options={NH} />
+          <StatusBar style="auto" />
+          <Stack.Navigator
+            initialRouteName={initialRouteName}
+            screenOptions={({ navigation, route }) => ({
+              headerBackVisible: false,
+              headerTitleAlign: 'center',
+              headerLeft: ({ canGoBack }) => {
+                if (!canGoBack || ['SellerTransactions', 'SellerAnalytics'].includes(route.name)) return null;
+                return <BackButton onPress={() => navigation.goBack()} />;
+              },
+            })}
+          >
+          <Stack.Screen name="Onboarding" options={NH}>
+            {(screenProps) => (
+              <OnboardingScreen
+                {...screenProps}
+                onComplete={(destination) => completeOnboarding(destination, screenProps.navigation)}
+              />
+            )}
+          </Stack.Screen>
           <Stack.Screen name="Login" component={LoginScreen} options={NH} />
           <Stack.Screen name="Role" component={RoleScreen} options={NH} />
           <Stack.Screen name="Register" component={RegisterScreen} options={NH} />
@@ -418,9 +462,17 @@ function AppNavigation() {
           <Stack.Screen name="SellerAnalytics" component={SellerAnalyticsScreen} options={NH} />
           <Stack.Screen name="SellerTools" component={SellerTools} options={T('Menu vendeur')} />
           <Stack.Screen name="Livreur" component={CourierScreen} options={T('Espace livreur')} />
-        </Stack.Navigator>
-      </NavigationContainer>
-    </NetworkBoundary>
+          </Stack.Navigator>
+        </NavigationContainer>
+      </NetworkBoundary>
+      <LocationPermissionGate
+        ref={locationGateRef}
+        enabled={locationFlowEnabled}
+        onLocationReady={handleLocationReady}
+        onLocationBlocked={handleLocationBlocked}
+        onLocationSkipped={handleLocationSkipped}
+      />
+    </>
   );
 }
 
@@ -448,17 +500,27 @@ export default function App() {
 function AppContent() {
   const { sessionChecked } = useCart();
   const [ready, setReady] = useState(false);
+  const [onboardingCompleted, setOnboardingCompleted] = useState(false);
+  const handleOnboardingCompleted = useCallback(() => {
+    setOnboardingCompleted(true);
+  }, []);
   if (!ready) {
     return (
       <>
         <StatusBar style="light" />
-        <Splash sessionChecked={sessionChecked} onDone={() => setReady(true)} />
+        <Splash
+          sessionChecked={sessionChecked}
+          onDone={() => setReady(true)}
+        />
       </>
     );
   }
   return (
     <AppUpdateGate>
-      <AppNavigation />
+      <AppNavigation
+        onboardingCompleted={onboardingCompleted}
+        onOnboardingCompleted={handleOnboardingCompleted}
+      />
     </AppUpdateGate>
   );
 }

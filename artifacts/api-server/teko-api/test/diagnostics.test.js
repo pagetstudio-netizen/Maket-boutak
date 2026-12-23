@@ -113,3 +113,19 @@ test('Telegram system-error alerts include safe technical context without accoun
   assert.match(message, /192\.0\.2\.10/);
   assert.doesNotMatch(message, /supersecret|user@example\.com|private-token|90 12 34 56/);
 });
+
+test('security alerts distinguish approximate IP location from the reported login city', () => {
+  const message = formatSecurityAlert({
+    eventType: 'user.login.success',
+    severity: 'info',
+    actorName: 'Client TEKO',
+    data: { locationLabel: 'Lomé, Maritime, Togo', latitude: 6.1725, longitude: 1.2314 },
+    context: { ipAddress: '192.0.2.10', city: 'Lomé', country: 'TG' },
+    occurredAt: '2026-12-23T22:37:12.000Z',
+  });
+
+  assert.match(message, /Date\/heure de l’événement : 23\/12\/2026.*22:37:12 \(heure du Togo, UTC\+00:00\)/);
+  assert.match(message, /Lieu estimé via IP : Lomé, TG/);
+  assert.match(message, /Ville\/région déclarée par l’appareil \(non vérifiée\) : Lomé, Maritime, Togo/);
+  assert.doesNotMatch(message, /6\.1725|1\.2314/);
+});

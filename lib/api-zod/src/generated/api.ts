@@ -476,7 +476,17 @@ export const GetAdminUserResponse = zod.object({
   "shopCount": zod.int(),
   "productCount": zod.int(),
   "orderCount": zod.int(),
-  "sellerOrderCount": zod.int()
+  "sellerOrderCount": zod.int(),
+  "currentLocation": zod.object({
+  "latitude": zod.number(),
+  "longitude": zod.number(),
+  "accuracyMeters": zod.number().nullable(),
+  "city": zod.string().nullable(),
+  "region": zod.string().nullable(),
+  "country": zod.string().nullable(),
+  "consentAt": zod.coerce.date().nullable(),
+  "updatedAt": zod.coerce.date().nullable()
+}).nullable()
 })
 })
 
@@ -527,7 +537,17 @@ export const UpdateAdminUserResponse = zod.object({
   "shopCount": zod.int(),
   "productCount": zod.int(),
   "orderCount": zod.int(),
-  "sellerOrderCount": zod.int()
+  "sellerOrderCount": zod.int(),
+  "currentLocation": zod.object({
+  "latitude": zod.number(),
+  "longitude": zod.number(),
+  "accuracyMeters": zod.number().nullable(),
+  "city": zod.string().nullable(),
+  "region": zod.string().nullable(),
+  "country": zod.string().nullable(),
+  "consentAt": zod.coerce.date().nullable(),
+  "updatedAt": zod.coerce.date().nullable()
+}).nullable()
 })
 })
 

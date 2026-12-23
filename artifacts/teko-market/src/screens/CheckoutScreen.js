@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { View, Text, TextInput, ScrollView, Modal, StyleSheet, Share } from 'react-native';
+import { View, Text, TextInput, ScrollView, Modal, StyleSheet, Share, Linking, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Pressable } from '../TekoPressable';
 import { Ionicons } from '@expo/vector-icons';
@@ -15,6 +15,7 @@ import { formatReverseGeocodeAddress } from '../locationDisplay.mjs';
 import { couponLabel, discountForCoupon, eligibleCouponsForItems } from '../coupons';
 import { calculatePaymentProtectionFee } from '../paymentProtection.mjs';
 import { getCheckoutErrorMessage, getServiceUnavailableMessage } from '../paymentErrorMessages.mjs';
+import { getCurrentLocationPayload } from '../currentLocation';
 
 const paymentLogos = {
   mixx: require('../../assets/payments/mixx-tg.png'),
@@ -26,7 +27,7 @@ export default function CheckoutScreen({ navigation, route }) {
   const {
     items, total, placeOrder, updateOrder, sv, showActionFeedback,
     paymentConfig, paymentConfigLoading, paymentConfigError, refreshPaymentConfig,
-    platformControls, refreshPlatformControls,
+    platformControls, refreshPlatformControls, updateCurrentLocation,
   } = useCart();
   const purchaseControl = platformControls?.services?.purchases || { enabled: true, reason: '' };
   const paymentControl = platformControls?.services?.payments || { enabled: true, reason: '' };
@@ -40,7 +41,7 @@ export default function CheckoutScreen({ navigation, route }) {
   );
   const availableCodes = useMemo(() => eligibleCouponsForItems(sv.sellerCodes, items), [sv.sellerCodes, items]);
   const [addr, setAddr] = useState(''); const [pay, setPay] = useState(''); const [paymentCountryCode, setPaymentCountryCode] = useState('TG'); const [num, setNum] = useState(''); const [err, setErr] = useState(''); const [done, setDone] = useState(null);
-  const [deliveryCoordinates, setDeliveryCoordinates] = useState(null); const [locating, setLocating] = useState(false); const [locationMessage, setLocationMessage] = useState('');
+  const [deliveryCoordinates, setDeliveryCoordinates] = useState(null); const [locating, setLocating] = useState(false); const [locationMessage, setLocationMessage] = useState(''); const [locationNeedsSettings, setLocationNeedsSettings] = useState(false);
   const [submitting, setSubmitting] = useState(false); const [trackingError, setTrackingError] = useState('');
   const [confirmVisible, setConfirmVisible] = useState(false);
   const [locationModalVisible, setLocationModalVisible] = useState(false);
@@ -374,30 +375,74 @@ export default function CheckoutScreen({ navigation, route }) {
     if (locating) return;
     setLocating(true);
     setLocationMessage('');
+    setLocationNeedsSettings(false);
     try {
-      const permission = await Location.requestForegroundPermissionsAsync();
-      if (permission.status !== 'granted') {
-        setLocationMessage('Autorisez la localisation dans les réglages de votre appareil ou saisissez votre adresse manuellement.');
+      if (Platform.OS === 'web') {
+        const location = await getCurrentLocationPayload();
+        const coordinates = { latitude: location.latitude, longitude: location.longitude };
+        setDeliveryCoordinates(coordinates);
+        const savedToAccount = await updateCurrentLocation(location);
+        setLocationMessage(savedToAccount
+          ? 'Position GPS détectée dans le navigateur. Vérifiez ou saisissez votre adresse de livraison.'
+          : 'Position détectée. Elle n’a pas pu être synchronisée avec votre compte pour le moment.');
+        return;
+      }
+      let permission = await Location.getForegroundPermissionsAsync();
+      if (!permission.granted && permission.canAskAgain) {
+        permission = await Location.requestForegroundPermissionsAsync();
+      }
+      if (!permission.granted) {
+        const settingsRequired = permission.canAskAgain === false;
+        setLocationNeedsSettings(settingsRequired);
+        setLocationMessage(settingsRequired
+          ? 'L’autorisation est bloquée. Ouvrez les réglages de votre appareil ou saisissez votre adresse manuellement.'
+          : 'Autorisez la localisation ou saisissez votre adresse manuellement.');
         return;
       }
       const position = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
       const coordinates = { latitude: position.coords.latitude, longitude: position.coords.longitude };
       setDeliveryCoordinates(coordinates);
       let readableAddress = '';
+      let place = null;
       try {
-        const [place] = await Location.reverseGeocodeAsync(coordinates);
+        [place] = await Location.reverseGeocodeAsync(coordinates);
         readableAddress = formatReverseGeocodeAddress(place);
       } catch {}
+      const savedToAccount = await updateCurrentLocation({
+        ...coordinates,
+        accuracyMeters: Number.isFinite(position.coords.accuracy) ? position.coords.accuracy : null,
+        city: place?.city || place?.district || null,
+        region: place?.region || null,
+        country: place?.country || null,
+      });
       setAddr((current) => readableAddress || current);
-      setLocationMessage(readableAddress
+      setLocationMessage(!savedToAccount
+        ? 'Position détectée. Elle n’a pas pu être synchronisée avec votre compte pour le moment.'
+        : readableAddress
         ? `Position détectée : ${readableAddress}. Vérifiez l’adresse avant de confirmer.`
         : addr.trim()
           ? 'Position détectée. Votre adresse saisie a été conservée.'
           : 'Position détectée, mais le quartier ou la ville n’a pas été identifié. Saisissez le lieu dans le champ ci-dessus.');
-    } catch {
+    } catch (error) {
+      if (Platform.OS === 'web' && error?.code === 'LOCATION_PERMISSION_REQUIRED') {
+        setLocationNeedsSettings(true);
+        setLocationMessage('Le navigateur bloque la localisation pour ce site.');
+        return;
+      }
       setLocationMessage('Position indisponible. Vérifiez que le GPS est activé ou saisissez votre adresse manuellement.');
     } finally {
       setLocating(false);
+    }
+  };
+  const openLocationSettings = async () => {
+    if (Platform.OS === 'web') {
+      setLocationMessage('Ouvrez les réglages de votre navigateur pour autoriser la localisation.');
+      return;
+    }
+    try {
+      await Linking.openSettings();
+    } catch {
+      setLocationMessage('Ouvrez les réglages de votre appareil puis autorisez la localisation pour TEKO.');
     }
   };
   return (
@@ -584,6 +629,11 @@ export default function CheckoutScreen({ navigation, route }) {
             </Pressable>
             <Text style={s.locationHint}>L’accès GPS ne sera demandé que si vous choisissez cette option. Vérifiez l’adresse détectée avant de continuer.</Text>
             {!!locationMessage && <Text style={s.locationMessage}>{locationMessage}</Text>}
+            {locationNeedsSettings && (Platform.OS === 'web'
+              ? <Text style={s.locationSettingsLink}>Dans les réglages du site de votre navigateur, autorisez la localisation pour cette adresse, puis réessayez.</Text>
+              : <Pressable onPress={() => void openLocationSettings()} accessibilityRole="button">
+                <Text style={s.locationSettingsLink}>Ouvrir les réglages de localisation</Text>
+              </Pressable>)}
             <Pressable
               style={[s.locationContinue, !locationReady && s.locationContinueDisabled]}
               onPress={() => {
@@ -711,6 +761,7 @@ const s = StyleSheet.create({
   locateButton: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: colors.softGreen, borderRadius: 14, paddingHorizontal: 12 },
   locateText: { color: colors.forest, fontWeight: '700', fontSize: 14 },
   locationMessage: { color: colors.muted, fontSize: 12, lineHeight: 17, marginTop: -4 },
+  locationSettingsLink: { color: colors.forest, fontSize: 12, fontWeight: '800', textAlign: 'center', paddingVertical: 4 },
   locationBackdrop: { flex: 1, justifyContent: 'flex-end', alignItems: 'center', backgroundColor: 'rgba(12,20,36,0.55)' },
   locationSheet: { width: '100%', maxWidth: 540, maxHeight: '86%', gap: 13, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 24, borderTopLeftRadius: 27, borderTopRightRadius: 27, backgroundColor: colors.white },
   locationHandle: { alignSelf: 'center', width: 42, height: 4, marginBottom: 2, borderRadius: 4, backgroundColor: '#D8DCE1' },

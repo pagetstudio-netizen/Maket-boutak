@@ -97,10 +97,23 @@ function isShareActivationReady(associations) {
     && associations.iosAppIdMatches;
 }
 
-async function readAdminUserDetail(queryable, userId) {
+async function readAdminUserDetail(queryable, userId, { includeLocation = false } = {}) {
+  const locationColumns = includeLocation
+    ? `u.current_location_latitude, u.current_location_longitude, u.current_location_accuracy_m,
+       u.current_location_city, u.current_location_region, u.current_location_country,
+       u.current_location_consent_at, u.current_location_updated_at`
+    : `NULL::double precision AS current_location_latitude,
+       NULL::double precision AS current_location_longitude,
+       NULL::double precision AS current_location_accuracy_m,
+       NULL::text AS current_location_city,
+       NULL::text AS current_location_region,
+       NULL::text AS current_location_country,
+       NULL::timestamptz AS current_location_consent_at,
+       NULL::timestamptz AS current_location_updated_at`;
   const result = await queryable.query(
     `SELECT u.id, u.full_name, u.email, u.phone, u.role, u.invite_code, u.referred_by,
             u.provider, u.profile->>'gender' AS gender, u.profile->>'birthDate' AS birth_date,
+            ${locationColumns},
             u.disabled_at, u.created_at, u.updated_at,
             COALESCE((SELECT k.status FROM teko_seller_kyc_submissions k
                        WHERE k.owner_id = u.id ORDER BY k.created_at DESC LIMIT 1),
@@ -116,6 +129,10 @@ async function readAdminUserDetail(queryable, userId) {
   );
   const row = result.rows[0];
   if (!row) return null;
+  const hasCurrentLocation = row.current_location_latitude != null
+    && row.current_location_longitude != null
+    && Number.isFinite(Number(row.current_location_latitude))
+    && Number.isFinite(Number(row.current_location_longitude));
   return {
     id: row.id,
     name: row.full_name,
@@ -135,12 +152,23 @@ async function readAdminUserDetail(queryable, userId) {
     productCount: Number(row.product_count) || 0,
     orderCount: Number(row.order_count) || 0,
     sellerOrderCount: Number(row.seller_order_count) || 0,
+    currentLocation: hasCurrentLocation ? {
+      latitude: Number(row.current_location_latitude),
+      longitude: Number(row.current_location_longitude),
+      accuracyMeters: row.current_location_accuracy_m == null ? null : Number(row.current_location_accuracy_m),
+      city: row.current_location_city || null,
+      region: row.current_location_region || null,
+      country: row.current_location_country || null,
+      consentAt: row.current_location_consent_at || null,
+      updatedAt: row.current_location_updated_at || null,
+    } : null,
   };
 }
 
 function createAdminRouteHandler({
   pool,
   ensureAdmin,
+  hasAdminPermission = () => false,
   readJson,
   fail,
   sendJson,
@@ -3318,7 +3346,9 @@ function createAdminRouteHandler({
     const adminUserDetailMatch = route.match(/^\/v1\/admin\/users\/([A-Za-z0-9_-]{1,100})$/);
     if (req.method === 'GET' && adminUserDetailMatch) {
       ensureAdmin(user, 'users.read');
-      const account = await readAdminUserDetail(pool, adminUserDetailMatch[1]);
+      const account = await readAdminUserDetail(pool, adminUserDetailMatch[1], {
+        includeLocation: hasAdminPermission(user, 'security.read'),
+      });
       if (!account) throw fail(404, 'USER_NOT_FOUND', 'Account not found.');
       if (account.role === 'Admin') {
         throw fail(403, 'ADMIN_ACCOUNT_PROTECTED', 'Administrator profiles are managed separately.');
@@ -3380,7 +3410,9 @@ function createAdminRouteHandler({
           changedFields,
           sessionsRevoked,
         });
-        const account = await readAdminUserDetail(client, targetId);
+        const account = await readAdminUserDetail(client, targetId, {
+          includeLocation: hasAdminPermission(user, 'security.read'),
+        });
         await client.query('COMMIT');
         return sendJson(res, 200, { account });
       } catch (error) {

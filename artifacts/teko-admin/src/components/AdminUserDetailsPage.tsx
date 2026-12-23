@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, KeyRound, RefreshCw, Save, ShieldCheck, Trash2, UserRound } from 'lucide-react';
+import { ArrowRight, KeyRound, MapPin, RefreshCw, Save, ShieldCheck, Trash2, UserRound } from 'lucide-react';
 import {
   getGetAdminUserQueryKey,
   getListAdminAuditEventsQueryKey,
@@ -18,6 +18,7 @@ type Props = {
   userId: string;
   canManage: boolean;
   canViewReferrals: boolean;
+  canViewLocation: boolean;
   onBack: () => void;
   onChangeAccess: (user: AdminUserDetail) => void;
   onViewReferrals: (user: { id: string; name: string; inviteCode: string | null }) => void;
@@ -63,6 +64,7 @@ function UserAccountEditor({
   account,
   canManage,
   canViewReferrals,
+  canViewLocation,
   onChangeAccess,
   onViewReferrals,
   onDeleted,
@@ -70,6 +72,7 @@ function UserAccountEditor({
   account: AdminUserDetail;
   canManage: boolean;
   canViewReferrals: boolean;
+  canViewLocation: boolean;
   onChangeAccess: (user: AdminUserDetail) => void;
   onViewReferrals: Props['onViewReferrals'];
   onDeleted: Props['onDeleted'];
@@ -237,6 +240,25 @@ function UserAccountEditor({
       </div>
     </section>
 
+    {canViewLocation && <section className="surface section-card">
+      <div className="section-title">
+        <div><span className="eyebrow">Données de localisation</span><h2><MapPin size={17} /> Dernière position connue</h2><p>Position enregistrée pendant l’utilisation de l’application; aucun historique GPS n’est conservé.</p></div>
+      </div>
+      {account.currentLocation ? <>
+        <div className="user-detail-metrics user-detail-metrics-four">
+          <DetailField label="Ville" value={account.currentLocation.city || 'Non déterminée'} />
+          <DetailField label="Région" value={account.currentLocation.region || 'Non déterminée'} />
+          <DetailField label="Pays" value={account.currentLocation.country || 'Non déterminé'} />
+          <DetailField label="Précision signalée" value={account.currentLocation.accuracyMeters == null ? 'Inconnue' : `± ${Math.round(account.currentLocation.accuracyMeters)} m`} />
+          <DetailField label="Latitude" value={Number(account.currentLocation.latitude).toFixed(5)} mono />
+          <DetailField label="Longitude" value={Number(account.currentLocation.longitude).toFixed(5)} mono />
+          <DetailField label="Mise à jour" value={displayDate(account.currentLocation.updatedAt)} />
+          <DetailField label="Autorisation initiale" value={displayDate(account.currentLocation.consentAt)} />
+        </div>
+        <div className="confidential-note"><ShieldCheck size={14} /><span>Cette position est fournie par l’appareil et n’est pas une preuve d’identité ou de fraude.</span></div>
+      </> : <p className="cell-sub">Aucune position n’a encore été enregistrée pour ce compte.</p>}
+    </section>}
+
     {canViewReferrals && <section className="surface section-card">
       <div className="section-title">
         <div><span className="eyebrow">Parrainage</span><h2>Équipe et gains</h2><p>Les montants restent en lecture seule depuis cette fiche.</p></div>
@@ -334,7 +356,7 @@ function UserAccountEditor({
   </div>;
 }
 
-export default function AdminUserDetailsPage({ userId, canManage, canViewReferrals, onBack, onChangeAccess, onViewReferrals, onDeleted }: Props) {
+export default function AdminUserDetailsPage({ userId, canManage, canViewReferrals, canViewLocation, onBack, onChangeAccess, onViewReferrals, onDeleted }: Props) {
   const accountQuery = useGetAdminUser(userId, {
     query: { refetchOnMount: 'always' },
   });
@@ -351,6 +373,7 @@ export default function AdminUserDetailsPage({ userId, canManage, canViewReferra
           account={accountQuery.data.account}
           canManage={canManage}
           canViewReferrals={canViewReferrals}
+          canViewLocation={canViewLocation}
           onChangeAccess={onChangeAccess}
           onViewReferrals={onViewReferrals}
           onDeleted={onDeleted}

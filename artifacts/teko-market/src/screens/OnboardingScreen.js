@@ -19,11 +19,22 @@ const pages = [
   },
 ];
 
-export default function OnboardingScreen({ navigation }) {
+export default function OnboardingScreen({ navigation, onComplete }) {
   const [pageIndex, setPageIndex] = useState(0);
+  const [finishing, setFinishing] = useState(false);
   const insets = useSafeAreaInsets();
   const page = pages[pageIndex];
   const lastPage = pageIndex === pages.length - 1;
+  const finish = async (destination) => {
+    if (finishing) return;
+    setFinishing(true);
+    try {
+      if (onComplete) await onComplete(destination);
+      else navigation.replace(destination);
+    } catch {
+      setFinishing(false);
+    }
+  };
 
   return (
     <View style={styles.screen} testID="onboarding-screen">
@@ -61,10 +72,15 @@ export default function OnboardingScreen({ navigation }) {
           accessibilityLabel={lastPage ? 'Découvrir TEKO Market' : 'Suivant'}
           testID="onboarding-primary-action"
           onPress={() => {
-            if (lastPage) navigation.replace('Client');
+            if (lastPage) void finish('Client');
             else setPageIndex(1);
           }}
-          style={({ pressed }) => [styles.primaryButton, pressed && styles.buttonPressed]}
+          disabled={finishing}
+          style={({ pressed }) => [
+            styles.primaryButton,
+            pressed && styles.buttonPressed,
+            finishing && styles.buttonDisabled,
+          ]}
         >
           <Text style={styles.primaryText}>{lastPage ? 'Découvrir TEKO Market' : 'Suivant'}</Text>
         </Pressable>
@@ -74,7 +90,8 @@ export default function OnboardingScreen({ navigation }) {
             accessibilityRole="button"
             accessibilityLabel="Se connecter"
             testID="onboarding-login-action"
-            onPress={() => navigation.replace('Login')}
+            onPress={() => void finish('Login')}
+            disabled={finishing}
             hitSlop={8}
             style={({ pressed }) => [styles.loginButton, pressed && styles.loginPressed]}
           >
@@ -184,6 +201,9 @@ const styles = StyleSheet.create({
   buttonPressed: {
     opacity: 0.86,
     transform: [{ scale: 0.985 }],
+  },
+  buttonDisabled: {
+    opacity: 0.7,
   },
   primaryText: {
     color: colors.white,

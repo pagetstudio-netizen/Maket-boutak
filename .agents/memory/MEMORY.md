@@ -6,3 +6,5 @@
 - [Politique e-mail TEKO](teko-account-email-policy.md) — Gmail et iCloud sont autorisés pour les comptes client/vendeur; la vérification OTP reste reportée.
 - [Réinitialisation admin des mots de passe](teko-admin-password-reset.md) — garder la récupération côté utilisateur séparée de l’action admin de réinitialisation.
 - [Suppression de compte TEKO](teko-account-deletion-policy.md) — exiger la confirmation e-mail, protéger les admins et limiter les effets sur les comptes tiers.
+- [Politique de localisation TEKO](teko-location-policy.md) — exiger l’autorisation au premier plan, conserver uniquement la dernière position et limiter sa lecture au rôle sécurité.
+- [Heures des alertes TEKO](teko-security-alert-time.md) — afficher l’heure de l’événement en heure du Togo (UTC+00:00), et non l’heure d’envoi du bot.

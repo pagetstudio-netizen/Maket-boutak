@@ -99,10 +99,13 @@ test('failed administrator logins are queued to Telegram without exposing the at
   process.env.TELEGRAM_BOT_TOKEN = 'test-token-not-sent';
   process.env.TELEGRAM_ADMIN_CHAT_ID = '-1001234567890';
   const queries = [];
+  const occurredAt = new Date('2026-12-23T22:37:12.000Z');
   const pool = {
     async query(sql, values) {
       queries.push({ sql, values });
-      if (sql.includes('INSERT INTO teko_security_events')) return { rowCount: 1, rows: [{ id: values[0] }] };
+      if (sql.includes('INSERT INTO teko_security_events')) {
+        return { rowCount: 1, rows: [{ id: values[0], occurred_at: occurredAt }] };
+      }
       if (sql.includes('INSERT INTO teko_telegram_outbox')) return { rowCount: 1, rows: [] };
       throw new Error(`Unexpected query: ${sql}`);
     },
@@ -130,6 +133,7 @@ test('failed administrator logins are queued to Telegram without exposing the at
   assert.ok(outbox, 'failed admin credentials should create a Telegram outbox message');
   assert.equal(outbox.values[2], 'security.alert');
   assert.match(outbox.values[3], /Tentative de connexion administrateur refusée/);
+  assert.match(outbox.values[3], /23\/12\/2026.*22:37:12 \(heure du Togo, UTC\+00:00\)/);
   assert.doesNotMatch(outbox.values[3], /admin@example\.com/);
   assert.doesNotMatch(JSON.stringify(queries), /admin@example\.com/);
 });
