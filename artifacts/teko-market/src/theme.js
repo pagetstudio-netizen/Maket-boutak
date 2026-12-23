@@ -2,6 +2,7 @@ export const colors = {
   green: '#B9F36A',
   black: '#19352B',
   white: '#FFFFFF',
+  warmWhite: '#F7F3E8',
   surface: '#F4F5F7',
   muted: '#718078',
   canvas: '#F7F9FB',

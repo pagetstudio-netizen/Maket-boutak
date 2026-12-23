@@ -5,7 +5,7 @@ import test from 'node:test';
 const api = readFileSync(new URL('../../api-server/teko-api/teko-api-server.js', import.meta.url), 'utf8');
 const schema = readFileSync(new URL('../../api-server/teko-api/teko-api-schema.sql', import.meta.url), 'utf8');
 const userProfile = readFileSync(new URL('../../api-server/teko-api/teko-user-profile.js', import.meta.url), 'utf8');
-const storage = readFileSync(new URL('../../api-server/teko-api/teko-kyc.js', import.meta.url), 'utf8');
+const storage = readFileSync(new URL('../../api-server/teko-api/teko-kyc-storage.js', import.meta.url), 'utf8');
 const retention = readFileSync(new URL('../../api-server/teko-api/teko-kyc-retention.js', import.meta.url), 'utf8');
 
 test('seller KYC endpoints require seller authentication and never return document numbers', () => {

@@ -3,6 +3,8 @@ import { icons } from './icons';
 import { defaultShopBanner } from './components/ShopBanner';
 
 export const startupImageSources = Array.from(new Set([
+  require('../assets/onboarding/market-merchant-photo.jpg'),
+  require('../assets/onboarding/merchant-illustration.png'),
   require('../assets/icon.png'),
   require('../assets/teko-logo.png'),
   defaultShopBanner,

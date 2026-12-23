@@ -54,6 +54,7 @@ import NegotiationChatScreen from './src/screens/NegotiationChatScreen';
 import NegotiationsInboxScreen from './src/screens/NegotiationsInboxScreen';
 import { FavoritesScreen, OrdersScreen, NotificationsScreen, SettingsScreen, ChangePasswordScreen, ProfileEditScreen, LegalInfoScreen, ProfileScreen } from './src/screens/InfoScreens';
 import CustomerAuthRequiredScreen from './src/screens/CustomerAuthRequiredScreen';
+import OnboardingScreen from './src/screens/OnboardingScreen';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -256,19 +257,20 @@ function AppNavigation() {
   const handledPushResponseId = useRef(null);
   const imageRecoveryInProgress = useRef(false);
   useEffect(() => {
+    if (!user?.id || readySessionKey !== sessionKey) return undefined;
     let active = true;
     requestFirstLaunchNotificationPermission()
       .then((permission) => {
         if (active) setPushPermissionGranted(Boolean(permission.granted));
-        if (active && !permission.granted) {
+        if (active && user?.id && !permission.granted) {
           updateSettings({ notifications: false, promotions: false }, { silent: true });
         }
       })
       .catch(() => {
-        if (active) updateSettings({ notifications: false, promotions: false }, { silent: true });
+        if (active && user?.id) updateSettings({ notifications: false, promotions: false }, { silent: true });
       });
     return () => { active = false; };
-  }, []);
+  }, [readySessionKey, sessionKey, user?.id]);
   useEffect(() => {
     if (user?.id && pushPermissionGranted) void registerPushDevice();
   }, [user?.id, pushPermissionGranted, registerPushDevice]);
@@ -367,6 +369,7 @@ function AppNavigation() {
             },
           })}
         >
+          <Stack.Screen name="Onboarding" component={OnboardingScreen} options={NH} />
           <Stack.Screen name="Login" component={LoginScreen} options={NH} />
           <Stack.Screen name="Role" component={RoleScreen} options={NH} />
           <Stack.Screen name="Register" component={RegisterScreen} options={NH} />

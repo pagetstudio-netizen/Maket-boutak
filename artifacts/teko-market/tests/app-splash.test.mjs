@@ -15,6 +15,8 @@ test('startup splash preloads marketplace images before opening the app', () => 
   assert.match(startupImagesSource, /\.\.\.products\.map\(\(product\) => product\.image\)/);
   assert.match(startupImagesSource, /\.\.\.ads\.map\(\(ad\) => ad\.img\)/);
   assert.match(startupImagesSource, /Object\.values\(icons\)/);
+  assert.match(startupImagesSource, /onboarding\/market-merchant-photo\.jpg/);
+  assert.match(startupImagesSource, /onboarding\/merchant-illustration\.png/);
 });
 
 test('startup splash keeps only the logo and accessible progress bar', () => {
@@ -23,4 +25,9 @@ test('startup splash keeps only the logo and accessible progress bar', () => {
   assert.match(appSource, /accessibilityRole="progressbar"/);
   assert.doesNotMatch(appSource, /splashStyles\.appName|La marketplace du Togo|Préparation de l’application/);
   assert.match(appSource, /MIN_SPLASH_DURATION_MS = 1000/);
+});
+
+test('notification permission waits for a signed-in session so guest onboarding stays uninterrupted', () => {
+  assert.match(appSource, /if \(!user\?\.id \|\| readySessionKey !== sessionKey\) return undefined/);
+  assert.match(appSource, /if \(active && user\?\.id && !permission\.granted\)/);
 });
