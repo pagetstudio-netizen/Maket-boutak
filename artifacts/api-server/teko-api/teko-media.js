@@ -5,6 +5,7 @@ const { Transform } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
 const { createHash, randomUUID } = require('node:crypto');
 const { resolveKycFilePath } = require('./teko-kyc');
+const { resolveKycStorageRoot } = require('./teko-kyc-storage');
 
 const MAX_PRODUCT_IMAGE_BYTES = 5 * 1024 * 1024;
 const MAX_SHOP_LOGO_BYTES = 1 * 1024 * 1024;
@@ -88,16 +89,7 @@ function publicStorageRoot() {
 }
 
 function privateKycStorageRoot() {
-  const configured = String(process.env.KYC_STORAGE_DIR || '').trim();
-  if (!configured || !path.isAbsolute(configured)) {
-    throw mediaError(503, 'KYC_STORAGE_NOT_CONFIGURED', 'Secure identity document storage is not configured.');
-  }
-  const resolved = path.resolve(configured);
-  const publicSegments = new Set(['httpdocs', 'htdocs', 'public', 'public_html', 'wwwroot']);
-  if (resolved.split(path.sep).some((segment) => publicSegments.has(segment.toLowerCase()))) {
-    throw mediaError(503, 'KYC_STORAGE_NOT_PRIVATE', 'Identity document storage must be outside the public website directory.');
-  }
-  return resolved;
+  return resolveKycStorageRoot();
 }
 
 function acquireUploadSlot(kind) {
