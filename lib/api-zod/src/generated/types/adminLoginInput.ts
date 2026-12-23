@@ -14,4 +14,9 @@ export interface AdminLoginInput {
      * @maxLength 200
      */
   password: string;
+  /**
+     * @minLength 1
+     * @maxLength 2048
+     */
+  turnstileToken?: string;
 }

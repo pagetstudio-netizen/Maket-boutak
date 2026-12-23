@@ -8,9 +8,15 @@ const admin = { id: 'admin-1', full_name: 'Admin TEKO', admin_role: 'auditor' };
 const target = { id: 'user-123', role: 'Client' };
 const updatedAt = '2026-12-17T09:00:00.000Z';
 
-function createHarness({ missingAccount = false, account = target, currentBalance = '250' } = {}) {
+function createHarness({
+  missingAccount = false,
+  account = target,
+  currentBalance = '250',
+  verifyAdminTurnstile = async () => ({ enabled: false }),
+} = {}) {
   const calls = [];
   const permissions = [];
+  const turnstileChecks = [];
   const query = async (sql, params = []) => {
     calls.push({ sql, params });
     if (sql.includes('SELECT count(*)::int AS total FROM teko_users u')) {
@@ -56,8 +62,12 @@ function createHarness({ missingAccount = false, account = target, currentBalanc
       res.body = body;
       return body;
     },
+    async verifyAdminTurnstile(token, action) {
+      turnstileChecks.push({ token, action });
+      return verifyAdminTurnstile(token, action);
+    },
   });
-  return { handler, calls, permissions };
+  return { handler, calls, permissions, turnstileChecks };
 }
 
 test('all admin roles can list customer and seller referral wallet balances', async () => {
@@ -85,7 +95,7 @@ test('setting the coin wallet appends a ledger entry and an administrator audit 
   const response = {};
   const route = '/v1/admin/users/user-123/referral-wallet';
   await harness.handler(
-    { method: 'PATCH', body: { walletType: 'coins', newBalance: 300, note: 'Correction support validée' } },
+    { method: 'PATCH', body: { walletType: 'coins', newBalance: 300, note: 'Correction support validée', turnstileToken: 'one-time-token' } },
     response,
     new URL(`https://api.pagetstudio-back.top${route}`),
     route,
@@ -93,6 +103,7 @@ test('setting the coin wallet appends a ledger entry and an administrator audit 
   );
 
   assert.deepEqual(harness.permissions, ['referral_wallets.manage']);
+  assert.deepEqual(harness.turnstileChecks, [{ token: 'one-time-token', action: 'admin_wallet_adjustment' }]);
   assert.equal(response.statusCode, 200);
   assert.deepEqual(response.body, {
     userId: 'user-123',
@@ -196,4 +207,25 @@ test('an unchanged target balance creates no adjustment transaction', async () =
   assert.equal(response.body.transactionId, null);
   assert.equal(harness.calls.some(({ sql }) => sql.includes("VALUES ($1, $2, 'admin_adjustment'")), false);
   assert.equal(harness.calls.some(({ sql }) => sql.includes('INSERT INTO teko_audit_events')), false);
+});
+
+test('wallet adjustments stop before database writes when Turnstile rejects the token', async () => {
+  const harness = createHarness({
+    verifyAdminTurnstile: async () => {
+      throw Object.assign(new Error('Challenge failed.'), { status: 403, code: 'TURNSTILE_INVALID' });
+    },
+  });
+  const route = '/v1/admin/users/user-123/referral-wallet';
+
+  await assert.rejects(
+    harness.handler(
+      { method: 'PATCH', body: { walletType: 'coins', newBalance: 300, note: 'Correction support validée', turnstileToken: 'bad-token' } },
+      {},
+      new URL(`https://api.pagetstudio-back.top${route}`),
+      route,
+      admin,
+    ),
+    { status: 403, code: 'TURNSTILE_INVALID' },
+  );
+  assert.equal(harness.calls.some(({ sql }) => sql.includes('INSERT INTO teko_referral_transactions')), false);
 });

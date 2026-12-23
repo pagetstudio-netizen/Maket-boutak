@@ -122,6 +122,7 @@ function createAdminRouteHandler({
   uploadAppUpdateBanner,
   uploadHomeBannerImage,
   uploadAppIconAsset,
+  verifyAdminTurnstile,
 }) {
   const maskPhone = (value) => {
     const phone = String(value || '');
@@ -2585,6 +2586,7 @@ function createAdminRouteHandler({
     if (req.method === 'POST' && sellerBalanceAdjustmentMatch) {
       ensureAdmin(user, 'finance.manage');
       const body = await readJson(req);
+      await verifyAdminTurnstile(body.turnstileToken, 'admin_wallet_adjustment');
       const shopId = String(body.shopId || '').trim();
       const amountXof = Number(body.amountXof);
       const reason = String(body.reason || '').trim().slice(0, 500);
@@ -2785,6 +2787,7 @@ function createAdminRouteHandler({
     if (req.method === 'PATCH' && referralWalletMatch) {
       ensureAdmin(user, 'referral_wallets.manage');
       const body = await readJson(req);
+      await verifyAdminTurnstile(body.turnstileToken, 'admin_wallet_adjustment');
       const walletType = String(body.walletType || '');
       const newBalance = Number(body.newBalance);
       const note = String(body.note || '').trim().slice(0, 500);

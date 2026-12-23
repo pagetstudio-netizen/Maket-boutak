@@ -42,11 +42,15 @@ export const adminLoginBodyEmailMax = 254;
 export const adminLoginBodyPasswordMin = 8;
 export const adminLoginBodyPasswordMax = 200;
 
+export const adminLoginBodyTurnstileTokenMin = 1;
+export const adminLoginBodyTurnstileTokenMax = 2048;
+
 
 
 export const AdminLoginBody = zod.object({
   "email": zod.email().max(adminLoginBodyEmailMax),
-  "password": zod.string().min(adminLoginBodyPasswordMin).max(adminLoginBodyPasswordMax)
+  "password": zod.string().min(adminLoginBodyPasswordMin).max(adminLoginBodyPasswordMax),
+  "turnstileToken": zod.string().min(adminLoginBodyTurnstileTokenMin).max(adminLoginBodyTurnstileTokenMax).optional()
 })
 
 export const AdminLoginResponse = zod.object({
@@ -59,6 +63,15 @@ export const AdminLoginResponse = zod.object({
 }),
   "token": zod.string(),
   "expiresAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Read public Cloudflare Turnstile configuration
+ */
+export const GetAdminTurnstileConfigResponse = zod.object({
+  "enabled": zod.boolean(),
+  "siteKey": zod.string().nullable()
 })
 
 
@@ -691,12 +704,16 @@ export const adjustAdminReferralWalletBodyNewBalanceMax = 1000000000;
 export const adjustAdminReferralWalletBodyNoteMin = 5;
 export const adjustAdminReferralWalletBodyNoteMax = 500;
 
+export const adjustAdminReferralWalletBodyTurnstileTokenMin = 1;
+export const adjustAdminReferralWalletBodyTurnstileTokenMax = 2048;
+
 
 
 export const AdjustAdminReferralWalletBody = zod.object({
   "walletType": zod.enum(['coins', 'xof']),
   "newBalance": zod.int().min(adjustAdminReferralWalletBodyNewBalanceMin).max(adjustAdminReferralWalletBodyNewBalanceMax),
-  "note": zod.string().min(adjustAdminReferralWalletBodyNoteMin).max(adjustAdminReferralWalletBodyNoteMax)
+  "note": zod.string().min(adjustAdminReferralWalletBodyNoteMin).max(adjustAdminReferralWalletBodyNoteMax),
+  "turnstileToken": zod.string().min(adjustAdminReferralWalletBodyTurnstileTokenMin).max(adjustAdminReferralWalletBodyTurnstileTokenMax).optional()
 })
 
 export const AdjustAdminReferralWalletResponse = zod.object({
@@ -1303,12 +1320,16 @@ export const adjustAdminSellerBalanceBodyAmountXofMax = 1000000000;
 export const adjustAdminSellerBalanceBodyReasonMin = 5;
 export const adjustAdminSellerBalanceBodyReasonMax = 500;
 
+export const adjustAdminSellerBalanceBodyTurnstileTokenMin = 1;
+export const adjustAdminSellerBalanceBodyTurnstileTokenMax = 2048;
+
 
 
 export const AdjustAdminSellerBalanceBody = zod.object({
   "shopId": zod.string().min(adjustAdminSellerBalanceBodyShopIdMin).max(adjustAdminSellerBalanceBodyShopIdMax),
   "amountXof": zod.int().min(adjustAdminSellerBalanceBodyAmountXofMin).max(adjustAdminSellerBalanceBodyAmountXofMax),
-  "reason": zod.string().min(adjustAdminSellerBalanceBodyReasonMin).max(adjustAdminSellerBalanceBodyReasonMax)
+  "reason": zod.string().min(adjustAdminSellerBalanceBodyReasonMin).max(adjustAdminSellerBalanceBodyReasonMax),
+  "turnstileToken": zod.string().min(adjustAdminSellerBalanceBodyTurnstileTokenMin).max(adjustAdminSellerBalanceBodyTurnstileTokenMax).optional()
 })
 
 export const AdjustAdminSellerBalanceResponse = zod.object({

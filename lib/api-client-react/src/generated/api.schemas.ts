@@ -51,6 +51,17 @@ export interface AdminLoginInput {
      * @maxLength 200
      */
   password: string;
+  /**
+     * @minLength 1
+     * @maxLength 2048
+     */
+  turnstileToken?: string;
+}
+
+export interface AdminTurnstileConfig {
+  enabled: boolean;
+  /** @nullable */
+  siteKey: string | null;
 }
 
 export type AdminRole = typeof AdminRole[keyof typeof AdminRole];
@@ -2287,6 +2298,11 @@ export interface AdminSellerBalanceAdjustmentInput {
      * @maxLength 500
      */
   reason: string;
+  /**
+     * @minLength 1
+     * @maxLength 2048
+     */
+  turnstileToken?: string;
 }
 
 export interface AdminSellerBalanceAdjustmentResponse {
@@ -2455,6 +2471,11 @@ export interface AdminReferralWalletAdjustmentInput {
      * @maxLength 500
      */
   note: string;
+  /**
+     * @minLength 1
+     * @maxLength 2048
+     */
+  turnstileToken?: string;
 }
 
 export type AdminReferralWalletAdjustmentResponseWalletType = typeof AdminReferralWalletAdjustmentResponseWalletType[keyof typeof AdminReferralWalletAdjustmentResponseWalletType];

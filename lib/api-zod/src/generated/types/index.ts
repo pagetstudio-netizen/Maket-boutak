@@ -175,6 +175,7 @@ export * from './adminShop';
 export * from './adminShopPage';
 export * from './adminSupportContactInput';
 export * from './adminSupportContactResponse';
+export * from './adminTurnstileConfig';
 export * from './adminUser';
 export * from './adminUserDetail';
 export * from './adminUserDetailProvider';

@@ -4,6 +4,7 @@ import { Readable } from "node:stream";
 import {
   AdminLoginBody,
   AdminLoginResponse,
+  GetAdminTurnstileConfigResponse,
   AdminLogoutResponse,
   GetAdminSessionResponse,
   GetAdminApiHealthResponse,
@@ -401,11 +402,16 @@ async function proxyRequest(
 ): Promise<void> {
   const authorization = String(req.headers.authorization || "");
   const isLogin = options.upstreamPath === "/v1/admin/auth/login";
+  const isTurnstileConfig = options.upstreamPath === "/v1/admin/auth/turnstile-config";
   if (isLogin && !isConfiguredPanelRequest(req, { requireLoginPath: true })) {
     res.status(404).json({ error: "NOT_FOUND" });
     return;
   }
-  if (!isLogin && !/^Bearer [A-Za-z0-9_-]{32,128}$/.test(authorization)) {
+  if (isTurnstileConfig && !isConfiguredPanelRequest(req, { requirePanelPath: true })) {
+    res.status(404).json({ error: "NOT_FOUND" });
+    return;
+  }
+  if (!isLogin && !isTurnstileConfig && !/^Bearer [A-Za-z0-9_-]{32,128}$/.test(authorization)) {
     res.status(401).json({ error: "AUTH_REQUIRED", message: "Sign in to continue." });
     return;
   }
@@ -428,7 +434,7 @@ async function proxyRequest(
     `${baseUrl.origin}${baseUrl.pathname}/`,
   );
   const headers = new Headers({ accept: options.binary ? "image/*" : "application/json" });
-  if (!isLogin) headers.set("authorization", authorization);
+  if (!isLogin && !isTurnstileConfig) headers.set("authorization", authorization);
   if (body !== undefined) headers.set("content-type", "application/json");
   if (options.streamBody) {
     headers.set("content-type", req.get("content-type") || "application/octet-stream");
@@ -521,6 +527,14 @@ router.post(
     upstreamPath: "/v1/admin/auth/login",
     bodySchema: AdminLoginBody,
     responseSchema: AdminLoginResponse,
+  }),
+);
+router.get(
+  "/admin-proxy/auth/turnstile-config",
+  handle({
+    method: "GET",
+    upstreamPath: "/v1/admin/auth/turnstile-config",
+    responseSchema: GetAdminTurnstileConfigResponse,
   }),
 );
 router.get(

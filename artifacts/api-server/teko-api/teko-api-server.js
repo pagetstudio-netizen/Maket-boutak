@@ -46,6 +46,11 @@ const { verifyGoogleIdToken } = require('./teko-google-auth');
 const { validateAccountEmail } = require('./teko-account-email');
 const { sanitizeSellerShopDataPatch, sanitizeStoredShopData } = require('./teko-shop-data');
 const { applyApiSecurityHeaders } = require('./teko-http-security');
+const {
+  TurnstileError,
+  getPublicTurnstileConfig,
+  verifyTurnstile,
+} = require('./teko-turnstile');
 const { markNotificationRead } = require('./teko-notifications');
 const {
   grantLoyaltySpinForOrder,
@@ -634,6 +639,13 @@ const handleAdminRoute = createAdminRouteHandler({
   uploadAppUpdateBanner,
   uploadAppIconAsset,
   uploadHomeBannerImage,
+  verifyAdminTurnstile: (token, action) => verifyTurnstile({
+    token,
+    action,
+    expectedHostname: getConfiguredAdminPanel()?.host
+      ? new URL(getConfiguredAdminPanel().origin).hostname
+      : null,
+  }),
 });
 
 function asShop(row) {
@@ -2898,6 +2910,16 @@ async function handleRequest(req, res) {
     const email = normalizedEmail(body.email);
     await rateLimitAuth(req, email, 'admin-login', { includeIp: false });
     const password = String(body.password || '');
+    try {
+      await verifyTurnstile({
+        token: body.turnstileToken,
+        action: 'admin_login',
+        expectedHostname: adminPanel ? new URL(adminPanel.origin).hostname : null,
+      });
+    } catch (error) {
+      if (error instanceof TurnstileError) throw fail(error.status, error.code, error.message);
+      throw error;
+    }
     const viaPanelProxy = url.pathname.startsWith(`${adminProxyPrefix}/`);
     if (viaPanelProxy && !matchesConfiguredAdminRequest(req, adminPanel, { requireLoginPath: true })) {
       return sendJson(res, 404, { error: 'NOT_FOUND' });
@@ -2969,6 +2991,16 @@ async function handleRequest(req, res) {
       throw error;
     } finally {
       client.release();
+    }
+  }
+
+  if (req.method === 'GET' && route === '/v1/admin/auth/turnstile-config') {
+    try {
+      res.setHeader('Cache-Control', 'no-store, private');
+      return sendJson(res, 200, getPublicTurnstileConfig());
+    } catch (error) {
+      if (error instanceof TurnstileError) throw fail(error.status, error.code, error.message);
+      throw error;
     }
   }
 

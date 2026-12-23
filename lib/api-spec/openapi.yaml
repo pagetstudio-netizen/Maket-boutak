@@ -84,6 +84,23 @@ paths:
         "403":
           $ref: "#/components/responses/ApiError"
 
+  /admin-proxy/auth/turnstile-config:
+    get:
+      operationId: getAdminTurnstileConfig
+      tags: [admin]
+      summary: Read public Cloudflare Turnstile configuration
+      responses:
+        "200":
+          description: Whether Turnstile is enabled and its public site key
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminTurnstileConfig"
+        "404":
+          $ref: "#/components/responses/ApiError"
+        "503":
+          $ref: "#/components/responses/ApiError"
+
   /admin-proxy/auth/me:
     get:
       operationId: getAdminSession
@@ -2037,7 +2054,15 @@ components:
       properties:
         email: { type: string, format: email, maxLength: 254 }
         password: { type: string, minLength: 8, maxLength: 200 }
+        turnstileToken: { type: string, minLength: 1, maxLength: 2048 }
       required: [email, password]
+    AdminTurnstileConfig:
+      type: object
+      additionalProperties: false
+      properties:
+        enabled: { type: boolean }
+        siteKey: { type: ["string", "null"] }
+      required: [enabled, siteKey]
     AdminRole:
       type: string
       enum: [super_admin, operations, finance, kyc_reviewer, auditor]
@@ -3711,6 +3736,7 @@ components:
         shopId: { type: string, minLength: 1, maxLength: 100 }
         amountXof: { type: integer, minimum: -1000000000, maximum: 1000000000, not: { const: 0 } }
         reason: { type: string, minLength: 5, maxLength: 500 }
+        turnstileToken: { type: string, minLength: 1, maxLength: 2048 }
       required: [shopId, amountXof, reason]
     AdminSellerBalanceAdjustmentResponse:
       type: object
@@ -3836,6 +3862,7 @@ components:
         walletType: { type: string, enum: [coins, xof] }
         newBalance: { type: integer, minimum: 0, maximum: 1000000000 }
         note: { type: string, minLength: 5, maxLength: 500 }
+        turnstileToken: { type: string, minLength: 1, maxLength: 2048 }
       required: [walletType, newBalance, note]
     AdminReferralWalletAdjustmentResponse:
       type: object

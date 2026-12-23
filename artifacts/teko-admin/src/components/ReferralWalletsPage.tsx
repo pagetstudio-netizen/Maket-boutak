@@ -2,10 +2,12 @@ import { FormEvent, useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Check, RefreshCw, Search, ShieldCheck, Wallet } from 'lucide-react';
 import {
+  useGetAdminTurnstileConfig,
   getListAdminReferralWalletsQueryKey,
   useAdjustAdminReferralWallet,
   useListAdminReferralWallets,
 } from '@workspace/api-client-react';
+import CloudflareTurnstile from './CloudflareTurnstile';
 import type {
   AdminReferralWallet,
   AdminReferralWalletAdjustmentInput,
@@ -31,17 +33,28 @@ function ReferralWalletAdjustmentDialog({
   error,
   onClose,
   onSave,
+  turnstileEnabled,
+  turnstileSiteKey,
+  turnstileConfigLoading,
+  turnstileConfigError,
+  turnstileReset,
 }: {
   wallet: AdminReferralWallet;
   busy: boolean;
   error: string;
   onClose: () => void;
   onSave: (input: AdminReferralWalletAdjustmentInput) => void;
+  turnstileEnabled: boolean;
+  turnstileSiteKey?: string | null;
+  turnstileConfigLoading: boolean;
+  turnstileConfigError: boolean;
+  turnstileReset: number;
 }) {
   const [walletType, setWalletType] = useState<AdminReferralWalletAdjustmentInput['walletType']>('coins');
   const currentBalance = walletType === 'coins' ? wallet.coinsBalance : wallet.xofBalance;
   const [newBalance, setNewBalance] = useState(String(currentBalance));
   const [note, setNote] = useState('');
+  const [turnstileToken, setTurnstileToken] = useState('');
   const parsedBalance = newBalance.trim() === '' ? Number.NaN : Number(newBalance);
   const validBalance = Number.isSafeInteger(parsedBalance) && parsedBalance >= 0 && parsedBalance <= 1_000_000_000;
   const validNote = note.trim().length >= 5;
@@ -50,10 +63,19 @@ function ReferralWalletAdjustmentDialog({
     setNewBalance(String(walletType === 'coins' ? wallet.coinsBalance : wallet.xofBalance));
   }, [walletType, wallet.coinsBalance, wallet.xofBalance]);
 
+  useEffect(() => {
+    setTurnstileToken('');
+  }, [turnstileReset]);
+
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (busy || !validBalance || !validNote) return;
-    onSave({ walletType, newBalance: parsedBalance, note: note.trim() });
+    if (busy || turnstileConfigLoading || turnstileConfigError || !validBalance || !validNote || (turnstileEnabled && !turnstileToken)) return;
+    onSave({
+      walletType,
+      newBalance: parsedBalance,
+      note: note.trim(),
+      ...(turnstileEnabled ? { turnstileToken } : {}),
+    });
   };
 
   return <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}>
@@ -113,13 +135,21 @@ function ReferralWalletAdjustmentDialog({
           <ShieldCheck size={15} />
           <span>L’ajustement ajoute une écriture au journal. Il ne supprime pas l’historique et sera enregistré dans l’audit administrateur.</span>
         </div>
+        {turnstileEnabled && turnstileSiteKey && <CloudflareTurnstile
+          key={turnstileReset}
+          siteKey={turnstileSiteKey}
+          action="admin_wallet_adjustment"
+          onToken={setTurnstileToken}
+        />}
+        {turnstileConfigLoading && <p role="status">Chargement de la vérification de sécurité…</p>}
+        {turnstileConfigError && <div className="form-error" role="alert">La configuration de sécurité est indisponible. Fermez puis rouvrez cette fenêtre.</div>}
         {walletType === 'xof' && parsedBalance > currentBalance && <div className="page-error" role="note">
           <AlertTriangle size={14} /> L’augmentation du solde FCFA peut rendre un retrait disponible.
         </div>}
         {error && <div className="form-error" role="alert" data-testid="status-referral-wallet-error">{error}</div>}
         <div className="modal-actions">
           <button type="button" className="btn" onClick={onClose} disabled={busy}>Annuler</button>
-          <button type="submit" className="btn btn-primary" disabled={busy || !validBalance || !validNote} data-testid="button-save-referral-wallet">
+          <button type="submit" className="btn btn-primary" disabled={busy || turnstileConfigLoading || turnstileConfigError || !validBalance || !validNote || (turnstileEnabled && !turnstileToken)} data-testid="button-save-referral-wallet">
             {busy ? 'Enregistrement…' : 'Enregistrer le solde'} <Check size={13} />
           </button>
         </div>
@@ -130,11 +160,13 @@ function ReferralWalletAdjustmentDialog({
 
 export default function ReferralWalletsPage() {
   const queryClient = useQueryClient();
+  const turnstileConfig = useGetAdminTurnstileConfig({ query: { retry: false } });
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [target, setTarget] = useState<AdminReferralWallet | null>(null);
   const [dialogError, setDialogError] = useState('');
   const [notice, setNotice] = useState('');
+  const [turnstileReset, setTurnstileReset] = useState(0);
   const params = { search: search.trim() || undefined, page, pageSize: 25 };
   const wallets = useListAdminReferralWallets(params, {
     query: {
@@ -169,7 +201,10 @@ export default function ReferralWalletsPage() {
             : `Le solde de ${target.name} était déjà égal au montant demandé.`);
           void queryClient.invalidateQueries({ queryKey: getListAdminReferralWalletsQueryKey() });
         },
-        onError: (error) => setDialogError(errorMessage(error)),
+        onError: (error) => {
+          setDialogError(errorMessage(error));
+          setTurnstileReset((value) => value + 1);
+        },
       },
     );
   };
@@ -234,6 +269,11 @@ export default function ReferralWalletsPage() {
       error={dialogError}
       onClose={() => { setTarget(null); setDialogError(''); }}
       onSave={save}
+      turnstileEnabled={turnstileConfig.data?.enabled === true}
+      turnstileSiteKey={turnstileConfig.data?.siteKey}
+      turnstileConfigLoading={!turnstileConfig.isSuccess && !turnstileConfig.isError}
+      turnstileConfigError={turnstileConfig.isError}
+      turnstileReset={turnstileReset}
     />}
   </section>;
 }

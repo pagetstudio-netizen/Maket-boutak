@@ -97,6 +97,7 @@ import type {
   AdminShopPage,
   AdminSupportContactInput,
   AdminSupportContactResponse,
+  AdminTurnstileConfig,
   AdminUserDetailResponse,
   AdminUserPage,
   AdminUserPasswordResetInput,
@@ -583,6 +584,107 @@ export const useAdminLogin = <TError = ErrorType<ApiErrorResponse>,
       > => {
       return useMutation(getAdminLoginMutationOptions(options), queryClient);
     }
+
+export const getGetAdminTurnstileConfigUrl = () => {
+
+
+
+
+  return `/api/admin-proxy/auth/turnstile-config`
+}
+
+/**
+ * @summary Read public Cloudflare Turnstile configuration
+ */
+export const getAdminTurnstileConfig = async ( options?: Parameters<typeof customFetch>[1]): Promise<AdminTurnstileConfig> => {
+
+  return customFetch<AdminTurnstileConfig>(getGetAdminTurnstileConfigUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminTurnstileConfigQueryKey = () => {
+    return [
+    `/api/admin-proxy/auth/turnstile-config`
+    ] as const;
+    }
+
+
+export const getGetAdminTurnstileConfigQueryOptions = <TData = Awaited<ReturnType<typeof getAdminTurnstileConfig>>, TError = ErrorType<ApiErrorResponse>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminTurnstileConfig>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminTurnstileConfigQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminTurnstileConfig>>> = ({ signal }) => getAdminTurnstileConfig({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminTurnstileConfig>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAdminTurnstileConfigQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminTurnstileConfig>>>
+export type GetAdminTurnstileConfigQueryError = ErrorType<ApiErrorResponse>
+
+
+/** @summary Read public Cloudflare Turnstile configuration */
+export function useGetAdminTurnstileConfig<TData = Awaited<ReturnType<typeof getAdminTurnstileConfig>>, TError = ErrorType<ApiErrorResponse>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminTurnstileConfig>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminTurnstileConfig>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminTurnstileConfig>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Read public Cloudflare Turnstile configuration */
+export function useGetAdminTurnstileConfig<TData = Awaited<ReturnType<typeof getAdminTurnstileConfig>>, TError = ErrorType<ApiErrorResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminTurnstileConfig>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminTurnstileConfig>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminTurnstileConfig>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Read public Cloudflare Turnstile configuration */
+export function useGetAdminTurnstileConfig<TData = Awaited<ReturnType<typeof getAdminTurnstileConfig>>, TError = ErrorType<ApiErrorResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminTurnstileConfig>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Read public Cloudflare Turnstile configuration */
+export function useGetAdminTurnstileConfig<TData = Awaited<ReturnType<typeof getAdminTurnstileConfig>>, TError = ErrorType<ApiErrorResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminTurnstileConfig>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetAdminTurnstileConfigQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getGetAdminSessionUrl = () => {
 

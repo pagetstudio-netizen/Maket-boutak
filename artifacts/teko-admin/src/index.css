@@ -669,6 +669,9 @@ tbody tr:hover { background:hsl(var(--primary)/.025); }
 .support-settings-audit { display:flex; align-items:center; flex-wrap:wrap; gap:7px; color:hsl(var(--muted-foreground)); font-size:10px; }
 .support-settings-audit small { flex-basis:100%; margin-left:21px; font-size:9px; }
 .support-settings-state { display:flex; align-items:center; flex-wrap:wrap; gap:12px; }
+.turnstile-wrap { display:grid; justify-items:start; gap:5px; margin:14px 0 2px; min-height:68px; }
+.turnstile-wrap small { color:hsl(var(--muted-foreground)); font-size:10px; }
+.turnstile-wrap .form-error { margin:2px 0 0; }
 @media(max-width:640px) {
   .refund-modal { padding:17px; }
   .refund-details { grid-template-columns:1fr; }

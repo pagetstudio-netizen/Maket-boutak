@@ -16,11 +16,12 @@ import SupportContactSettingsPage from './components/SupportContactSettingsPage'
 import ReferralSettingsPage from './components/ReferralSettingsPage';
 import AdminNegotiationsSection from './components/AdminNegotiationsSection';
 import ReferralWalletsPage from './components/ReferralWalletsPage';
+import CloudflareTurnstile from './components/CloudflareTurnstile';
 import SellerAdsManagementPage from './components/SellerAdsManagementPage';
 import RefundsPage from './components/RefundsPage';
 import AdminUserDetailsPage from './components/AdminUserDetailsPage';
 import {
-  useAdminLogin, useGetAdminSession, useAdminLogout, useGetAdminDashboard,
+  useAdminLogin, useGetAdminSession, useAdminLogout, useGetAdminDashboard, useGetAdminTurnstileConfig,
   useListAdminUsers, useSetAdminUserStatus, useSetAdminUserReferralCode, useListAdminShops, useSetAdminShopStatus,
   useGetAdminUserReferrals,
   useListAdminProducts, useSetAdminProductStatus, useListAdminOrders, useSetAdminOrderPayment,
@@ -235,6 +236,7 @@ const friendlyError = (error: unknown) => {
   const status = value?.status ?? value?.response?.status;
   const payload = value.data ?? value.response?.data;
   if (payload?.error === 'IP_BLOCKED' && payload.message) return payload.message;
+  if (payload?.error?.startsWith('TURNSTILE_') && payload.message) return payload.message;
   if (status === 401 || status === 403) return 'Accès refusé. Vérifiez votre session et vos habilitations.';
   return payload?.message ?? payload?.error ?? value?.message ?? 'Le service est momentanément indisponible.';
 };
@@ -247,18 +249,32 @@ function StatePanel({ mode, onRetry }: { mode: 'loading' | 'error' | 'empty'; on
 
 function Login({ onLoggedIn, sessionLoading }: { onLoggedIn: (session: { token: string; user: { name: string; email: string; role: string; adminRole: string }; expiresAt: string }) => void; sessionLoading: boolean }) {
   const login = useAdminLogin();
+  const turnstileConfig = useGetAdminTurnstileConfig({ query: { retry: false } });
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [turnstileReset, setTurnstileReset] = useState(0);
+  const configReady = turnstileConfig.isSuccess;
+  const turnstileEnabled = turnstileConfig.data?.enabled === true;
   const submit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (!configReady || (turnstileEnabled && !turnstileToken)) return;
     setError('');
-    login.mutate({ data: { email: email.trim(), password } }, {
+    login.mutate({ data: {
+      email: email.trim(),
+      password,
+      ...(turnstileEnabled ? { turnstileToken } : {}),
+    } }, {
       onSuccess: (session) => {
         storeAdminToken(session.token);
         onLoggedIn(session);
       },
-      onError: (reason) => setError(friendlyError(reason)),
+      onError: (reason) => {
+        setError(friendlyError(reason));
+        setTurnstileToken('');
+        setTurnstileReset((value) => value + 1);
+      },
     });
   };
   return <main className="auth-wrap">
@@ -271,8 +287,15 @@ function Login({ onLoggedIn, sessionLoading }: { onLoggedIn: (session: { token: 
       <span className="eyebrow">Accès administrateur</span><h2>Connexion</h2><p>Utilisez vos identifiants d’administration TEKO.</p>
       <label className="form-label" htmlFor="admin-email">Adresse e-mail</label><input id="admin-email" className="field" type="email" autoComplete="username" required maxLength={254} value={email} onChange={(event) => setEmail(event.target.value)} placeholder="nom@teko.tg" data-testid="input-email" />
       <label className="form-label" htmlFor="admin-password">Mot de passe</label><input id="admin-password" className="field" type="password" autoComplete="current-password" required minLength={8} maxLength={200} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Votre mot de passe" data-testid="input-password" />
+      {turnstileEnabled && turnstileConfig.data?.siteKey && <CloudflareTurnstile
+        key={turnstileReset}
+        siteKey={turnstileConfig.data.siteKey}
+        action="admin_login"
+        onToken={setTurnstileToken}
+      />}
+      {turnstileConfig.isError && <div className="form-error" role="alert">La configuration de sécurité est indisponible. Réessayez avant de vous connecter.</div>}
       {error && <div role="alert" className="form-error">{error}</div>}
-      <button className="btn btn-primary" style={{ width: '100%', marginTop: 22, padding: 12 }} disabled={login.isPending || sessionLoading} data-testid="button-login">{login.isPending || sessionLoading ? 'Vérification en cours…' : 'Ouvrir la session'} <ArrowRight size={14} /></button>
+      <button className="btn btn-primary" style={{ width: '100%', marginTop: 22, padding: 12 }} disabled={login.isPending || sessionLoading || !configReady || (turnstileEnabled && !turnstileToken)} data-testid="button-login">{login.isPending || sessionLoading ? 'Vérification en cours…' : 'Ouvrir la session'} <ArrowRight size={14} /></button>
       <div className="confidential-note"><LockKeyhole size={15} /><span>Session protégée. Les accès et actions sensibles sont enregistrés dans le journal d’audit.</span></div>
     </form></section>
   </main>;
@@ -1498,7 +1521,11 @@ function FinanceInvestigation({ search, page, setPage, canManage }: { search?: s
   const [adjustmentTarget, setAdjustmentTarget] = useState<{ sellerId: string; shopId: string; sellerName: string } | null>(null);
   const [adjustmentAmount, setAdjustmentAmount] = useState('');
   const [adjustmentReason, setAdjustmentReason] = useState('');
+  const [adjustmentTurnstileToken, setAdjustmentTurnstileToken] = useState('');
+  const [adjustmentTurnstileReset, setAdjustmentTurnstileReset] = useState(0);
   const [resultMessage, setResultMessage] = useState('');
+  const turnstileConfig = useGetAdminTurnstileConfig({ query: { retry: false } });
+  const turnstileEnabled = turnstileConfig.data?.enabled === true;
   const transactionParams = { search, type, page, pageSize: 25 };
   const accountParams = { search, page: 1, pageSize: 100 };
   const transactions = useListAdminFinanceTransactions(transactionParams, {
@@ -1543,17 +1570,27 @@ function FinanceInvestigation({ search, page, setPage, canManage }: { search?: s
   };
   const submitAdjustment = (event: FormEvent) => {
     event.preventDefault();
-    if (!adjustmentTarget) return;
+    if (!adjustmentTarget || !turnstileConfig.isSuccess || (turnstileEnabled && !adjustmentTurnstileToken)) return;
     adjustBalance.mutate({
       sellerId: adjustmentTarget.sellerId,
-      data: { shopId: adjustmentTarget.shopId, amountXof: Number(adjustmentAmount), reason: adjustmentReason.trim() },
+      data: {
+        shopId: adjustmentTarget.shopId,
+        amountXof: Number(adjustmentAmount),
+        reason: adjustmentReason.trim(),
+        ...(turnstileEnabled ? { turnstileToken: adjustmentTurnstileToken } : {}),
+      },
     }, {
       onSuccess: (result) => {
         setResultMessage(`Solde mis à jour : ${money(result.balanceBeforeXof)} → ${money(result.balanceAfterXof)}.`);
         setAdjustmentTarget(null);
         setAdjustmentAmount('');
         setAdjustmentReason('');
+        setAdjustmentTurnstileToken('');
         refresh();
+      },
+      onError: () => {
+        setAdjustmentTurnstileToken('');
+        setAdjustmentTurnstileReset((value) => value + 1);
       },
     });
   };
@@ -1563,8 +1600,7 @@ function FinanceInvestigation({ search, page, setPage, canManage }: { search?: s
     <div className="section-title"><div><h2>Recherche et historique financier</h2><p>Recherchez par acheteur, vendeur, e-mail, boutique ou référence de transaction.</p></div><select className="select" aria-label="Type de mouvement" value={type} onChange={(event) => setType(event.target.value as typeof type)}><option value="all">Tous les mouvements</option><option value="orders">Commandes</option><option value="payments">Paiements</option><option value="refunds">Remboursements</option><option value="withdrawals">Retraits</option><option value="seller_balance">Soldes vendeurs</option><option value="referrals">Commissions de parrainage</option><option value="certifications">Certifications</option><option value="withdrawal_accounts">Comptes de retrait</option></select></div>
     <div className="notice-card"><Wallet size={16} /><div><strong>Traçabilité des soldes</strong><span>Les soldes vendeur avant/après proviennent du registre des commandes confirmées, retraits et ajustements. Les paiements externes acheteur n’utilisent pas de portefeuille TEKO; leur solde est donc non applicable.</span></div></div>
     {resultMessage && <div className="status-message" role="status">{resultMessage}</div>}
-    {(transactions.isLoading || accounts.isLoading) ? <StatePanel mode="loading" /> : transactions.isError || accounts.isError ? <StatePanel mode="error" onRetry={() => { void transactions.refetch(); void accounts.refetch(); }} /> : rows.length === 0 ? <StatePanel mode="empty" /> : <div className="table-wrap"><table><thead><tr><th>Date / référence</th><th>Client / vendeur</th><th>Type</th><th>Montant</th><th>Solde avant → après</th><th>Statut</th><th>Action / trace</th></tr></thead><tbody>{rows.map((item: AdminFinanceTransaction) => <tr key={`${item.type}-${item.id}`}><td><strong>{date(item.occurredAt)}</strong><div className="cell-sub mono">{item.reference ?? item.id}</div></td><td><strong>{item.userName ?? '—'}</strong><div className="cell-sub">{item.userEmail ?? item.shopName ?? ''}</div>{item.counterpartyName && <div className="cell-sub">Interlocuteur : {item.counterpartyName}</div>}</td><td>{financeTypeLabel(item.type)}<div className="cell-sub">{item.note ?? ''}</div></td><td className="mono">{item.amountXof === null ? '—' : money(item.amountXof)}</td><td>{item.balanceScope ? <span className="mono">{money(item.balanceBeforeXof)} → {money(item.balanceAfterXof)}</span> : <span className="cell-sub">Non applicable</span>}</td><td><span className={`status-pill ${statusClass(item.status)}`}>{statusLabel(item.status)}</span></td><td><div className="cell-sub">{[item.actorName, item.ipAddress, item.city, item.country].filter(Boolean).join(' · ') || '—'}</div><div className="action-row">{canManage && item.userId && item.shopId && <button className="btn btn-small" onClick={() => startAccountCreate(item)}>Compte de retrait</button>}{canManage && item.balanceScope === 'seller_wallet' && item.userId && item.shopId && <button className="btn btn-small" onClick={() => { setAdjustmentTarget({ sellerId: item.userId!, shopId: item.shopId!, sellerName: item.userName ?? '' }); setResultMessage(''); }}>Ajuster solde</button>}</div></td></tr>)}</tbody></table></div>}
-    <div className="pagination"><span>{transactions.data?.total ?? 0} mouvement(s) trouvés</span><div className="action-row"><button className="btn btn-small" onClick={() => setPage(Math.max(1, page - 1))} disabled={page <= 1}>Précédent</button><button className="btn btn-small" onClick={() => setPage(page + 1)} disabled={rows.length < 25}>Suivant</button></div></div>
+    {(transactions.isLoading || accounts.isLoading) ? <StatePanel mode="loading" /> : transactions.isError || accounts.isError ? <StatePanel mode="error" onRetry={() => { void transactions.refetch(); void accounts.refetch(); }} /> : rows.length === 0 ? <StatePanel mode="empty" /> : <div className="table-wrap"><table><thead><tr><th>Date / référence</th><th>Client / vendeur</th><th>Type</th><th>Montant</th><th>Solde avant → après</th><th>Statut</th><th>Action / trace</th></tr></thead><tbody>{rows.map((item: AdminFinanceTransaction) => <tr key={`${item.type}-${item.id}`}><td><strong>{date(item.occurredAt)}</strong><div className="cell-sub mono">{item.reference ?? item.id}</div></td><td><strong>{item.userName ?? '—'}</strong><div className="cell-sub">{item.userEmail ?? item.shopName ?? ''}</div>{item.counterpartyName && <div className="cell-sub">Interlocuteur : {item.counterpartyName}</div>}</td><td>{financeTypeLabel(item.type)}<div className="cell-sub">{item.note ?? ''}</div></td><td className="mono">{item.amountXof === null ? '—' : money(item.amountXof)}</td><td>{item.balanceScope ? <span className="mono">{money(item.balanceBeforeXof)} → {money(item.balanceAfterXof)}</span> : <span className="cell-sub">Non applicable</span>}</td><td><span className={`status-pill ${statusClass(item.status)}`}>{statusLabel(item.status)}</span></td><td><div className="cell-sub">{[item.actorName, item.ipAddress, item.city, item.country].filter(Boolean).join(' · ') || '—'}</div><div className="action-row">{canManage && item.userId && item.shopId && <button className="btn btn-small" onClick={() => startAccountCreate(item)}>Compte de retrait</button>}{canManage && item.balanceScope === 'seller_wallet' && item.userId && item.shopId && <button className="btn btn-small" onClick={() => { setAdjustmentTarget({ sellerId: item.userId!, shopId: item.shopId!, sellerName: item.userName ?? '' }); setAdjustmentTurnstileToken(''); setAdjustmentTurnstileReset((value) => value + 1); setResultMessage(''); }}>Ajuster solde</button>}</div></td></tr>)}</tbody></table></div>}
     <section className="finance-accounts">
       <div className="section-title"><div><h3>Comptes de retrait</h3><p>Numéros masqués dans la liste; chaque ajout ou modification exige un motif et est journalisé.</p></div>{canManage && <button className="btn btn-primary" onClick={() => startAccountCreate()}>Ajouter un compte</button>}</div>
       {accountRows.length === 0 ? <p className="cell-sub">Aucun compte ne correspond à cette recherche.</p> : <div className="table-wrap"><table><thead><tr><th>Vendeur / boutique</th><th>Titulaire</th><th>Opérateur</th><th>Numéro masqué</th><th>Mis à jour</th><th></th></tr></thead><tbody>{accountRows.map((account: AdminWithdrawalAccount) => <tr key={account.id}><td>{account.ownerName}<div className="cell-sub">{account.ownerEmail} · {account.shopName}</div></td><td>{account.accountOwnerName}</td><td>{account.operator === 'mixx' ? 'Mixx' : 'Moov'}</td><td className="mono">{account.maskedPhone}</td><td>{date(account.updatedAt)}</td><td>{canManage && <button className="btn btn-small" onClick={() => startAccountEdit(account)}>Modifier</button>}</td></tr>)}</tbody></table></div>}
@@ -1575,10 +1611,13 @@ function FinanceInvestigation({ search, page, setPage, canManage }: { search?: s
       <button className="btn btn-primary" type="submit" disabled={saveAccount.isPending}>{saveAccount.isPending ? 'Enregistrement…' : 'Enregistrer et journaliser'}</button>{saveAccount.isError && <p className="form-error">{friendlyError(saveAccount.error)}</p>}
     </form>}
     {adjustmentTarget && <form className="finance-action-form" onSubmit={submitAdjustment}>
-      <div className="section-title"><div><h3>Ajuster le solde de {adjustmentTarget.sellerName || 'ce vendeur'}</h3><p>Montant positif pour créditer, négatif pour débiter. Le solde ne peut pas devenir négatif.</p></div><button type="button" className="btn btn-small" onClick={() => setAdjustmentTarget(null)}>Fermer</button></div>
+      <div className="section-title"><div><h3>Ajuster le solde de {adjustmentTarget.sellerName || 'ce vendeur'}</h3><p>Montant positif pour créditer, négatif pour débiter. Le solde ne peut pas devenir négatif.</p></div><button type="button" className="btn btn-small" onClick={() => { setAdjustmentTarget(null); setAdjustmentTurnstileToken(''); }}>Fermer</button></div>
       <div className="form-grid"><label className="form-label">Montant signé (F CFA)<input className="field" type="number" step="1" value={adjustmentAmount} onChange={(event) => setAdjustmentAmount(event.target.value)} required /></label><label className="form-label">Motif obligatoire<input className="field" value={adjustmentReason} onChange={(event) => setAdjustmentReason(event.target.value)} required minLength={5} maxLength={500} /></label></div>
       <div className="confidential-note"><ShieldCheck size={15} /><span>Cette action est immédiate. Le montant, le solde avant/après, votre identité, l’adresse IP et le motif seront inscrits au registre.</span></div>
-      <button className="btn btn-danger" type="submit" disabled={adjustBalance.isPending || !Number.isSafeInteger(Number(adjustmentAmount)) || Number(adjustmentAmount) === 0 || adjustmentReason.trim().length < 5}>{adjustBalance.isPending ? 'Application…' : 'Confirmer l’ajustement'}</button>{adjustBalance.isError && <p className="form-error">{friendlyError(adjustBalance.error)}</p>}
+      {turnstileEnabled && turnstileConfig.data?.siteKey && <CloudflareTurnstile key={adjustmentTurnstileReset} siteKey={turnstileConfig.data.siteKey} action="admin_wallet_adjustment" onToken={setAdjustmentTurnstileToken} />}
+      {!turnstileConfig.isSuccess && !turnstileConfig.isError && <p role="status">Chargement de la vérification de sécurité…</p>}
+      {turnstileConfig.isError && <p className="form-error">La configuration de sécurité est indisponible. Réessayez plus tard.</p>}
+      <button className="btn btn-danger" type="submit" disabled={adjustBalance.isPending || !turnstileConfig.isSuccess || (turnstileEnabled && !adjustmentTurnstileToken) || !Number.isSafeInteger(Number(adjustmentAmount)) || Number(adjustmentAmount) === 0 || adjustmentReason.trim().length < 5}>{adjustBalance.isPending ? 'Application…' : 'Confirmer l’ajustement'}</button>{adjustBalance.isError && <p className="form-error">{friendlyError(adjustBalance.error)}</p>}
     </form>}
   </section>;
 }

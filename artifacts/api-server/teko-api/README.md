@@ -15,6 +15,7 @@ Set these values in the Plesk Node.js application environment:
 - `MEDIA_PUBLIC_BASE_URL`: optional HTTPS origin used in product image URLs; defaults to `https://api.pagetstudio-back.top`.
 - `RESPONSABLE_PANEL_URL`: HTTPS URL for the administrator panel on its Plesk subdomain, including its private path. This value must also be added to the Plesk Node.js environment; Replit Secrets are not shared with Plesk.
 - `RESPONSABLE_EMAIL` and `RESPONSABLE_PASSWORD`: server-only credentials allowed to sign in through the private panel route. Add them to the Plesk Node.js environment without putting them in files.
+- `CF_TURNSTILE_SITE_KEY` and `CF_TURNSTILE_SECRET_KEY`: Cloudflare Turnstile keys used by the private administrator login and referral-wallet balance adjustments. Set both in the Plesk Node.js environment. The site key is returned to the panel; the secret stays on the API server. If both are absent, Turnstile remains disabled; if only one is set, the affected flow fails closed with a configuration error.
 - `TEKO_BACKGROUND_JOBS_ENABLED`: leave unset or set to `1` on the main API process. Set to `0` on an additional panel-only Node.js process to prevent duplicate cleanup and Telegram dispatch workers.
 - `EXPO_ACCESS_TOKEN`: optional Expo Push service access token for server-side reminder delivery.
 - `TELEGRAM_BOT_TOKEN`: Telegram bot token; secret, kept only in Plesk.
@@ -75,6 +76,8 @@ Set these values only in the Plesk Node.js application environment:
 - `GOMBO_CALLBACK_URL`: the public HTTPS URL ending in `/v1/gomboplus/callback`. Add its hostname to GumboPlus **Développeurs > Webhooks > Domaines autorisés**.
 
 Keep these values out of Replit client code, browser builds, Git, and chat. Replit Secrets are not shared with Plesk. The admin page reports whether API keys, webhook signing, and the callback URL are present, but never returns credential values. GumboPlus uses the same selected route for new deposits and withdrawals only when an administrator explicitly selects it.
+
+For Turnstile, register the administrator panel hostname in Cloudflare and configure both key variables in Plesk. The API verifies each short-lived token with Cloudflare Siteverify and checks the expected action and panel hostname before creating a session or changing a wallet balance. Restart the Plesk Node.js application after changing either variable. Do not add the secret key to the admin bundle or Replit frontend environment.
 
 Before enabling a route, verify the GumboPlus environment, operator support, callback allowlist, and merchant balance with the provider. TEKO maps Mixx by Yas to GumboPlus's `yas` operator code and Moov to `moov`. It stores the unique local transaction reference before calling GumboPlus and uses that exact reference for status checks and callbacks. It never retries an uncertain transaction with a new reference. The callback verifies the raw-body HMAC signature and timestamp, compares the provider amount with the TEKO amount, and handles duplicate deliveries idempotently. Administrators can check the provider status and inspect local/provider references in the private **Prestataires de paiement** panel.
 

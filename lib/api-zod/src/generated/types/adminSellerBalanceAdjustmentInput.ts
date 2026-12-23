@@ -22,4 +22,9 @@ export interface AdminSellerBalanceAdjustmentInput {
      * @maxLength 500
      */
   reason: string;
+  /**
+     * @minLength 1
+     * @maxLength 2048
+     */
+  turnstileToken?: string;
 }

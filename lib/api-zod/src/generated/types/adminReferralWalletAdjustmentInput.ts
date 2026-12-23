@@ -19,4 +19,9 @@ export interface AdminReferralWalletAdjustmentInput {
      * @maxLength 500
      */
   note: string;
+  /**
+     * @minLength 1
+     * @maxLength 2048
+     */
+  turnstileToken?: string;
 }
