@@ -127,6 +127,6 @@ export function isNotificationVisibleToUser(notification, user, activeShopId) {
   if (!recipientRole) return !shopId || visibleShopIds.includes(String(shopId));
   if (!user || recipientRole !== user.role) return false;
   if (recipientId && String(recipientId) !== String(getBuyerIdentity(user) || '')) return false;
-  if (shopId && !visibleShopIds.includes(String(shopId))) return false;
+  if (recipientRole === 'Vendeur' && shopId && !visibleShopIds.includes(String(shopId))) return false;
   return true;
 }

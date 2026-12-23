@@ -162,11 +162,36 @@ CREATE INDEX IF NOT EXISTS teko_products_owner_idx ON teko_products (owner_id, u
 CREATE TABLE IF NOT EXISTS teko_cart_items (
   user_id text NOT NULL REFERENCES teko_users(id) ON DELETE CASCADE,
   product_id text NOT NULL REFERENCES teko_products(id) ON DELETE CASCADE,
+  variant_key text NOT NULL DEFAULT '',
   quantity integer NOT NULL CHECK (quantity > 0),
   data jsonb NOT NULL DEFAULT '{}'::jsonb,
   updated_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (user_id, product_id)
 );
+ALTER TABLE teko_cart_items ADD COLUMN IF NOT EXISTS variant_key text NOT NULL DEFAULT '';
+DO $$
+DECLARE
+  existing_primary_key text;
+BEGIN
+  SELECT conname INTO existing_primary_key
+    FROM pg_constraint
+   WHERE conrelid = 'teko_cart_items'::regclass
+     AND contype = 'p'
+     AND pg_get_constraintdef(oid) NOT LIKE '%variant_key%';
+  IF existing_primary_key IS NOT NULL THEN
+    EXECUTE format('ALTER TABLE teko_cart_items DROP CONSTRAINT %I', existing_primary_key);
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1
+      FROM pg_constraint
+     WHERE conrelid = 'teko_cart_items'::regclass
+       AND contype = 'p'
+       AND pg_get_constraintdef(oid) LIKE '%variant_key%'
+  ) THEN
+    ALTER TABLE teko_cart_items
+      ADD CONSTRAINT teko_cart_items_pkey PRIMARY KEY (user_id, product_id, variant_key);
+  END IF;
+END $$;
 
 CREATE TABLE IF NOT EXISTS teko_orders (
   id text PRIMARY KEY,
@@ -1282,3 +1307,13 @@ ALTER TABLE teko_negotiation_moderation_logs
 ALTER TABLE teko_negotiation_moderation_logs
   ADD CONSTRAINT teko_negotiation_moderation_logs_conversation_id_fkey
   FOREIGN KEY (conversation_id) REFERENCES teko_negotiation_conversations(id) ON DELETE SET NULL;
+
+CREATE TABLE IF NOT EXISTS teko_account_deletion_file_queue (
+  id text PRIMARY KEY,
+  storage_kind text NOT NULL CHECK (storage_kind IN ('public', 'kyc')),
+  storage_key text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (storage_kind, storage_key)
+);
+CREATE INDEX IF NOT EXISTS teko_account_deletion_file_queue_created_idx
+  ON teko_account_deletion_file_queue (created_at);

@@ -3,6 +3,14 @@ export function getNotificationDestination(data = {}, user = null) {
   const requestedRoute = String(data?.route || '');
 
   if (
+    user?.role === 'Client'
+    && type === 'followed_shop_new_product'
+    && data?.shopId
+  ) {
+    return { routeName: 'SellerProfile', params: { id: String(data.shopId) } };
+  }
+
+  if (
     user?.role === 'Vendeur'
     && (type === 'seller_product_review' || requestedRoute === 'SellerReviews')
   ) {

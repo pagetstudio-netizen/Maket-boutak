@@ -70,6 +70,24 @@ test('seller notifications from every owned shop remain visible together', () =>
   }, seller, ownedShopIds), false);
 });
 
+test('followed-shop product alerts are visible to clients without seller-shop scoping', () => {
+  const notification = {
+    data: {
+      type: 'followed_shop_new_product',
+      recipientRole: 'Client',
+      shopId: 'shop-followed',
+    },
+  };
+  assert.equal(
+    isNotificationVisibleToUser(notification, { id: 'client-1', role: 'Client' }, ''),
+    true,
+  );
+  assert.equal(
+    isNotificationVisibleToUser(notification, { id: 'seller-1', role: 'Vendeur' }, 'shop-owned'),
+    false,
+  );
+});
+
 test('review notifications only describe an explicit approval or rejection', () => {
   assert.equal(createSellerReviewNotification({ kind: 'kyc', status: 'pending', shopId: 'shop-1' }), null);
   assert.equal(createSellerReviewNotification({ kind: 'ad', status: 'active', shopId: 'shop-1' }), null);

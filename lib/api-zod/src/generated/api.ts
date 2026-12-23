@@ -282,30 +282,58 @@ export const UpdateAdminAccountRoleResponse = zod.object({
 
 
 /**
- * @summary Read marketplace metrics for a period
+ * @summary Read marketplace metrics for a date range
  */
-export const getAdminDashboardQueryPeriodDefault = `30d`;
+export const getAdminDashboardQueryFromDateRegExp = new RegExp('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+export const getAdminDashboardQueryToDateRegExp = new RegExp('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+
 
 export const GetAdminDashboardQueryParams = zod.object({
-  "period": zod.enum(['7d', '30d', '90d']).default(getAdminDashboardQueryPeriodDefault)
+  "fromDate": zod.coerce.string().regex(getAdminDashboardQueryFromDateRegExp).optional(),
+  "toDate": zod.coerce.string().regex(getAdminDashboardQueryToDateRegExp).optional()
 })
 
+export const getAdminDashboardResponseCommissionSettingsPaymentProviderFeePercentMin = 0;
+export const getAdminDashboardResponseCommissionSettingsPaymentProviderFeePercentMax = 100;
+
+export const getAdminDashboardResponseCommissionSettingsWithdrawalProviderFeePercentMin = 0;
+export const getAdminDashboardResponseCommissionSettingsWithdrawalProviderFeePercentMax = 100;
+
+export const getAdminDashboardResponseSeriesItemDateRegExp = new RegExp('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+
+
 export const GetAdminDashboardResponse = zod.object({
-  "period": zod.enum(['7d', '30d', '90d']),
+  "range": zod.object({
+  "fromDate": zod.string().nullable(),
+  "toDate": zod.string().nullable(),
+  "resetAt": zod.coerce.date().nullable()
+}),
+  "commissionSettings": zod.object({
+  "paymentProviderFeePercent": zod.number().min(getAdminDashboardResponseCommissionSettingsPaymentProviderFeePercentMin).max(getAdminDashboardResponseCommissionSettingsPaymentProviderFeePercentMax),
+  "withdrawalProviderFeePercent": zod.number().min(getAdminDashboardResponseCommissionSettingsWithdrawalProviderFeePercentMin).max(getAdminDashboardResponseCommissionSettingsWithdrawalProviderFeePercentMax)
+}),
   "totals": zod.object({
   "users": zod.int(),
-  "buyers": zod.int(),
   "sellers": zod.int(),
+  "activeUsers": zod.int(),
+  "payingBuyers": zod.int(),
+  "publishedShops": zod.int(),
+  "activeSellers": zod.int(),
   "shops": zod.int(),
   "products": zod.int(),
   "orders": zod.int(),
   "pendingOrders": zod.int(),
   "completedOrders": zod.int(),
   "cancelledOrders": zod.int(),
-  "volumeXof": zod.number(),
-  "commissionsXof": zod.number(),
+  "paymentsReceivedXof": zod.number(),
+  "completedWithdrawalsXof": zod.number(),
+  "buyerProtectionFeesXof": zod.number(),
+  "sellerCollectionFeesXof": zod.number(),
+  "sellerWithdrawalFeesXof": zod.number(),
+  "grossCommissionsXof": zod.number(),
+  "estimatedProviderFeesXof": zod.number(),
+  "netCommissionsXof": zod.number(),
   "pendingRefunds": zod.int(),
-  "activeSellers": zod.int(),
   "pendingPayments": zod.int(),
   "pendingKyc": zod.int(),
   "pendingReports": zod.int(),
@@ -313,11 +341,10 @@ export const GetAdminDashboardResponse = zod.object({
   "activeCertifications": zod.int()
 }),
   "series": zod.array(zod.object({
-  "date": zod.coerce.date(),
+  "date": zod.string().regex(getAdminDashboardResponseSeriesItemDateRegExp),
   "orders": zod.int(),
   "grossXof": zod.number(),
   "registrations": zod.int(),
-  "commissionsXof": zod.number(),
   "activeSellers": zod.int()
 })),
   "recentActivity": zod.array(zod.object({
@@ -334,6 +361,44 @@ export const GetAdminDashboardResponse = zod.object({
   "data": zod.record(zod.string(), zod.unknown()),
   "createdAt": zod.coerce.date()
 }))
+})
+
+
+/**
+ * @summary Update estimated payment provider fee percentages
+ */
+export const updateAdminDashboardCommissionSettingsBodyPaymentProviderFeePercentMin = 0;
+export const updateAdminDashboardCommissionSettingsBodyPaymentProviderFeePercentMax = 100;
+
+export const updateAdminDashboardCommissionSettingsBodyWithdrawalProviderFeePercentMin = 0;
+export const updateAdminDashboardCommissionSettingsBodyWithdrawalProviderFeePercentMax = 100;
+
+
+
+export const UpdateAdminDashboardCommissionSettingsBody = zod.object({
+  "paymentProviderFeePercent": zod.number().min(updateAdminDashboardCommissionSettingsBodyPaymentProviderFeePercentMin).max(updateAdminDashboardCommissionSettingsBodyPaymentProviderFeePercentMax),
+  "withdrawalProviderFeePercent": zod.number().min(updateAdminDashboardCommissionSettingsBodyWithdrawalProviderFeePercentMin).max(updateAdminDashboardCommissionSettingsBodyWithdrawalProviderFeePercentMax)
+})
+
+export const updateAdminDashboardCommissionSettingsResponsePaymentProviderFeePercentMin = 0;
+export const updateAdminDashboardCommissionSettingsResponsePaymentProviderFeePercentMax = 100;
+
+export const updateAdminDashboardCommissionSettingsResponseWithdrawalProviderFeePercentMin = 0;
+export const updateAdminDashboardCommissionSettingsResponseWithdrawalProviderFeePercentMax = 100;
+
+
+
+export const UpdateAdminDashboardCommissionSettingsResponse = zod.object({
+  "paymentProviderFeePercent": zod.number().min(updateAdminDashboardCommissionSettingsResponsePaymentProviderFeePercentMin).max(updateAdminDashboardCommissionSettingsResponsePaymentProviderFeePercentMax),
+  "withdrawalProviderFeePercent": zod.number().min(updateAdminDashboardCommissionSettingsResponseWithdrawalProviderFeePercentMin).max(updateAdminDashboardCommissionSettingsResponseWithdrawalProviderFeePercentMax)
+})
+
+
+/**
+ * @summary Reset displayed dashboard statistics without deleting records
+ */
+export const ResetAdminDashboardStatisticsResponse = zod.object({
+  "resetAt": zod.coerce.date()
 })
 
 
@@ -492,6 +557,33 @@ export const ResetAdminUserPasswordResponse = zod.object({
   "id": zod.string(),
   "sessionsRevoked": zod.int(),
   "updatedAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Permanently delete a customer or seller and their application data
+ */
+export const permanentlyDeleteAdminUserPathIdMin = 1;
+export const permanentlyDeleteAdminUserPathIdMax = 100;
+
+
+
+export const PermanentlyDeleteAdminUserParams = zod.object({
+  "id": zod.coerce.string().min(permanentlyDeleteAdminUserPathIdMin).max(permanentlyDeleteAdminUserPathIdMax)
+})
+
+export const permanentlyDeleteAdminUserBodyConfirmEmailMin = 3;
+export const permanentlyDeleteAdminUserBodyConfirmEmailMax = 254;
+
+
+
+export const PermanentlyDeleteAdminUserBody = zod.object({
+  "confirmEmail": zod.email().min(permanentlyDeleteAdminUserBodyConfirmEmailMin).max(permanentlyDeleteAdminUserBodyConfirmEmailMax)
+})
+
+export const PermanentlyDeleteAdminUserResponse = zod.object({
+  "deleted": zod.literal(true),
+  "cleanupPending": zod.boolean()
 })
 
 

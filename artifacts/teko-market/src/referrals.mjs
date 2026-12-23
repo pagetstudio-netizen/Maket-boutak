@@ -17,37 +17,44 @@ export function isValidReferralCode(value) {
 }
 
 function namePrefix(name) {
-  return String(name || 'TEKO')
+  const normalized = String(name || '')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toUpperCase()
-    .replace(/[^A-Z0-9]/g, '')
-    .slice(0, 5) || 'TEKO';
+    .replace(/[^A-Z0-9]/g, '');
+  if (normalized.length >= 4) return normalized.slice(0, 6);
+  return `${normalized}TEKO`.slice(0, 4) || 'TEKO';
 }
 
-export function generateUniqueReferralCode(name, phone, users = []) {
+export function generateUniqueReferralCode(name, _phone, users = []) {
   const used = new Set(users.map((user) => normalizeReferralCode(user.inviteCode)).filter(Boolean));
   const prefix = namePrefix(name);
-  const phoneSuffix = String(phone || '').replace(/\D/g, '').slice(-4);
-  const initial = `${prefix}${phoneSuffix || '2026'}`.slice(0, 12);
-  if (!used.has(initial)) return initial;
-  for (let suffix = 1; suffix < 1000000; suffix += 1) {
-    const candidate = `${prefix.slice(0, 6)}${suffix.toString().padStart(3, '0')}`.slice(0, 12);
+  for (let attempt = 0; attempt < 1000000; attempt += 1) {
+    const suffix = attempt === 0 ? '' : String(attempt).padStart(2, '0');
+    const base = attempt === 0 ? prefix : prefix.slice(0, Math.max(1, 8 - suffix.length));
+    const candidate = `${base}${suffix}`.slice(0, 8);
     if (!used.has(candidate)) return candidate;
   }
   throw new Error('Impossible de générer un code de parrainage unique.');
 }
 
 export function getReferralWalletSummary(transactions = [], userId) {
-  const ownTransactions = (transactions || []).filter((transaction) => transaction.userId === userId);
+  const userKey = userId == null ? '' : String(userId);
+  const ownTransactions = (Array.isArray(transactions) ? transactions : [])
+    .filter((transaction) => transaction && typeof transaction === 'object' && !Array.isArray(transaction))
+    .filter((transaction) => userKey && String(transaction.userId ?? transaction.user_id ?? '') === userKey);
   const rewards = ownTransactions.filter((transaction) => transaction.type === 'reward');
-  const coins = ownTransactions.reduce((sum, transaction) => sum + (Number(transaction.coinsDelta) || 0), 0);
-  const commissionXof = ownTransactions.reduce((sum, transaction) => sum + (Number(transaction.xofDelta) || 0), 0);
+  const delta = (value) => {
+    const amount = Number(value);
+    return Number.isFinite(amount) ? amount : 0;
+  };
+  const coins = ownTransactions.reduce((sum, transaction) => sum + delta(transaction.coinsDelta ?? transaction.coins_delta), 0);
+  const commissionXof = ownTransactions.reduce((sum, transaction) => sum + delta(transaction.xofDelta ?? transaction.amount_xof), 0);
   const invitedAccountIds = new Set(rewards.map((transaction) => transaction.referredUserId).filter(Boolean));
   return {
     coins: Math.max(0, coins),
     commissionXof: Math.max(0, commissionXof),
-    earnedCoins: rewards.reduce((sum, transaction) => sum + (Number(transaction.coinsDelta) || 0), 0),
+    earnedCoins: rewards.reduce((sum, transaction) => sum + delta(transaction.coinsDelta ?? transaction.coins_delta), 0),
     invitedCount: invitedAccountIds.size,
     transactions: ownTransactions,
   };

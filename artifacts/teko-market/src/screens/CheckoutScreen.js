@@ -223,7 +223,10 @@ export default function CheckoutScreen({ navigation, route }) {
           <View style={s.successDivider} />
           {(done.items || []).slice(0, 3).map((item, index) => (
             <View key={`${item.p?.id || item.p?.name || 'article'}-${index}`} style={s.successItemRow}>
-              <Text numberOfLines={1} style={s.successItemName}>{item.p?.name || 'Article'}</Text>
+              <View style={s.successItemCopy}>
+                <Text numberOfLines={1} style={s.successItemName}>{item.p?.name || 'Article'}</Text>
+                {!!item.p?.selectedVariant?.label && <Text style={s.orderPreviewVariant}>{item.p.selectedVariant.label}</Text>}
+              </View>
               <Text style={s.successItemQty}>× {Number(item.q) || 1}</Text>
               <Text style={s.successItemPrice}>{fcfa((Number(item.p?.price) || 0) * (Number(item.q) || 1))}</Text>
             </View>
@@ -423,7 +426,10 @@ export default function CheckoutScreen({ navigation, route }) {
         </View>
         {items.slice(0, 3).map((item, index) => (
           <View key={`${item.p.id || item.p.name}-${index}`} style={s.orderPreviewRow}>
-            <Text numberOfLines={1} style={s.orderPreviewName}>{item.p.name}</Text>
+            <View style={s.orderPreviewCopy}>
+              <Text numberOfLines={1} style={s.orderPreviewName}>{item.p.name}</Text>
+              {!!item.variant?.label && <Text style={s.orderPreviewVariant}>{item.variant.label}</Text>}
+            </View>
             <Text style={s.orderPreviewQty}>× {item.q}</Text>
             <Text style={s.orderPreviewPrice}>{fcfa(item.p.price * item.q)}</Text>
           </View>
@@ -612,7 +618,10 @@ export default function CheckoutScreen({ navigation, route }) {
             <View style={s.confirmSummary}>
               {items.slice(0, 3).map((item, index) => (
                 <View key={`${item.p.id || item.p.name}-${index}`} style={s.confirmRow}>
-                  <Text numberOfLines={1} style={s.confirmProduct}>{item.p.name}</Text>
+                  <View style={s.confirmProductCopy}>
+                    <Text numberOfLines={1} style={s.confirmProduct}>{item.p.name}</Text>
+                    {!!item.variant?.label && <Text style={s.orderPreviewVariant}>{item.variant.label}</Text>}
+                  </View>
                   <Text style={s.confirmQty}>× {item.q}</Text>
                 </View>
               ))}
@@ -683,7 +692,9 @@ const s = StyleSheet.create({
   orderPreviewTitle: { flex: 1, color: colors.forest, fontSize: 13, fontWeight: '900' },
   orderPreviewCount: { color: colors.muted, fontSize: 10, fontWeight: '700' },
   orderPreviewRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  orderPreviewCopy: { flex: 1, minWidth: 0, gap: 3 },
   orderPreviewName: { flex: 1, color: colors.forest, fontSize: 11, fontWeight: '700' },
+  orderPreviewVariant: { color: colors.muted, fontSize: 10 },
   orderPreviewQty: { color: colors.muted, fontSize: 10, fontWeight: '700' },
   orderPreviewPrice: { minWidth: 68, color: colors.forest, fontSize: 11, fontWeight: '800', textAlign: 'right' },
   orderPreviewMore: { color: colors.muted, fontSize: 10, marginTop: -3 },
@@ -743,6 +754,7 @@ const s = StyleSheet.create({
   confirmIntro: { color: colors.muted, textAlign: 'center', lineHeight: 19 },
   confirmSummary: { backgroundColor: colors.surface, borderRadius: 16, padding: 14, gap: 8 },
   confirmRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
+  confirmProductCopy: { flex: 1, minWidth: 0, gap: 3 },
   confirmProduct: { flex: 1, fontWeight: '600' }, confirmQty: { color: colors.muted, fontWeight: '700' },
   confirmExtra: { color: colors.muted, fontSize: 12 },
   confirmDivider: { height: 1, backgroundColor: '#DDE1E6', marginVertical: 2 },
@@ -772,7 +784,8 @@ const s = StyleSheet.create({
   paymentPendingText: { color: colors.forest, fontSize: 10, lineHeight: 15 },
   successDivider: { height: 1, backgroundColor: colors.line },
   successItemRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  successItemName: { flex: 1, color: colors.forest, fontSize: 11, fontWeight: '700' },
+  successItemCopy: { flex: 1, minWidth: 0, gap: 3 },
+  successItemName: { color: colors.forest, fontSize: 11, fontWeight: '700' },
   successItemQty: { color: colors.muted, fontSize: 10, fontWeight: '700' },
   successItemPrice: { minWidth: 70, color: colors.forest, fontSize: 11, fontWeight: '800', textAlign: 'right' },
   successMore: { color: colors.muted, fontSize: 10 },

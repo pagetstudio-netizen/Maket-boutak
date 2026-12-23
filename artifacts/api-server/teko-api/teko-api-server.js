@@ -42,6 +42,8 @@ const {
 } = require('./teko-share');
 const { publicSupportContact, readSupportContact } = require('./teko-support-contact');
 const { publicReferralConfig, readReferralConfig } = require('./teko-referral-config');
+const { generateUniqueReferralCode } = require('./teko-referral-code');
+const { getProductVariant, normalizeProductVariantInventory } = require('./teko-product-variants');
 const { verifyGoogleIdToken } = require('./teko-google-auth');
 const { validateAccountEmail } = require('./teko-account-email');
 const { sanitizeSellerShopDataPatch, sanitizeStoredShopData } = require('./teko-shop-data');
@@ -133,7 +135,12 @@ const {
   publicPaymentConfig,
   readPaymentConfig,
 } = require('./teko-payment-config');
-const { sendPushToUser } = require('./teko-api-push');
+const { sendPushToUser, sendPushToUsers } = require('./teko-api-push');
+const {
+  FOLLOWED_SHOP_PRODUCT_TITLE,
+  FOLLOWED_SHOP_PRODUCT_BODY,
+  createFollowedShopProductNotifications,
+} = require('./teko-shop-follow-notifications');
 const { findActiveIpBlock, getClientContext, recordSecurityEvent } = require('./teko-security');
 const { assertRateLimit } = require('./teko-rate-limit');
 const { sanitizeSelfProfilePatch } = require('./teko-user-profile');
@@ -190,6 +197,19 @@ const ADMIN_ROLE_PERMISSIONS = {
 function dispatchPushNotification(userId, { title, body, data = {}, channelId = 'teko-notifications' } = {}) {
   if (!userId || !title) return;
   void sendPushToUser(pool, userId, { title, body, data, channelId })
+    .then((delivery) => {
+      if (delivery.errors?.length) {
+        console.warn(`Push notification had ${delivery.errors.length} rejected token(s).`);
+      }
+    })
+    .catch((error) => {
+      console.warn('Push notification request failed:', String(error.message || 'unknown error').slice(0, 200));
+    });
+}
+
+function dispatchPushNotificationToUsers(userIds, { title, body, data = {}, channelId = 'teko-notifications' } = {}) {
+  if (!userIds?.length || !title) return;
+  void sendPushToUsers(pool, userIds, { title, body, data, channelId })
     .then((delivery) => {
       if (delivery.errors?.length) {
         console.warn(`Push notification had ${delivery.errors.length} rejected token(s).`);
@@ -2799,7 +2819,7 @@ async function handleRequest(req, res) {
         referredBy = referral.rows[0].id;
       }
       const id = randomUUID();
-      const inviteCode = randomBytes(5).toString('hex').toUpperCase();
+      const inviteCode = await generateUniqueReferralCode(client, fullName);
       const passwordHash = await hashPassword(password);
       const created = await client.query(
         `INSERT INTO teko_users (id, email, full_name, phone, role, password_hash, invite_code, referred_by)
@@ -3144,7 +3164,7 @@ async function handleRequest(req, res) {
         deviceEvent = 'login_success';
       } else {
         const id = randomUUID();
-        const inviteCode = randomBytes(5).toString('hex').toUpperCase();
+        const inviteCode = await generateUniqueReferralCode(client, identity.fullName);
         const passwordHash = await hashPassword(randomBytes(48).toString('hex'));
         const created = await client.query(
           `INSERT INTO teko_users
@@ -3506,7 +3526,7 @@ async function handleRequest(req, res) {
       pool.query('SELECT shop_id FROM teko_shop_follows WHERE user_id = $1 ORDER BY created_at DESC', [user.id]),
       pool.query('SELECT id, category, title, body, data, read_at, created_at FROM teko_notifications WHERE user_id = $1 ORDER BY created_at DESC LIMIT 200', [user.id]),
       pool.query(
-        `SELECT c.product_id, c.quantity, c.data, p.name, p.category, p.price, p.data AS product_data, p.product_type
+        `SELECT c.product_id, c.variant_key, c.quantity, c.data, p.name, p.category, p.price, p.stock, p.data AS product_data, p.product_type
            FROM teko_cart_items c LEFT JOIN teko_products p ON p.id = c.product_id
           WHERE c.user_id = $1 ORDER BY c.updated_at DESC`,
         [user.id],
@@ -3538,12 +3558,25 @@ async function handleRequest(req, res) {
       products: productPage.products,
       productsPagination: productPage.pagination,
       orders,
-      cart: cart.rows.map((row) => ({ p: { ...(row.product_data || {}), id: row.product_id, name: row.name, cat: row.category, price: Number(row.price), productType: row.product_type }, q: row.quantity, ...row.data })),
+      cart: cart.rows.map((row) => ({
+        p: {
+          ...(row.product_data || {}),
+          id: row.product_id,
+          name: row.name,
+          cat: row.category,
+          price: Number(row.price),
+          stock: row.stock,
+          productType: row.product_type,
+        },
+        q: row.quantity,
+        ...row.data,
+        variantKey: row.variant_key || '',
+      })),
       favorites: favorites.rows.map((row) => row.product_id),
       followedShops: follows.rows.map((row) => row.shop_id),
       notifications: notifications.rows,
       orderReports: reports.rows,
-      referralTransactions: referrals.rows.map((row) => ({ ...row.data, id: row.id, type: row.type, coinsDelta: row.coins_delta, xofDelta: Number(row.amount_xof), status: row.status, createdAt: row.created_at })),
+      referralTransactions: referrals.rows.map((row) => ({ ...row.data, id: row.id, userId: user.id, type: row.type, coinsDelta: row.coins_delta, xofDelta: Number(row.amount_xof), status: row.status, createdAt: row.created_at })),
       sellerCodes: codes,
       ads: ads.rows.map((row) => ({ ...row.data, id: row.id, shopId: row.shop_id, productId: row.product_id, status: row.status, startsAt: row.starts_at, endsAt: row.ends_at, createdAt: row.created_at, updatedAt: row.updated_at })),
       withdrawalAccounts: withdrawalAccounts.rows.map((row) => ({ ...row.data, id: row.id, shopId: row.shop_id, operatorId: row.operator_id, ownerName: row.owner_name, phone: row.phone, createdAt: row.created_at, updatedAt: row.updated_at })),
@@ -3924,6 +3957,11 @@ async function handleRequest(req, res) {
     if (name.length < 2 || !Number.isFinite(price) || price < 0) throw fail(400, 'INVALID_PRODUCT', 'Product name and a non-negative price are required.');
     const id = `product-${randomUUID()}`;
     const data = body.data && typeof body.data === 'object' ? body.data : body;
+      const variantInventory = normalizeProductVariantInventory(
+        data,
+        Number.isInteger(body.stock) ? body.stock : null,
+      );
+      if (!variantInventory.ok) throw fail(400, variantInventory.code, variantInventory.message);
     const mediaAssetIds = validateProductMediaIds(data.mediaAssetIds);
     const client = await pool.connect();
     let removedStorageKeys = [];
@@ -3932,7 +3970,7 @@ async function handleRequest(req, res) {
       await client.query(
         `INSERT INTO teko_products (id, shop_id, owner_id, name, category, price, status, product_type, stock, data)
          VALUES ($1, $2, $3, $4, $5, $6, 'draft', $7, $8, '{}'::jsonb)`,
-        [id, shopId, user.id, name, String(body.category || body.cat || ''), price, body.productType === 'digital' ? 'digital' : 'physical', Number.isInteger(body.stock) ? body.stock : null],
+        [id, shopId, user.id, name, String(body.category || body.cat || ''), price, body.productType === 'digital' ? 'digital' : 'physical', variantInventory.stock],
       );
       const media = await attachProductMedia(client, {
         ownerId: user.id,
@@ -3941,10 +3979,10 @@ async function handleRequest(req, res) {
         assetIds: mediaAssetIds,
       });
       removedStorageKeys = media.removedStorageKeys;
-      const productData = productDataWithMedia(data, media);
+      const productData = productDataWithMedia(variantInventory.data, media);
       const result = await client.query(
-        'UPDATE teko_products SET data = $2::jsonb WHERE id = $1 RETURNING *',
-        [id, JSON.stringify(productData)],
+        'UPDATE teko_products SET stock = $2, data = $3::jsonb WHERE id = $1 RETURNING *',
+        [id, variantInventory.stock, JSON.stringify(productData)],
       );
       await client.query('COMMIT');
       await removeProductMediaFiles(removedStorageKeys).catch((error) => {
@@ -3965,6 +4003,7 @@ async function handleRequest(req, res) {
     const visibility = String(body.visibility || '');
     if (!['public', 'private'].includes(visibility)) throw fail(400, 'INVALID_PRODUCT_VISIBILITY', 'Product visibility must be public or private.');
     const client = await pool.connect();
+    let followedShopUserIds = [];
     try {
       await client.query('BEGIN');
       const existing = await client.query(
@@ -3996,7 +4035,27 @@ async function handleRequest(req, res) {
          VALUES ($1, $2, 'seller_product_visibility_changed', 'product', $3, $4::jsonb)`,
         [`audit-${randomUUID()}`, user.id, product.id, JSON.stringify({ visibility })],
       );
+      if (product.status !== 'published' && status === 'published') {
+        followedShopUserIds = await createFollowedShopProductNotifications(client, {
+          ownerId: user.id,
+          shopId: product.shop_id,
+          productId: product.id,
+        });
+      }
       await client.query('COMMIT');
+      if (followedShopUserIds.length) {
+        dispatchPushNotificationToUsers(followedShopUserIds, {
+          title: FOLLOWED_SHOP_PRODUCT_TITLE,
+          body: FOLLOWED_SHOP_PRODUCT_BODY,
+          data: {
+            type: 'followed_shop_new_product',
+            route: 'SellerProfile',
+            recipientRole: 'Client',
+            shopId: product.shop_id,
+            productId: product.id,
+          },
+        });
+      }
       return sendJson(res, 200, { product: asProduct(result.rows[0]) });
     } catch (error) {
       await client.query('ROLLBACK').catch(() => {});
@@ -4026,6 +4085,11 @@ async function handleRequest(req, res) {
       const price = body.price === undefined ? Number(row.price) : Number(body.price);
       if (!Number.isFinite(price) || price < 0) throw fail(400, 'INVALID_PRICE', 'Price must be non-negative.');
       const mediaAssetIds = validateProductMediaIds(data.mediaAssetIds);
+      const variantInventory = normalizeProductVariantInventory(
+        data,
+        Number.isInteger(body.stock) ? body.stock : row.stock,
+      );
+      if (!variantInventory.ok) throw fail(400, variantInventory.code, variantInventory.message);
       const media = await attachProductMedia(client, {
         ownerId: user.id,
         shopId: row.shop_id,
@@ -4033,12 +4097,12 @@ async function handleRequest(req, res) {
         assetIds: mediaAssetIds,
       });
       removedStorageKeys = media.removedStorageKeys;
-      const productData = productDataWithMedia(data, media);
+      const productData = productDataWithMedia(variantInventory.data, media);
       const result = await client.query(
         `UPDATE teko_products SET name = $3, category = $4, price = $5, stock = $6,
            data = $7::jsonb, status = 'draft', updated_at = now()
          WHERE id = $1 AND owner_id = $2 RETURNING *`,
-        [row.id, user.id, name, String(body.category || body.cat || row.category || ''), price, Number.isInteger(body.stock) ? body.stock : row.stock, JSON.stringify(productData)],
+        [row.id, user.id, name, String(body.category || body.cat || row.category || ''), price, variantInventory.stock, JSON.stringify(productData)],
       );
       await client.query('COMMIT');
       await removeProductMediaFiles(removedStorageKeys).catch((error) => {
@@ -4195,12 +4259,26 @@ async function handleRequest(req, res) {
   if (route === '/v1/cart' && req.method === 'GET') {
     ensureAuth(user);
     const result = await pool.query(
-      `SELECT c.product_id, c.quantity, c.data, p.name, p.category, p.price, p.data AS product_data
+      `SELECT c.product_id, c.variant_key, c.quantity, c.data, p.name, p.category, p.price, p.stock, p.data AS product_data
          FROM teko_cart_items c LEFT JOIN teko_products p ON p.id = c.product_id
         WHERE c.user_id = $1 ORDER BY c.updated_at DESC`,
       [user.id],
     );
-    return sendJson(res, 200, { items: result.rows.map((row) => ({ p: { ...(row.product_data || {}), id: row.product_id, name: row.name, cat: row.category, price: Number(row.price) }, q: row.quantity, ...row.data })) });
+    return sendJson(res, 200, {
+      items: result.rows.map((row) => ({
+        p: {
+          ...(row.product_data || {}),
+          id: row.product_id,
+          name: row.name,
+          cat: row.category,
+          price: Number(row.price),
+          stock: row.stock,
+        },
+        q: row.quantity,
+        ...row.data,
+        variantKey: row.variant_key || '',
+      })),
+    });
   }
   const cartItemMatch = route.match(/^\/v1\/cart\/([A-Za-z0-9_-]{1,100})$/);
   if (cartItemMatch && req.method === 'PUT') {
@@ -4208,18 +4286,58 @@ async function handleRequest(req, res) {
     const body = await readJson(req);
     const quantity = Number(body.quantity);
     if (!Number.isInteger(quantity) || quantity < 1 || quantity > 100) throw fail(400, 'INVALID_QUANTITY', 'Quantity must be from 1 to 100.');
-    const product = await pool.query('SELECT id FROM teko_products WHERE id = $1 AND status = $2', [cartItemMatch[1], 'published']);
+    const variantKey = String(body.variantKey || '').trim().slice(0, 200);
+    const product = await pool.query(
+      'SELECT id, stock, data FROM teko_products WHERE id = $1 AND status = $2',
+      [cartItemMatch[1], 'published'],
+    );
     if (!product.rowCount) throw fail(404, 'PRODUCT_NOT_FOUND', 'Product not found.');
+    const inventory = Array.isArray(product.rows[0].data?.variants?.inventory)
+      ? product.rows[0].data.variants.inventory
+      : [];
+    let selectedVariant = null;
+    if (inventory.length) {
+      if (!variantKey) throw fail(400, 'PRODUCT_VARIANT_REQUIRED', 'Choose a product variant before adding it to the cart.');
+      selectedVariant = getProductVariant(product.rows[0].data, variantKey);
+      if (!selectedVariant) throw fail(400, 'INVALID_PRODUCT_VARIANT', 'The selected product variant is not available.');
+      if (quantity > Number(selectedVariant.stock)) {
+        throw fail(409, 'INSUFFICIENT_STOCK', `Only ${Number(selectedVariant.stock) || 0} unit(s) of this variant are available.`);
+      }
+    } else {
+      if (variantKey) throw fail(400, 'INVALID_PRODUCT_VARIANT', 'This product does not have selectable variants.');
+      if (product.rows[0].stock != null && quantity > Number(product.rows[0].stock)) {
+        throw fail(409, 'INSUFFICIENT_STOCK', `Only ${Number(product.rows[0].stock) || 0} unit(s) are available.`);
+      }
+    }
+    const cartData = body.data && typeof body.data === 'object' && !Array.isArray(body.data)
+      ? { ...body.data }
+      : {};
+    delete cartData.variant;
+    if (selectedVariant) {
+      cartData.variant = {
+        key: selectedVariant.key,
+        color: selectedVariant.color,
+        size: selectedVariant.size,
+        label: selectedVariant.label,
+      };
+    }
     await pool.query(
-      `INSERT INTO teko_cart_items (user_id, product_id, quantity, data) VALUES ($1, $2, $3, $4::jsonb)
-       ON CONFLICT (user_id, product_id) DO UPDATE SET quantity = EXCLUDED.quantity, data = EXCLUDED.data, updated_at = now()`,
-      [user.id, cartItemMatch[1], quantity, JSON.stringify(body.data || {})],
+      `INSERT INTO teko_cart_items (user_id, product_id, variant_key, quantity, data)
+       VALUES ($1, $2, $3, $4, $5::jsonb)
+       ON CONFLICT (user_id, product_id, variant_key)
+       DO UPDATE SET quantity = EXCLUDED.quantity, data = EXCLUDED.data, updated_at = now()`,
+      [user.id, cartItemMatch[1], variantKey, quantity, JSON.stringify(cartData)],
     );
     return sendJson(res, 200, { ok: true });
   }
   if (cartItemMatch && req.method === 'DELETE') {
     ensureAuth(user);
-    await pool.query('DELETE FROM teko_cart_items WHERE user_id = $1 AND product_id = $2', [user.id, cartItemMatch[1]]);
+    const body = await readJson(req);
+    const variantKey = String(body.variantKey || '').trim().slice(0, 200);
+    await pool.query(
+      'DELETE FROM teko_cart_items WHERE user_id = $1 AND product_id = $2 AND variant_key = $3',
+      [user.id, cartItemMatch[1], variantKey],
+    );
     return sendJson(res, 200, { ok: true });
   }
 
@@ -4235,13 +4353,24 @@ async function handleRequest(req, res) {
     if (purchasesError) throw purchasesError;
     const rawItems = Array.isArray(body.items) ? body.items : [];
     const quantities = new Map();
+    const orderLines = new Map();
     for (const item of rawItems) {
       const productId = String(item.productId || item.p?.id || '').trim();
       const quantity = Number(item.quantity ?? item.q);
       if (!productId || !Number.isInteger(quantity) || quantity < 1 || quantity > 100) throw fail(400, 'INVALID_ORDER_ITEM', 'Each order item needs a product and quantity from 1 to 100.');
       quantities.set(productId, (quantities.get(productId) || 0) + quantity);
+      const variantKey = String(item.variantKey || item.variant?.key || '').trim().slice(0, 200);
+      const lineKey = JSON.stringify([productId, variantKey]);
+      const currentLine = orderLines.get(lineKey);
+      orderLines.set(lineKey, {
+        productId,
+        variantKey,
+        quantity: (currentLine?.quantity || 0) + quantity,
+      });
     }
-    if (!quantities.size || quantities.size > 50) throw fail(400, 'INVALID_ORDER_ITEMS', 'An order must contain between 1 and 50 distinct products.');
+    if (!quantities.size || quantities.size > 50 || orderLines.size > 100) {
+      throw fail(400, 'INVALID_ORDER_ITEMS', 'An order must contain between 1 and 50 distinct products and no more than 100 product variants.');
+    }
     const ids = [...quantities.keys()];
     const records = await pool.query(
       `SELECT p.id, p.shop_id, p.owner_id, p.name, p.category, p.price, p.stock, p.product_type, p.status, p.data,
@@ -4255,6 +4384,21 @@ async function handleRequest(req, res) {
     for (const product of itemRows) {
       if (product.status !== 'published' || product.shop_status !== 'published' || product.shop_visibility === 'private') {
         throw fail(400, 'PRODUCT_UNAVAILABLE', 'One or more products are no longer available.');
+      }
+    }
+    const productById = new Map(itemRows.map((product) => [product.id, product]));
+    for (const line of orderLines.values()) {
+      const product = productById.get(line.productId);
+      const inventory = Array.isArray(product?.data?.variants?.inventory)
+        ? product.data.variants.inventory
+        : [];
+      if (inventory.length) {
+        if (!line.variantKey) throw fail(400, 'PRODUCT_VARIANT_REQUIRED', 'Choose a variant for every product before placing the order.');
+        if (!getProductVariant(product.data, line.variantKey)) {
+          throw fail(400, 'INVALID_PRODUCT_VARIANT', 'One of the selected product variants is no longer available.');
+        }
+      } else if (line.variantKey) {
+        throw fail(400, 'INVALID_PRODUCT_VARIANT', 'One of the selected products does not have variants.');
       }
     }
     const negotiationOfferId = String(body.negotiationOfferId || '').trim();
@@ -4421,6 +4565,39 @@ async function handleRequest(req, res) {
       if (activeShops.rowCount !== orderShopIds.length) {
         throw fail(409, 'PRODUCT_UNAVAILABLE', 'One or more products are no longer available.');
       }
+      const lockedProducts = await client.query(
+        'SELECT id, stock, data, status FROM teko_products WHERE id = ANY($1::text[]) FOR UPDATE',
+        [ids],
+      );
+      if (lockedProducts.rowCount !== ids.length) {
+        throw fail(409, 'PRODUCT_UNAVAILABLE', 'One or more products are no longer available.');
+      }
+      for (const locked of lockedProducts.rows) {
+        const product = productById.get(locked.id);
+        product.stock = locked.stock;
+        product.data = locked.data || {};
+        if (locked.status !== 'published') {
+          throw fail(409, 'PRODUCT_UNAVAILABLE', 'One or more products are no longer available.');
+        }
+      }
+      for (const line of orderLines.values()) {
+        const product = productById.get(line.productId);
+        const inventory = Array.isArray(product.data?.variants?.inventory)
+          ? product.data.variants.inventory
+          : [];
+        if (inventory.length) {
+          if (!line.variantKey) throw fail(400, 'PRODUCT_VARIANT_REQUIRED', 'Choose a variant for every product before placing the order.');
+          const variant = getProductVariant(product.data, line.variantKey);
+          if (!variant) throw fail(409, 'INVALID_PRODUCT_VARIANT', 'One of the selected product variants is no longer available.');
+          if (line.quantity > Number(variant.stock)) {
+            throw fail(409, 'INSUFFICIENT_STOCK', `${product.name} · ${variant.label} is no longer available in that quantity.`);
+          }
+        } else if (line.variantKey) {
+          throw fail(409, 'INVALID_PRODUCT_VARIANT', 'One of the selected products does not have variants.');
+        } else if (product.stock !== null && quantities.get(product.id) > Number(product.stock)) {
+          throw fail(409, 'INSUFFICIENT_STOCK', `${product.name} is no longer available in that quantity.`);
+        }
+      }
       orderReference = await nextTekoReference(client, 'CMD');
       transactionReference = await nextTekoReference(client, 'TXN');
       paymentReference = await nextTekoReference(client, 'PAY');
@@ -4470,9 +4647,37 @@ async function handleRequest(req, res) {
          VALUES ($1, 'Commande reçue', $2)`,
         [id, user.id],
       );
-      for (const product of itemRows) {
-        const quantity = quantities.get(product.id);
-        if (product.stock !== null) {
+      const notifiedSellerProducts = new Set();
+      for (const line of orderLines.values()) {
+        const product = productById.get(line.productId);
+        const quantity = line.quantity;
+        let selectedVariant = null;
+        const inventory = Array.isArray(product.data?.variants?.inventory)
+          ? product.data.variants.inventory
+          : [];
+        if (inventory.length) {
+          selectedVariant = getProductVariant(product.data, line.variantKey);
+          if (!selectedVariant || quantity > Number(selectedVariant.stock)) {
+            throw fail(409, 'INSUFFICIENT_STOCK', `${product.name} is no longer available in that quantity.`);
+          }
+          const updatedInventory = inventory.map((variant) => (
+            variant.key === line.variantKey
+              ? { ...variant, stock: Number(variant.stock) - quantity }
+              : variant
+          ));
+          const updatedData = {
+            ...product.data,
+            qty: updatedInventory.reduce((sum, variant) => sum + Number(variant.stock || 0), 0),
+            variants: { ...product.data.variants, inventory: updatedInventory },
+          };
+          const updatedStock = updatedInventory.reduce((sum, variant) => sum + Number(variant.stock || 0), 0);
+          await client.query(
+            'UPDATE teko_products SET stock = $2, data = $3::jsonb, updated_at = now() WHERE id = $1',
+            [product.id, updatedStock, JSON.stringify(updatedData)],
+          );
+          product.stock = updatedStock;
+          product.data = updatedData;
+        } else if (product.stock !== null) {
           const stockUpdate = await client.query(
             `UPDATE teko_products SET stock = stock - $2, updated_at = now()
               WHERE id = $1 AND stock IS NOT NULL AND stock >= $2`,
@@ -4480,8 +4685,15 @@ async function handleRequest(req, res) {
           );
           if (!stockUpdate.rowCount) throw fail(409, 'INSUFFICIENT_STOCK', `${product.name} is no longer available in that quantity.`);
         }
+        const snapshotVariants = product.data?.variants
+          ? {
+            colors: product.data.variants.colors || [],
+            sizes: product.data.variants.sizes || [],
+          }
+          : undefined;
         const snapshot = {
           ...(product.data || {}),
+          ...(snapshotVariants ? { variants: snapshotVariants } : {}),
           id: product.id,
           shopId: product.shop_id,
           shopName: product.shop_name,
@@ -4496,32 +4708,44 @@ async function handleRequest(req, res) {
             deliveryAreas: product.shop_data?.deliveryAreas || [],
             deliveryRates: product.shop_data?.deliveryRates || [],
           },
+          ...(selectedVariant ? {
+            selectedVariant: {
+              key: selectedVariant.key,
+              color: selectedVariant.color,
+              size: selectedVariant.size,
+              label: selectedVariant.label,
+            },
+          } : {}),
         };
         await client.query(
           `INSERT INTO teko_order_items (order_id, product_id, shop_id, seller_id, quantity, unit_price, item_snapshot)
            VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb)`,
           [id, product.id, product.shop_id, product.owner_id, quantity, product.price, JSON.stringify(snapshot)],
         );
-        await client.query(
-          `INSERT INTO teko_notifications (id, user_id, category, title, body, data)
-           VALUES ($1, $2, 'orders', 'Nouvelle commande', $3, $4::jsonb)`,
-          [
-            `notification-${randomUUID()}`,
-            product.owner_id,
-            `Commande ${orderReference} · paiement ${paymentReference}`,
-            JSON.stringify({
-              type: 'seller_order_received',
-              route: 'Vendeur',
-              orderId: id,
-              orderReference,
-              transactionReference,
-              paymentReference,
-              status: 'Commande reçue',
-              shopId: product.shop_id,
-              icon: 'receipt-outline',
-            }),
-          ],
-        );
+        const sellerProductKey = `${product.owner_id}:${product.id}`;
+        if (!notifiedSellerProducts.has(sellerProductKey)) {
+          await client.query(
+            `INSERT INTO teko_notifications (id, user_id, category, title, body, data)
+             VALUES ($1, $2, 'orders', 'Nouvelle commande', $3, $4::jsonb)`,
+            [
+              `notification-${randomUUID()}`,
+              product.owner_id,
+              `Commande ${orderReference} · paiement ${paymentReference}`,
+              JSON.stringify({
+                type: 'seller_order_received',
+                route: 'Vendeur',
+                orderId: id,
+                orderReference,
+                transactionReference,
+                paymentReference,
+                status: 'Commande reçue',
+                shopId: product.shop_id,
+                icon: 'receipt-outline',
+              }),
+            ],
+          );
+          notifiedSellerProducts.add(sellerProductKey);
+        }
         orderPushRecipients.set(product.owner_id, product.shop_name);
       }
       const orderRisk = await recordOrderRiskAssessment(client, req, {
@@ -4692,13 +4916,51 @@ async function handleRequest(req, res) {
            VALUES ($1, 'Annulée', $2, $3)`,
           [order.id, user.id, reason],
         );
-        await client.query(
-          `UPDATE teko_products p
-              SET stock = p.stock + oi.quantity, updated_at = now()
+        const orderStockItems = await client.query(
+          `SELECT oi.product_id, oi.quantity, oi.item_snapshot, p.stock, p.data
              FROM teko_order_items oi
-            WHERE oi.order_id = $1 AND oi.product_id = p.id AND p.stock IS NOT NULL`,
+             JOIN teko_products p ON p.id = oi.product_id
+            WHERE oi.order_id = $1
+            FOR UPDATE OF p`,
           [order.id],
         );
+        const productStockState = new Map();
+        for (const item of orderStockItems.rows) {
+          let state = productStockState.get(item.product_id);
+          if (!state) {
+            state = { stock: item.stock, data: item.data || {} };
+            productStockState.set(item.product_id, state);
+          }
+          const inventory = Array.isArray(state.data?.variants?.inventory)
+            ? state.data.variants.inventory
+            : [];
+          const selectedVariantKey = String(item.item_snapshot?.selectedVariant?.key || '');
+          if (selectedVariantKey && inventory.length) {
+            const selectedVariant = getProductVariant(state.data, selectedVariantKey);
+            if (!selectedVariant) continue;
+            const updatedInventory = inventory.map((variant) => (
+              variant.key === selectedVariantKey
+                ? { ...variant, stock: Number(variant.stock || 0) + Number(item.quantity) }
+                : variant
+            ));
+            state.data = {
+              ...state.data,
+              qty: updatedInventory.reduce((sum, variant) => sum + Number(variant.stock || 0), 0),
+              variants: { ...state.data.variants, inventory: updatedInventory },
+            };
+            state.stock = updatedInventory.reduce((sum, variant) => sum + Number(variant.stock || 0), 0);
+            await client.query(
+              'UPDATE teko_products SET stock = $2, data = $3::jsonb, updated_at = now() WHERE id = $1',
+              [item.product_id, state.stock, JSON.stringify(state.data)],
+            );
+          } else if (!inventory.length && state.stock !== null) {
+            state.stock = Number(state.stock) + Number(item.quantity);
+            await client.query(
+              'UPDATE teko_products SET stock = $2, updated_at = now() WHERE id = $1',
+              [item.product_id, state.stock],
+            );
+          }
+        }
         await client.query(
           `INSERT INTO teko_notifications (id, user_id, category, title, body, data)
            VALUES ($1, $2, 'orders', 'Commande annulée', $3, $4::jsonb)`,
@@ -5492,28 +5754,68 @@ async function handleRequest(req, res) {
   const adminProductPublish = route.match(/^\/v1\/admin\/products\/([A-Za-z0-9_-]{1,100})\/publish$/);
   if (adminProductPublish && req.method === 'POST') {
     ensureAdmin(user, 'products.manage');
-    const result = await pool.query(
-      `UPDATE teko_products p SET status = 'published', updated_at = now()
-        WHERE p.id = $1
-          AND EXISTS (
-             SELECT 1 FROM teko_shops s
-             JOIN teko_users u ON u.id = s.owner_id
-              WHERE s.id = p.shop_id AND s.status = 'published'
-                AND (u.profile->>'kycStatus' = 'approved' OR EXISTS (
-                  SELECT 1 FROM teko_seller_kyc_submissions k
-                   WHERE k.owner_id = u.id AND k.status = 'approved'
-                ))
-          )
-        RETURNING p.id`,
-      [adminProductPublish[1]],
-    );
-    if (!result.rowCount) throw fail(409, 'SHOP_REVIEW_REQUIRED', 'Approve the seller shop before publishing this product.');
-    await pool.query(
-      `INSERT INTO teko_audit_events (id, actor_user_id, event_type, entity_type, entity_id, data)
-       VALUES ($1, $2, 'product_published', 'product', $3, '{}'::jsonb)`,
-      [`audit-${randomUUID()}`, user.id, result.rows[0].id],
-    );
-    return sendJson(res, 200, { ok: true, productId: result.rows[0].id, status: 'published' });
+    const client = await pool.connect();
+    let followedShopUserIds = [];
+    try {
+      await client.query('BEGIN');
+      const existing = await client.query(
+        `SELECT p.id, p.status, p.shop_id, p.owner_id
+           FROM teko_products p
+           JOIN teko_shops s ON s.id = p.shop_id
+          WHERE p.id = $1
+          FOR UPDATE OF p`,
+        [adminProductPublish[1]],
+      );
+      const result = await client.query(
+        `UPDATE teko_products p SET status = 'published', updated_at = now()
+          WHERE p.id = $1
+            AND EXISTS (
+               SELECT 1 FROM teko_shops s
+               JOIN teko_users u ON u.id = s.owner_id
+                WHERE s.id = p.shop_id AND s.status = 'published'
+                  AND (u.profile->>'kycStatus' = 'approved' OR EXISTS (
+                    SELECT 1 FROM teko_seller_kyc_submissions k
+                     WHERE k.owner_id = u.id AND k.status = 'approved'
+                  ))
+            )
+          RETURNING p.id`,
+        [adminProductPublish[1]],
+      );
+      if (!result.rowCount) throw fail(409, 'SHOP_REVIEW_REQUIRED', 'Approve the seller shop before publishing this product.');
+      await client.query(
+        `INSERT INTO teko_audit_events (id, actor_user_id, event_type, entity_type, entity_id, data)
+         VALUES ($1, $2, 'product_published', 'product', $3, '{}'::jsonb)`,
+        [`audit-${randomUUID()}`, user.id, result.rows[0].id],
+      );
+      if (existing.rowCount && existing.rows[0].status !== 'published') {
+        const product = existing.rows[0];
+        followedShopUserIds = await createFollowedShopProductNotifications(client, {
+          ownerId: product.owner_id,
+          shopId: product.shop_id,
+          productId: product.id,
+        });
+      }
+      await client.query('COMMIT');
+      if (followedShopUserIds.length) {
+        dispatchPushNotificationToUsers(followedShopUserIds, {
+          title: FOLLOWED_SHOP_PRODUCT_TITLE,
+          body: FOLLOWED_SHOP_PRODUCT_BODY,
+          data: {
+            type: 'followed_shop_new_product',
+            route: 'SellerProfile',
+            recipientRole: 'Client',
+            shopId: existing.rows[0].shop_id,
+            productId: result.rows[0].id,
+          },
+        });
+      }
+      return sendJson(res, 200, { ok: true, productId: result.rows[0].id, status: 'published' });
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw error;
+    } finally {
+      client.release();
+    }
   }
 
   if (route === '/v1/referrals' && req.method === 'GET') {
@@ -5690,17 +5992,27 @@ async function handleRequest(req, res) {
     const referralError = serviceUnavailableError(await readPlatformControls(pool), 'referrals');
     if (referralError) throw referralError;
     const body = await readJson(req);
-    const code = String(body.code || '').trim().toUpperCase().replace(/\s+/g, '');
-    if (!/^[A-Z0-9]{4,12}$/.test(code)) throw fail(400, 'INVALID_REFERRAL_CODE', 'Referral codes must contain 4 to 12 letters or numbers.');
+    const client = await pool.connect();
     try {
-      const result = await pool.query(
+      await client.query('BEGIN');
+      const account = await client.query('SELECT full_name FROM teko_users WHERE id = $1 FOR UPDATE', [user.id]);
+      if (!account.rowCount) throw fail(404, 'ACCOUNT_NOT_FOUND', 'Account not found.');
+      const code = body.generate === true
+        ? await generateUniqueReferralCode(client, account.rows[0].full_name)
+        : String(body.code || '').trim().toUpperCase().replace(/\s+/g, '');
+      if (!/^[A-Z0-9]{4,12}$/.test(code)) throw fail(400, 'INVALID_REFERRAL_CODE', 'Referral codes must contain 4 to 12 letters or numbers.');
+      const result = await client.query(
         'UPDATE teko_users SET invite_code = $2, updated_at = now() WHERE id = $1 RETURNING invite_code',
         [user.id, code],
       );
+      await client.query('COMMIT');
       return sendJson(res, 200, { inviteCode: result.rows[0].invite_code });
     } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
       if (error.code === '23505') throw fail(409, 'REFERRAL_CODE_IN_USE', 'Choose another referral code.');
       throw error;
+    } finally {
+      client.release();
     }
   }
   if (route === '/v1/referrals/convert' && req.method === 'POST') {

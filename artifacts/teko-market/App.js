@@ -326,7 +326,7 @@ function AppNavigation() {
       return;
     }
     const destination = getNotificationDestination(pendingPushResponse.data, user);
-    navigationRef.navigate(destination.routeName);
+    navigationRef.navigate(destination.routeName, destination.params);
     setPendingPushResponse(null);
   }, [pendingPushResponse, readySessionKey, sessionKey, user]);
   useEffect(() => {

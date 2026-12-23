@@ -2,10 +2,31 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
   sendExpoPushMessages,
+  sendPushToUsers,
   sendPushBroadcast,
   enqueuePushBroadcast,
   startPushBroadcast,
 } = require('../teko-api-push');
+
+test('targeted push fan-out deduplicates users and respects the notification preference', async () => {
+  let captured;
+  const pool = {
+    async query(sql, params) {
+      captured = { sql, params };
+      return { rows: [] };
+    },
+  };
+
+  const result = await sendPushToUsers(pool, ['client-1', 'client-1', 'client-2'], {
+    title: 'Nouveau produit publié',
+    body: 'La boutique suivie a publié un produit.',
+  });
+
+  assert.deepEqual(result, { accepted: 0, errors: [], reason: 'no_push_token' });
+  assert.deepEqual(captured.params, [['client-1', 'client-2']]);
+  assert.match(captured.sql, /t\.enabled = true/);
+  assert.match(captured.sql, /settings->>'notifications'/);
+});
 
 function broadcastPool({ tokens = [], users = [{ id: 'client-1' }, { id: 'seller-1' }], queryError } = {}) {
   const calls = [];

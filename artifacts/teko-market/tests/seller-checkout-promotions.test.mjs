@@ -9,9 +9,11 @@ const couponSource = readFileSync(new URL('../src/coupons.js', import.meta.url),
 const paymentConfigSource = readFileSync(new URL('../../api-server/teko-api/teko-payment-config.js', import.meta.url), 'utf8');
 const apiSource = readFileSync(new URL('../../api-server/teko-api/teko-api-server.js', import.meta.url), 'utf8');
 
-test('checkout discount dialog stays closed until an eligible-code button is tapped', () => {
-  assert.match(checkoutSource, /useState\(false\).*setCerr/);
+test('checkout only exposes the code field when an active code applies to the basket', () => {
+  assert.match(checkoutSource, /eligibleCouponsForItems\(sv\.sellerCodes, items\)/);
   assert.match(checkoutSource, /availableCodes\.length > 0/);
+  assert.match(checkoutSource, /<Modal visible=\{show && availableCodes\.length > 0\}/);
+  assert.match(checkoutSource, /placeholder="Saisir un code actif"/);
   assert.match(checkoutSource, /onPress=\{\(\) => setShow\(true\)\}/);
   assert.doesNotMatch(checkoutSource, /Essayez TEKO10|TEKO10/);
 });
@@ -30,8 +32,16 @@ test('seller discount codes show persisted usage, paid-order, and confirmed-disc
   assert.match(sellerCodesSource, /coupon\.stats\?\.discountTotalXof/);
   assert.match(sellerCodesSource, /Commandes payées/);
   assert.match(sellerCodesSource, /Remises confirmées/);
-  assert.match(sellerCodesSource, /coupon\.status === 'pending_review'/);
   assert.match(apiSource, /promoCodeId,\s*promoShopId/);
+});
+
+test('seller discount codes are active immediately and do not require TEKO review', () => {
+  assert.match(sellerCodesSource, /totals\.paused \+= coupon\.status === 'active' \? 0 : 1/);
+  assert.match(sellerCodesSource, /sans attendre une validation de TEKO/);
+  assert.match(sellerCodesSource, /Réactivables directement par vous/);
+  assert.doesNotMatch(sellerCodesSource, /À valider|Examen de TEKO en cours|pending_review/);
+  assert.match(apiSource, /const initialStatus = body\.status === 'draft' \? 'draft' : 'active'/);
+  assert.match(apiSource, /const status = body\.status === 'active'[\s\S]*?row\.status === 'draft' \? 'draft' : 'active'/);
 });
 
 test('payment options come from the remote operator configuration', () => {

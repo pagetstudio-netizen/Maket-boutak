@@ -8,18 +8,26 @@
 
 export type AdminDashboardTotals = {
   users: number;
-  buyers: number;
   sellers: number;
+  activeUsers: number;
+  payingBuyers: number;
+  publishedShops: number;
+  activeSellers: number;
   shops: number;
   products: number;
   orders: number;
   pendingOrders: number;
   completedOrders: number;
   cancelledOrders: number;
-  volumeXof: number;
-  commissionsXof: number;
+  paymentsReceivedXof: number;
+  completedWithdrawalsXof: number;
+  buyerProtectionFeesXof: number;
+  sellerCollectionFeesXof: number;
+  sellerWithdrawalFeesXof: number;
+  grossCommissionsXof: number;
+  estimatedProviderFeesXof: number;
+  netCommissionsXof: number;
   pendingRefunds: number;
-  activeSellers: number;
   pendingPayments: number;
   pendingKyc: number;
   pendingReports: number;

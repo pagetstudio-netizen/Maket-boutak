@@ -250,9 +250,14 @@ paths:
     get:
       operationId: getAdminDashboard
       tags: [admin]
-      summary: Read marketplace metrics for a period
+      summary: Read marketplace metrics for a date range
       parameters:
-        - $ref: "#/components/parameters/Period"
+        - name: fromDate
+          in: query
+          schema: { type: string, pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' }
+        - name: toDate
+          in: query
+          schema: { type: string, pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' }
       responses:
         "200":
           description: Dashboard aggregates and recent activity
@@ -260,6 +265,44 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AdminDashboard"
+
+  /admin-proxy/dashboard/commission-settings:
+    put:
+      operationId: updateAdminDashboardCommissionSettings
+      tags: [admin]
+      summary: Update estimated payment provider fee percentages
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminDashboardCommissionSettingsInput"
+      responses:
+        "200":
+          description: Saved provider fee settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminDashboardCommissionSettings"
+        "400":
+          $ref: "#/components/responses/ApiError"
+        "403":
+          $ref: "#/components/responses/ApiError"
+
+  /admin-proxy/dashboard/reset:
+    post:
+      operationId: resetAdminDashboardStatistics
+      tags: [admin]
+      summary: Reset displayed dashboard statistics without deleting records
+      responses:
+        "200":
+          description: New statistics baseline
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminDashboardResetResponse"
+        "403":
+          $ref: "#/components/responses/ApiError"
 
   /admin-proxy/users:
     get:
@@ -351,6 +394,37 @@ paths:
         "403":
           $ref: "#/components/responses/ApiError"
         "404":
+          $ref: "#/components/responses/ApiError"
+
+  /admin-proxy/users/{id}/permanent-delete:
+    post:
+      operationId: permanentlyDeleteAdminUser
+      tags: [admin]
+      summary: Permanently delete a customer or seller and their application data
+      parameters:
+        - $ref: "#/components/parameters/EntityId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminUserPermanentDeleteInput"
+      responses:
+        "200":
+          description: Account and associated application data deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminUserPermanentDeleteResponse"
+        "400":
+          $ref: "#/components/responses/ApiError"
+        "403":
+          $ref: "#/components/responses/ApiError"
+        "404":
+          $ref: "#/components/responses/ApiError"
+        "409":
+          $ref: "#/components/responses/ApiError"
+        "503":
           $ref: "#/components/responses/ApiError"
 
   /admin-proxy/users/{id}/status:
@@ -2191,6 +2265,18 @@ components:
         sessionsRevoked: { type: integer }
         updatedAt: { type: string, format: date-time }
       required: [id, sessionsRevoked, updatedAt]
+    AdminUserPermanentDeleteInput:
+      type: object
+      additionalProperties: false
+      properties:
+        confirmEmail: { type: string, format: email, minLength: 3, maxLength: 254 }
+      required: [confirmEmail]
+    AdminUserPermanentDeleteResponse:
+      type: object
+      properties:
+        deleted: { type: boolean, enum: [true] }
+        cleanupPending: { type: boolean }
+      required: [deleted, cleanupPending]
     AdminShop:
       type: object
       properties:
@@ -2569,46 +2655,79 @@ components:
     AdminSeriesPoint:
       type: object
       properties:
-        date: { type: string, format: date }
+        date: { type: string, pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' }
         orders: { type: integer }
         grossXof: { type: number }
         registrations: { type: integer }
-        commissionsXof: { type: number }
         activeSellers: { type: integer }
-      required: [date, orders, grossXof, registrations, commissionsXof, activeSellers]
+      required: [date, orders, grossXof, registrations, activeSellers]
+    AdminDashboardCommissionSettings:
+      type: object
+      properties:
+        paymentProviderFeePercent: { type: number, minimum: 0, maximum: 100 }
+        withdrawalProviderFeePercent: { type: number, minimum: 0, maximum: 100 }
+      required: [paymentProviderFeePercent, withdrawalProviderFeePercent]
+    AdminDashboardCommissionSettingsInput:
+      type: object
+      additionalProperties: false
+      properties:
+        paymentProviderFeePercent: { type: number, minimum: 0, maximum: 100 }
+        withdrawalProviderFeePercent: { type: number, minimum: 0, maximum: 100 }
+      required: [paymentProviderFeePercent, withdrawalProviderFeePercent]
+    AdminDashboardRange:
+      type: object
+      properties:
+        fromDate: { type: ["string", "null"] }
+        toDate: { type: ["string", "null"] }
+        resetAt: { type: ["string", "null"], format: date-time }
+      required: [fromDate, toDate, resetAt]
+    AdminDashboardResetResponse:
+      type: object
+      properties:
+        resetAt: { type: string, format: date-time }
+      required: [resetAt]
     AdminDashboard:
       type: object
       properties:
-        period: { type: string, enum: [7d, 30d, 90d] }
+        range: { $ref: "#/components/schemas/AdminDashboardRange" }
+        commissionSettings: { $ref: "#/components/schemas/AdminDashboardCommissionSettings" }
         totals:
           type: object
           properties:
             users: { type: integer }
-            buyers: { type: integer }
             sellers: { type: integer }
+            activeUsers: { type: integer }
+            payingBuyers: { type: integer }
+            publishedShops: { type: integer }
+            activeSellers: { type: integer }
             shops: { type: integer }
             products: { type: integer }
             orders: { type: integer }
             pendingOrders: { type: integer }
             completedOrders: { type: integer }
             cancelledOrders: { type: integer }
-            volumeXof: { type: number }
-            commissionsXof: { type: number }
+            paymentsReceivedXof: { type: number }
+            completedWithdrawalsXof: { type: number }
+            buyerProtectionFeesXof: { type: number }
+            sellerCollectionFeesXof: { type: number }
+            sellerWithdrawalFeesXof: { type: number }
+            grossCommissionsXof: { type: number }
+            estimatedProviderFeesXof: { type: number }
+            netCommissionsXof: { type: number }
             pendingRefunds: { type: integer }
-            activeSellers: { type: integer }
             pendingPayments: { type: integer }
             pendingKyc: { type: integer }
             pendingReports: { type: integer }
             pendingWithdrawals: { type: integer }
             activeCertifications: { type: integer }
-          required: [users, buyers, sellers, shops, products, orders, pendingOrders, completedOrders, cancelledOrders, volumeXof, commissionsXof, pendingRefunds, activeSellers, pendingPayments, pendingKyc, pendingReports, pendingWithdrawals, activeCertifications]
+          required: [users, sellers, activeUsers, payingBuyers, publishedShops, activeSellers, shops, products, orders, pendingOrders, completedOrders, cancelledOrders, paymentsReceivedXof, completedWithdrawalsXof, buyerProtectionFeesXof, sellerCollectionFeesXof, sellerWithdrawalFeesXof, grossCommissionsXof, estimatedProviderFeesXof, netCommissionsXof, pendingRefunds, pendingPayments, pendingKyc, pendingReports, pendingWithdrawals, activeCertifications]
         series:
           type: array
           items: { $ref: "#/components/schemas/AdminSeriesPoint" }
         recentActivity:
           type: array
           items: { $ref: "#/components/schemas/AdminAuditEvent" }
-      required: [period, totals, series, recentActivity]
+      required: [range, commissionSettings, totals, series, recentActivity]
     AdminFinance:
       type: object
       properties:

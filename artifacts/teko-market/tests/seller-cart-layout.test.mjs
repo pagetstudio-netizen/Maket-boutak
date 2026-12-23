@@ -8,7 +8,9 @@ test('cart uses a compact product card and keeps quantity, removal, subtotal and
   assert.match(cart, /ico: \{ width: 52, height: 52/);
   assert.match(cart, /uri=\{p\.image \|\| p\.gallery\?\.\[0\] \|\| p\.images\?\.\[0\]\}/);
   assert.match(cart, /stepper:/);
-  assert.match(cart, /confirmRemove\(p\)/);
+  assert.match(cart, /confirmRemove\(p, variantKey, variant\)/);
+  assert.match(cart, /setQty\(p\.id, 1, variantKey\)/);
+  assert.match(cart, /cartLineKey\(item\.p\.id, item\.variantKey \|\| item\.variant\?\.key\)/);
   assert.match(cart, /Text style=\{s\.totalLabel\}>Sous-total/);
   assert.match(cart, /navigation\.navigate\('Checkout'\)/);
   assert.match(cart, /Continuer vers la commande.*numberOfLines=\{1\}/);

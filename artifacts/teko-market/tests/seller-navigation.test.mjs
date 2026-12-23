@@ -231,7 +231,7 @@ test('screen-specific back fallbacks preserve seller, customer and authenticatio
   assert.match(financeSource, /goBackOrNavigate\(navigation, 'Vendeur'\)/);
   assert.match(productFormSource, /goBackOrNavigate\(navigation, 'SellerProducts'\)/);
   assert.match(profileScreenSource, /homeRoute = user\?\.role === 'Vendeur' \? 'Vendeur' : 'Client'/);
-  assert.match(referralWalletSource, /goBackOrNavigate\(navigation, 'Client'\)/);
+  assert.match(referralWalletSource, /goBackOrNavigate\(navigation, homeRoute\)/);
   assert.match(authScreensSource, /backFallback = 'Client'/);
   assert.match(authScreensSource, /backFallback="Login"/);
   assert.match(authScreensSource, /goBackOrNavigate\(navigation, 'Login'\)/);

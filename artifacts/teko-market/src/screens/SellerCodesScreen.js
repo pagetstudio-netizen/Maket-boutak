@@ -103,11 +103,11 @@ export function SellerCodes({ navigation }) {
 
   const stats = sellerCodes.reduce((totals, coupon) => {
     totals.active += coupon.status === 'active' ? 1 : 0;
-    totals.pending += coupon.status === 'pending_review' ? 1 : 0;
+    totals.paused += coupon.status === 'active' ? 0 : 1;
     totals.uses += Number(coupon.stats?.uses) || 0;
     totals.discount += Number(coupon.stats?.discountTotalXof) || 0;
     return totals;
-  }, { active: 0, pending: 0, uses: 0, discount: 0 });
+  }, { active: 0, paused: 0, uses: 0, discount: 0 });
   const statsReady = sellerCodes.every((coupon) => (
     coupon.stats
     && Number.isFinite(Number(coupon.stats.uses))
@@ -138,7 +138,7 @@ export function SellerCodes({ navigation }) {
           <View style={s.heroCount}><Text style={s.heroCountText}>{sellerCodes.length}</Text></View>
         </View>
         <Text style={s.heroTitle}>Des offres qui font revenir vos clients.</Text>
-        <Text style={s.heroCopy}>Suivez les résultats de vos codes et gérez leur activation depuis un seul espace.</Text>
+        <Text style={s.heroCopy}>Créez vos codes, activez-les immédiatement et gérez-les sans attendre une validation de TEKO.</Text>
       </View>
 
       <View style={s.sectionHeader}>
@@ -177,10 +177,10 @@ export function SellerCodes({ navigation }) {
           <Text style={s.statFoot}>Disponibles aux acheteurs</Text>
         </View>
         <View style={s.statCard}>
-          <View style={[s.statIcon, { backgroundColor: tints[1] }]}><Ionicons name="time-outline" size={17} color={accent.gold} /></View>
-          <Text style={s.statLabel}>À valider</Text>
-          <Text style={s.statValue}>{stats.pending}</Text>
-          <Text style={s.statFoot}>Examen de TEKO en cours</Text>
+          <View style={[s.statIcon, { backgroundColor: tints[1] }]}><Ionicons name="pause-circle-outline" size={17} color={accent.gold} /></View>
+          <Text style={s.statLabel}>Codes en pause</Text>
+          <Text style={s.statValue}>{stats.paused}</Text>
+          <Text style={s.statFoot}>Réactivables directement par vous</Text>
         </View>
         <View style={s.statCard}>
           <View style={[s.statIcon, { backgroundColor: tints[3] }]}><Ionicons name="bag-check-outline" size={17} color={accent.blue} /></View>
@@ -215,7 +215,7 @@ export function SellerCodes({ navigation }) {
       <View style={s.formCard}>
         <View style={s.formIntro}>
           <Ionicons name="ticket-outline" size={18} color={colors.forest} />
-          <Text style={s.formIntroText}>Une offre claire aide les clients à passer commande.</Text>
+          <Text style={s.formIntroText}>Une offre claire aide les clients à commander. Vous gardez la main sur son activation.</Text>
         </View>
         <SellerField
           label="Code de réduction *"

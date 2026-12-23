@@ -17,6 +17,8 @@ const CHECKOUT_MESSAGES = {
   DELIVERY_ADDRESS_REQUIRED: 'Ajoutez une adresse de livraison pour continuer.',
   PRODUCT_UNAVAILABLE: 'Un produit du panier n’est plus disponible.',
   INSUFFICIENT_STOCK: 'La quantité demandée n’est plus disponible.',
+  PRODUCT_VARIANT_REQUIRED: 'Choisissez une variante pour chaque produit concerné.',
+  INVALID_PRODUCT_VARIANT: 'Une variante du panier n’est plus disponible. Retournez sur la fiche du produit pour choisir une option.',
   PROMO_CODE_INVALID: 'Le code de réduction n’est plus valide.',
   PROMO_CODE_NOT_APPLICABLE: 'Le code de réduction ne s’applique pas aux articles du panier.',
   NEGOTIATION_OFFER_UNAVAILABLE: 'Cette offre négociée a expiré ou a déjà été utilisée.',

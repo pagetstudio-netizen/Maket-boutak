@@ -239,7 +239,7 @@ function DetailSheet({ visible, title, icon = 'receipt-outline', onClose, childr
 
 function orderReminderMessage(order, shopName) {
   const details = order.sellerItems
-    .map((item) => `• ${item.p?.name || 'Produit'} × ${Number(item.q) || 1} — ${fcfa((Number(item.p?.price) || 0) * (Number(item.q) || 1))}`)
+    .map((item) => `• ${item.p?.name || 'Produit'}${item.p?.selectedVariant?.label ? ` (${item.p.selectedVariant.label})` : ''} × ${Number(item.q) || 1} — ${fcfa((Number(item.p?.price) || 0) * (Number(item.q) || 1))}`)
     .join('\n');
   return [
     `Bonjour, un message au sujet de votre commande TEKO ${getOrderReference(order)}.`,
@@ -271,8 +271,11 @@ function OrderRow({ order, onRemind }) {
       </View>
       <Text style={s.orderDate}>{displayDate(order)}</Text>
       {order.sellerItems.map((item, index) => (
-        <View key={`${order.id}-${item.p?.id || index}`} style={s.itemRow}>
-          <Text numberOfLines={1} style={s.itemName}>{item.p?.name || 'Produit'}</Text>
+        <View key={`${order.id}-${item.p?.id || index}-${item.p?.selectedVariant?.key || index}`} style={s.itemRow}>
+          <View style={s.itemCopy}>
+            <Text numberOfLines={1} style={s.itemName}>{item.p?.name || 'Produit'}</Text>
+            {!!item.p?.selectedVariant?.label && <Text style={s.itemVariant}>{item.p.selectedVariant.label}</Text>}
+          </View>
           <Text style={s.itemQty}>× {Number(item.q) || 1}</Text>
           <Text style={s.itemAmount}>{fcfa((Number(item.p?.price) || 0) * (Number(item.q) || 1))}</Text>
         </View>
@@ -330,7 +333,9 @@ export function SellerTransactions({ navigation }) {
        || String(order.id || '').toLocaleLowerCase('fr').includes(search)
        || getOrderReference(order).toLocaleLowerCase('fr').includes(search)
       || String(order.status || '').toLocaleLowerCase('fr').includes(search)
-      || order.sellerItems.some((item) => String(item.p?.name || '').toLocaleLowerCase('fr').includes(search));
+       || order.sellerItems.some((item) => (
+         `${item.p?.name || ''} ${item.p?.selectedVariant?.label || ''}`.toLocaleLowerCase('fr').includes(search)
+       ));
     return matchesFilter && matchesQuery;
   });
   const shareOrderReminder = async (order) => {
@@ -434,8 +439,11 @@ export function SellerTransactions({ navigation }) {
             {selectedOrder.cancellationReason && <DetailLine label="Motif d’annulation" value={selectedOrder.cancellationReason} />}
             <Text style={s.detailSectionTitle}>Articles</Text>
             {selectedOrder.sellerItems.map((item, index) => (
-              <View key={`${selectedOrder.id}-detail-${item.p?.id || index}`} style={s.detailItem}>
-                <Text style={s.detailItemName}>{item.p?.name || 'Produit'}</Text>
+              <View key={`${selectedOrder.id}-detail-${item.p?.id || index}-${item.p?.selectedVariant?.key || index}`} style={s.detailItem}>
+                <View style={s.detailItemCopy}>
+                  <Text style={s.detailItemName}>{item.p?.name || 'Produit'}</Text>
+                  {!!item.p?.selectedVariant?.label && <Text style={s.itemVariant}>{item.p.selectedVariant.label}</Text>}
+                </View>
                 <Text style={s.detailItemQty}>× {Number(item.q) || 1}</Text>
                 <Text style={s.detailItemPrice}>{fcfa((Number(item.p?.price) || 0) * (Number(item.q) || 1))}</Text>
               </View>
@@ -777,6 +785,7 @@ const s = StyleSheet.create({
   detailValueProminent: { fontSize: 14, fontWeight: '900' },
   detailSectionTitle: { marginTop: 5, color: colors.forest, fontSize: 13, fontWeight: '900' },
   detailItem: { flexDirection: 'row', alignItems: 'center', gap: 9, paddingVertical: 8, borderBottomWidth: 1, borderColor: colors.line },
+  detailItemCopy: { flex: 1, minWidth: 0, gap: 3 },
   detailItemName: { flex: 1, color: colors.forest, fontSize: 12, fontWeight: '700' },
   detailItemQty: { color: colors.muted, fontSize: 11 },
   detailItemPrice: { color: colors.forest, fontSize: 12, fontWeight: '800' },
@@ -817,7 +826,9 @@ const s = StyleSheet.create({
   badgeDelivered: { backgroundColor: '#E7F4E5' },
   badgeCancelled: { backgroundColor: '#FCE8E8' },
   itemRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  itemName: { flex: 1, color: colors.forest, fontSize: 12, fontWeight: '600' },
+  itemCopy: { flex: 1, minWidth: 0, gap: 3 },
+  itemName: { color: colors.forest, fontSize: 12, fontWeight: '600' },
+  itemVariant: { color: colors.muted, fontSize: 10 },
   itemQty: { color: colors.muted, fontSize: 12 },
   itemAmount: { color: colors.forest, fontSize: 12, fontWeight: '700' },
   orderTotal: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderTopWidth: 1, borderColor: colors.line, paddingTop: 9 },

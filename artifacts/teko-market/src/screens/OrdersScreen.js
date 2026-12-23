@@ -72,7 +72,7 @@ function OrderCard({ order, buyerId, onTrack, onReport, onConfirmReceipt }) {
       </View>
 
       {previewItems.map((item, index) => (
-        <View key={`${order.id}-${item.p?.id || item.p?.name || index}`} style={s.productRow}>
+        <View key={`${order.id}-${item.p?.id || item.p?.name || index}-${item.p?.selectedVariant?.key || index}`} style={s.productRow}>
           <Img
             uri={item.p?.image}
             icon={item.p?.icon || 'cube-outline'}
@@ -82,6 +82,7 @@ function OrderCard({ order, buyerId, onTrack, onReport, onConfirmReceipt }) {
           />
           <View style={s.productCopy}>
             <Text style={s.productName} numberOfLines={1}>{item.p?.name || 'Article'}</Text>
+            {!!item.p?.selectedVariant?.label && <Text style={s.productVariant}>{item.p.selectedVariant.label}</Text>}
             <Text style={s.productMeta}>{Number(item.q) || 1} × {fcfa(item.p?.price || 0)}</Text>
           </View>
         </View>
@@ -199,6 +200,7 @@ export function OrdersScreen({ navigation }) {
         order.status,
         order.address,
         ...items.map(({ p }) => p?.name),
+        ...items.map(({ p }) => p?.selectedVariant?.label),
       ].filter(Boolean).some((value) => String(value).toLocaleLowerCase('fr').includes(term));
       const tone = statusTone(order.status);
       const matchesFilter = activeFilter === 'Toutes'
@@ -435,6 +437,7 @@ const s = StyleSheet.create({
   thumb: { width: 44, height: 44, borderRadius: 11 },
   productCopy: { flex: 1, minWidth: 0, gap: 3 },
   productName: { color: colors.forest, fontSize: 12, fontWeight: '700' },
+  productVariant: { color: colors.muted, fontSize: 10 },
   productMeta: { color: colors.muted, fontSize: 10 },
   moreItems: { color: colors.muted, fontSize: 11, marginLeft: 54, marginTop: -5 },
   cardFooter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: colors.line },

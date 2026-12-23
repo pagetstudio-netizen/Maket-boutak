@@ -15,7 +15,6 @@ import { getCustomerRefundStatusMessage } from './customerPaymentHistory.mjs';
 import { calculateSellerWithdrawalAmounts, prepareWithdrawalAccount, validateSellerWithdrawal } from './sellerWithdrawal.mjs';
 import { addRemotePushReceivedListener, getExpoPushToken, presentDevicePushNotification } from './remotePushNotifications';
 import {
-  generateUniqueReferralCode,
   getReferralWalletSummary,
   isValidReferralCode,
   normalizeReferralCode,
@@ -27,6 +26,7 @@ import { getDeviceRegistrationPayload } from './deviceSecurity.mjs';
 import { getLoginErrorMessage } from './authErrorMessages.mjs';
 import { getRateLimitMessage } from './rateLimitMessage.mjs';
 import { getGoogleAuthErrorMessage } from './googleAuthErrors.mjs';
+import { cartLineKey } from './productVariants.mjs';
 const Ctx = createContext(null);
 const DEFAULT_PLATFORM_CONTROLS = {
   services: {
@@ -240,6 +240,11 @@ export function CartProvider({ children }) {
   const hydrateFromBackend = (data) => {
     const shops = Array.isArray(data.shops) ? data.shops.map((shop) => hideExpiredCertification(shop)) : [];
     const accountId = String(data.user?.id || '');
+    const referralTransactions = Array.isArray(data.referralTransactions)
+      ? data.referralTransactions
+        .filter((transaction) => transaction && typeof transaction === 'object' && !Array.isArray(transaction))
+        .map((transaction) => ({ ...transaction, userId: transaction.userId ?? accountId }))
+      : [];
     setSellerProductPagination({
       nextCursor: data.productsPagination?.nextCursor || null,
       hasMore: Boolean(data.productsPagination?.hasMore),
@@ -261,7 +266,7 @@ export function CartProvider({ children }) {
     setFollowedShops(Array.isArray(data.followedShops) ? data.followedShops : []);
     setOrders(orders);
     setProductReviews([]);
-    setReferralTransactions(Array.isArray(data.referralTransactions) ? data.referralTransactions : []);
+    setReferralTransactions(referralTransactions);
     setOrderReports(Array.isArray(data.orderReports) ? data.orderReports : []);
     setSettings(data.settings || { notifications: true, promotions: true });
     setNotifs(notifications);
@@ -714,9 +719,8 @@ export function CartProvider({ children }) {
   const ensureReferralCode = async () => {
     if (!user) return null;
     if (user.inviteCode && isValidReferralCode(user.inviteCode)) return user.inviteCode;
-    const code = generateUniqueReferralCode(user.name, user.phone || user.email, []);
     try {
-      const response = await tekoApi('/v1/referrals/code', { method: 'PATCH', body: { code } });
+      const response = await tekoApi('/v1/referrals/code', { method: 'PATCH', body: { generate: true } });
       setUser((current) => current ? { ...current, inviteCode: response.inviteCode } : current);
       return response.inviteCode;
     } catch {
@@ -1543,44 +1547,84 @@ export function CartProvider({ children }) {
     }
     return { ok: true, withdrawal };
   };
-  const add = async (p, { incrementExisting = true } = {}) => {
+  const add = async (p, { incrementExisting = true, variant = null } = {}) => {
     if (!user) {
       showActionFeedback('Connexion requise', 'Connectez-vous pour enregistrer votre panier.', 'lock-closed-outline', 'warning');
       return false;
     }
-    const current = items.find((item) => item.p.id === p.id);
+    if (Array.isArray(p?.variants?.inventory) && p.variants.inventory.length && !variant?.key) {
+      showActionFeedback('Choisissez une variante', 'Ouvrez la fiche du produit et sélectionnez une option avant de l’ajouter au panier.', 'options-outline', 'warning');
+      return false;
+    }
+    const variantKey = String(variant?.key || '');
+    const lineKey = cartLineKey(p.id, variantKey);
+    const current = items.find((item) => cartLineKey(item.p.id, item.variantKey || item.variant?.key) === lineKey);
     const quantity = current ? current.q + (incrementExisting ? 1 : 0) : 1;
     try {
-      await tekoApi(`/v1/cart/${encodeURIComponent(p.id)}`, { method: 'PUT', body: { quantity } });
+      await tekoApi(`/v1/cart/${encodeURIComponent(p.id)}`, {
+        method: 'PUT',
+        body: {
+          quantity,
+          variantKey,
+          data: variant ? { variant } : {},
+        },
+      });
       setItems((list) => current
-        ? list.map((item) => item.p.id === p.id ? { ...item, p, q: quantity } : item)
-        : [...list, { p, q: quantity }]);
-      showActionFeedback('Ajouté au panier', p.name, 'cart-outline');
+        ? list.map((item) => cartLineKey(item.p.id, item.variantKey || item.variant?.key) === lineKey
+          ? { ...item, p, q: quantity, variantKey, variant }
+          : item)
+        : [...list, { p, q: quantity, variantKey, variant }]);
+      showActionFeedback('Ajouté au panier', [p.name, variant?.label].filter(Boolean).join(' · '), 'cart-outline');
       return true;
-    } catch {
-      showActionFeedback('Ajout impossible', 'Ce produit n’est plus disponible ou le service est momentanément indisponible.', 'alert-circle-outline', 'error');
+    } catch (error) {
+      const message = error?.code === 'INSUFFICIENT_STOCK'
+        ? 'Le stock disponible pour cette variante est insuffisant.'
+        : error?.code === 'INVALID_PRODUCT_VARIANT'
+          ? 'Cette variante n’est plus disponible. Choisissez-en une autre.'
+          : 'Ce produit n’est plus disponible ou le service est momentanément indisponible.';
+      showActionFeedback('Ajout impossible', message, 'alert-circle-outline', 'error');
       return false;
     }
   };
-  const setQty = async (id, delta) => {
-    const item = items.find((entry) => entry.p.id === id);
+  const setQty = async (id, delta, variantKey = '') => {
+    const item = items.find((entry) => (
+      cartLineKey(entry.p.id, entry.variantKey || entry.variant?.key) === cartLineKey(id, variantKey)
+    ));
     if (!item || !user) return;
     const quantity = Math.max(1, item.q + delta);
     try {
-      await tekoApi(`/v1/cart/${encodeURIComponent(id)}`, { method: 'PUT', body: { quantity } });
-      setItems((list) => list.map((entry) => entry.p.id === id ? { ...entry, q: quantity } : entry));
-      showActionFeedback('Quantité mise à jour', `${item.p.name} · ${quantity} article${quantity > 1 ? 's' : ''}`, 'add-outline');
-    } catch {
-      showActionFeedback('Quantité non modifiée', 'Impossible de mettre à jour le panier. Réessayez.', 'alert-circle-outline', 'error');
+      await tekoApi(`/v1/cart/${encodeURIComponent(id)}`, {
+        method: 'PUT',
+        body: {
+          quantity,
+          variantKey,
+          data: item.variant ? { variant: item.variant } : {},
+        },
+      });
+      const lineKey = cartLineKey(id, variantKey);
+      setItems((list) => list.map((entry) => (
+        cartLineKey(entry.p.id, entry.variantKey || entry.variant?.key) === lineKey
+          ? { ...entry, q: quantity }
+          : entry
+      )));
+      showActionFeedback('Quantité mise à jour', `${item.p.name}${item.variant?.label ? ` · ${item.variant.label}` : ''} · ${quantity} article${quantity > 1 ? 's' : ''}`, 'add-outline');
+    } catch (error) {
+      const message = error?.code === 'INSUFFICIENT_STOCK'
+        ? 'La quantité dépasse le stock disponible pour cette variante.'
+        : 'Impossible de mettre à jour le panier. Réessayez.';
+      showActionFeedback('Quantité non modifiée', message, 'alert-circle-outline', 'error');
     }
   };
-  const remove = async (id) => {
-    const item = items.find((entry) => entry.p.id === id);
+  const remove = async (id, variantKey = '') => {
+    const lineKey = cartLineKey(id, variantKey);
+    const item = items.find((entry) => cartLineKey(entry.p.id, entry.variantKey || entry.variant?.key) === lineKey);
     if (!user) return;
     try {
-      await tekoApi(`/v1/cart/${encodeURIComponent(id)}`, { method: 'DELETE' });
-      setItems((list) => list.filter((entry) => entry.p.id !== id));
-      showActionFeedback('Article retiré', item?.p.name || 'Le panier a été mis à jour.', 'trash-outline', 'warning');
+      await tekoApi(`/v1/cart/${encodeURIComponent(id)}`, { method: 'DELETE', body: { variantKey } });
+      setItems((list) => list.filter((entry) => (
+        cartLineKey(entry.p.id, entry.variantKey || entry.variant?.key) !== lineKey
+      )));
+      showActionFeedback('Article retiré', [item?.p.name, item?.variant?.label].filter(Boolean).join(' · ') || 'Le panier a été mis à jour.', 'trash-outline', 'warning');
     } catch {
       showActionFeedback('Retrait impossible', 'Impossible de mettre à jour le panier. Réessayez.', 'alert-circle-outline', 'error');
     }
@@ -1816,7 +1860,11 @@ export function CartProvider({ children }) {
     const response = await tekoApi('/v1/orders', {
       method: 'POST',
       body: {
-        items: items.map((item) => ({ productId: item.p.id, quantity: item.q })),
+        items: items.map((item) => ({
+          productId: item.p.id,
+          quantity: item.q,
+          variantKey: item.variantKey || item.variant?.key || '',
+        })),
         address: String(info.address || '').trim(),
         deliveryArea: String(info.deliveryArea || info.address || '').trim(),
         deliveryCoordinates: info.deliveryCoordinates || null,

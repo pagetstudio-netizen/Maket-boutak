@@ -233,6 +233,19 @@ export interface AdminUserPasswordResetResponse {
   updatedAt: string;
 }
 
+export interface AdminUserPermanentDeleteInput {
+  /**
+     * @minLength 3
+     * @maxLength 254
+     */
+  confirmEmail: string;
+}
+
+export interface AdminUserPermanentDeleteResponse {
+  deleted: true;
+  cleanupPending: boolean;
+}
+
 export interface AdminShop {
   id: string;
   name: string;
@@ -826,37 +839,75 @@ export interface AdminNotificationBroadcastResponse {
 }
 
 export interface AdminSeriesPoint {
+  /** @pattern ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ */
   date: string;
   orders: number;
   grossXof: number;
   registrations: number;
-  commissionsXof: number;
   activeSellers: number;
 }
 
-export type AdminDashboardPeriod = typeof AdminDashboardPeriod[keyof typeof AdminDashboardPeriod];
+export interface AdminDashboardCommissionSettings {
+  /**
+     * @minimum 0
+     * @maximum 100
+     */
+  paymentProviderFeePercent: number;
+  /**
+     * @minimum 0
+     * @maximum 100
+     */
+  withdrawalProviderFeePercent: number;
+}
 
+export interface AdminDashboardCommissionSettingsInput {
+  /**
+     * @minimum 0
+     * @maximum 100
+     */
+  paymentProviderFeePercent: number;
+  /**
+     * @minimum 0
+     * @maximum 100
+     */
+  withdrawalProviderFeePercent: number;
+}
 
-export const AdminDashboardPeriod = {
-  '7d': '7d',
-  '30d': '30d',
-  '90d': '90d',
-} as const;
+export interface AdminDashboardRange {
+  /** @nullable */
+  fromDate: string | null;
+  /** @nullable */
+  toDate: string | null;
+  /** @nullable */
+  resetAt: string | null;
+}
+
+export interface AdminDashboardResetResponse {
+  resetAt: string;
+}
 
 export type AdminDashboardTotals = {
   users: number;
-  buyers: number;
   sellers: number;
+  activeUsers: number;
+  payingBuyers: number;
+  publishedShops: number;
+  activeSellers: number;
   shops: number;
   products: number;
   orders: number;
   pendingOrders: number;
   completedOrders: number;
   cancelledOrders: number;
-  volumeXof: number;
-  commissionsXof: number;
+  paymentsReceivedXof: number;
+  completedWithdrawalsXof: number;
+  buyerProtectionFeesXof: number;
+  sellerCollectionFeesXof: number;
+  sellerWithdrawalFeesXof: number;
+  grossCommissionsXof: number;
+  estimatedProviderFeesXof: number;
+  netCommissionsXof: number;
   pendingRefunds: number;
-  activeSellers: number;
   pendingPayments: number;
   pendingKyc: number;
   pendingReports: number;
@@ -865,7 +916,8 @@ export type AdminDashboardTotals = {
 };
 
 export interface AdminDashboard {
-  period: AdminDashboardPeriod;
+  range: AdminDashboardRange;
+  commissionSettings: AdminDashboardCommissionSettings;
   totals: AdminDashboardTotals;
   series: AdminSeriesPoint[];
   recentActivity: AdminAuditEvent[];
@@ -2772,7 +2824,10 @@ export type ListAdminAccountsParams = {
 };
 
 export type GetAdminDashboardParams = {
-  period?: PeriodParameter;
+  /** @pattern ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ */
+  fromDate?: string;
+  /** @pattern ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ */
+  toDate?: string;
 };
 
 export type ListAdminUsersParams = {

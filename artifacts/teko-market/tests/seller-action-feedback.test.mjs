@@ -34,9 +34,10 @@ test('success, error, warning, and info feedback use dismissible status toasts',
   assert.match(busSource, /ACTION_TOAST_DURATION_MS = 5000/);
   assert.doesNotMatch(toastSource, /<Text style=\{s\.message\} numberOfLines=/);
   assert.match(toastSource, /message: \{ flex: 1, minWidth: 0, flexShrink: 1/);
-  const addBlock = cartSource.match(/const add = async \(p, \{ incrementExisting = true \} = \{\}\) => \{[\s\S]*?\n  \};/);
+  const addBlock = cartSource.match(/const add = async \(p, \{ incrementExisting = true, variant = null \} = \{\}\) => \{[\s\S]*?\n  \};/);
   assert.ok(addBlock, 'cart add action should remain available');
-  assert.match(addBlock[0], /showActionFeedback\('Ajouté au panier', p\.name, 'cart-outline'\)/);
+  assert.match(addBlock[0], /showActionFeedback\('Ajouté au panier', \[p\.name, variant\?\.label\]\.filter\(Boolean\)\.join\(' · '\), 'cart-outline'\)/);
+  assert.match(addBlock[0], /Choisissez une variante/);
 });
 
 test('client profile asks for confirmation before logging out', () => {

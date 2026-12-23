@@ -9,8 +9,10 @@ test('product details keep the reference layout and its existing purchase action
   assert.match(screen, /Text style=\{s\.h\}>Description<\/Text>/);
   assert.match(screen, /Text style=\{s\.h\}>Caractéristiques<\/Text>/);
   assert.match(screen, /p\.description \|\| p\.desc/);
-  assert.match(screen, /Btn light t="Ajouter" icon="cart-outline" vertical/);
-  assert.match(screen, /Btn tone="red" t="Commander maintenant" numberOfLines=\{1\}/);
+  assert.match(screen, /t="Ajouter"[\s\S]*?icon="cart-outline"[\s\S]*?disabled=\{!canAddProduct\}/);
+  assert.match(screen, /t="Commander maintenant"[\s\S]*?numberOfLines=\{1\}[\s\S]*?disabled=\{!canAddProduct\}/);
+  assert.match(screen, /Choisissez une variante/);
+  assert.match(screen, /getProductVariantOptions\(p\)/);
   assert.match(screen, /purchaseButton: \{ flex: 1\.5/);
   assert.match(ui, /btnVertical: \{ flexDirection: 'column'/);
   assert.match(screen, /navigation\.navigate\('Checkout'\)/);

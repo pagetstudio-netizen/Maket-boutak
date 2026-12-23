@@ -6,12 +6,14 @@
  * OpenAPI spec version: 0.2.0
  */
 import type { AdminAuditEvent } from './adminAuditEvent';
-import type { AdminDashboardPeriod } from './adminDashboardPeriod';
+import type { AdminDashboardCommissionSettings } from './adminDashboardCommissionSettings';
+import type { AdminDashboardRange } from './adminDashboardRange';
 import type { AdminDashboardTotals } from './adminDashboardTotals';
 import type { AdminSeriesPoint } from './adminSeriesPoint';
 
 export interface AdminDashboard {
-  period: AdminDashboardPeriod;
+  range: AdminDashboardRange;
+  commissionSettings: AdminDashboardCommissionSettings;
   totals: AdminDashboardTotals;
   series: AdminSeriesPoint[];
   recentActivity: AdminAuditEvent[];

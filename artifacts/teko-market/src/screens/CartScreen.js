@@ -8,18 +8,19 @@ import { fcfa } from '../demo';
 import { useCart } from '../cart';
 import { EmptyStateIllustration, Img, Btn, confirmAction } from '../ui';
 import { useClientTabScroll } from '../clientTabScroll';
+import { cartLineKey } from '../productVariants.mjs';
 
 export default function CartScreen({ navigation }) {
   const { items, setQty, remove, total, count } = useCart();
   const onScroll = useClientTabScroll();
   const insets = useSafeAreaInsets();
   const hasSellerTerms = items.some(({ p }) => p.productType !== 'digital' && (p.deliveryTime || p.deliveryInstructions || p.deliveryFee != null));
-  const confirmRemove = (product) => confirmAction({
+  const confirmRemove = (product, variantKey = '', variant = null) => confirmAction({
     title: 'Retirer cet article ?',
-    message: product.name,
+    message: [product.name, variant?.label].filter(Boolean).join(' · '),
     confirmLabel: 'Retirer',
     icon: 'cart-outline',
-    onConfirm: () => remove(product.id),
+    onConfirm: () => remove(product.id, variantKey),
   });
   const Q = ({ ic, onPress, label }) => <Pressable style={s.q} onPress={onPress} accessibilityRole="button" accessibilityLabel={label}><Ionicons name={ic} size={16} color={colors.black} /></Pressable>;
   return (
@@ -40,32 +41,35 @@ export default function CartScreen({ navigation }) {
         </View>
       ) : (
         <>
-          <FlatList data={items} keyExtractor={(i) => i.p.id} contentContainerStyle={s.list} onScroll={onScroll} scrollEventThrottle={16}
-            renderItem={({ item: { p, q } }) => (
+          <FlatList data={items} keyExtractor={(item) => cartLineKey(item.p.id, item.variantKey || item.variant?.key)} contentContainerStyle={s.list} onScroll={onScroll} scrollEventThrottle={16}
+            renderItem={({ item }) => {
+              const { p, q, variantKey = '', variant } = item;
+              return (
               <View style={s.item}>
                 <Img uri={p.image || p.gallery?.[0] || p.images?.[0]} icon={p.icon} n={parseInt(p.id, 10) || 1} size={24} style={s.ico} />
                 <View style={s.details}>
                   <View style={s.itemTop}>
                     <View style={{ flex: 1, gap: 4 }}>
                       <Text style={s.name} numberOfLines={2}>{p.name}</Text>
+                      {!!variant?.label && <Text style={s.variantLabel}>{variant.label}</Text>}
                       {p.productType === 'digital' && <Text style={s.digitalTag}>Produit numérique · téléchargement non connecté</Text>}
                       <Text style={s.unitPrice}>{fcfa(p.price)} / unité</Text>
                     </View>
-                    <Pressable style={s.remove} onPress={() => confirmRemove(p)} accessibilityRole="button" accessibilityLabel={`Retirer ${p.name} du panier`}>
+                    <Pressable style={s.remove} onPress={() => confirmRemove(p, variantKey, variant)} accessibilityRole="button" accessibilityLabel={`Retirer ${p.name} du panier`}>
                       <Ionicons name="trash-outline" size={18} color="#D23B4A" />
                     </Pressable>
                   </View>
                   <View style={s.itemBottom}>
                     <View style={s.stepper}>
-                      <Q ic="remove" onPress={() => q === 1 ? confirmRemove(p) : setQty(p.id, -1)} label={`Diminuer la quantité de ${p.name}`} />
+                      <Q ic="remove" onPress={() => q === 1 ? confirmRemove(p, variantKey, variant) : setQty(p.id, -1, variantKey)} label={`Diminuer la quantité de ${p.name}${variant?.label ? `, ${variant.label}` : ''}`} />
                       <Text style={s.quantity}>{q}</Text>
-                      <Q ic="add" onPress={() => setQty(p.id, 1)} label={`Augmenter la quantité de ${p.name}`} />
+                      <Q ic="add" onPress={() => setQty(p.id, 1, variantKey)} label={`Augmenter la quantité de ${p.name}${variant?.label ? `, ${variant.label}` : ''}`} />
                     </View>
                     <Text style={s.lineTotal}>{fcfa(p.price * q)}</Text>
                   </View>
                 </View>
               </View>
-            )} />
+            );}} />
           <View style={[s.footer, { paddingBottom: 6 + insets.bottom }]}>
             <View style={s.totalRow}><View><Text style={s.totalLabel}>Sous-total</Text>{hasSellerTerms && <Text style={s.deliveryNote}>Modalités indiquées par la boutique à l’étape suivante</Text>}</View><Text style={s.total}>{fcfa(total)}</Text></View>
             <Btn t="Continuer vers la commande" icon="arrow-forward" numberOfLines={1} textStyle={s.checkoutText} style={s.checkoutButton} onPress={() => navigation.navigate('Checkout')} />
@@ -96,6 +100,7 @@ const s = StyleSheet.create({
   name: { fontSize: 12, lineHeight: 16, fontWeight: '700', color: colors.black },
   unitPrice: { color: colors.muted, fontSize: 10 },
   digitalTag: { color: colors.forest, fontSize: 10, fontWeight: '800' },
+  variantLabel: { color: colors.forest, fontSize: 10, fontWeight: '800' },
   remove: { width: 26, height: 26, borderRadius: 9, backgroundColor: '#FFF0F1', alignItems: 'center', justifyContent: 'center' },
   itemBottom: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 5 },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: colors.surface, borderRadius: 16, paddingHorizontal: 4, paddingVertical: 3 },

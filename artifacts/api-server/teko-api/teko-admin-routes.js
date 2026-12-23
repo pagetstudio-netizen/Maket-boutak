@@ -60,8 +60,36 @@ const {
 const { getDefaultSellerAdsConfig, normalizeSellerAdsConfig, readSellerAdsConfig } = require('./teko-seller-ads');
 const { enqueuePushBroadcast, startPushBroadcast, cancelPushBroadcast } = require('./teko-api-push');
 const { validateAccountEmail } = require('./teko-account-email');
+const { purgeAccountDeletionFileQueue, queueAccountFilesForDeletion } = require('./teko-account-deletion');
 
 const NATIVE_SHARE_DOMAIN = 'share.myteko.africa';
+const DASHBOARD_ANALYTICS_SETTING_KEY = 'dashboard_analytics';
+
+function dashboardDateInput(value, fieldName, fail) {
+  if (!value) return null;
+  const date = String(value);
+  const parsed = /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(`${date}T00:00:00.000Z`) : null;
+  if (!parsed || !Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) {
+    throw fail(400, 'INVALID_DATE_RANGE', `Enter a valid ${fieldName} date.`);
+  }
+  return date;
+}
+
+function dashboardSettingsFromValue(value) {
+  const config = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+  const percentage = (candidate) => {
+    const parsed = Number(candidate);
+    return Number.isFinite(parsed) && parsed >= 0 && parsed <= 100 ? parsed : 0;
+  };
+  const resetAt = typeof config.resetAt === 'string' && Number.isFinite(new Date(config.resetAt).getTime())
+    ? config.resetAt
+    : null;
+  return {
+    paymentProviderFeePercent: percentage(config.paymentProviderFeePercent),
+    withdrawalProviderFeePercent: percentage(config.withdrawalProviderFeePercent),
+    resetAt,
+  };
+}
 
 function isShareActivationReady(associations) {
   return associations.domainMatchesApp
@@ -2216,75 +2244,318 @@ function createAdminRouteHandler({
       }
     }
 
+    if (req.method === 'PUT' && route === '/v1/admin/dashboard/commission-settings') {
+      ensureAdmin(user, 'finance.manage');
+      const body = await readJson(req);
+      const paymentProviderFeePercent = Number(body?.paymentProviderFeePercent);
+      const withdrawalProviderFeePercent = Number(body?.withdrawalProviderFeePercent);
+      if (![paymentProviderFeePercent, withdrawalProviderFeePercent].every((value) => Number.isFinite(value) && value >= 0 && value <= 100)) {
+        throw fail(400, 'INVALID_PROVIDER_FEE', 'Provider fee percentages must be between 0 and 100.');
+      }
+      const client = await pool.connect();
+      let settings;
+      try {
+        await client.query('BEGIN');
+        await client.query(
+          `INSERT INTO teko_runtime_settings (setting_key, setting_value)
+           VALUES ($1, '{}'::jsonb) ON CONFLICT (setting_key) DO NOTHING`,
+          [DASHBOARD_ANALYTICS_SETTING_KEY],
+        );
+        const current = await client.query(
+          `SELECT setting_value FROM teko_runtime_settings WHERE setting_key = $1 FOR UPDATE`,
+          [DASHBOARD_ANALYTICS_SETTING_KEY],
+        );
+        const previous = dashboardSettingsFromValue(current.rows[0]?.setting_value);
+        const next = {
+          paymentProviderFeePercent: Math.round(paymentProviderFeePercent * 100) / 100,
+          withdrawalProviderFeePercent: Math.round(withdrawalProviderFeePercent * 100) / 100,
+          resetAt: previous.resetAt,
+        };
+        await client.query(
+          `UPDATE teko_runtime_settings
+              SET setting_value = $2::jsonb, updated_at = now(), updated_by_user_id = $3, updated_by_name = $4
+            WHERE setting_key = $1`,
+          [DASHBOARD_ANALYTICS_SETTING_KEY, JSON.stringify(next), user.id, user.full_name],
+        );
+        await writeAdminAudit(client, user.id, 'admin.dashboard_provider_fees_updated', 'dashboard_analytics', 'dashboard_analytics', {
+          paymentProviderFeePercent: next.paymentProviderFeePercent,
+          withdrawalProviderFeePercent: next.withdrawalProviderFeePercent,
+        });
+        await client.query('COMMIT');
+        settings = {
+          paymentProviderFeePercent: next.paymentProviderFeePercent,
+          withdrawalProviderFeePercent: next.withdrawalProviderFeePercent,
+        };
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw error;
+      } finally {
+        client.release();
+      }
+      return sendJson(res, 200, settings);
+    }
+
+    if (req.method === 'POST' && route === '/v1/admin/dashboard/reset') {
+      ensureAdmin(user, 'finance.manage');
+      const client = await pool.connect();
+      let resetAt;
+      try {
+        await client.query('BEGIN');
+        await client.query(
+          `INSERT INTO teko_runtime_settings (setting_key, setting_value)
+           VALUES ($1, '{}'::jsonb) ON CONFLICT (setting_key) DO NOTHING`,
+          [DASHBOARD_ANALYTICS_SETTING_KEY],
+        );
+        const current = await client.query(
+          `SELECT setting_value FROM teko_runtime_settings WHERE setting_key = $1 FOR UPDATE`,
+          [DASHBOARD_ANALYTICS_SETTING_KEY],
+        );
+        const previous = dashboardSettingsFromValue(current.rows[0]?.setting_value);
+        const next = { ...previous };
+        const saved = await client.query(
+          `UPDATE teko_runtime_settings
+              SET setting_value = jsonb_set($2::jsonb, '{resetAt}', to_jsonb(now()), true),
+                  updated_at = now(), updated_by_user_id = $3, updated_by_name = $4
+            WHERE setting_key = $1
+            RETURNING setting_value->>'resetAt' AS reset_at`,
+          [DASHBOARD_ANALYTICS_SETTING_KEY, JSON.stringify(next), user.id, user.full_name],
+        );
+        resetAt = saved.rows[0]?.reset_at || new Date().toISOString();
+        await writeAdminAudit(client, user.id, 'admin.dashboard_statistics_reset', 'dashboard_analytics', 'dashboard_analytics', {
+          resetAt,
+          recordsDeleted: false,
+        });
+        await client.query('COMMIT');
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw error;
+      } finally {
+        client.release();
+      }
+      return sendJson(res, 200, { resetAt });
+    }
+
     if (req.method === 'GET' && route === '/v1/admin/dashboard') {
       ensureAdmin(user, 'dashboard.read');
-      const period = String(url.searchParams.get('period') || '30d');
-      if (!['7d', '30d', '90d'].includes(period)) throw fail(400, 'INVALID_PERIOD', 'Choose a supported reporting period.');
-      const days = Number.parseInt(period, 10);
+      const fromDate = dashboardDateInput(url.searchParams.get('fromDate'), 'fromDate', fail);
+      const toDate = dashboardDateInput(url.searchParams.get('toDate'), 'toDate', fail);
+      const today = new Date().toISOString().slice(0, 10);
+      if ((fromDate && fromDate > today) || (toDate && toDate > today)) {
+        throw fail(400, 'INVALID_DATE_RANGE', 'Dashboard dates cannot be in the future.');
+      }
+      if (fromDate && toDate && fromDate > toDate) {
+        throw fail(400, 'INVALID_DATE_RANGE', 'The start date must be on or before the end date.');
+      }
+      const settingResult = await pool.query(
+        `SELECT setting_value FROM teko_runtime_settings WHERE setting_key = $1`,
+        [DASHBOARD_ANALYTICS_SETTING_KEY],
+      );
+      const settings = dashboardSettingsFromValue(settingResult.rows[0]?.setting_value);
+      const requestedStart = fromDate ? new Date(`${fromDate}T00:00:00.000Z`) : null;
+      const resetStart = settings.resetAt ? new Date(settings.resetAt) : null;
+      const rangeStart = resetStart && (!requestedStart || resetStart > requestedStart) ? resetStart : requestedStart;
+      const rangeEnd = toDate ? new Date(`${toDate}T00:00:00.000Z`) : null;
+      if (rangeEnd) rangeEnd.setUTCDate(rangeEnd.getUTCDate() + 1);
+      const rangeStartIso = rangeStart?.toISOString() || null;
+      const rangeEndIso = rangeEnd?.toISOString() || null;
+      const rangeLengthDays = requestedStart
+        ? Math.ceil(((rangeEnd || new Date(`${today}T00:00:00.000Z`)).getTime() - requestedStart.getTime()) / 86400000)
+        : null;
+      const grain = rangeLengthDays !== null && rangeLengthDays <= 180 ? 'day' : 'month';
       const [totals, series, recent] = await Promise.all([
         pool.query(
-          `SELECT (SELECT count(*)::int FROM teko_users WHERE disabled_at IS NULL) AS users,
-                  (SELECT count(*)::int FROM teko_users WHERE role = 'Client' AND disabled_at IS NULL) AS buyers,
-                  (SELECT count(*)::int FROM teko_users WHERE role = 'Vendeur' AND disabled_at IS NULL) AS sellers,
-                  (SELECT count(*)::int FROM teko_shops) AS shops,
-                  (SELECT count(*)::int FROM teko_products) AS products,
-                  (SELECT count(*)::int FROM teko_orders) AS orders,
-                  (SELECT count(*)::int FROM teko_orders WHERE status = 'Commande reçue') AS pending_orders,
-                  (SELECT count(*)::int FROM teko_orders WHERE status = 'Livrée' AND received_confirmed_at IS NOT NULL) AS completed_orders,
-                  (SELECT count(*)::int FROM teko_orders WHERE status = 'Annulée') AS cancelled_orders,
-                  (SELECT COALESCE(sum(total), 0)::numeric FROM teko_orders WHERE payment_status = 'paid'
-                    AND created_at >= now() - ($1::int * interval '1 day')) AS volume_xof,
-                  (SELECT COALESCE(sum(protection_fee), 0)::numeric FROM teko_orders WHERE payment_status = 'paid'
-                    AND created_at >= now() - ($1::int * interval '1 day')) AS commissions_xof,
-                  (SELECT count(*)::int FROM teko_orders WHERE refund_status IN ('manual_pending', 'payout_pending', 'pending_review')) AS pending_refunds,
-                  (SELECT count(DISTINCT oi.seller_id)::int FROM teko_order_items oi JOIN teko_orders o ON o.id = oi.order_id
-                    WHERE o.created_at >= now() - ($1::int * interval '1 day')) AS active_sellers,
-                  (SELECT count(*)::int FROM teko_orders WHERE payment_status IN ('pending', 'pending_manual_review')) AS pending_payments,
-                  (SELECT count(*)::int FROM teko_seller_kyc_submissions WHERE status = 'pending') AS pending_kyc,
-                  (SELECT count(*)::int FROM teko_order_reports WHERE status = 'pending') AS pending_reports,
-                  (SELECT count(*)::int FROM teko_withdrawals WHERE status IN ('requested', 'processing')) AS pending_withdrawals,
-                    (SELECT count(*)::int FROM teko_seller_certification_subscriptions WHERE status = 'active' AND expires_at > now()) AS active_certifications`,
-          [days],
+          `SELECT
+             (SELECT count(*)::int FROM teko_users u
+               WHERE u.role IN ('Client', 'Vendeur')
+                 AND ($1::timestamptz IS NULL OR u.created_at >= $1)
+                 AND ($2::timestamptz IS NULL OR u.created_at < $2)) AS users,
+             (SELECT count(*)::int FROM teko_users u
+               WHERE u.role = 'Vendeur'
+                 AND ($1::timestamptz IS NULL OR u.created_at >= $1)
+                 AND ($2::timestamptz IS NULL OR u.created_at < $2)) AS sellers,
+             (SELECT count(DISTINCT l.user_id)::int FROM teko_device_user_links l
+                JOIN teko_users u ON u.id = l.user_id
+               WHERE u.role IN ('Client', 'Vendeur')
+                 AND ($1::timestamptz IS NULL OR l.last_seen_at >= $1)
+                 AND ($2::timestamptz IS NULL OR l.last_seen_at < $2)) AS active_users,
+             (SELECT count(DISTINCT o.buyer_id)::int FROM teko_orders o
+               WHERE o.payment_status = 'paid' AND o.refund_status IS DISTINCT FROM 'completed'
+                 AND ($1::timestamptz IS NULL OR o.created_at >= $1)
+                 AND ($2::timestamptz IS NULL OR o.created_at < $2)) AS paying_buyers,
+             (SELECT count(*)::int FROM teko_shops s
+               WHERE s.status = 'published' AND s.visibility = 'public'
+                 AND ($1::timestamptz IS NULL OR s.created_at >= $1)
+                 AND ($2::timestamptz IS NULL OR s.created_at < $2)) AS published_shops,
+             (SELECT count(DISTINCT oi.seller_id)::int
+                FROM teko_order_items oi
+                JOIN teko_orders o ON o.id = oi.order_id
+                JOIN teko_shops s ON s.id = oi.shop_id
+               WHERE o.payment_status = 'paid' AND o.refund_status IS DISTINCT FROM 'completed'
+                 AND s.status = 'published' AND s.visibility = 'public'
+                 AND ($1::timestamptz IS NULL OR o.created_at >= $1)
+                 AND ($2::timestamptz IS NULL OR o.created_at < $2)) AS active_sellers,
+             (SELECT count(*)::int FROM teko_shops s
+               WHERE ($1::timestamptz IS NULL OR s.created_at >= $1)
+                 AND ($2::timestamptz IS NULL OR s.created_at < $2)) AS shops,
+             (SELECT count(*)::int FROM teko_products p
+               WHERE ($1::timestamptz IS NULL OR p.created_at >= $1)
+                 AND ($2::timestamptz IS NULL OR p.created_at < $2)) AS products,
+             (SELECT count(*)::int FROM teko_orders o
+               WHERE ($1::timestamptz IS NULL OR o.created_at >= $1)
+                 AND ($2::timestamptz IS NULL OR o.created_at < $2)) AS orders,
+             (SELECT count(*)::int FROM teko_orders WHERE status = 'Commande reçue') AS pending_orders,
+             (SELECT count(*)::int FROM teko_orders WHERE status = 'Livrée' AND received_confirmed_at IS NOT NULL
+                AND ($1::timestamptz IS NULL OR received_confirmed_at >= $1)
+                AND ($2::timestamptz IS NULL OR received_confirmed_at < $2)) AS completed_orders,
+             (SELECT count(*)::int FROM teko_orders o WHERE o.status = 'Annulée'
+                AND ($1::timestamptz IS NULL OR o.created_at >= $1)
+                AND ($2::timestamptz IS NULL OR o.created_at < $2)) AS cancelled_orders,
+             (SELECT COALESCE(sum(o.total), 0)::numeric FROM teko_orders o
+               WHERE o.payment_status = 'paid' AND o.refund_status IS DISTINCT FROM 'completed'
+                 AND ($1::timestamptz IS NULL OR o.created_at >= $1)
+                 AND ($2::timestamptz IS NULL OR o.created_at < $2)) AS payments_received_xof,
+             (SELECT COALESCE(sum(w.payout_amount), 0)::numeric FROM teko_withdrawals w
+               WHERE w.status = 'completed'
+                 AND ($1::timestamptz IS NULL OR w.updated_at >= $1)
+                 AND ($2::timestamptz IS NULL OR w.updated_at < $2)) AS completed_withdrawals_xof,
+             (SELECT COALESCE(sum(o.protection_fee), 0)::numeric FROM teko_orders o
+               WHERE o.payment_status = 'paid' AND o.refund_status IS DISTINCT FROM 'completed'
+                 AND ($1::timestamptz IS NULL OR o.created_at >= $1)
+                 AND ($2::timestamptz IS NULL OR o.created_at < $2)) AS buyer_protection_fees_xof,
+             (SELECT COALESCE(sum(GREATEST(gross.order_gross - ledger.amount_xof, 0)), 0)::numeric
+                FROM teko_seller_balance_ledger ledger
+                JOIN (
+                  SELECT i.order_id, i.seller_id, i.shop_id,
+                         sum(i.quantity * i.unit_price)::numeric AS order_gross
+                    FROM teko_order_items i
+                   GROUP BY i.order_id, i.seller_id, i.shop_id
+                ) gross
+                  ON gross.order_id = ledger.source_id
+                 AND gross.seller_id = ledger.seller_id
+                 AND gross.shop_id = ledger.shop_id
+                JOIN teko_orders o ON o.id = ledger.source_id
+               WHERE ledger.source_type = 'order_credit'
+                 AND o.payment_status = 'paid' AND o.refund_status IS DISTINCT FROM 'completed'
+                 AND ($1::timestamptz IS NULL OR ledger.created_at >= $1)
+                 AND ($2::timestamptz IS NULL OR ledger.created_at < $2)) AS seller_collection_fees_xof,
+             (SELECT COALESCE(sum(w.fee_amount), 0)::numeric FROM teko_withdrawals w
+               WHERE w.status = 'completed'
+                 AND ($1::timestamptz IS NULL OR w.updated_at >= $1)
+                 AND ($2::timestamptz IS NULL OR w.updated_at < $2)) AS seller_withdrawal_fees_xof,
+             (SELECT COALESCE(sum(o.total), 0)::numeric FROM teko_orders o
+               WHERE o.payment_status = 'paid' AND o.refund_status IS DISTINCT FROM 'completed'
+                 AND o.payment_method IS DISTINCT FROM 'cash'
+                 AND ($1::timestamptz IS NULL OR o.created_at >= $1)
+                 AND ($2::timestamptz IS NULL OR o.created_at < $2)) * $3::numeric / 100
+             +
+             (SELECT COALESCE(sum(w.payout_amount), 0)::numeric FROM teko_withdrawals w
+               WHERE w.status = 'completed'
+                 AND ($1::timestamptz IS NULL OR w.updated_at >= $1)
+                 AND ($2::timestamptz IS NULL OR w.updated_at < $2)) * $4::numeric / 100
+             AS estimated_provider_fees_xof,
+             (SELECT count(*)::int FROM teko_orders WHERE refund_status IN ('manual_pending', 'payout_pending', 'pending_review')) AS pending_refunds,
+             (SELECT count(*)::int FROM teko_orders WHERE payment_status IN ('pending', 'pending_manual_review')) AS pending_payments,
+             (SELECT count(*)::int FROM teko_seller_kyc_submissions WHERE status = 'pending') AS pending_kyc,
+             (SELECT count(*)::int FROM teko_order_reports WHERE status = 'pending') AS pending_reports,
+             (SELECT count(*)::int FROM teko_withdrawals WHERE status IN ('requested', 'processing')) AS pending_withdrawals,
+             (SELECT count(*)::int FROM teko_seller_certification_subscriptions WHERE status = 'active' AND expires_at > now()) AS active_certifications`,
+          [rangeStartIso, rangeEndIso, settings.paymentProviderFeePercent, settings.withdrawalProviderFeePercent],
         ),
         pool.query(
-          `SELECT to_char(day, 'YYYY-MM-DD') AS date, count(o.id)::int AS orders,
-                  COALESCE(sum(o.total), 0)::numeric AS gross_xof,
-                  (SELECT count(*)::int FROM teko_users u WHERE u.created_at >= day AND u.created_at < day + interval '1 day') AS registrations,
-                  COALESCE(sum(o.protection_fee) FILTER (WHERE o.payment_status = 'paid'), 0)::numeric AS commissions_xof,
-                  (SELECT count(DISTINCT i.seller_id)::int FROM teko_orders seller_orders
-                     JOIN teko_order_items i ON i.order_id = seller_orders.id
-                    WHERE seller_orders.created_at >= day AND seller_orders.created_at < day + interval '1 day') AS active_sellers
-             FROM generate_series(date_trunc('day', now() - ($1::int * interval '1 day')),
-                                  date_trunc('day', now()), interval '1 day') AS series(day)
-             LEFT JOIN teko_orders o ON o.created_at >= day AND o.created_at < day + interval '1 day'
-            GROUP BY day ORDER BY day`,
-          [days],
+          `WITH bounds AS (
+             SELECT date_trunc($3, COALESCE(
+                      $1::timestamptz,
+                      (SELECT min(activity_at) FROM (
+                         SELECT created_at AS activity_at FROM teko_orders
+                         UNION ALL SELECT created_at FROM teko_users WHERE role IN ('Client', 'Vendeur')
+                         UNION ALL SELECT updated_at FROM teko_withdrawals WHERE status = 'completed'
+                       ) activity_dates),
+                      now()
+                    )) AS start_at,
+                    date_trunc($3, COALESCE($2::timestamptz - interval '1 microsecond', now())) AS end_at
+           ),
+           buckets AS (
+             SELECT generate_series(
+                      start_at,
+                      end_at,
+                      CASE WHEN $3 = 'month' THEN interval '1 month' ELSE interval '1 day' END
+                    ) AS bucket
+               FROM bounds
+              WHERE start_at <= end_at
+           )
+           SELECT to_char(b.bucket, 'YYYY-MM-DD') AS date,
+                  (SELECT count(*)::int FROM teko_orders o
+                    WHERE date_trunc($3, o.created_at) = b.bucket
+                      AND ($1::timestamptz IS NULL OR o.created_at >= $1)
+                      AND ($2::timestamptz IS NULL OR o.created_at < $2)) AS orders,
+                  (SELECT COALESCE(sum(o.total), 0)::numeric FROM teko_orders o
+                    WHERE o.payment_status = 'paid' AND o.refund_status IS DISTINCT FROM 'completed'
+                      AND date_trunc($3, o.created_at) = b.bucket
+                      AND ($1::timestamptz IS NULL OR o.created_at >= $1)
+                      AND ($2::timestamptz IS NULL OR o.created_at < $2)) AS gross_xof,
+                  (SELECT count(*)::int FROM teko_users u
+                    WHERE u.role IN ('Client', 'Vendeur')
+                      AND date_trunc($3, u.created_at) = b.bucket
+                      AND ($1::timestamptz IS NULL OR u.created_at >= $1)
+                      AND ($2::timestamptz IS NULL OR u.created_at < $2)) AS registrations,
+                  (SELECT count(DISTINCT oi.seller_id)::int FROM teko_orders o
+                     JOIN teko_order_items oi ON oi.order_id = o.id
+                     JOIN teko_shops s ON s.id = oi.shop_id
+                    WHERE o.payment_status = 'paid' AND o.refund_status IS DISTINCT FROM 'completed'
+                      AND s.status = 'published' AND s.visibility = 'public'
+                      AND date_trunc($3, o.created_at) = b.bucket
+                      AND ($1::timestamptz IS NULL OR o.created_at >= $1)
+                      AND ($2::timestamptz IS NULL OR o.created_at < $2)) AS active_sellers
+             FROM buckets b
+            ORDER BY b.bucket`,
+          [rangeStartIso, rangeEndIso, grain],
         ),
         auditRows(8),
       ]);
       const row = totals.rows[0] || {};
+      const grossCommissionsXof = (Number(row.buyer_protection_fees_xof) || 0)
+        + (Number(row.seller_collection_fees_xof) || 0)
+        + (Number(row.seller_withdrawal_fees_xof) || 0);
+      const estimatedProviderFeesXof = Number(row.estimated_provider_fees_xof) || 0;
       return sendJson(res, 200, {
-        period,
+        range: { fromDate, toDate, resetAt: settings.resetAt },
+        commissionSettings: {
+          paymentProviderFeePercent: settings.paymentProviderFeePercent,
+          withdrawalProviderFeePercent: settings.withdrawalProviderFeePercent,
+        },
         totals: {
-          users: Number(row.users) || 0, sellers: Number(row.sellers) || 0,
-          shops: Number(row.shops) || 0, products: Number(row.products) || 0,
-          orders: Number(row.orders) || 0, pendingPayments: Number(row.pending_payments) || 0,
-          buyers: Number(row.buyers) || 0,
+          users: Number(row.users) || 0,
+          sellers: Number(row.sellers) || 0,
+          activeUsers: Number(row.active_users) || 0,
+          payingBuyers: Number(row.paying_buyers) || 0,
+          publishedShops: Number(row.published_shops) || 0,
+          activeSellers: Number(row.active_sellers) || 0,
+          shops: Number(row.shops) || 0,
+          products: Number(row.products) || 0,
+          orders: Number(row.orders) || 0,
           pendingOrders: Number(row.pending_orders) || 0,
           completedOrders: Number(row.completed_orders) || 0,
           cancelledOrders: Number(row.cancelled_orders) || 0,
-          volumeXof: Number(row.volume_xof) || 0,
-          commissionsXof: Number(row.commissions_xof) || 0,
+          paymentsReceivedXof: Number(row.payments_received_xof) || 0,
+          completedWithdrawalsXof: Number(row.completed_withdrawals_xof) || 0,
+          buyerProtectionFeesXof: Number(row.buyer_protection_fees_xof) || 0,
+          sellerCollectionFeesXof: Number(row.seller_collection_fees_xof) || 0,
+          sellerWithdrawalFeesXof: Number(row.seller_withdrawal_fees_xof) || 0,
+          grossCommissionsXof,
+          estimatedProviderFeesXof,
+          netCommissionsXof: grossCommissionsXof - estimatedProviderFeesXof,
           pendingRefunds: Number(row.pending_refunds) || 0,
-          activeSellers: Number(row.active_sellers) || 0,
-          pendingKyc: Number(row.pending_kyc) || 0, pendingReports: Number(row.pending_reports) || 0,
+          pendingPayments: Number(row.pending_payments) || 0,
+          pendingKyc: Number(row.pending_kyc) || 0,
+          pendingReports: Number(row.pending_reports) || 0,
           pendingWithdrawals: Number(row.pending_withdrawals) || 0,
           activeCertifications: Number(row.active_certifications) || 0,
         },
         series: series.rows.map((point) => ({
-          date: point.date, orders: Number(point.orders) || 0, grossXof: Number(point.gross_xof) || 0,
+          date: point.date,
+          orders: Number(point.orders) || 0,
+          grossXof: Number(point.gross_xof) || 0,
           registrations: Number(point.registrations) || 0,
-          commissionsXof: Number(point.commissions_xof) || 0,
           activeSellers: Number(point.active_sellers) || 0,
         })),
         recentActivity: recent.map((event) => ({
@@ -3173,6 +3444,245 @@ function createAdminRouteHandler({
       }
     }
 
+    const permanentDeleteUserMatch = route.match(/^\/v1\/admin\/users\/([A-Za-z0-9_-]{1,100})\/permanent-delete$/);
+    if (req.method === 'POST' && permanentDeleteUserMatch) {
+      ensureAdmin(user, 'users.manage');
+      const body = await readJson(req);
+      const targetId = permanentDeleteUserMatch[1];
+      const confirmEmail = String(body.confirmEmail || '').trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(confirmEmail) || confirmEmail.length > 254) {
+        throw fail(400, 'INVALID_CONFIRMATION_EMAIL', 'Enter the account email to confirm deletion.');
+      }
+      if (targetId === user.id) throw fail(409, 'SELF_DELETE_NOT_ALLOWED', 'You cannot delete your own administrator account.');
+
+      const deletionQueue = await pool.query(
+        `SELECT to_regclass('public.teko_account_deletion_file_queue') IS NOT NULL AS ready`,
+      );
+      if (deletionQueue.rows[0]?.ready !== true) {
+        throw fail(503, 'ACCOUNT_DELETION_NOT_CONFIGURED', 'Account deletion is not ready on the server.');
+      }
+
+      const client = await pool.connect();
+      let targetRole;
+      let deletedOrders = 0;
+      let removedReferralRewards = 0;
+      let queuedFiles = { publicFilesQueued: 0, privateFilesQueued: 0, files: [] };
+      let relatedOrderIds = [];
+      try {
+        await client.query('BEGIN');
+        const current = await client.query(
+          'SELECT id, role, email FROM teko_users WHERE id = $1 FOR UPDATE',
+          [targetId],
+        );
+        if (!current.rowCount) throw fail(404, 'USER_NOT_FOUND', 'Account not found.');
+        targetRole = current.rows[0].role;
+        const adminAccount = await client.query(
+          'SELECT 1 FROM teko_admin_accounts WHERE user_id = $1 FOR UPDATE',
+          [targetId],
+        );
+        if (targetRole === 'Admin' || adminAccount.rowCount) {
+          throw fail(403, 'ADMIN_ACCOUNT_PROTECTED', 'Administrator accounts cannot be deleted here.');
+        }
+        if (String(current.rows[0].email || '').trim().toLowerCase() !== confirmEmail) {
+          throw fail(409, 'CONFIRMATION_EMAIL_MISMATCH', 'The confirmation email does not match this account.');
+        }
+
+        queuedFiles = await queueAccountFilesForDeletion(client, targetId);
+        await client.query(
+          `DELETE FROM teko_risk_assessments
+            WHERE entity_type = 'user' AND entity_id = $1`,
+          [targetId],
+        );
+        const relatedEntities = await client.query(
+          `SELECT $1::text AS id
+           UNION SELECT id FROM teko_shops WHERE owner_id = $1
+           UNION SELECT id FROM teko_products WHERE owner_id = $1
+           UNION SELECT id FROM teko_orders o
+             WHERE o.buyer_id = $1 OR EXISTS (
+               SELECT 1 FROM teko_order_items oi
+                WHERE oi.order_id = o.id AND oi.seller_id = $1
+             )
+           UNION SELECT id FROM teko_withdrawals WHERE owner_id = $1
+           UNION SELECT id FROM teko_withdrawal_accounts WHERE owner_id = $1
+           UNION SELECT id FROM teko_seller_kyc_submissions WHERE owner_id = $1
+           UNION SELECT id FROM teko_seller_certification_subscriptions WHERE owner_id = $1
+           UNION SELECT id FROM teko_seller_codes WHERE owner_id = $1
+           UNION SELECT id FROM teko_ads WHERE owner_id = $1
+           UNION SELECT id FROM teko_referral_transactions WHERE user_id = $1
+           UNION SELECT id FROM teko_loyalty_spins WHERE user_id = $1
+           UNION SELECT id FROM teko_negotiation_conversations
+             WHERE buyer_id = $1 OR seller_id = $1
+           UNION SELECT id FROM teko_negotiation_offers
+             WHERE buyer_id = $1 OR seller_id = $1 OR proposer_id = $1
+           UNION SELECT id FROM teko_negotiation_messages WHERE sender_id = $1
+           UNION SELECT id FROM teko_conversation_reports
+             WHERE reporter_id = $1 OR reported_user_id = $1
+           UNION SELECT id FROM teko_negotiation_moderation_logs WHERE sender_id = $1`,
+          [targetId],
+        );
+        const relatedEntityIds = (relatedEntities.rows || []).map((row) => String(row.id));
+        const notices = await client.query(
+          `DELETE FROM teko_admin_notifications
+            WHERE entity_id = $1
+               OR data->>'userId' = $1
+               OR data->>'ownerId' = $1
+               OR data->>'buyerId' = $1
+               OR data->>'sellerId' = $1
+               OR data->>'targetUserId' = $1
+               OR position($1 in data::text) > 0
+               OR position($2 in lower(coalesce(title, '') || ' ' || coalesce(body, '') || ' ' || data::text)) > 0
+               OR entity_id = ANY($3::text[])
+          RETURNING id`,
+          [targetId, confirmEmail, relatedEntityIds],
+        );
+        const noticeIds = (notices.rows || []).map((row) => `admin-notification:${row.id}`);
+        if (noticeIds.length) {
+          await client.query(
+            'DELETE FROM teko_telegram_outbox WHERE dedupe_key = ANY($1::text[])',
+            [noticeIds],
+          );
+        }
+        await client.query(
+          `DELETE FROM teko_telegram_outbox
+            WHERE position($1 in message) > 0
+               OR position($2 in lower(message)) > 0`,
+          [targetId, confirmEmail],
+        );
+        await client.query(
+          `DELETE FROM teko_audit_events
+            WHERE actor_user_id = $1
+               OR entity_id = ANY($2::text[])
+               OR position($1 in data::text) > 0
+               OR position($3 in lower(data::text)) > 0`,
+          [targetId, relatedEntityIds, confirmEmail],
+        );
+        const orders = await client.query(
+          `DELETE FROM teko_orders o
+            WHERE o.buyer_id = $1
+               OR EXISTS (
+                 SELECT 1 FROM teko_order_items oi
+                  WHERE oi.order_id = o.id AND oi.seller_id = $1
+               )
+          RETURNING o.id`,
+          [targetId],
+        );
+        relatedOrderIds = (orders.rows || []).map((row) => String(row.id));
+        deletedOrders = orders.rowCount || 0;
+        if (relatedOrderIds.length) {
+          await client.query(
+            `DELETE FROM teko_risk_assessments
+              WHERE entity_type = 'order' AND entity_id = ANY($1::text[])`,
+            [relatedOrderIds],
+          );
+          await client.query(
+            `DELETE FROM teko_notifications
+              WHERE data->>'orderId' = ANY($1::text[])`,
+            [relatedOrderIds],
+          );
+          const orderNotices = await client.query(
+            'DELETE FROM teko_admin_notifications WHERE entity_id = ANY($1::text[]) RETURNING id',
+            [relatedOrderIds],
+          );
+          const orderNoticeIds = (orderNotices.rows || []).map((row) => `admin-notification:${row.id}`);
+          if (orderNoticeIds.length) {
+            await client.query(
+              'DELETE FROM teko_telegram_outbox WHERE dedupe_key = ANY($1::text[])',
+              [orderNoticeIds],
+            );
+          }
+          await client.query(
+            `DELETE FROM teko_telegram_outbox
+              WHERE EXISTS (
+                SELECT 1 FROM unnest($1::text[]) AS related(id)
+                 WHERE position(related.id in teko_telegram_outbox.message) > 0
+              )`,
+            [relatedOrderIds],
+          );
+        }
+        await client.query(
+          `DELETE FROM teko_withdrawals
+            WHERE owner_id = $1
+               OR shop_id IN (SELECT id FROM teko_shops WHERE owner_id = $1)`,
+          [targetId],
+        );
+        await client.query(
+          `DELETE FROM teko_seller_balance_ledger
+            WHERE seller_id = $1
+               OR shop_id IN (SELECT id FROM teko_shops WHERE owner_id = $1)`,
+          [targetId],
+        );
+        await client.query(
+          'DELETE FROM teko_security_events WHERE actor_user_id = $1 OR target_user_id = $1',
+          [targetId],
+        );
+        await client.query('DELETE FROM teko_device_events WHERE user_id = $1', [targetId]);
+        await client.query('DELETE FROM teko_app_update_events WHERE user_id = $1', [targetId]);
+        await client.query('DELETE FROM teko_seller_kyc_fingerprints WHERE owner_id = $1', [targetId]);
+        const referralRewards = await client.query(
+          `DELETE FROM teko_referral_transactions
+            WHERE data->>'referredUserId' = $1
+          RETURNING id`,
+          [targetId],
+        );
+        removedReferralRewards = referralRewards.rowCount || 0;
+        await client.query(
+          `DELETE FROM teko_device_installations d
+            USING teko_device_user_links target_link
+            WHERE target_link.user_id = $1
+              AND target_link.device_id = d.id
+              AND NOT EXISTS (
+                SELECT 1 FROM teko_device_user_links other_link
+                 WHERE other_link.device_id = d.id
+                   AND other_link.user_id <> $1
+              )`,
+          [targetId],
+        );
+        const deleted = await client.query(
+          'DELETE FROM teko_users WHERE id = $1 RETURNING id',
+          [targetId],
+        );
+        if (!deleted.rowCount) throw fail(404, 'USER_NOT_FOUND', 'Account not found.');
+        await writeAdminAudit(client, user.id, 'user_permanently_deleted', 'account_deletion', 'redacted', {
+          role: targetRole,
+          deletedOrders,
+          removedReferralRewards,
+          publicFilesQueued: queuedFiles.publicFilesQueued,
+          privateFilesQueued: queuedFiles.privateFilesQueued,
+        });
+        await client.query('COMMIT');
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw error;
+      } finally {
+        client.release();
+      }
+
+      let cleanupPending = false;
+      try {
+        await purgeAccountDeletionFileQueue(pool);
+        if (queuedFiles.files.length) {
+          const publicKeys = queuedFiles.files
+            .filter((file) => file.storageKind === 'public')
+            .map((file) => file.storageKey);
+          const privateKeys = queuedFiles.files
+            .filter((file) => file.storageKind === 'kyc')
+            .map((file) => file.storageKey);
+          const pending = await pool.query(
+            `SELECT EXISTS (
+               SELECT 1 FROM teko_account_deletion_file_queue
+                WHERE (storage_kind = 'public' AND storage_key = ANY($1::text[]))
+                   OR (storage_kind = 'kyc' AND storage_key = ANY($2::text[]))
+             ) AS pending`,
+            [publicKeys, privateKeys],
+          );
+          cleanupPending = pending.rows[0]?.pending === true;
+        }
+      } catch {
+        cleanupPending = queuedFiles.files.length > 0;
+      }
+      return sendJson(res, 200, { deleted: true, cleanupPending });
+    }
+
     const userStatusMatch = route.match(/^\/v1\/admin\/users\/([A-Za-z0-9_-]{1,100})\/status$/);
     if (req.method === 'POST' && userStatusMatch) {
       ensureAdmin(user, 'users.manage');
@@ -3186,7 +3696,13 @@ function createAdminRouteHandler({
         await client.query('BEGIN');
         const current = await client.query('SELECT id, role FROM teko_users WHERE id = $1 FOR UPDATE', [userStatusMatch[1]]);
         if (!current.rowCount) throw fail(404, 'USER_NOT_FOUND', 'Account not found.');
-        if (current.rows[0].role === 'Admin') throw fail(403, 'ADMIN_ACCOUNT_PROTECTED', 'Administrator access is managed through server-side controls.');
+        const adminAccount = await client.query(
+          'SELECT 1 FROM teko_admin_accounts WHERE user_id = $1 FOR UPDATE',
+          [userStatusMatch[1]],
+        );
+        if (current.rows[0].role === 'Admin' || adminAccount.rowCount) {
+          throw fail(403, 'ADMIN_ACCOUNT_PROTECTED', 'Administrator access is managed through server-side controls.');
+        }
         await client.query(
           `UPDATE teko_users SET disabled_at = CASE WHEN $2 = 'disabled' THEN now() ELSE NULL END, updated_at = now() WHERE id = $1`,
           [userStatusMatch[1], status],

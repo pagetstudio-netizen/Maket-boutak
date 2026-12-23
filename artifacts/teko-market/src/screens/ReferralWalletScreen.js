@@ -11,6 +11,11 @@ import { fcfa } from '../demo';
 import { getReferralWalletSummary } from '../referrals.mjs';
 import { buildReferralShareMessage } from '../referralShare.mjs';
 
+function getPhoneInputValue(value) {
+  if (typeof value === 'string') return value;
+  return typeof value === 'number' && Number.isFinite(value) ? String(value) : '';
+}
+
 export default function ReferralWalletScreen({ navigation }) {
   const insets = useSafeAreaInsets();
   const {
@@ -32,7 +37,7 @@ export default function ReferralWalletScreen({ navigation }) {
   }, [refreshPlatformControls, refreshReferralProgramConfig]);
   const [convertVisible, setConvertVisible] = useState(false);
   const [withdrawVisible, setWithdrawVisible] = useState(false);
-  const [phone, setPhone] = useState(user?.phone || '');
+  const [phone, setPhone] = useState(() => getPhoneInputValue(user?.phone));
   const [error, setError] = useState('');
   const [sharing, setSharing] = useState(false);
   const summary = useMemo(
@@ -41,6 +46,7 @@ export default function ReferralWalletScreen({ navigation }) {
   );
   const canConvert = summary.coins >= referralProgramConfig.conversionCoins;
   const hasAvailableBalance = summary.commissionXof > 0;
+  const homeRoute = user?.role === 'Vendeur' ? 'Vendeur' : 'Client';
 
   const openConversion = () => {
     setError('');
@@ -59,7 +65,7 @@ export default function ReferralWalletScreen({ navigation }) {
 
   const openWithdrawal = () => {
     if (!hasAvailableBalance) return;
-    setPhone(user?.phone || '');
+    setPhone(getPhoneInputValue(user?.phone));
     setError('');
     setWithdrawVisible(true);
   };
@@ -72,7 +78,7 @@ export default function ReferralWalletScreen({ navigation }) {
     }
     setWithdrawVisible(false);
     setError('');
-    setPhone(user?.phone || '');
+    setPhone(getPhoneInputValue(user?.phone));
   };
 
   const shareInvitation = async () => {
@@ -118,7 +124,7 @@ export default function ReferralWalletScreen({ navigation }) {
   if (!user) {
     return (
       <SafeAreaView style={s.screen} edges={['top', 'bottom']}>
-        <TopBar onBack={() => goBackOrNavigate(navigation, 'Client')} />
+        <TopBar onBack={() => goBackOrNavigate(navigation, homeRoute)} />
         <View style={s.authEmpty}>
           <Ionicons name="lock-closed-outline" size={34} color={colors.forest} />
           <Text style={s.title}>Connectez-vous à votre wallet TEKO</Text>
@@ -133,7 +139,7 @@ export default function ReferralWalletScreen({ navigation }) {
 
   return (
     <SafeAreaView style={s.screen} edges={['top', 'bottom']}>
-      <TopBar onBack={() => goBackOrNavigate(navigation, 'Client')} />
+      <TopBar onBack={() => goBackOrNavigate(navigation, homeRoute)} />
       <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
         <View style={s.headingRow}>
           <View>
@@ -327,7 +333,7 @@ export default function ReferralWalletScreen({ navigation }) {
               </View>
               <Text style={s.fieldLabel}>Numéro mobile money</Text>
               <TextInput
-                value={phone}
+                value={getPhoneInputValue(phone)}
                 onChangeText={(value) => { setPhone(value); setError(''); }}
                 keyboardType="phone-pad"
                 placeholder="Numéro de téléphone"

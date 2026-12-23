@@ -24,13 +24,15 @@ const sellerToolsSource = readFileSync(new URL('../src/screens/SellerFinanceScre
 const profileSource = readFileSync(new URL('../src/screens/InfoScreens.js', import.meta.url), 'utf8');
 const apiSource = readFileSync(new URL('../../api-server/teko-api/teko-api-server.js', import.meta.url), 'utf8');
 
-test('personal referral codes normalize, validate and stay unique', () => {
+test('personal referral codes are short, name-based, truncated, and unique', () => {
   assert.equal(normalizeReferralCode('  amina 2026 '), 'AMINA2026');
   assert.equal(isValidReferralCode('AMINA2026'), true);
   assert.equal(isValidReferralCode('AB'), false);
-  const code = generateUniqueReferralCode('Amina', '90123456', [{ inviteCode: 'AMINA3456' }]);
-  assert.notEqual(code, 'AMINA3456');
+  assert.equal(generateUniqueReferralCode('Utilisateur Très Long', '90123456'), 'UTILIS');
+  const code = generateUniqueReferralCode('Amina', '90123456', [{ inviteCode: 'AMINA' }]);
+  assert.equal(code, 'AMINA01');
   assert.equal(isValidReferralCode(code), true);
+  assert.ok(code.length <= 8);
 });
 
 test('referral wallet calculates earned coins, conversion and available withdrawal balance', () => {
@@ -46,6 +48,22 @@ test('referral wallet calculates earned coins, conversion and available withdraw
   assert.equal(summary.earnedCoins, 75);
   assert.equal(summary.invitedCount, 1);
   assert.equal(summary.transactions.length, 3);
+});
+
+test('referral wallet ignores malformed ledger rows and accepts numeric account identifiers', () => {
+  const summary = getReferralWalletSummary([
+    null,
+    'invalid row',
+    { userId: 42, type: 'reward', coinsDelta: '75', referredUserId: 'friend' },
+    { user_id: '42', type: 'conversion', coins_delta: '-75', amount_xof: '105' },
+    { userId: 9, type: 'reward', coinsDelta: 100, referredUserId: 'other-friend' },
+  ], '42');
+
+  assert.equal(summary.coins, 0);
+  assert.equal(summary.commissionXof, 105);
+  assert.equal(summary.earnedCoins, 75);
+  assert.equal(summary.invitedCount, 1);
+  assert.equal(summary.transactions.length, 2);
 });
 
 test('an invited account earns one reward only after the caller supplies a confirmed receipt', () => {
@@ -80,9 +98,11 @@ test('referral attribution is accepted at signup and reward waits for receipt co
 
 test('referral rewards and conversion copy use the centrally managed API configuration', () => {
   assert.match(cartSource, /tekoApi\('\/v1\/referrals\/config'\)/);
+  assert.match(cartSource, /data\.referralTransactions[\s\S]*?userId: transaction\.userId \?\? accountId/);
   assert.match(cartSource, /setInterval\(\(\) => \{[\s\S]*?refreshReferralProgramConfig\(\)/);
   assert.match(apiSource, /referralProgram\.rewardCoins/);
   assert.match(apiSource, /coinsDelta: -referralProgram\.conversionCoins/);
+  assert.match(apiSource, /referralTransactions: referrals\.rows\.map\(\(row\) => \(\{ \.\.\.row\.data, id: row\.id, userId: user\.id/);
   assert.match(walletSource, /referralProgramConfig\.rewardCoins/);
   assert.match(walletSource, /referralProgramConfig\.conversionCoins/);
   assert.match(walletSource, /referralProgramConfig\.conversionXof/);
@@ -128,6 +148,8 @@ test('the wallet share message includes the referral code and download link with
 test('wallet header keeps clear spacing inside device safe areas', () => {
   assert.match(walletSource, /SafeAreaView style=\{s\.screen\} edges=\{\['top', 'bottom'\]\}/);
   assert.match(walletSource, /topBar: \{ minHeight: 68, paddingTop: 8/);
+  assert.match(walletSource, /const homeRoute = user\?\.role === 'Vendeur' \? 'Vendeur' : 'Client'/);
+  assert.match(walletSource, /getPhoneInputValue\(user\?\.phone\)/);
   assert.doesNotMatch(walletSource, /Pour le moment, les soldes et demandes sont conservés uniquement pendant cette session/);
 });
 

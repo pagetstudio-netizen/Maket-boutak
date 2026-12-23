@@ -5,8 +5,10 @@
  * TEKO workspace API and secure administrator proxy
  * OpenAPI spec version: 0.2.0
  */
-import type { PeriodParameter } from './periodParameter';
 
 export type GetAdminDashboardParams = {
-  period?: PeriodParameter;
+  /** @pattern ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ */
+  fromDate?: string;
+  /** @pattern ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ */
+  toDate?: string;
 };

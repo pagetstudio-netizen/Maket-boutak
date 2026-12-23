@@ -56,6 +56,10 @@ test('push notifications route to the seller destination that matches their even
     { type: 'seller_product_review' },
     { role: 'Client' },
   ), { routeName: 'Notifications' });
+  assert.deepEqual(getNotificationDestination(
+    { type: 'followed_shop_new_product', shopId: 'shop-1' },
+    { role: 'Client' },
+  ), { routeName: 'SellerProfile', params: { id: 'shop-1' } });
   assert.deepEqual(getNotificationDestination({}, { role: 'Client' }), { routeName: 'Notifications' });
 });
 
@@ -95,6 +99,8 @@ test('server-persisted order, payment, KYC, shop, and ad notices request remote 
   assert.match(api, /dispatchPushNotification\(paymentPush\.userId/);
   assert.match(api, /dispatchPushNotification\(kycPush\.userId/);
   assert.match(api, /dispatchPushNotification\(shopPush\.userId/);
+  assert.match(api, /dispatchPushNotificationToUsers\(followedShopUserIds/);
+  assert.match(api, /createFollowedShopProductNotifications/);
   assert.match(api, /dispatchPushNotification\(result\.rows\[0\]\.owner_id/);
   assert.match(api, /type: 'buyer_confirmed_receipt'/);
 });
@@ -108,9 +114,9 @@ test('push response handlers support cold starts and notification-specific desti
   ]);
   assert.match(app, /addRemotePushResponseListener/);
   assert.match(app, /getLastRemotePushResponse/);
-  assert.match(app, /navigationRef\.navigate\(destination\.routeName\)/);
+  assert.match(app, /navigationRef\.navigate\(destination\.routeName, destination\.params\)/);
+  assert.match(infoScreens, /navigation\.navigate\(destination\.routeName, destination\.params\)/);
   assert.match(push, /addNotificationResponseReceivedListener/);
-  assert.match(infoScreens, /navigation\.navigate\(destination\.routeName\)/);
   assert.match(pushServer, /sendPushToUser/);
   assert.match(pushServer, /teko-notifications/);
 });

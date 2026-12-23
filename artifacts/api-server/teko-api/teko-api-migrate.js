@@ -1,8 +1,10 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { createDatabasePool } = require('./teko-api-db');
+const { buildShortReferralCodeUpdates } = require('./teko-referral-code');
 
-const MIGRATION_VERSION = 23;
+const REFERRAL_CODE_MIGRATION_VERSION = 25;
+const MIGRATION_VERSION = 26;
 
 async function migrate() {
   const pool = createDatabasePool();
@@ -16,9 +18,38 @@ async function migrate() {
     }
 
     const schema = await fs.readFile(path.join(__dirname, 'teko-api-schema.sql'), 'utf8');
+    let referralCodesShortened = 0;
     await client.query('BEGIN');
     try {
       await client.query(schema);
+      const applied = await client.query(
+        'SELECT 1 FROM teko_schema_migrations WHERE version = $1 LIMIT 1',
+        [REFERRAL_CODE_MIGRATION_VERSION],
+      );
+      if (!applied.rowCount) {
+        const accounts = await client.query(
+          `SELECT id, full_name, invite_code
+             FROM teko_users
+            WHERE invite_code IS NOT NULL
+            ORDER BY id
+            FOR UPDATE`,
+        );
+        const updates = buildShortReferralCodeUpdates(accounts.rows);
+        if (updates.length) {
+          await client.query(
+            `UPDATE teko_users AS users
+                SET invite_code = replacements.invite_code, updated_at = now()
+               FROM unnest($1::text[], $2::text[]) AS replacements(user_id, invite_code)
+              WHERE users.id = replacements.user_id`,
+            [updates.map((update) => update.id), updates.map((update) => update.code)],
+          );
+        }
+        referralCodesShortened = updates.length;
+      }
+      await client.query(
+        'INSERT INTO teko_schema_migrations (version) VALUES ($1) ON CONFLICT (version) DO NOTHING',
+        [REFERRAL_CODE_MIGRATION_VERSION],
+      );
       await client.query(
         'INSERT INTO teko_schema_migrations (version) VALUES ($1) ON CONFLICT (version) DO NOTHING',
         [MIGRATION_VERSION],
@@ -36,6 +67,7 @@ async function migrate() {
       ok: true,
       version: MIGRATION_VERSION,
       schema: identity.rows[0].schema_name,
+      referralCodesShortened,
       tablesCreatedOrPresent: result.rows.map(({ table_name }) => table_name),
     }));
   } finally {

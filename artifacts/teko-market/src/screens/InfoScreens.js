@@ -124,7 +124,7 @@ export function NotificationsScreen({ navigation }) {
           onPress={() => {
             void markNotificationRead(notification.id);
             const destination = getNotificationDestination(notification.data, user);
-            if (destination.routeName !== 'Notifications') navigation.navigate(destination.routeName);
+            if (destination.routeName !== 'Notifications') navigation.navigate(destination.routeName, destination.params);
           }}
           accessibilityRole="button"
           accessibilityLabel={`${notification.title || notification.t}. ${notification.body || notification.m}`}

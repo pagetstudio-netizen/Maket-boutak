@@ -192,6 +192,39 @@ async function sendPushToUser(pool, userId, message) {
   return delivery;
 }
 
+async function sendPushToUsers(pool, userIds, message) {
+  const recipients = [...new Set((userIds || []).map((userId) => String(userId || '').trim()).filter(Boolean))];
+  if (!recipients.length) return { accepted: 0, errors: [], reason: 'no_recipients' };
+
+  const result = await pool.query(
+    `SELECT DISTINCT t.token
+       FROM teko_push_tokens t
+      WHERE t.user_id = ANY($1::text[])
+        AND t.enabled = true
+        AND COALESCE(
+          (SELECT (settings->>'notifications')::boolean
+             FROM teko_user_settings
+            WHERE user_id = t.user_id),
+          true
+        ) = true`,
+    [recipients],
+  );
+  const tokens = result.rows.map((row) => row.token);
+  if (!tokens.length) return { accepted: 0, errors: [], reason: 'no_push_token' };
+
+  const delivery = await sendExpoPushMessages(tokens, message);
+  const invalidTokens = delivery.errors
+    .filter((item) => item.code === 'DeviceNotRegistered')
+    .map((item) => item.token);
+  if (invalidTokens.length) {
+    await pool.query(
+      'UPDATE teko_push_tokens SET enabled = false, updated_at = now() WHERE token = ANY($1::text[])',
+      [invalidTokens],
+    );
+  }
+  return delivery;
+}
+
 const ALLOWED_BROADCAST_AUDIENCES = new Set(['all', 'Client', 'Vendeur', 'kyc_unverified', 'kyc_verified']);
 
 function buildAudienceWhereClause(audience) {
@@ -425,6 +458,7 @@ async function runBroadcastQueue() {
 module.exports = {
   sendExpoPushMessages,
   sendPushToUser,
+  sendPushToUsers,
   sendPushBroadcast,
   enqueuePushBroadcast,
   startPushBroadcast,

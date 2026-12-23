@@ -6,6 +6,7 @@ import {
   CreditCard, Download, FileSearch, Fingerprint, LayoutDashboard, LockKeyhole, LogOut,
   Menu, PanelTop, Power, RefreshCw, Search, Shield, ShieldAlert, ShieldCheck, Ban,
   Share2, Store, ShoppingBag, Users, Wallet, X, Smartphone, Upload, Megaphone, Palette, Headset, Gift,
+  Plus, RotateCcw, Save, CalendarDays, CircleDollarSign,
 } from 'lucide-react';
 import PromotionsPage from './components/PromotionsPage';
 import VisualIdentityPage from './components/VisualIdentityPage';
@@ -22,6 +23,7 @@ import RefundsPage from './components/RefundsPage';
 import AdminUserDetailsPage from './components/AdminUserDetailsPage';
 import {
   useAdminLogin, useGetAdminSession, useAdminLogout, useGetAdminDashboard, useGetAdminTurnstileConfig,
+  useUpdateAdminDashboardCommissionSettings, useResetAdminDashboardStatistics,
   useListAdminUsers, useSetAdminUserStatus, useSetAdminUserReferralCode, useListAdminShops, useSetAdminShopStatus,
   useGetAdminUserReferrals,
   useListAdminProducts, useSetAdminProductStatus, useListAdminOrders, useSetAdminOrderPayment,
@@ -323,37 +325,160 @@ function PrivateFileDialog({ submissionId, kind, onClose }: { submissionId: stri
   </div></div>;
 }
 
-function Dashboard({ onNavigate }: { onNavigate: (href: string) => void }) {
-  const [period, setPeriod] = useState<'7d' | '30d' | '90d'>('30d');
-  const dashboard = useGetAdminDashboard({ period }, { query: { queryKey: getGetAdminDashboardQueryKey({ period }) } });
+function Dashboard({ onNavigate, canManageFinance }: { onNavigate: (href: string) => void; canManageFinance: boolean }) {
+  const today = new Date();
+  const toDateDefault = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
+  const [range, setRange] = useState({ fromDate: '', toDate: '' });
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [paymentFee, setPaymentFee] = useState('');
+  const [withdrawalFee, setWithdrawalFee] = useState('');
+  const [resetConfirm, setResetConfirm] = useState(false);
+  const [feedback, setFeedback] = useState('');
+  const [formError, setFormError] = useState('');
+  const queryClient = useQueryClient();
+  const queryParams = { fromDate: range.fromDate || undefined, toDate: range.toDate || undefined };
+  const dashboard = useGetAdminDashboard(queryParams, { query: { queryKey: getGetAdminDashboardQueryKey(queryParams) } });
+  const updateSettings = useUpdateAdminDashboardCommissionSettings();
+  const resetStatistics = useResetAdminDashboardStatistics();
   const data = dashboard.data;
   const values = data?.series ?? [];
   const maxOrders = Math.max(1, ...values.map((point) => point.orders));
   const maxGross = Math.max(1, ...values.map((point) => point.grossXof));
   const totals = data?.totals;
+  const count = (value?: number) => dashboard.isLoading || dashboard.isFetching ? '—' : new Intl.NumberFormat('fr-FR').format(value ?? 0);
+  const xof = (value?: number) => dashboard.isLoading || dashboard.isFetching ? '—' : money(value ?? 0);
+  const saveSettings = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const paymentProviderFeePercent = Number(paymentFee);
+    const withdrawalProviderFeePercent = Number(withdrawalFee);
+    if (![paymentProviderFeePercent, withdrawalProviderFeePercent].every((value) => Number.isFinite(value) && value >= 0 && value <= 100)) {
+      setFormError('Les deux taux doivent être compris entre 0 et 100 %.');
+      return;
+    }
+    setFormError('');
+    updateSettings.mutate({ data: { paymentProviderFeePercent, withdrawalProviderFeePercent } }, {
+      onSuccess: async () => {
+        await queryClient.invalidateQueries({ queryKey: getGetAdminDashboardQueryKey() });
+        setSettingsOpen(false);
+        setFeedback('Estimations prestataires mises à jour.');
+      },
+      onError: (error) => setFormError(friendlyError(error)),
+    });
+  };
+  const resetDisplay = () => {
+    resetStatistics.mutate(undefined, {
+      onSuccess: async (result) => {
+        await queryClient.invalidateQueries({ queryKey: getGetAdminDashboardQueryKey() });
+        setFromDate('');
+        setToDate('');
+        setRange({ fromDate: '', toDate: '' });
+        setResetConfirm(false);
+        setFeedback(`Nouvelle base statistique depuis le ${date(result.resetAt)}. Aucun compte ni mouvement financier n’a été supprimé.`);
+      },
+      onError: (error) => {
+        setResetConfirm(false);
+        setFeedback(`Réinitialisation impossible : ${friendlyError(error)}`);
+      },
+    });
+  };
+  const submitRange = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (fromDate && toDate && fromDate > toDate) {
+      setFeedback('La date de début doit être antérieure à la date de fin.');
+      return;
+    }
+    setFeedback('');
+    setRange({ fromDate, toDate });
+  };
   const metrics = [
-    { name: 'Membres', value: totals?.users, note: `${totals?.sellers ?? '—'} vendeurs`, icon: Users },
-    { name: 'Commandes', value: totals?.orders, note: 'Total de la période', icon: ShoppingBag },
-    { name: 'Paiements à revoir', value: totals?.pendingPayments, note: 'Vérification manuelle', icon: CreditCard, href: '/finance' },
-    { name: 'KYC en attente', value: totals?.pendingKyc, note: 'Dossiers à examiner', icon: Fingerprint, href: '/kyc' },
-    { name: 'Signalements', value: totals?.pendingReports, note: 'À qualifier', icon: AlertCircle, href: '/reports' },
-    { name: 'Retraits', value: totals?.pendingWithdrawals, note: 'File opérateur', icon: Wallet, href: '/withdrawals' },
-    { name: 'Boutiques', value: totals?.shops, note: `${totals?.products ?? '—'} produits`, icon: Store, href: '/shops' },
-    { name: 'Certifications actives', value: totals?.activeCertifications, note: 'Abonnements validés', icon: BadgeCheck, href: '/certifications' },
+    { name: 'Utilisateurs', value: totals?.users, note: 'Clients et vendeurs inscrits · admins exclus', icon: Users },
+    { name: 'Vendeurs', value: totals?.sellers, note: 'Comptes vendeur inscrits dans la période', icon: Store },
+    { name: 'Utilisateurs actifs', value: totals?.activeUsers, note: 'Comptes client / vendeur ayant utilisé l’application dans la période', icon: Activity },
+    { name: 'Acheteurs payants', value: totals?.payingBuyers, note: 'Commandes payées, non totalement remboursées', icon: CreditCard },
+    { name: 'Vendeurs actifs', value: totals?.activeSellers, note: 'Commande payée + boutique publique', icon: Store },
+    { name: 'Commandes', value: totals?.orders, note: `${count(totals?.completedOrders)} terminées · ${count(totals?.cancelledOrders)} annulées`, icon: ShoppingBag },
+    { name: 'Boutiques publiées', value: totals?.publishedShops, note: `${count(totals?.products)} produits · ${count(totals?.shops)} boutiques au total`, icon: Store },
+    { name: 'Paiements reçus', value: totals?.paymentsReceivedXof, currency: true, note: 'XOF · commandes payées, remboursements complets exclus', icon: CircleDollarSign },
+    { name: 'Retraits terminés', value: totals?.completedWithdrawalsXof, currency: true, note: 'XOF uniquement · retraits complétés', icon: Wallet },
   ];
-  return <><div className="page-head"><div><span className="eyebrow">Poste de contrôle · TEKO</span><h1>Bonjour, équipe.</h1><p>Voici l’activité réelle de votre marketplace. Les décisions restent entre vos mains.</p></div><select className="select" value={period} onChange={(event) => setPeriod(event.target.value as '7d' | '30d' | '90d')} aria-label="Période" data-testid="select-dashboard-period"><option value="7d">7 derniers jours</option><option value="30d">30 derniers jours</option><option value="90d">90 derniers jours</option></select></div>
-    {dashboard.isError ? <div className="page-error">{friendlyError(dashboard.error)} <button className="btn btn-small" onClick={() => dashboard.refetch()}>Réessayer</button></div> : null}
-    <div className="metric-grid">{metrics.map((item) => <button className="surface metric" key={item.name} onClick={() => item.href && onNavigate(item.href)} disabled={!item.href} style={{ textAlign: 'left', cursor: item.href ? 'pointer' : 'default' }} data-testid={`metric-${item.name.toLowerCase().replaceAll(' ', '-')}`}><span className="metric-label">{item.name}</span><span className="metric-value">{dashboard.isLoading ? '—' : item.value ?? '—'}</span><span className="metric-foot">{item.note}</span><item.icon size={15} style={{ position: 'absolute', right: 18, top: 18, color: 'hsl(var(--primary))' }} /></button>)}</div>
+  return <div className="dashboard-page">
+    <div className="page-head"><div><span className="eyebrow">Poste de contrôle · TEKO</span><h1>Bonjour, équipe.</h1><p>Activité marketplace et revenus constatés sur la période sélectionnée.</p></div><div className="dashboard-range-caption"><CalendarDays size={15} />{data?.range?.fromDate ? `${data.range.fromDate} — ${data.range.toDate ?? 'jusqu’à aujourd’hui'}` : data?.range?.resetAt ? `Depuis la remise à zéro · ${date(data.range.resetAt)}` : data?.range?.toDate ? `Depuis le début — ${data.range.toDate}` : 'Depuis le début'}</div></div>
+    <form className="dashboard-filter surface" onSubmit={submitRange} data-testid="dashboard-date-filter">
+      <label htmlFor="dashboard-from">Du <input id="dashboard-from" className="field" type="date" max={toDateDefault} value={fromDate} onChange={(event) => setFromDate(event.target.value)} data-testid="input-dashboard-from-date" /></label>
+      <label htmlFor="dashboard-to">Au <input id="dashboard-to" className="field" type="date" max={toDateDefault} value={toDate} onChange={(event) => setToDate(event.target.value)} data-testid="input-dashboard-to-date" /></label>
+      <button type="submit" className="btn btn-primary" data-testid="button-apply-dashboard-range">Appliquer la période</button>
+      <div className="dashboard-presets" aria-label="Raccourcis de période">
+        <button type="button" className="btn btn-small" data-testid="button-range-all-time" onClick={() => {
+          setFromDate(''); setToDate(''); setRange({ fromDate: '', toDate: '' }); setFeedback('');
+        }}>Depuis le début</button>
+        {[7, 30, 90].map((days) => <button type="button" className="btn btn-small" key={days} data-testid={`button-range-${days}-days`} onClick={() => {
+          const end = new Date();
+          const start = new Date(end);
+          start.setDate(end.getDate() - (days - 1));
+          const fmt = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+          const next = { fromDate: fmt(start), toDate: fmt(end) };
+          setFromDate(next.fromDate); setToDate(next.toDate); setRange(next); setFeedback('');
+        }}>{days} jours</button>)}
+      </div>
+    </form>
+    {feedback && <div className="dashboard-feedback" role="status" data-testid="dashboard-feedback">{feedback}</div>}
+    {dashboard.isError && <div className="page-error" role="alert">{friendlyError(dashboard.error)} <button className="btn btn-small" onClick={() => dashboard.refetch()} data-testid="button-retry-dashboard">Réessayer</button></div>}
+    <section className="dashboard-block" aria-labelledby="marketplace-totals-title">
+      <div className="dashboard-block-head"><div><span className="eyebrow">Activité réelle</span><h2 id="marketplace-totals-title">Marketplace</h2><p>Créations dans la période ; comptes administrateurs exclus.</p></div></div>
+      {dashboard.isLoading && !data ? <div className="metric-grid">{Array.from({ length: 8 }, (_, index) => <div className="surface metric dashboard-skeleton" key={index}><div className="skeleton" /><div className="skeleton" /><div className="skeleton" /></div>)}</div> : data ? <div className="metric-grid">{metrics.map((item) => <div className="surface metric dashboard-metric" key={item.name} data-testid={`dashboard-metric-${item.name.toLowerCase().replaceAll(' ', '-')}`}><span className="metric-label">{item.name}</span><span className="metric-value">{item.currency ? xof(item.value) : count(item.value)}</span><span className="metric-foot">{item.note}</span><item.icon size={16} aria-hidden="true" /></div>)}</div> : !dashboard.isError ? <div className="surface empty-state" data-testid="dashboard-empty"><h3>Aucune donnée pour cette période</h3><p>Choisissez une autre plage de dates.</p></div> : null}
+    </section>
+    <section className="surface section-card dashboard-finance" aria-labelledby="dashboard-finance-title">
+      <div className="section-title"><div><span className="eyebrow">Revenus & frais</span><h2 id="dashboard-finance-title">Commissions et coûts estimés</h2><p>Le net est une estimation après coûts prestataires, pas un solde comptable.</p></div>{canManageFinance && <button type="button" className="btn btn-small" onClick={() => {
+        setPaymentFee(String(data?.commissionSettings.paymentProviderFeePercent ?? 0));
+        setWithdrawalFee(String(data?.commissionSettings.withdrawalProviderFeePercent ?? 0));
+        setFormError(''); setSettingsOpen((open) => !open);
+      }} aria-expanded={settingsOpen} aria-controls="provider-fee-settings" data-testid="button-provider-settings"><Plus size={14} /> Frais prestataires</button>}</div>
+      <div className="finance-total-grid">
+        <div className="finance-total-item"><span>Commissions brutes constatées</span><strong data-testid="dashboard-gross-commissions">{xof(totals?.grossCommissionsXof)}</strong><small>Somme des frais enregistrés ci-dessous</small></div>
+        <div className="finance-total-item finance-estimate"><span>Coûts prestataires estimés</span><strong data-testid="dashboard-provider-fees">{xof(totals?.estimatedProviderFeesXof)}</strong><small>Taux appliqués aux paiements électroniques et aux retraits terminés</small></div>
+        <div className="finance-total-item finance-net"><span>Commissions nettes estimées</span><strong data-testid="dashboard-net-commissions">{xof(totals?.netCommissionsXof)}</strong><small>Commissions constatées moins coûts prestataires estimés</small></div>
+      </div>
+      <div className="finance-breakdown">
+        <div><span>Protection acheteur enregistrée</span><strong data-testid="dashboard-buyer-protection-fees">{xof(totals?.buyerProtectionFeesXof)}</strong></div>
+        <div><span>Frais de collecte vendeur réellement retenus</span><strong data-testid="dashboard-seller-collection-fees">{xof(totals?.sellerCollectionFeesXof)}</strong></div>
+        <div><span>Frais de retrait complétés</span><strong data-testid="dashboard-seller-withdrawal-fees">{xof(totals?.sellerWithdrawalFeesXof)}</strong></div>
+      </div>
+      {settingsOpen && canManageFinance && <form id="provider-fee-settings" className="provider-settings" onSubmit={saveSettings} data-testid="provider-fee-settings-form">
+        <div><strong>Hypothèses de coût prestataire</strong><p>Ces taux recalculent les coûts estimés sur toute la période affichée; ils ne modifient pas les transactions. Les paiements cash sont exclus.</p></div>
+        <label htmlFor="payment-provider-fee">Paiements électroniques (%)<input id="payment-provider-fee" className="field" type="number" min="0" max="100" step="0.01" required value={paymentFee} onChange={(event) => setPaymentFee(event.target.value)} data-testid="input-payment-provider-fee" /></label>
+        <label htmlFor="withdrawal-provider-fee">Retraits complétés (%)<input id="withdrawal-provider-fee" className="field" type="number" min="0" max="100" step="0.01" required value={withdrawalFee} onChange={(event) => setWithdrawalFee(event.target.value)} data-testid="input-withdrawal-provider-fee" /></label>
+        {formError && <p className="form-error" role="alert">{formError}</p>}
+        <div className="provider-settings-actions"><button className="btn btn-primary" type="submit" disabled={updateSettings.isPending} data-testid="button-save-provider-fees"><Save size={13} />{updateSettings.isPending ? 'Enregistrement…' : 'Enregistrer les taux'}</button><button className="btn" type="button" onClick={() => setSettingsOpen(false)} data-testid="button-cancel-provider-fees">Annuler</button></div>
+      </form>}
+    </section>
     <div className="grid-two">
-      <section className="surface section-card"><div className="section-title"><div><h2>Commandes & volume brut</h2><p>Valeurs renvoyées par la période sélectionnée</p></div><span className="status-pill status-neutral">{period}</span></div>
-        {dashboard.isLoading ? <div style={{ display: 'grid', gap: 12 }}>{[1, 2, 3, 4].map((n) => <div className="skeleton" key={n} style={{ height: 28 }} />)}</div> : values.length ? <><div style={{ display: 'flex', gap: 15, fontSize: 10, color: 'hsl(var(--muted-foreground))' }}><span><i style={{ display: 'inline-block', width: 8, height: 8, background: 'hsl(var(--primary))', marginRight: 5 }} />Commandes</span><span><i style={{ display: 'inline-block', width: 8, height: 8, background: 'hsl(var(--accent))', marginRight: 5 }} />Volume brut</span></div><div className="bar-chart">{values.map((point, index) => <div className="bar-pair" key={point.date} title={`${date(point.date)} · ${point.orders} commandes · ${money(point.grossXof)}`}><div className="bar" style={{ height: `${Math.max(5, point.orders / maxOrders * 83)}%`, animationDelay: `${index * 25}ms` }} /><div className="bar gross" style={{ height: `${Math.max(5, point.grossXof / maxGross * 83)}%`, animationDelay: `${index * 25 + 25}ms` }} /></div>)}</div><div className="chart-labels">{values.filter((_, index) => index === 0 || index === values.length - 1 || index % Math.max(1, Math.floor(values.length / 5)) === 0).map((point) => <span key={point.date}>{new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: 'short' }).format(new Date(point.date))}</span>)}</div></> : <div className="empty-state"><p>Aucune série disponible pour cette période.</p></div>}
+      <section className="surface section-card" aria-labelledby="orders-chart-title"><div className="section-title"><div><h2 id="orders-chart-title">Commandes & volume brut</h2><p>Volume brut distinct des commissions de TEKO</p></div></div>
+        {dashboard.isLoading && !data ? <div className="dashboard-chart-skeleton">{[1, 2, 3, 4, 5].map((n) => <div className="skeleton" key={n} />)}</div> : values.length ? <><div className="dashboard-legend"><span><i className="legend-orders" />Commandes</span><span><i className="legend-gross" />Volume brut</span></div><div className="bar-chart" data-testid="dashboard-orders-chart">{values.map((point, index) => <div className="bar-pair" key={point.date} title={`${date(point.date)} · ${point.orders} commandes · ${money(point.grossXof)}`}><div className="bar" style={{ height: `${Math.max(5, point.orders / maxOrders * 83)}%`, animationDelay: `${index * 25}ms` }} /><div className="bar gross" style={{ height: `${Math.max(5, point.grossXof / maxGross * 83)}%`, animationDelay: `${index * 25 + 25}ms` }} /></div>)}</div><div className="chart-labels">{values.filter((_, index) => index === 0 || index === values.length - 1 || index % Math.max(1, Math.floor(values.length / 5)) === 0).map((point) => <span key={point.date}>{new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: 'short' }).format(new Date(`${point.date}T12:00:00`))}</span>)}</div></> : <div className="dashboard-inline-empty">Aucune série d’activité pour cette période.</div>}
       </section>
-      <section className="surface section-card"><div className="section-title"><div><h2>Dernières décisions</h2><p>Extrait du journal d’activité</p></div><button className="btn btn-small" onClick={() => onNavigate('/activity')}>Tout voir <ArrowRight size={12} /></button></div>
-        {dashboard.isLoading ? [1, 2, 3].map((n) => <div className="skeleton" key={n} style={{ height: 32, marginBottom: 13 }} />) : data?.recentActivity?.length ? data.recentActivity.slice(0, 5).map((event) => <AuditRow event={event} key={event.id} />) : <div className="empty-state"><p>Aucune activité récente retournée par le service.</p></div>}
+      <section className="surface section-card"><div className="section-title"><div><h2>Dernières décisions</h2><p>Extrait du journal d’activité</p></div><button className="btn btn-small" onClick={() => onNavigate('/activity')} data-testid="button-view-dashboard-activity">Tout voir <ArrowRight size={12} /></button></div>
+        {dashboard.isLoading && !data ? [1, 2, 3].map((n) => <div className="skeleton" key={n} style={{ height: 32, marginBottom: 13 }} />) : data?.recentActivity?.length ? data.recentActivity.slice(0, 5).map((event) => <AuditRow event={event} key={event.id} />) : <div className="dashboard-inline-empty">Aucune activité récente retournée par le service.</div>}
       </section>
     </div>
-    <section className="surface section-card" style={{ marginTop: 14 }}><div className="section-title"><div><h2>Files de travail</h2><p>Accès direct aux décisions qui attendent une revue.</p></div></div><div className="action-row">{[['/kyc', 'Dossiers KYC', Fingerprint], ['/withdrawals', 'Retraits', Wallet], ['/reports', 'Signalements', AlertCircle], ['/finance', 'Paiements', CreditCard]].map(([href, label, Icon]) => { const I = Icon as IconType; return <button key={String(href)} className="btn" onClick={() => onNavigate(String(href))}><I size={13} />{String(label)}<ArrowRight size={12} /></button>; })}</div></section>
-  </>;
+    <section className="surface section-card dashboard-queues" aria-labelledby="dashboard-queues-title"><div className="section-title"><div><span className="eyebrow">État actuel</span><h2 id="dashboard-queues-title">Files en attente et abonnements</h2><p>Ces compteurs décrivent les opérations encore ouvertes et les certifications actives ; ils restent à jour indépendamment de la période.</p></div></div>
+      <div className="queue-grid">{[
+        ['Commandes à traiter', totals?.pendingOrders, '/orders', ShoppingBag],
+        ['Paiements à vérifier', totals?.pendingPayments, '/finance', CreditCard],
+        ['Remboursements', totals?.pendingRefunds, '/refunds', RotateCcw],
+        ['Dossiers KYC', totals?.pendingKyc, '/kyc', Fingerprint],
+        ['Signalements', totals?.pendingReports, '/reports', AlertCircle],
+        ['Retraits', totals?.pendingWithdrawals, '/withdrawals', Wallet],
+      ].map(([label, value, href, Icon]) => { const I = Icon as IconType; return <button type="button" className="queue-item" key={String(label)} onClick={() => onNavigate(String(href))} data-testid={`dashboard-queue-${String(href).replace('/', '')}`}><span><I size={15} />{String(label)}</span><strong>{count(value as number)}</strong><ArrowRight size={13} /></button>; })}
+        <div className="queue-item queue-static" data-testid="dashboard-active-certifications"><span><BadgeCheck size={15} />Certifications actives · état actuel</span><strong>{count(totals?.activeCertifications)}</strong></div>
+      </div>
+    </section>
+    <section className="surface dashboard-reset" aria-label="Réinitialisation des statistiques">
+      <div><strong>Base de statistiques</strong><p>{data?.range?.resetAt ? `Compteurs affichés depuis le ${date(data.range.resetAt)}.` : 'Les totaux reflètent le début de la plateforme.'} Réinitialiser déplace uniquement la base d’affichage ; les comptes, commandes et données financières restent intacts. Les files en attente et les certifications actives gardent leur état réel.</p></div>
+      {canManageFinance && <button type="button" className="btn btn-danger" onClick={() => setResetConfirm(true)} disabled={resetStatistics.isPending} data-testid="button-reset-dashboard-statistics"><RotateCcw size={13} />Réinitialiser les statistiques</button>}
+    </section>
+    {resetConfirm && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !resetStatistics.isPending) setResetConfirm(false); }}><div className="modal" role="alertdialog" aria-modal="true" aria-labelledby="reset-dashboard-title" aria-describedby="reset-dashboard-description" data-testid="dialog-reset-dashboard"><h2 id="reset-dashboard-title">Déplacer la base statistique ?</h2><p id="reset-dashboard-description">Cette action remet à zéro uniquement les statistiques affichées à partir de maintenant. Elle ne supprime aucun compte, commande ou mouvement financier. Les files en attente et les certifications actives restent visibles.</p><div className="modal-actions"><button className="btn" type="button" onClick={() => setResetConfirm(false)} disabled={resetStatistics.isPending} data-testid="button-cancel-dashboard-reset">Annuler</button><button className="btn btn-danger" type="button" onClick={resetDisplay} disabled={resetStatistics.isPending} data-testid="button-confirm-dashboard-reset">{resetStatistics.isPending ? 'Réinitialisation…' : 'Confirmer la nouvelle base'}</button></div></div></div>}
+  </div>;
 }
 
 function AuditRow({ event }: { event: AdminAuditEvent }) {
@@ -415,6 +540,7 @@ function Console() {
   const [notice, setNotice] = useState('');
   const [privateFile, setPrivateFile] = useState<{ id: string; kind: 'documentFront' | 'documentBack' | 'selfieWithDocument' } | null>(null);
   const [showMobileNav, setShowMobileNav] = useState(false);
+  const [accountDeletionResult, setAccountDeletionResult] = useState('');
   const loginRoute = location === '/login';
   const authenticated = Boolean(session.data?.user);
   const adminRole = session.data?.user.adminRole ?? '';
@@ -582,7 +708,7 @@ function Console() {
       <header className="topbar"><div><span className="crumb">TEKO / {pageMetaEntry?.kicker ?? 'Pilotage'}</span></div><div className="top-actions"><span className="status-pill status-good"><Shield size={11} /> Session active</span><span className="mono" style={{ fontSize: 10, color: 'hsl(var(--muted-foreground))' }}>{session.data?.user.adminRole ?? 'Console'}</span><button className="btn btn-small" onClick={() => setShowMobileNav(!showMobileNav)} aria-label="Afficher le menu" data-testid="button-mobile-menu"><Menu size={14} /></button></div></header>
         {showMobileNav && <nav className="mobile-nav">{visibleNavItems.map((item) => <NavLink key={item.href} item={item} current={activePage} onClick={() => setShowMobileNav(false)} />)}</nav>}
       <main className="content">
-          {location === '/' ? <Dashboard onNavigate={(href) => { if (canReadPage(adminRole, href)) setLocation(href); }} /> : <><div className="page-head"><div><span className="eyebrow">{pageMetaEntry.kicker}</span><h1>{pageMetaEntry.title}</h1><p>{pageMetaEntry.subtitle}</p></div>{location === '/activity' && <span className="status-pill status-neutral"><LockKeyhole size={10} /> Traçabilité activée</span>}</div>
+          {location === '/' ? <Dashboard canManageFinance={canManagePage(adminRole, '/finance')} onNavigate={(href) => { if (canReadPage(adminRole, href)) setLocation(href); }} /> : <><div className="page-head"><div><span className="eyebrow">{pageMetaEntry.kicker}</span><h1>{pageMetaEntry.title}</h1><p>{pageMetaEntry.subtitle}</p></div>{location === '/activity' && <span className="status-pill status-neutral"><LockKeyhole size={10} /> Traçabilité activée</span>}</div>
           {userDetailId ? <AdminUserDetailsPage
             userId={userDetailId}
             canManage={canManagePage(adminRole, '/users')}
@@ -590,8 +716,15 @@ function Console() {
             onBack={() => setLocation('/users')}
             onChangeAccess={(account) => openReview('user', account.id, account.name, account.status)}
             onViewReferrals={openReferralTeam}
+            onDeleted={(cleanupPending) => {
+              setAccountDeletionResult(cleanupPending
+                ? 'Le compte a été supprimé. Certains fichiers sont en attente d’effacement et seront réessayés automatiquement.'
+                : 'Le compte et ses fichiers associés ont été supprimés.');
+              setLocation('/users');
+            }}
           /> : <>
           {pageError && <div className="page-error" role="alert">{pageError}{dataError && <button className="btn btn-small" style={{ marginLeft: 9 }} onClick={onRetry}>Réessayer</button>}</div>}
+          {location === '/users' && accountDeletionResult && <div className={accountDeletionResult.includes('attente') ? 'page-error' : 'status-message'} role="status">{accountDeletionResult}</div>}
           {location === '/users' && referralCodeResult && <div className="form-success" role="status" style={{ marginBottom: 14 }}>{referralCodeResult}</div>}
           {location === '/finance' && finance.data && <FinanceTotals totals={finance.data.totals} />}
            {location === '/admins' && <CreateAdminAccountForm />}
@@ -1285,7 +1418,7 @@ function RecordsTable({ route, items, adminRole, canViewReferralDetails, onActio
     return value === null || value === undefined || value === '' ? '—' : String(value);
   };
   const actionLabel: Record<string, string> = { '/users': 'Changer accès', '/shops': 'Modérer', '/products': 'Modérer', '/orders': 'Revoir paiement', '/refunds': 'Traiter remboursement', '/finance': 'Revoir paiement', '/withdrawals': 'Traiter', '/reports': 'Examiner', '/kyc': 'Examiner', '/certifications': 'Confirmer paiement', '/admins': 'Modifier accès' };
-   return <div className="surface" style={{ padding: 14 }}><div className="table-wrap"><table><thead><tr>{fields.map((field) => <th key={field.key}>{field.label}</th>)}{canViewKycFiles && <th>Pièces privées</th>}{(canManage || (route === '/users' && canViewReferralDetails)) && <th>Action</th>}</tr></thead><tbody>{items.map((item, index) => {
+   return <div className="surface" style={{ padding: 14 }}><div className={`table-wrap ${route === '/users' ? 'user-table-wrap' : ''}`}><table><thead><tr>{fields.map((field) => <th key={field.key}>{field.label}</th>)}{canViewKycFiles && <th>Pièces privées</th>}{(canManage || route === '/users') && <th>Action</th>}</tr></thead><tbody>{items.map((item, index) => {
      const id = String(item.id ?? item.userId ?? item.orderId ?? index);
      const title = String(item.name ?? item.accountName ?? item.orderReference ?? item.sellerName ?? item.id ?? 'Enregistrement');
      const current = route === '/admins'

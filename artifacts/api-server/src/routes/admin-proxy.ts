@@ -10,6 +10,9 @@ import {
   GetAdminApiHealthResponse,
   GetAdminPanelAccessResponse,
   GetAdminDashboardResponse,
+  UpdateAdminDashboardCommissionSettingsBody,
+  UpdateAdminDashboardCommissionSettingsResponse,
+  ResetAdminDashboardStatisticsResponse,
   ListAdminUsersResponse,
   ListAdminShopsResponse,
   ListAdminProductsResponse,
@@ -132,6 +135,9 @@ import {
   ResetAdminUserPasswordParams,
   ResetAdminUserPasswordBody,
   ResetAdminUserPasswordResponse,
+  PermanentlyDeleteAdminUserParams,
+  PermanentlyDeleteAdminUserBody,
+  PermanentlyDeleteAdminUserResponse,
   GetAdminUserReferralsQueryParams,
   GetAdminUserReferralsResponse,
   ListAdminReferralWalletsQueryParams,
@@ -182,6 +188,8 @@ const upstreamTimeoutMs = 20_000;
 let cachedPleskHealth: { expiresAt: number; status: "ok" | "unavailable"; error?: string } | undefined;
 const queryAllowlist = new Set([
   "period",
+  "fromDate",
+  "toDate",
   "search",
   "userId",
   "role",
@@ -643,6 +651,35 @@ router.get(
     }
   },
 );
+router.put(
+  "/admin-proxy/dashboard/commission-settings",
+  (req, res, next) => {
+    try {
+      void proxyRequest(req, res, {
+        method: "PUT",
+        upstreamPath: "/v1/admin/dashboard/commission-settings",
+        bodySchema: UpdateAdminDashboardCommissionSettingsBody,
+        responseSchema: UpdateAdminDashboardCommissionSettingsResponse,
+      }).catch(next);
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+router.post(
+  "/admin-proxy/dashboard/reset",
+  (req, res, next) => {
+    try {
+      void proxyRequest(req, res, {
+        method: "POST",
+        upstreamPath: "/v1/admin/dashboard/reset",
+        responseSchema: ResetAdminDashboardStatisticsResponse,
+      }).catch(next);
+    } catch (error) {
+      next(error);
+    }
+  },
+);
 router.get(
   "/admin-proxy/users",
   (req, res, next) => {
@@ -695,6 +732,22 @@ router.post(
         upstreamPath: `/v1/admin/users/${validatedId(id)}/password-reset`,
         bodySchema: ResetAdminUserPasswordBody,
         responseSchema: ResetAdminUserPasswordResponse,
+      }).catch(next);
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+router.post(
+  "/admin-proxy/users/:id/permanent-delete",
+  (req, res, next) => {
+    try {
+      const { id } = PermanentlyDeleteAdminUserParams.parse(req.params);
+      void proxyRequest(req, res, {
+        method: "POST",
+        upstreamPath: `/v1/admin/users/${validatedId(id)}/permanent-delete`,
+        bodySchema: PermanentlyDeleteAdminUserBody,
+        responseSchema: PermanentlyDeleteAdminUserResponse,
       }).catch(next);
     } catch (error) {
       next(error);

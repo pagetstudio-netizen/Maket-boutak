@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { Modal, View, Text, StyleSheet } from 'react-native';
+import React, { useMemo, useRef, useState } from 'react';
+import { Modal, Platform, Share, View, Text, StyleSheet } from 'react-native';
 import { Pressable } from '../TekoPressable';
 import { FontAwesome5, Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
@@ -14,6 +14,7 @@ import { getSellerDailySales, getSellerWalletSummary } from '../sellerLedger.mjs
 import { getShopProducts, getShopRecords } from '../sellerShops.mjs';
 import { SellerWithdrawalModal } from './SellerWithdrawalModal';
 import { getOrderReference } from '../orderReferences.mjs';
+import { getShopShareUrl, recordShopShareEvent } from '../shareLinks.mjs';
 import {
   getSellerGrowthReminderRoute,
   isSellerGrowthReminder,
@@ -36,6 +37,8 @@ export default function SellerScreen({ navigation }) {
   const [balanceHidden, setBalanceHidden] = useState(false);
   const [balanceRefresh, setBalanceRefresh] = useState(0);
   const [withdrawalModalVisible, setWithdrawalModalVisible] = useState(false);
+  const [sharingShop, setSharingShop] = useState(false);
+  const shareInProgress = useRef(false);
   const shop = sv.shop;
   const shops = sv.shops?.length ? sv.shops : shop ? [shop] : [];
   const shopCount = Math.max(shops.length, 1);
@@ -72,6 +75,35 @@ export default function SellerScreen({ navigation }) {
       showActionFeedback('Identifiant copié !', shopReference, 'copy-outline');
     } catch {
       showActionFeedback('Copie impossible', 'L’identifiant de la boutique n’a pas pu être copié.', 'alert-circle-outline', 'error');
+    }
+  };
+  const shareOwnShop = async () => {
+    if (!shop || shareInProgress.current) return;
+    if (shop.status !== 'published' || shop.visibility === 'private') {
+      showActionFeedback('Boutique non publique', 'Publiez votre boutique et rendez-la visible avant de partager son lien.', 'storefront-outline', 'warning');
+      return;
+    }
+    shareInProgress.current = true;
+    setSharingShop(true);
+    try {
+      const url = await getShopShareUrl(shop.id);
+      const platform = Platform.OS === 'ios' || Platform.OS === 'android' ? Platform.OS : Platform.OS === 'web' ? 'web' : 'other';
+      void recordShopShareEvent(shop.id, 'link_generated', platform).catch(() => {});
+      const message = `Découvrez la boutique ${shop.name} sur TEKO.\n\nVoir la boutique : ${url}`;
+      if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(message);
+        showActionFeedback('Lien copié', 'Le lien de votre boutique est prêt à être partagé.', 'copy-outline');
+        return;
+      }
+      const result = await Share.share({ title: shop.name, message });
+      if (result.action === Share.sharedAction) {
+        showActionFeedback('Boutique partagée', `Le lien de ${shop.name} a été partagé.`, 'share-social-outline');
+      }
+    } catch {
+      showActionFeedback('Partage indisponible', 'Le lien de la boutique n’a pas pu être partagé. Réessayez.', 'alert-circle-outline', 'error');
+    } finally {
+      shareInProgress.current = false;
+      setSharingShop(false);
     }
   };
   const dismissGrowthReminders = () => {
@@ -175,6 +207,30 @@ export default function SellerScreen({ navigation }) {
           {Boolean(shopReference) && <Ionicons name="copy-outline" size={16} color={colors.white} />}
         </Pressable>
       </View>
+
+      {shop && (
+        <Pressable
+          style={s.shareShopCard}
+          onPress={shareOwnShop}
+          disabled={sharingShop}
+          accessibilityRole="button"
+          accessibilityLabel={`Partager la boutique ${shop.name}`}
+          accessibilityState={{ disabled: sharingShop }}
+        >
+          <View style={s.shareShopIcon}>
+            <Ionicons name="share-social-outline" size={21} color={colors.forest} />
+          </View>
+          <View style={s.shareShopCopy}>
+            <Text style={s.shareShopTitle}>{sharingShop ? 'Préparation du partage…' : 'Partager ma boutique'}</Text>
+            <Text style={s.shareShopHint}>
+              {shop.status === 'published' && shop.visibility !== 'private'
+                ? 'Envoyez votre lien TEKO à vos clients.'
+                : 'Publiez la boutique pour pouvoir partager son lien.'}
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={19} color={colors.muted} />
+        </Pressable>
+      )}
 
       {!shop && !hasVerifiedKyc && (
         <View style={s.withdrawalKycNotice}>
@@ -340,6 +396,11 @@ const s = StyleSheet.create({
   balanceActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   balanceActionButton: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center', borderRadius: 17, backgroundColor: 'rgba(255,255,255,0.12)' },
   balanceAmount: { color: colors.white, fontSize: 31, lineHeight: 38, fontWeight: '900', letterSpacing: -0.5 },
+  shareShopCard: { minHeight: 74, flexDirection: 'row', alignItems: 'center', gap: 11, padding: 13, borderRadius: 17, borderWidth: 1, borderColor: '#CBE8D8', backgroundColor: '#F1FAF4' },
+  shareShopIcon: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: colors.white },
+  shareShopCopy: { flex: 1, minWidth: 0, gap: 3 },
+  shareShopTitle: { color: colors.forest, fontSize: 13, fontWeight: '900' },
+  shareShopHint: { color: colors.muted, fontSize: 10, lineHeight: 15 },
   withdrawAction: { minHeight: 45, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9, borderRadius: 24, backgroundColor: colors.green },
   withdrawActionText: { color: colors.forest, fontSize: 14, fontWeight: '900' },
   shopIdPill: { alignSelf: 'flex-start', maxWidth: '100%', minHeight: 30, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 11, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.11)' },

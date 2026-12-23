@@ -16,6 +16,7 @@ import { getShopProducts } from '../sellerShops.mjs';
 import { BackButton } from '../components/BackButton';
 import { goBackOrNavigate } from '../navigation.mjs';
 import { clearImagePickerRequest, saveImagePickerRequest } from '../imagePickerRecovery.mjs';
+import { buildProductVariantOptions } from '../productVariants.mjs';
 
 const colorsList = [
   ['Noir', '#111827'], ['Blanc', '#E5E7EB'], ['Rouge', '#EF4444'], ['Bleu', '#3B82F6'],
@@ -259,6 +260,10 @@ export function SellerProductForm({ navigation, route }) {
   ));
   const [selectedColors, setSelectedColors] = useState(existing?.variants?.colors || []);
   const [sizes, setSizes] = useState((existing?.variants?.sizes || []).join(', '));
+  const [variantStocks, setVariantStocks] = useState(() => Object.fromEntries(
+    (Array.isArray(existing?.variants?.inventory) ? existing.variants.inventory : [])
+      .map((variant) => [variant.key, String(variant.stock ?? '')]),
+  ));
   const [deliveryTime, setDeliveryTime] = useState(existing?.deliveryTime === 'À convenir' || deliveryOptions.includes(existing?.deliveryTime) ? existing.deliveryTime : existing?.deliveryTime ? 'Personnalisé' : '');
   const [customDeliveryTime, setCustomDeliveryTime] = useState(existing?.deliveryTime && !deliveryOptions.includes(existing.deliveryTime) ? existing.deliveryTime : '');
   const [deliveryFee, setDeliveryFee] = useState(existing?.deliveryFee ? String(existing.deliveryFee) : '');
@@ -388,6 +393,25 @@ export function SellerProductForm({ navigation, route }) {
     : { valid: true, discountAmount: 0, finalPrice: parsedPrice };
   const discountAmount = discountCalculation.discountAmount;
   const finalPrice = discountCalculation.finalPrice;
+  const normalizedSizes = sizes.split(',').map((item) => item.trim()).filter(Boolean);
+  const variantOptions = productType === 'physical'
+    ? buildProductVariantOptions(selectedColors, normalizedSizes)
+    : [];
+  const variantCountValid = variantOptions.length <= 100;
+  const normalizedVariantInventory = variantOptions.map((variant) => ({
+    ...variant,
+    stock: Number(variantStocks[variant.key]),
+  }));
+  const variantStockValid = !variantOptions.length || variantOptions.every((variant) => (
+    String(variantStocks[variant.key] ?? '').trim() !== ''
+    && Number.isInteger(Number(variantStocks[variant.key]))
+    && Number(variantStocks[variant.key]) >= 0
+  ));
+  const totalVariantStock = normalizedVariantInventory.reduce(
+    (total, variant) => total + (Number.isInteger(variant.stock) && variant.stock >= 0 ? variant.stock : 0),
+    0,
+  );
+  const availableStock = variantOptions.length ? totalVariantStock : Number(stock);
   const discountPreviewProduct = {
     price: finalPrice,
     oldPrice: discountEnabled ? parsedPrice : 0,
@@ -403,7 +427,8 @@ export function SellerProductForm({ navigation, route }) {
   const ready = name.trim().length >= 2
     && Number.isInteger(parsedPrice) && parsedPrice > 0
     && discountValid
-    && Number.isInteger(parsedStock) && parsedStock >= 0
+    && variantCountValid
+    && (variantOptions.length ? variantStockValid : Number.isInteger(parsedStock) && parsedStock >= 0)
     && description.trim().length >= 5
     && images.length > 0
     && (productType !== 'digital' || Boolean(digitalFile));
@@ -416,7 +441,9 @@ export function SellerProductForm({ navigation, route }) {
     if (name.trim().length < 2) return setError('Saisissez un nom de produit (2 caractères minimum).');
     if (!Number.isInteger(parsedPrice) || parsedPrice <= 0) return setError('Saisissez un prix entier supérieur à 0 FCFA.');
     if (discountEnabled && !discountCalculation.valid) return setError(discountCalculation.error);
-    if (!Number.isInteger(parsedStock) || parsedStock < 0) return setError('Le stock doit être un nombre entier positif ou nul.');
+    if (variantOptions.length && !variantStockValid) return setError('Indiquez un stock entier positif ou nul pour chaque variante.');
+    if (!variantCountValid) return setError('Un produit ne peut pas dépasser 100 combinaisons de variantes.');
+    if (!variantOptions.length && (!Number.isInteger(parsedStock) || parsedStock < 0)) return setError('Le stock doit être un nombre entier positif ou nul.');
     if (description.trim().length < 5) return setError('Ajoutez une description d’au moins 5 caractères.');
     if (!images.length) return setError('Importez au moins une photo du produit.');
     if (productType === 'digital' && !shopAllowsDigital) return setError('Ajoutez « Produits digitaux » aux catégories de votre boutique avant de créer ce produit.');
@@ -429,7 +456,6 @@ export function SellerProductForm({ navigation, route }) {
     const normalizedAttributes = attributes
       .map((item) => ({ name: item.name.trim(), value: item.value.trim() }))
       .filter((item) => item.name && item.value);
-    const normalizedSizes = sizes.split(',').map((item) => item.trim()).filter(Boolean);
     if (productType === 'physical' && deliveryFee.trim() && (!Number.isInteger(parsedDeliveryFee) || parsedDeliveryFee < 0)) {
       return setError('Les frais de livraison doivent être un montant entier positif ou nul.');
     }
@@ -489,8 +515,8 @@ export function SellerProductForm({ navigation, route }) {
       desc: description.trim(),
       price: finalPrice,
       basePrice: parsedPrice,
-      stock: parsedStock,
-      qty: parsedStock,
+      stock: availableStock,
+      qty: availableStock,
       seller: 'me',
       rating: existing?.rating || 0,
       icon: categories.find((item) => item.name === productCategory)?.icon || 'cube-outline',
@@ -499,7 +525,11 @@ export function SellerProductForm({ navigation, route }) {
       gallery: resolvedImages,
       mediaAssetIds: resolvedAssetIds,
       imageMimeTypes,
-      variants: { colors: selectedColors, sizes: normalizedSizes },
+      variants: {
+        colors: productType === 'physical' ? selectedColors : [],
+        sizes: productType === 'physical' ? normalizedSizes : [],
+        inventory: normalizedVariantInventory,
+      },
       deliveryTime: productType === 'physical' ? normalizedDeliveryTime : '',
       deliveryFee: productType === 'physical' && deliveryFee.trim() ? parsedDeliveryFee : null,
       deliveryInstructions: productType === 'physical' ? deliveryInstructions.trim() : '',
@@ -732,13 +762,20 @@ export function SellerProductForm({ navigation, route }) {
               />
             </View>
             <View style={{ flex: 1 }}>
-              <SellerField
-                label={productType === 'digital' ? 'Quantité disponible *' : 'Stock *'}
-                placeholder="0"
-                value={stock}
-                onChangeText={(value) => { setStock(value.replace(/[^\d]/g, '')); setError(''); }}
-                keyboardType="number-pad"
-              />
+              {variantOptions.length ? (
+                <View style={s.variantStockSummary}>
+                  <Text style={s.variantStockSummaryLabel}>Stock total</Text>
+                  <Text style={s.variantStockSummaryValue}>{totalVariantStock} unité{totalVariantStock > 1 ? 's' : ''}</Text>
+                </View>
+              ) : (
+                <SellerField
+                  label={productType === 'digital' ? 'Quantité disponible *' : 'Stock *'}
+                  placeholder="0"
+                  value={stock}
+                  onChangeText={(value) => { setStock(value.replace(/[^\d]/g, '')); setError(''); }}
+                  keyboardType="number-pad"
+                />
+              )}
             </View>
           </View>
           <Pressable
@@ -861,6 +898,32 @@ export function SellerProductForm({ navigation, route }) {
               value={sizes}
               onChangeText={setSizes}
             />
+            {!!variantOptions.length && (
+              <View style={s.variantStockList}>
+                <Text style={s.variantStockHelp}>
+                  Définissez le stock disponible pour chaque combinaison. Maximum : 100 variantes.
+                  {!variantCountValid ? ` Vous en avez ${variantOptions.length}.` : ''}
+                </Text>
+                {variantOptions.map((variant) => (
+                  <View key={variant.key} style={s.variantStockRow}>
+                    <Text style={s.variantStockName}>{variant.label}</Text>
+                    <SellerField
+                      label="Stock *"
+                      placeholder="0"
+                      value={String(variantStocks[variant.key] ?? '')}
+                      onChangeText={(value) => {
+                        setVariantStocks((current) => ({
+                          ...current,
+                          [variant.key]: value.replace(/[^\d]/g, ''),
+                        }));
+                        setError('');
+                      }}
+                      keyboardType="number-pad"
+                    />
+                  </View>
+                ))}
+              </View>
+            )}
           </ProductFormSection>
         )}
 
@@ -1042,6 +1105,13 @@ const s = StyleSheet.create({
   discountToggleTitle: { color: colors.forest, fontSize: 13, fontWeight: '900' },
   discountToggleHelp: { color: colors.muted, fontSize: 10, lineHeight: 15 },
   discountEditor: { gap: 9, padding: 13, borderRadius: 16, backgroundColor: colors.surface },
+  variantStockSummary: { minHeight: 54, justifyContent: 'center', gap: 3, paddingHorizontal: 12, borderRadius: 14, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface },
+  variantStockSummaryLabel: { color: colors.muted, fontSize: 10 },
+  variantStockSummaryValue: { color: colors.forest, fontSize: 14, fontWeight: '900' },
+  variantStockList: { gap: 9, padding: 12, borderRadius: 15, backgroundColor: colors.surface },
+  variantStockHelp: { color: colors.muted, fontSize: 11, lineHeight: 16 },
+  variantStockRow: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, borderRadius: 12, backgroundColor: colors.white },
+  variantStockName: { flex: 1, color: colors.forest, fontSize: 12, fontWeight: '800' },
   discountPreview: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 13, backgroundColor: colors.white, borderWidth: 1, borderColor: '#CBEBD8' },
   discountPreviewCopy: { flex: 1, gap: 4 },
   discountPreviewTitle: { color: colors.forest, fontSize: 12, fontWeight: '900' },

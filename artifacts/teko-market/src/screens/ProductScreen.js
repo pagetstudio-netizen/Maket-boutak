@@ -16,6 +16,7 @@ import { getPublicSellerProducts } from '../sellerShops.mjs';
 import { getShopRatingSummary } from '../shopRating.mjs';
 import { getShopDeliveryDisplayInfo } from '../sellerShopSetup.mjs';
 import { tekoApi } from '../tekoApi';
+import { getProductVariantOptions } from '../productVariants.mjs';
 
 export default function ProductScreen({ route, navigation }) {
   const { sv, catalog, favs, toggleFav, add, user, orders, productReviews, addProductReview, recordProductView } = useCart();
@@ -26,6 +27,13 @@ export default function ProductScreen({ route, navigation }) {
   const publicSellerProducts = getPublicSellerProducts(sv.products || [], sellerShopRecords, sv.shop);
   const allProducts = [...(catalog.products || []), ...publicSellerProducts];
   const p = allProducts.find((item) => String(item.id) === String(route.params.id));
+  const productVariantOptions = getProductVariantOptions(p);
+  const [selectedVariantKey, setSelectedVariantKey] = useState('');
+  useEffect(() => {
+    setSelectedVariantKey('');
+  }, [p?.id]);
+  const selectedVariant = productVariantOptions.find((variant) => variant.key === selectedVariantKey) || null;
+  const canAddProduct = !productVariantOptions.length || Boolean(selectedVariant && selectedVariant.stock > 0);
   const similarProducts = useMemo(() => {
     if (!p?.id) return [];
     const seen = new Set([String(p.id)]);
@@ -239,10 +247,11 @@ export default function ProductScreen({ route, navigation }) {
               </View>
               <Pressable
                 style={s.promoCodeButton}
-                onPress={() => {
-                  add(p, { incrementExisting: false });
-                  navigation.navigate('Checkout', { promoCode: productCoupon.code, openPromo: true });
+                onPress={async () => {
+                  const added = await add(p, { incrementExisting: false, variant: selectedVariant });
+                  if (added) navigation.navigate('Checkout', { promoCode: productCoupon.code, openPromo: true });
                 }}
+                disabled={!canAddProduct}
                 accessibilityRole="button"
                 accessibilityLabel={`Utiliser le code ${productCoupon.code}`}
               >
@@ -260,6 +269,40 @@ export default function ProductScreen({ route, navigation }) {
                 </Text>
                 <Text style={s.digitalInfoText}>Le téléchargement sera disponible après validation réelle du paiement et connexion du stockage sécurisé.</Text>
               </View>
+            </View>
+          )}
+          {!!productVariantOptions.length && (
+            <View style={s.variantSelector}>
+              <Text style={s.variantSelectorTitle}>Choisissez une variante</Text>
+              <Text style={s.variantSelectorHelp}>Le stock est suivi séparément pour chaque option.</Text>
+              <View style={s.variantOptionList}>
+                {productVariantOptions.map((variant) => {
+                  const unavailable = variant.stock <= 0;
+                  const selected = selectedVariantKey === variant.key;
+                  return (
+                    <Pressable
+                      key={variant.key}
+                      onPress={() => setSelectedVariantKey(variant.key)}
+                      disabled={unavailable}
+                      style={[
+                        s.variantOption,
+                        selected && s.variantOptionSelected,
+                        unavailable && s.variantOptionUnavailable,
+                      ]}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected, disabled: unavailable }}
+                      accessibilityLabel={`${variant.label}, ${unavailable ? 'rupture de stock' : `${variant.stock} disponible(s)`}`}
+                    >
+                      <Text style={[s.variantOptionLabel, selected && s.variantOptionLabelSelected]}>{variant.label}</Text>
+                      <Text style={[s.variantOptionStock, unavailable && s.variantOptionStockUnavailable]}>
+                        {unavailable ? 'Épuisé' : `${variant.stock} en stock`}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              {selectedVariant && <Text style={s.variantSelectedNote}>Sélection : {selectedVariant.label} · {selectedVariant.stock} disponible(s)</Text>}
+              {!selectedVariant && <Text style={s.variantSelectedNote}>Sélectionnez une option disponible avant d’ajouter au panier.</Text>}
             </View>
           )}
           <Text style={s.h}>Description</Text>
@@ -437,8 +480,30 @@ export default function ProductScreen({ route, navigation }) {
         </View>
       </Modal>
       <View style={s.bar}>
-        <Btn light t="Ajouter" icon="cart-outline" vertical style={s.addButton} onPress={() => { add(p); navigation.navigate('Cart'); }} />
-        <Btn tone="red" t="Commander maintenant" numberOfLines={1} textStyle={s.purchaseButtonText} style={s.purchaseButton} onPress={() => { add(p); navigation.navigate('Checkout'); }} />
+        <Btn
+          light
+          t="Ajouter"
+          icon="cart-outline"
+          vertical
+          style={s.addButton}
+          disabled={!canAddProduct}
+          onPress={async () => {
+            const added = await add(p, { variant: selectedVariant });
+            if (added) navigation.navigate('Cart');
+          }}
+        />
+        <Btn
+          tone="red"
+          t="Commander maintenant"
+          numberOfLines={1}
+          textStyle={s.purchaseButtonText}
+          style={s.purchaseButton}
+          disabled={!canAddProduct}
+          onPress={async () => {
+            const added = await add(p, { variant: selectedVariant });
+            if (added) navigation.navigate('Checkout');
+          }}
+        />
       </View>
     </SafeAreaView>
   );
@@ -460,6 +525,18 @@ const s = StyleSheet.create({
   promoCodeDetail: { color: colors.muted, fontSize: 10 },
   promoCodeButton: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#304EDB', borderRadius: 12, paddingHorizontal: 10, paddingVertical: 9 },
   promoCodeButtonText: { color: colors.white, fontSize: 11, fontWeight: '800' },
+  variantSelector: { gap: 9, marginTop: 12, marginBottom: 5, padding: 13, borderRadius: 16, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white },
+  variantSelectorTitle: { color: colors.forest, fontSize: 14, fontWeight: '900' },
+  variantSelectorHelp: { color: colors.muted, fontSize: 11 },
+  variantOptionList: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  variantOption: { minWidth: 108, alignItems: 'center', gap: 3, paddingHorizontal: 12, paddingVertical: 9, borderRadius: 12, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface },
+  variantOptionSelected: { borderColor: colors.forest, backgroundColor: '#EAF6F0' },
+  variantOptionUnavailable: { opacity: 0.5 },
+  variantOptionLabel: { color: colors.black, fontSize: 12, fontWeight: '800' },
+  variantOptionLabelSelected: { color: colors.forest },
+  variantOptionStock: { color: colors.muted, fontSize: 10 },
+  variantOptionStockUnavailable: { color: '#B42318' },
+  variantSelectedNote: { color: colors.muted, fontSize: 11, lineHeight: 16 },
   productDiscountRow: { flexDirection: 'row', alignItems: 'center', gap: 9, marginBottom: 8 },
   productOldPrice: { color: colors.muted, fontSize: 12, textDecorationLine: 'line-through' },
   productDiscountLabel: { color: '#B52D55', fontSize: 12, fontWeight: '800' },

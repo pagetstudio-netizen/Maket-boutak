@@ -37,6 +37,9 @@ import type {
   AdminCloseNegotiationResponse,
   AdminContentStatusInput,
   AdminDashboard,
+  AdminDashboardCommissionSettings,
+  AdminDashboardCommissionSettingsInput,
+  AdminDashboardResetResponse,
   AdminFinance,
   AdminFinanceTransactionPage,
   AdminHomeBannerInput,
@@ -102,6 +105,8 @@ import type {
   AdminUserPage,
   AdminUserPasswordResetInput,
   AdminUserPasswordResetResponse,
+  AdminUserPermanentDeleteInput,
+  AdminUserPermanentDeleteResponse,
   AdminUserReferralCodeInput,
   AdminUserReferralCodeResponse,
   AdminUserReferralsResponse,
@@ -1380,7 +1385,7 @@ export const getGetAdminDashboardUrl = (params?: GetAdminDashboardParams,) => {
 }
 
 /**
- * @summary Read marketplace metrics for a period
+ * @summary Read marketplace metrics for a date range
  */
 export const getAdminDashboard = async (params?: GetAdminDashboardParams, options?: Parameters<typeof customFetch>[1]): Promise<AdminDashboard> => {
 
@@ -1426,7 +1431,7 @@ export type GetAdminDashboardQueryResult = NonNullable<Awaited<ReturnType<typeof
 export type GetAdminDashboardQueryError = ErrorType<unknown>
 
 
-/** @summary Read marketplace metrics for a period */
+/** @summary Read marketplace metrics for a date range */
 export function useGetAdminDashboard<TData = Awaited<ReturnType<typeof getAdminDashboard>>, TError = ErrorType<unknown>>(
  params: undefined |  GetAdminDashboardParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminDashboard>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -1437,7 +1442,7 @@ export function useGetAdminDashboard<TData = Awaited<ReturnType<typeof getAdminD
       >, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Read marketplace metrics for a period */
+/** @summary Read marketplace metrics for a date range */
 export function useGetAdminDashboard<TData = Awaited<ReturnType<typeof getAdminDashboard>>, TError = ErrorType<unknown>>(
  params?: GetAdminDashboardParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminDashboard>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -1448,12 +1453,12 @@ export function useGetAdminDashboard<TData = Awaited<ReturnType<typeof getAdminD
       >, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Read marketplace metrics for a period */
+/** @summary Read marketplace metrics for a date range */
 export function useGetAdminDashboard<TData = Awaited<ReturnType<typeof getAdminDashboard>>, TError = ErrorType<unknown>>(
  params?: GetAdminDashboardParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminDashboard>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Read marketplace metrics for a period */
+/** @summary Read marketplace metrics for a date range */
 export function useGetAdminDashboard<TData = Awaited<ReturnType<typeof getAdminDashboard>>, TError = ErrorType<unknown>>(
  params?: GetAdminDashboardParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminDashboard>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
@@ -1471,6 +1476,150 @@ export function useGetAdminDashboard<TData = Awaited<ReturnType<typeof getAdminD
 
 
 
+
+export const getUpdateAdminDashboardCommissionSettingsUrl = () => {
+
+
+
+
+  return `/api/admin-proxy/dashboard/commission-settings`
+}
+
+/**
+ * @summary Update estimated payment provider fee percentages
+ */
+export const updateAdminDashboardCommissionSettings = async (adminDashboardCommissionSettingsInput: AdminDashboardCommissionSettingsInput, options?: Parameters<typeof customFetch>[1]): Promise<AdminDashboardCommissionSettings> => {
+
+  return customFetch<AdminDashboardCommissionSettings>(getUpdateAdminDashboardCommissionSettingsUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(adminDashboardCommissionSettingsInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateAdminDashboardCommissionSettingsMutationKey = () => ['updateAdminDashboardCommissionSettings'] as const;
+
+export const getUpdateAdminDashboardCommissionSettingsMutationOptions = <TError = ErrorType<ApiErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAdminDashboardCommissionSettings>>, TError,UpdateAdminDashboardCommissionSettingsMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateAdminDashboardCommissionSettings>>, TError,UpdateAdminDashboardCommissionSettingsMutationVariables, TContext> => {
+
+const mutationKey = getUpdateAdminDashboardCommissionSettingsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateAdminDashboardCommissionSettings>>, UpdateAdminDashboardCommissionSettingsMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  updateAdminDashboardCommissionSettings(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateAdminDashboardCommissionSettingsMutationResult = NonNullable<Awaited<ReturnType<typeof updateAdminDashboardCommissionSettings>>>
+    export type UpdateAdminDashboardCommissionSettingsMutationBody = BodyType<AdminDashboardCommissionSettingsInput>
+    export type UpdateAdminDashboardCommissionSettingsMutationError = ErrorType<ApiErrorResponse>
+    export type UpdateAdminDashboardCommissionSettingsMutationVariables = {data: BodyType<AdminDashboardCommissionSettingsInput>}
+
+    /** @summary Update estimated payment provider fee percentages */
+export const useUpdateAdminDashboardCommissionSettings = <TError = ErrorType<ApiErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAdminDashboardCommissionSettings>>, TError,UpdateAdminDashboardCommissionSettingsMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateAdminDashboardCommissionSettings>>,
+        TError,
+        UpdateAdminDashboardCommissionSettingsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateAdminDashboardCommissionSettingsMutationOptions(options), queryClient);
+    }
+
+export const getResetAdminDashboardStatisticsUrl = () => {
+
+
+
+
+  return `/api/admin-proxy/dashboard/reset`
+}
+
+/**
+ * @summary Reset displayed dashboard statistics without deleting records
+ */
+export const resetAdminDashboardStatistics = async ( options?: Parameters<typeof customFetch>[1]): Promise<AdminDashboardResetResponse> => {
+
+  return customFetch<AdminDashboardResetResponse>(getResetAdminDashboardStatisticsUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getResetAdminDashboardStatisticsMutationKey = () => ['resetAdminDashboardStatistics'] as const;
+
+export const getResetAdminDashboardStatisticsMutationOptions = <TError = ErrorType<ApiErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof resetAdminDashboardStatistics>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof resetAdminDashboardStatistics>>, TError,void, TContext> => {
+
+const mutationKey = getResetAdminDashboardStatisticsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof resetAdminDashboardStatistics>>, void> = () => {
+
+
+          return  resetAdminDashboardStatistics(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ResetAdminDashboardStatisticsMutationResult = NonNullable<Awaited<ReturnType<typeof resetAdminDashboardStatistics>>>
+
+    export type ResetAdminDashboardStatisticsMutationError = ErrorType<ApiErrorResponse>
+
+
+    /** @summary Reset displayed dashboard statistics without deleting records */
+export const useResetAdminDashboardStatistics = <TError = ErrorType<ApiErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof resetAdminDashboardStatistics>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof resetAdminDashboardStatistics>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getResetAdminDashboardStatisticsMutationOptions(options), queryClient);
+    }
 
 export const getListAdminUsersUrl = (params?: ListAdminUsersParams,) => {
   const normalizedParams = new URLSearchParams();
@@ -1825,6 +1974,79 @@ export const useResetAdminUserPassword = <TError = ErrorType<ApiErrorResponse>,
         TContext
       > => {
       return useMutation(getResetAdminUserPasswordMutationOptions(options), queryClient);
+    }
+
+export const getPermanentlyDeleteAdminUserUrl = (id: string,) => {
+
+
+
+
+  return `/api/admin-proxy/users/${id}/permanent-delete`
+}
+
+/**
+ * @summary Permanently delete a customer or seller and their application data
+ */
+export const permanentlyDeleteAdminUser = async (id: string,
+    adminUserPermanentDeleteInput: AdminUserPermanentDeleteInput, options?: Parameters<typeof customFetch>[1]): Promise<AdminUserPermanentDeleteResponse> => {
+
+  return customFetch<AdminUserPermanentDeleteResponse>(getPermanentlyDeleteAdminUserUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(adminUserPermanentDeleteInput)
+  }
+);}
+
+
+
+
+
+export const getPermanentlyDeleteAdminUserMutationKey = () => ['permanentlyDeleteAdminUser'] as const;
+
+export const getPermanentlyDeleteAdminUserMutationOptions = <TError = ErrorType<ApiErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof permanentlyDeleteAdminUser>>, TError,PermanentlyDeleteAdminUserMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof permanentlyDeleteAdminUser>>, TError,PermanentlyDeleteAdminUserMutationVariables, TContext> => {
+
+const mutationKey = getPermanentlyDeleteAdminUserMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof permanentlyDeleteAdminUser>>, PermanentlyDeleteAdminUserMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  permanentlyDeleteAdminUser(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PermanentlyDeleteAdminUserMutationResult = NonNullable<Awaited<ReturnType<typeof permanentlyDeleteAdminUser>>>
+    export type PermanentlyDeleteAdminUserMutationBody = BodyType<AdminUserPermanentDeleteInput>
+    export type PermanentlyDeleteAdminUserMutationError = ErrorType<ApiErrorResponse>
+    export type PermanentlyDeleteAdminUserMutationVariables = {id: string;data: BodyType<AdminUserPermanentDeleteInput>}
+
+    /** @summary Permanently delete a customer or seller and their application data */
+export const usePermanentlyDeleteAdminUser = <TError = ErrorType<ApiErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof permanentlyDeleteAdminUser>>, TError,PermanentlyDeleteAdminUserMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof permanentlyDeleteAdminUser>>,
+        TError,
+        PermanentlyDeleteAdminUserMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPermanentlyDeleteAdminUserMutationOptions(options), queryClient);
     }
 
 export const getSetAdminUserStatusUrl = (id: string,) => {

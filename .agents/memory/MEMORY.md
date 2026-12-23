@@ -5,3 +5,4 @@
 - [En-tête des informations personnelles](personal-info-header.md) — garder un titre sur une ligne et supprimer l’espace supérieur web qui dépasse le vrai retrait système.
 - [Politique e-mail TEKO](teko-account-email-policy.md) — Gmail et iCloud sont autorisés pour les comptes client/vendeur; la vérification OTP reste reportée.
 - [Réinitialisation admin des mots de passe](teko-admin-password-reset.md) — garder la récupération côté utilisateur séparée de l’action admin de réinitialisation.
+- [Suppression de compte TEKO](teko-account-deletion-policy.md) — exiger la confirmation e-mail, protéger les admins et limiter les effets sur les comptes tiers.

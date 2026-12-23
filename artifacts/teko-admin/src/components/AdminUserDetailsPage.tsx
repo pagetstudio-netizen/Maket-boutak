@@ -1,12 +1,13 @@
 import { useState, type FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, KeyRound, RefreshCw, Save, ShieldCheck, UserRound } from 'lucide-react';
+import { ArrowRight, KeyRound, RefreshCw, Save, ShieldCheck, Trash2, UserRound } from 'lucide-react';
 import {
   getGetAdminUserQueryKey,
   getListAdminAuditEventsQueryKey,
   getListAdminUsersQueryKey,
   useGetAdminUser,
   useGetAdminUserReferrals,
+  usePermanentlyDeleteAdminUser,
   useResetAdminUserPassword,
   useSetAdminUserReferralCode,
   useUpdateAdminUser,
@@ -20,6 +21,7 @@ type Props = {
   onBack: () => void;
   onChangeAccess: (user: AdminUserDetail) => void;
   onViewReferrals: (user: { id: string; name: string; inviteCode: string | null }) => void;
+  onDeleted: (cleanupPending: boolean) => void;
 };
 
 const displayDate = (value?: string | null) => {
@@ -63,12 +65,14 @@ function UserAccountEditor({
   canViewReferrals,
   onChangeAccess,
   onViewReferrals,
+  onDeleted,
 }: {
   account: AdminUserDetail;
   canManage: boolean;
   canViewReferrals: boolean;
   onChangeAccess: (user: AdminUserDetail) => void;
   onViewReferrals: Props['onViewReferrals'];
+  onDeleted: Props['onDeleted'];
 }) {
   const queryClient = useQueryClient();
   const [name, setName] = useState(account.name);
@@ -85,6 +89,10 @@ function UserAccountEditor({
   const updateProfile = useUpdateAdminUser();
   const updateReferralCode = useSetAdminUserReferralCode();
   const resetPassword = useResetAdminUserPassword();
+  const deleteAccount = usePermanentlyDeleteAdminUser();
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [deleteConfirmEmail, setDeleteConfirmEmail] = useState('');
+  const [deleteMessage, setDeleteMessage] = useState('');
   const referralParams = { userId: account.id, page: 1, pageSize: 1 };
   const referrals = useGetAdminUserReferrals(referralParams, {
     query: {
@@ -160,6 +168,22 @@ function UserAccountEditor({
         refreshAccountData();
       },
       onError: (error) => setPasswordMessage(errorText(error)),
+    });
+  };
+
+  const confirmPermanentDeletion = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setDeleteMessage('');
+    deleteAccount.mutate({
+      id: account.id,
+      data: { confirmEmail: deleteConfirmEmail.trim() },
+    }, {
+      onSuccess: (result) => {
+        void queryClient.invalidateQueries({ queryKey: getListAdminUsersQueryKey() });
+        void queryClient.invalidateQueries({ queryKey: getListAdminAuditEventsQueryKey() });
+        onDeleted(result.cleanupPending);
+      },
+      onError: (error) => setDeleteMessage(errorText(error)),
     });
   };
 
@@ -279,11 +303,38 @@ function UserAccountEditor({
       </form>
     </section>}
 
+    {canManage && <section className="surface section-card account-delete-zone">
+      <div className="section-title">
+        <div><span className="eyebrow">Action irréversible</span><h2>Supprimer définitivement le compte</h2><p>Le compte, ses boutiques, ses pièces KYC et ses données associées seront effacés.</p></div>
+      </div>
+      <button className="btn btn-danger" type="button" onClick={() => { setDeleteConfirmEmail(''); setDeleteMessage(''); setDeleteDialogOpen(true); }} data-testid="button-open-permanent-delete">
+        <Trash2 size={13} /> Supprimer définitivement
+      </button>
+    </section>}
+
     {!canManage && <div className="confidential-note"><ShieldCheck size={14} /><span>Votre rôle permet de consulter ces informations, mais pas de modifier le compte.</span></div>}
+
+    {deleteDialogOpen && <div className="modal-backdrop" role="presentation">
+      <form className="modal account-delete-modal" role="dialog" aria-modal="true" aria-labelledby="account-delete-title" onSubmit={confirmPermanentDeletion}>
+        <h2 id="account-delete-title">Confirmer la suppression définitive</h2>
+        <p>Cette action efface le compte et ses données TEKO, notamment les dossiers KYC, boutiques, produits, commandes, paiements, retraits et historiques associés.</p>
+        <p>Les commandes et notifications liées seront aussi retirées pour leurs autres participants. Les récompenses de parrainage liées peuvent diminuer le solde du parrain. Les écritures comptables nécessaires aux autres comptes peuvent être conservées sans lien direct avec ce compte. Les traces déjà envoyées à des services externes ne peuvent pas être supprimées par TEKO. Une trace administrative minimale, sans e-mail, sera conservée.</p>
+        <label className="form-label" htmlFor="delete-account-email">Saisis l’adresse e-mail exacte du compte
+          <input id="delete-account-email" className="field" type="email" required autoComplete="off" value={deleteConfirmEmail} onChange={(event) => setDeleteConfirmEmail(event.target.value)} placeholder={account.email} data-testid="input-confirm-delete-email" />
+        </label>
+        {deleteMessage && <div className="form-error" role="alert">{deleteMessage}</div>}
+        <div className="modal-actions">
+          <button className="btn" type="button" onClick={() => setDeleteDialogOpen(false)} disabled={deleteAccount.isPending}>Annuler</button>
+          <button className="btn btn-danger" type="submit" disabled={deleteAccount.isPending || deleteConfirmEmail.trim().toLowerCase() !== account.email.trim().toLowerCase()} data-testid="button-confirm-permanent-delete">
+            <Trash2 size={13} /> {deleteAccount.isPending ? 'Suppression…' : 'Effacer le compte'}
+          </button>
+        </div>
+      </form>
+    </div>}
   </div>;
 }
 
-export default function AdminUserDetailsPage({ userId, canManage, canViewReferrals, onBack, onChangeAccess, onViewReferrals }: Props) {
+export default function AdminUserDetailsPage({ userId, canManage, canViewReferrals, onBack, onChangeAccess, onViewReferrals, onDeleted }: Props) {
   const accountQuery = useGetAdminUser(userId, {
     query: { refetchOnMount: 'always' },
   });
@@ -302,6 +353,7 @@ export default function AdminUserDetailsPage({ userId, canManage, canViewReferra
           canViewReferrals={canViewReferrals}
           onChangeAccess={onChangeAccess}
           onViewReferrals={onViewReferrals}
+          onDeleted={onDeleted}
         /> : <div className="page-error" role="alert">Ce compte est introuvable.</div>}
   </div>;
 }
