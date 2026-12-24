@@ -224,3 +224,59 @@ mtime_ms = 1798152812630
 storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:8edd7473-4578-48e7-8bd6-2f26d2a6bffd/8d60afd4-4054-4ca6-bdca-1d012ff7b279/365fb89a-2773-41bd-bed0-a5d28f0881d0"
 storage_version_token = "1798152814484877"
 content_type = "image/png"
+
+[[outputs]]
+id = "ZALQPJQiRIwXQrrtFmpJY"
+uri = "file://attached_assets/generated_images/teko-notification-preview.png"
+type = "image"
+title = "Maquette — notification TEKO"
+description = "Aperçu d’une notification promotionnelle mobile : image recadrée en haut, texte personnalisable et bouton facultatif. La maquette utilise le premier des trois visuels."
+logical_id = "ab70b580-13e4-41af-aaa8-60f3e032c881"
+content_hash = "sha256:d6f0e8af8ed00973d3a21db8faa15998cfddfd76333bd06a3f9dca989a4c1460"
+size = 1562022
+mtime_ms = 1798152983942
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:8edd7473-4578-48e7-8bd6-2f26d2a6bffd/ab70b580-13e4-41af-aaa8-60f3e032c881/cf5e9e6e-eaab-4e63-8714-d9c3f624ec93"
+storage_version_token = "1798152998543822"
+content_type = "image/png"
+
+[[outputs]]
+id = "8cpJOlVHrSdnfLJPYdNSh"
+uri = "file://attached_assets/generated_images/teko-notification-preview-01.png"
+type = "image"
+title = "Maquette notification 1 — communauté"
+description = "Notification TEKO avec le visuel communauté recadré en haut, un texte exemple et un bouton."
+logical_id = "af29a2a1-6172-4199-90e5-808317e2e4c3"
+content_hash = "sha256:5147070ffdcc7c587efd97702150e15a8ef837deeab31adf5aeffb67823b709e"
+size = 1566167
+mtime_ms = 1798153021810
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:8edd7473-4578-48e7-8bd6-2f26d2a6bffd/af29a2a1-6172-4199-90e5-808317e2e4c3/e2bdae25-801d-49c4-9488-19580ebd2c1e"
+storage_version_token = "1798153054945988"
+content_type = "image/png"
+
+[[outputs]]
+id = "s1XD_NG41izW7xp7pHMwT"
+uri = "file://attached_assets/generated_images/teko-notification-preview-02.png"
+type = "image"
+title = "Maquette notification 2 — vendeuse"
+description = "Même composition avec le visuel vendeuse recadré en haut, un texte exemple et un bouton."
+logical_id = "eda05846-8a8d-4d42-913c-dc205ec6097d"
+content_hash = "sha256:5e4172ce1e8becfa8a2983d85b7efaeebd4bfa771a3f92fc40f27ee51a3ef97b"
+size = 1533162
+mtime_ms = 1798153022922
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:8edd7473-4578-48e7-8bd6-2f26d2a6bffd/eda05846-8a8d-4d42-913c-dc205ec6097d/ca040ea3-e326-4ad9-8ff0-3859aa92c004"
+storage_version_token = "1798153055335248"
+content_type = "image/png"
+
+[[outputs]]
+id = "v7xLGrTCDOhaw_YNlHYa-"
+uri = "file://attached_assets/generated_images/teko-notification-preview-03.png"
+type = "image"
+title = "Maquette notification 3 — marketplace"
+description = "Même composition avec le visuel marketplace recadré en haut, un texte exemple et un bouton."
+logical_id = "225ad740-15d6-4618-a3bc-6579d1c95c99"
+content_hash = "sha256:2b2998580f8df3ca4e431c5c44a2ebe73cbda999836f4c4b730e01eccbe2e223"
+size = 1572766
+mtime_ms = 1798153024102
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:8edd7473-4578-48e7-8bd6-2f26d2a6bffd/225ad740-15d6-4618-a3bc-6579d1c95c99/2628755c-da2f-4e51-88ce-a099add8972b"
+storage_version_token = "1798153055726557"
+content_type = "image/png"
