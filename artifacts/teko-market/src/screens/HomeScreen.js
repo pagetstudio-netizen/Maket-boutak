@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, catTint } from '../theme';
 import { categories } from '../demo';
 import { discoveryCategories } from '../marketDiscoveryCategories';
+import { orderHomeCategories } from '../homeCategoryOrder.mjs';
 import { useCart } from '../cart';
 import { icons } from '../icons';
 import { homeCategoryImages } from '../homeCategoryImages';
@@ -25,7 +26,7 @@ import { remoteVisual } from '../theme';
 import { subscribeVisualUpdates } from '../appVisualIdentity.mjs';
 
 const MAX_HOME_PRODUCTS = 30;
-const homeCategories = [
+const homeCategories = orderHomeCategories([
   ...categories.filter((category) => ![
     'Mode',
     'Électronique',
@@ -43,7 +44,7 @@ const homeCategories = [
     image: category.image,
     discoveryCategory: category.label,
   })),
-];
+]);
 
 export default function HomeScreen({ navigation }) {
   const { user, followedShops, productReviews, catalog, refreshCatalog, recentlyViewedIds } = useCart();
