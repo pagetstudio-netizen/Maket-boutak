@@ -362,18 +362,28 @@ export function LoginScreen({ navigation, route }) {
   const scale = Math.min(width / 512, height / 1024);
   const [email, setEmail] = useState('');
   const [pass, setPass] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const submitLockRef = useRef(false);
   const emailRef = useRef(null);
   const passRef = useRef(null);
   const submit = async () => {
+    if (submitLockRef.current) return;
     const normalizedEmail = email.trim().toLowerCase();
     if (!isValidEmail(normalizedEmail)) {
       showActionFeedback('Adresse e-mail non acceptée', ACCOUNT_EMAIL_MESSAGE, 'alert-circle-outline', 'warning');
       return;
     }
+    submitLockRef.current = true;
+    setSubmitting(true);
     try {
       const user = await login(normalizedEmail, pass);
       if (user) home(navigation, user.role, route?.params?.returnTo);
-    } catch {}
+    } catch {
+      // The shared login action displays the server's safe error message.
+    } finally {
+      submitLockRef.current = false;
+      setSubmitting(false);
+    }
   };
   return (
     <KeyboardAvoidingView
@@ -487,11 +497,14 @@ export function LoginScreen({ navigation, route }) {
             style={[
               s.loginSubmit,
               { height: Math.max(54, height * 0.072), borderRadius: 20 * scale, marginTop: 4 },
+              submitting && { opacity: 0.62 },
             ]}
             onPress={submit}
+            disabled={submitting}
             accessibilityRole="button"
+            accessibilityState={{ disabled: submitting, busy: submitting }}
           >
-            <Text style={s.loginSubmitText}>Se connecter</Text>
+            <Text style={s.loginSubmitText}>{submitting ? 'Connexion…' : 'Se connecter'}</Text>
           </Pressable>
 
           <View style={s.loginDivider}>

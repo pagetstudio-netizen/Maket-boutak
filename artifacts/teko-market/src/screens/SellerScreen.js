@@ -191,14 +191,14 @@ export default function SellerScreen({ navigation }) {
         </Pressable>
       </View>
 
-      {!shop && !hasVerifiedKyc && (
+      {!hasVerifiedKyc && (
         <View style={s.withdrawalKycNotice}>
           <View style={s.withdrawalKycIcon}>
             <Ionicons name="id-card-outline" size={21} color="#80611B" />
           </View>
           <View style={s.withdrawalKycCopy}>
             <Text style={s.withdrawalKycTitle}>Vérification d’identité obligatoire</Text>
-            <Text style={s.withdrawalKycText}>La vérification KYC est obligatoire pour demander un retrait.</Text>
+            <Text style={s.withdrawalKycText}>La vérification KYC est nécessaire pour retirer de l’argent et publier votre boutique.</Text>
           </View>
           <Pressable
             style={s.withdrawalKycButton}

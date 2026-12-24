@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, TextInput, ScrollView, Modal, StyleSheet, Share, Linking, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Pressable } from '../TekoPressable';
@@ -17,6 +17,7 @@ import { calculatePaymentProtectionFee } from '../paymentProtection.mjs';
 import { getCheckoutErrorMessage, getServiceUnavailableMessage } from '../paymentErrorMessages.mjs';
 import { getCurrentLocationPayload } from '../currentLocation';
 import { getCheckoutDeliverySummary, getProductDeliveryDisplayInfo } from '../sellerShopSetup.mjs';
+import { createSubmissionId } from '../submissionId.mjs';
 
 const paymentLogos = {
   mixx: require('../../assets/payments/mixx-tg.png'),
@@ -44,6 +45,8 @@ export default function CheckoutScreen({ navigation, route }) {
   const [addr, setAddr] = useState(''); const [pay, setPay] = useState(''); const [paymentCountryCode, setPaymentCountryCode] = useState('TG'); const [num, setNum] = useState(''); const [err, setErr] = useState(''); const [done, setDone] = useState(null);
   const [deliveryCoordinates, setDeliveryCoordinates] = useState(null); const [locating, setLocating] = useState(false); const [locationMessage, setLocationMessage] = useState(''); const [locationNeedsSettings, setLocationNeedsSettings] = useState(false);
   const [submitting, setSubmitting] = useState(false); const [trackingError, setTrackingError] = useState('');
+  const submitLockRef = useRef(false);
+  const orderRequestRef = useRef({ fingerprint: '', clientRequestId: '' });
   const [confirmVisible, setConfirmVisible] = useState(false);
   const [locationModalVisible, setLocationModalVisible] = useState(false);
   const locationReady = Boolean(addr.trim());
@@ -323,24 +326,41 @@ export default function CheckoutScreen({ navigation, route }) {
     setConfirmVisible(true);
   };
   const confirmOrder = async () => {
-    if (submitting) return;
+    if (submitLockRef.current) return;
+    submitLockRef.current = true;
     setConfirmVisible(false);
     setSubmitting(true);
+    const orderDetails = {
+      address: addr.trim(),
+      deliveryCoordinates,
+      deliveryRequired: deliveryItems.length > 0,
+      pay,
+      paymentCountryCode,
+      paymentPhone: pay === 'cash' ? '' : num.trim(),
+      deliveryFee,
+      discount,
+      protectionFee,
+      promoCode: appliedCode?.code || '',
+      promoShopId: appliedCode?.shopId || '',
+      negotiationOfferId: route?.params?.negotiationOffer?.id || '',
+    };
+    const fingerprint = JSON.stringify({
+      items: items.map((item) => [
+        String(item.p?.id || ''),
+        Number(item.q) || 0,
+        String(item.variantKey || item.variant?.key || ''),
+      ]),
+      ...orderDetails,
+    });
+    if (orderRequestRef.current.fingerprint !== fingerprint) {
+      orderRequestRef.current = { fingerprint, clientRequestId: createSubmissionId() };
+    }
     try {
       const order = await placeOrder({
-        address: addr.trim(),
-        deliveryCoordinates,
-        deliveryRequired: deliveryItems.length > 0,
-        pay,
-        paymentCountryCode,
-        paymentPhone: pay === 'cash' ? '' : num.trim(),
-        deliveryFee,
-        discount,
-        protectionFee,
-        promoCode: appliedCode?.code || '',
-        promoShopId: appliedCode?.shopId || '',
-        negotiationOfferId: route?.params?.negotiationOffer?.id || '',
+        ...orderDetails,
+        clientRequestId: orderRequestRef.current.clientRequestId,
       });
+      orderRequestRef.current = { fingerprint: '', clientRequestId: '' };
       if (order.deliveryRequired && order.address) {
         try {
           const session = await createTrackingSession({ orderId: order.id, address: order.address, destination: deliveryCoordinates });
@@ -367,6 +387,7 @@ export default function CheckoutScreen({ navigation, route }) {
         setErr(getCheckoutErrorMessage(error));
       }
     } finally {
+      submitLockRef.current = false;
       setSubmitting(false);
     }
   };
@@ -694,7 +715,12 @@ export default function CheckoutScreen({ navigation, route }) {
               <View style={s.confirmRow}><Text style={s.confirmTotalLabel}>Total</Text><Text style={s.confirmTotal}>{fcfa(payableTotal)}</Text></View>
               <Text style={s.confirmMethod}>Moyen choisi : {paymentOptions.find((option) => option.key === pay)?.name}</Text>
             </View>
-            <Btn t={submitting ? 'Préparation…' : 'Confirmer la commande'} icon="checkmark-circle-outline" onPress={confirmOrder} />
+            <Btn
+              t={submitting ? 'Préparation…' : 'Confirmer la commande'}
+              icon="checkmark-circle-outline"
+              onPress={confirmOrder}
+              disabled={submitting}
+            />
             <Pressable onPress={() => { setConfirmVisible(false); navigation.navigate('Support'); }} accessibilityRole="button">
               <Text style={s.supportLink}>Ouvrir l’assistance</Text>
             </Pressable>

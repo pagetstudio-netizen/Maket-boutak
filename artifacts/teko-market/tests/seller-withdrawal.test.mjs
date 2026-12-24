@@ -120,7 +120,7 @@ test('withdrawal requests store and display the gross balance debit, fee, and ne
     readFile(new URL('../src/screens/SellerWithdrawalScreens.js', import.meta.url), 'utf8'),
     readFile(new URL('../../api-server/teko-api/teko-api-server.js', import.meta.url), 'utf8'),
   ]);
-  assert.match(cart, /body: \{ shopId: sv\.shop\.id, accountId: account\.id, amount: validation\.amount \}/);
+  assert.match(cart, /body: \{\s*shopId: sv\.shop\.id,\s*accountId: account\.id,\s*amount: validation\.amount,\s*\.\.\.\(clientRequestId \? \{ clientRequestId \} : \{\}\),\s*\}/);
   assert.match(api, /Math\.round\(amount \* paymentSettings\.config\.sellerWithdrawalFeePercent \/ 100\)/);
   assert.match(api, /assertAmountLimits\(amount, operator, 'withdrawal'\)/);
   assert.match(api, /feePercent: paymentSettings\.config\.sellerWithdrawalFeePercent/);
@@ -165,8 +165,10 @@ test('withdrawal modal selects a saved account and requests only the amount', as
   assert.match(modal, /account\.ownerName\} · \{account\.phone\}/);
   assert.match(modal, /setSelectedAccountId\(account\.id\)/);
   assert.match(modal, /Montant\{"\\n"\}/);
-  assert.match(modal, /<Text style=\{styles\.submitButtonText\}>CONFIRMER<\/Text>/);
-  assert.match(modal, /addWithdrawal\(\{ amount, accountId: selectedAccountId \}, \{ suppressFeedback: true \}\)/);
+  assert.match(modal, /\{submitting \? 'EN COURS…' : 'CONFIRMER'\}/);
+  assert.match(modal, /disabled=\{submitting \|\| !withdrawalControl\.enabled/);
+  assert.match(modal, /submitLockRef\.current/);
+  assert.match(modal, /clientRequestId: requestIdRef\.current\.clientRequestId/);
   assert.match(modal, /Changer/);
   assert.match(modal, /navigation\.navigate\('SellerWithdrawalAccount'/);
   assert.match(modal, /dialogLogo/);
@@ -174,7 +176,7 @@ test('withdrawal modal selects a saved account and requests only the amount', as
   assert.match(modal, /placeholder=\{minimumAmount == null \? 'Montant' : String\(minimumAmount\)\}/);
   assert.doesNotMatch(modal, /setAmount\(String\(SELLER_WITHDRAWAL_MIN_AMOUNT\)\)/);
   assert.match(modal, /<ActionFeedbackToast[\s\S]*?style=\{\{ top: Math\.max\(insets\.top \+ 12, 24\)/);
-  assert.match(cart, /const addWithdrawal = async \(\{ amount, accountId \}, \{ suppressFeedback = false \} = \{\}\) =>/);
+  assert.match(cart, /const addWithdrawal = async \(\{ amount, accountId, clientRequestId \}, \{ suppressFeedback = false \} = \{\}\) =>/);
   assert.match(cart, /getRateLimitMessage\(error\) \|\|/);
   assert.match(cart, /if \(!suppressFeedback\) showActionFeedback\('Demande de retrait impossible'/);
   assert.match(modal, /minimumAmount == null \? 'sans minimum'/);

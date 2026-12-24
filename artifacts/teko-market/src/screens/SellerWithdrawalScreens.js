@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Image, Modal, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
@@ -14,6 +14,7 @@ import { getSellerOrders } from './SellerFinanceScreens';
 import { BackButton } from '../components/BackButton';
 import { goBackOrNavigate } from '../navigation.mjs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { createSubmissionId } from '../submissionId.mjs';
 
 const knownOperatorLogos = {
   mixx: require('../../assets/payments/mixx-tg.png'),
@@ -97,6 +98,9 @@ export function SellerWithdrawal({ navigation, route }) {
   const [selectedAccountId, setSelectedAccountId] = useState(accounts[0]?.id || null);
   const [amount, setAmount] = useState('');
   const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const submitLockRef = useRef(false);
+  const requestIdRef = useRef({ fingerprint: '', clientRequestId: '' });
   const [linkAccountPromptVisible, setLinkAccountPromptVisible] = useState(false);
   useEffect(() => {
     if (!accounts.some((account) => account.id === selectedAccountId)) {
@@ -117,20 +121,37 @@ export function SellerWithdrawal({ navigation, route }) {
     void refreshPaymentConfig();
   }, [refreshPaymentConfig]));
   const requestWithdrawal = async () => {
-    const result = await addWithdrawal({ amount, accountId: selectedAccountId });
-    if (result.ok) {
-      setAmount('');
-      setError('');
-    } else {
-      setError(result.error || 'La demande n’a pas pu être enregistrée.');
-      if (result.code === 'PAYMENT_AMOUNT_BELOW_MINIMUM' || result.code === 'PAYMENT_AMOUNT_ABOVE_MAXIMUM') {
-        showActionFeedback(
-          result.code === 'PAYMENT_AMOUNT_BELOW_MINIMUM' ? 'Montant inférieur au minimum' : 'Montant supérieur au maximum',
-          result.error,
-          'alert-circle-outline',
-          'error',
-        );
+    if (submitLockRef.current) return;
+    submitLockRef.current = true;
+    setSubmitting(true);
+    const fingerprint = JSON.stringify([String(sv.shop?.id || ''), String(selectedAccountId || ''), String(amount || '')]);
+    if (requestIdRef.current.fingerprint !== fingerprint) {
+      requestIdRef.current = { fingerprint, clientRequestId: createSubmissionId() };
+    }
+    try {
+      const result = await addWithdrawal({
+        amount,
+        accountId: selectedAccountId,
+        clientRequestId: requestIdRef.current.clientRequestId,
+      });
+      if (result.ok) {
+        requestIdRef.current = { fingerprint: '', clientRequestId: '' };
+        setAmount('');
+        setError('');
+      } else {
+        setError(result.error || 'La demande n’a pas pu être enregistrée.');
+        if (result.code === 'PAYMENT_AMOUNT_BELOW_MINIMUM' || result.code === 'PAYMENT_AMOUNT_ABOVE_MAXIMUM') {
+          showActionFeedback(
+            result.code === 'PAYMENT_AMOUNT_BELOW_MINIMUM' ? 'Montant inférieur au minimum' : 'Montant supérieur au maximum',
+            result.error,
+            'alert-circle-outline',
+            'error',
+          );
+        }
       }
+    } finally {
+      submitLockRef.current = false;
+      setSubmitting(false);
     }
   };
 
@@ -173,7 +194,10 @@ export function SellerWithdrawal({ navigation, route }) {
             return (
               <Pressable
                 key={account.id}
-                onPress={() => setSelectedAccountId(account.id)}
+                onPress={() => {
+                  requestIdRef.current = { fingerprint: '', clientRequestId: '' };
+                  setSelectedAccountId(account.id);
+                }}
                 style={[s.accountOption, selected && s.accountOptionSelected]}
                 accessibilityRole="radio"
                 accessibilityState={{ checked: selected }}
@@ -212,7 +236,11 @@ export function SellerWithdrawal({ navigation, route }) {
         <View style={s.amountInputWrap}>
           <TextInput
             value={amount}
-            onChangeText={(value) => { setAmount(value.replace(/\D/g, '')); setError(''); }}
+            onChangeText={(value) => {
+              requestIdRef.current = { fingerprint: '', clientRequestId: '' };
+              setAmount(value.replace(/\D/g, ''));
+              setError('');
+            }}
             keyboardType="number-pad"
             placeholder="Ex. 5 000"
             placeholderTextColor="#9AA69F"
@@ -243,11 +271,12 @@ export function SellerWithdrawal({ navigation, route }) {
       {!!error && <Text style={s.errorText}>{error}</Text>}
       <Pressable
         onPress={requestWithdrawal}
-        disabled={!hasVerifiedKyc || !selectedAccount || !selectedWithdrawalOperator || wallet.available <= 0}
-        style={[s.submitButton, (!hasVerifiedKyc || !selectedAccount || !selectedWithdrawalOperator || wallet.available <= 0) && s.submitButtonDisabled]}
+        disabled={submitting || !hasVerifiedKyc || !selectedAccount || !selectedWithdrawalOperator || wallet.available <= 0}
+        style={[s.submitButton, (submitting || !hasVerifiedKyc || !selectedAccount || !selectedWithdrawalOperator || wallet.available <= 0) && s.submitButtonDisabled]}
         accessibilityRole="button"
+        accessibilityState={{ disabled: submitting || !hasVerifiedKyc || !selectedAccount || !selectedWithdrawalOperator || wallet.available <= 0, busy: submitting }}
       >
-        <Text style={s.submitButtonText}>Demander le retrait</Text>
+        <Text style={s.submitButtonText}>{submitting ? 'Demande en cours…' : 'Demander le retrait'}</Text>
         <Ionicons name="arrow-forward" size={18} color={colors.white} />
       </Pressable>
       <Text style={s.manualNote}>Selon le routage de l’opérateur, le retrait est traité automatiquement ou manuellement. En cas d’incertitude, le montant reste réservé jusqu’à sa vérification.</Text>

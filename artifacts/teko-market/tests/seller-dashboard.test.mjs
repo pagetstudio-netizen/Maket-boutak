@@ -46,8 +46,10 @@ test('seller dashboard follows reference card layout with French labels and bran
   assert.match(dashboard, /label: 'Commandes'.*icon: 'file-invoice'.*iconColor: '#C69A4E'/);
   assert.match(dashboard, /backgroundColor: colors\.forest/);
   assert.match(dashboard, /Retirer de l’argent/);
-  assert.match(dashboard, /vérification KYC est obligatoire pour demander un retrait/);
-  assert.match(dashboard, /\{!shop && !hasVerifiedKyc && \(\s*<View style=\{s\.withdrawalKycNotice\}/);
+  assert.match(dashboard, /vérification KYC est nécessaire pour retirer de l’argent et publier votre boutique/);
+  assert.match(dashboard, /\{!hasVerifiedKyc && \(\s*<View style=\{s\.withdrawalKycNotice\}/);
+  assert.match(dashboard, /navigation\.navigate\('SellerKyc'\)/);
+  assert.match(dashboard, /<Text style=\{s\.withdrawalKycButtonText\}>Vérifier<\/Text>/);
   assert.doesNotMatch(dashboard, /statFoot|fundsNote|foot:/);
   assert.doesNotMatch(dashboard, /En direct/);
   assert.match(dashboard, /EmptyStateIllustration variant="lost" width=\{280\} height=\{204\}/);

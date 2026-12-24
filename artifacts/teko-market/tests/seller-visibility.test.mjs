@@ -67,7 +67,8 @@ test('seller dashboard hides shop-status cards and KYC still gates publishing', 
   assert.doesNotMatch(sellerScreen, /shopIsPublic|shopVisibilityCard|Boutique privée|Boutique publique|publishGate/);
   assert.doesNotMatch(sellerScreen, /toggleShopVisibility|publishShop\(/);
   assert.match(sellerScreen, /navigation\.navigate\('SellerKyc'\)/);
-  assert.match(sellerScreen, /!shop && !hasVerifiedKyc/);
+  assert.match(sellerScreen, /\{!hasVerifiedKyc && \(\s*<View style=\{s\.withdrawalKycNotice\}/);
+  assert.match(sellerScreen, /retirer de l’argent et publier votre boutique/);
   assert.match(sellerProductsScreen, /shopIsPublic && product\.status === 'published' \? 'Public' : 'Privé'/);
   assert.match(cartSource, /tekoApi\(`\/v1\/products\/\$\{encodeURIComponent\(id\)\}`/);
   assert.match(apiSource, /p\.status = 'published' AND s\.status = 'published'/);
@@ -78,8 +79,14 @@ test('seller visibility controls persist shop and product changes while retainin
   assert.match(sellerShopScreen, /visibilityCard/);
   assert.match(
     sellerShopScreen,
-    /Votre boutique restera privée jusqu’à l’approbation de votre vérification d’identité \(KYC\)\./,
+    /Votre KYC est approuvé\. La boutique restera privée jusqu’à son approbation par TEKO\./,
   );
+  assert.match(sellerShopScreen, /Votre KYC est approuvé\. TEKO doit encore approuver la boutique avant sa publication\./);
+  assert.match(sellerShopScreen, /KYC approuvé · boutique à valider/);
+  assert.match(sellerShopScreen, /Votre vérification KYC doit être approuvée, puis la boutique validée par TEKO/);
+  assert.match(sellerShopScreen, /useFocusEffect\(useCallback\(\(\) => \{[\s\S]*?refreshSellerShops\(\)/);
+  assert.match(cartSource, /const refreshSellerShops = useCallback\(async \(\) => \{[\s\S]*?tekoApi\('\/v1\/shops'\)/);
+  assert.match(sellerShopScreen, /disabled=\{!shopIsPublished \|\| settingsBusy \|\| \(!shopIsPublic && !hasVerifiedKyc\)\}/);
   assert.match(sellerShopScreen, /updateShop\(\{ visibility: shopIsPublic \? 'private' : 'public' \}\)/);
   assert.match(sellerProductsScreen, /Rendre \$\{product\.name\} public/);
   assert.match(sellerProductsScreen, /Visibilité des produits/);

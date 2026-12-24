@@ -8,6 +8,12 @@ const {
   scrypt,
   timingSafeEqual,
 } = require('node:crypto');
+const {
+  normalizeIdempotencyKey,
+  fingerprintPayload,
+  lockIdempotencyScope,
+  assertMatchingFingerprint,
+} = require('./teko-idempotency');
 const { promisify } = require('node:util');
 const { createDatabasePool } = require('./teko-api-db');
 const {
@@ -257,6 +263,40 @@ function fail(status, code, message) {
   error.status = status;
   error.code = code;
   return error;
+}
+
+function sellerWithdrawalResponse(row) {
+  const data = row.data || {};
+  const providerId = ['gomboplus', 'feexpay'].includes(data.providerId) ? data.providerId : undefined;
+  return {
+    id: row.id,
+    amount: Number(row.amount),
+    feeAmount: Number(row.fee_amount),
+    feePercent: Number(data.feePercent) || 0,
+    payoutAmount: Number(row.payout_amount),
+    countryCode: String(data.countryCode || 'TG').toUpperCase(),
+    operatorId: row.operator_id_snapshot || data.operatorId || '',
+    status: row.status,
+    payoutMethod: providerId || 'manual',
+    ...(providerId ? { providerId } : {}),
+    providerReference: data.providerReference || null,
+    providerStatus: data.providerStatus || null,
+  };
+}
+
+function sellerAdResponse(row) {
+  return {
+    ...(row.data || {}),
+    id: row.id,
+    shopId: row.shop_id,
+    ownerId: row.owner_id,
+    productId: row.product_id,
+    status: row.status,
+    startsAt: row.starts_at,
+    endsAt: row.ends_at,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
 }
 
 function allowedOrigins() {
@@ -880,8 +920,8 @@ function shopDeliveryFee(shopData, requestedArea) {
   return Number.isFinite(amount) && amount >= 0 ? amount : 0;
 }
 
-async function getOrderForUser(orderId, user) {
-  const result = await pool.query(
+async function getOrderForUser(orderId, user, queryable = pool) {
+  const result = await queryable.query(
     `SELECT o.*,
             COALESCE(jsonb_agg(jsonb_build_object(
               'p', oi.item_snapshot || jsonb_build_object('id', oi.product_id, 'shopId', oi.shop_id, 'sellerId', oi.seller_id),
@@ -4482,6 +4522,46 @@ async function handleRequest(req, res) {
   if (route === '/v1/orders' && req.method === 'POST') {
     ensureAuth(user);
     const body = await readJson(req);
+    const clientRequestId = normalizeIdempotencyKey(body.clientRequestId);
+    const requestFingerprint = clientRequestId
+      ? fingerprintPayload({
+        items: (Array.isArray(body.items) ? body.items : [])
+          .map((item) => ({
+            productId: String(item.productId || item.p?.id || '').trim(),
+            quantity: Number(item.quantity ?? item.q),
+            variantKey: String(item.variantKey || item.variant?.key || '').trim(),
+          }))
+          .sort((left, right) => JSON.stringify(left).localeCompare(JSON.stringify(right))),
+        address: String(body.address || '').trim(),
+        deliveryArea: String(body.deliveryArea || body.address || '').trim(),
+        deliveryCoordinates: body.deliveryCoordinates && typeof body.deliveryCoordinates === 'object'
+          ? {
+            latitude: Number(body.deliveryCoordinates.latitude),
+            longitude: Number(body.deliveryCoordinates.longitude),
+          }
+          : null,
+        paymentMethod: String(body.pay || body.paymentMethod || 'mixx').toLowerCase(),
+        paymentCountryCode: String(body.paymentCountryCode || 'TG').trim().toUpperCase(),
+        paymentPhone: String(body.paymentPhone || '').trim(),
+        promoCode: String(body.promoCode || '').trim().toUpperCase(),
+        promoShopId: String(body.promoShopId || '').trim(),
+        negotiationOfferId: String(body.negotiationOfferId || '').trim(),
+      })
+      : null;
+    if (clientRequestId) {
+      const previous = await pool.query(
+        `SELECT id, data FROM teko_orders
+          WHERE buyer_id = $1 AND data->>'clientRequestId' = $2
+          LIMIT 1`,
+        [user.id, clientRequestId],
+      );
+      if (previous.rowCount) {
+        assertMatchingFingerprint(previous.rows[0].data, requestFingerprint);
+        const existingOrder = await getOrderForUser(previous.rows[0].id, user);
+        if (!existingOrder) throw fail(409, 'ORDER_RELOAD_REQUIRED', 'The previous order could not be loaded. Contact support before retrying payment.');
+        return sendJson(res, 200, { order: asOrder(existingOrder, true) });
+      }
+    }
     const requestControls = await readPlatformControls(pool);
     const purchasesError = serviceUnavailableError(requestControls, 'purchases');
     if (purchasesError) throw purchasesError;
@@ -4656,6 +4736,23 @@ async function handleRequest(req, res) {
     let providerCallbackInfo = null;
     try {
       await client.query('BEGIN');
+      if (clientRequestId) {
+        await lockIdempotencyScope(client, 'order', user.id, clientRequestId);
+        const previous = await client.query(
+          `SELECT id, data FROM teko_orders
+            WHERE buyer_id = $1 AND data->>'clientRequestId' = $2
+            LIMIT 1
+            FOR UPDATE`,
+          [user.id, clientRequestId],
+        );
+        if (previous.rowCount) {
+          assertMatchingFingerprint(previous.rows[0].data, requestFingerprint);
+          await client.query('COMMIT');
+          const existingOrder = await getOrderForUser(previous.rows[0].id, user, client);
+          if (!existingOrder) throw fail(409, 'ORDER_RELOAD_REQUIRED', 'The previous order could not be loaded. Contact support before retrying payment.');
+          return sendJson(res, 200, { order: asOrder(existingOrder, true) });
+        }
+      }
       const currentControls = await readPlatformControls(client);
       const purchaseError = serviceUnavailableError(currentControls, 'purchases');
       if (purchaseError) throw purchaseError;
@@ -4750,6 +4847,10 @@ async function handleRequest(req, res) {
           subtotal, deliveryFee, protectionFee, discount, total, address,
           coordinates ? latitude : null, coordinates ? longitude : null,
           JSON.stringify({
+            ...(clientRequestId ? {
+              clientRequestId,
+              clientRequestFingerprint: requestFingerprint,
+            } : {}),
             deliveryRequired: !hasDigital || itemRows.some((product) => product.product_type !== 'digital'),
             promoCode: promoCode || null,
             promoCodeId,
@@ -6207,11 +6308,52 @@ async function handleRequest(req, res) {
     const body = await readJson(req);
     const amount = Number(body.amount);
     const phone = String(body.phone || '').trim();
+    const clientRequestId = normalizeIdempotencyKey(body.clientRequestId);
+    const requestFingerprint = clientRequestId
+      ? fingerprintPayload({ amount, phone })
+      : null;
     if (!Number.isSafeInteger(amount) || amount < 1) throw fail(400, 'INVALID_AMOUNT', 'Enter a positive whole-number withdrawal amount.');
     if (phone.replace(/\D/g, '').length < 8) throw fail(400, 'INVALID_PHONE', 'Enter a valid mobile money number.');
+    if (clientRequestId) {
+      const previous = await pool.query(
+        `SELECT id, amount_xof, status, data FROM teko_referral_transactions
+          WHERE user_id = $1 AND type = 'withdrawal' AND data->>'clientRequestId' = $2
+          LIMIT 1`,
+        [user.id, clientRequestId],
+      );
+      if (previous.rowCount) {
+        assertMatchingFingerprint(previous.rows[0].data, requestFingerprint);
+        return sendJson(res, 200, {
+          id: previous.rows[0].id,
+          type: 'withdrawal',
+          amountXof: Number(previous.rows[0].amount_xof),
+          status: previous.rows[0].status,
+        });
+      }
+    }
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
+      if (clientRequestId) {
+        await lockIdempotencyScope(client, 'referral-withdrawal', user.id, clientRequestId);
+        const previous = await client.query(
+          `SELECT id, amount_xof, status, data FROM teko_referral_transactions
+            WHERE user_id = $1 AND type = 'withdrawal' AND data->>'clientRequestId' = $2
+            LIMIT 1
+            FOR UPDATE`,
+          [user.id, clientRequestId],
+        );
+        if (previous.rowCount) {
+          assertMatchingFingerprint(previous.rows[0].data, requestFingerprint);
+          await client.query('COMMIT');
+          return sendJson(res, 200, {
+            id: previous.rows[0].id,
+            type: 'withdrawal',
+            amountXof: Number(previous.rows[0].amount_xof),
+            status: previous.rows[0].status,
+          });
+        }
+      }
       const referralError = serviceUnavailableError(await readPlatformControls(client), 'referrals');
       if (referralError) throw referralError;
       await client.query('SELECT id FROM teko_users WHERE id = $1 FOR UPDATE', [user.id]);
@@ -6224,7 +6366,14 @@ async function handleRequest(req, res) {
       await client.query(
         `INSERT INTO teko_referral_transactions (id, user_id, type, coins_delta, amount_xof, status, data)
          VALUES ($1, $2, 'withdrawal', 0, $3, 'pending', $4::jsonb)`,
-        [id, user.id, -amount, JSON.stringify({ phone, amountXof: amount })],
+        [id, user.id, -amount, JSON.stringify({
+          phone,
+          amountXof: amount,
+          ...(clientRequestId ? {
+            clientRequestId,
+            clientRequestFingerprint: requestFingerprint,
+          } : {}),
+        })],
       );
       await enqueueTelegramMessage(
         client,
@@ -7032,6 +7181,29 @@ async function handleRequest(req, res) {
     const days = Number(body.days);
     const paymentOperator = String(body.paymentOperator || '').trim();
     const payerPhone = String(body.payerPhone || '').replace(/\D/g, '').slice(0, 15);
+    const clientRequestId = normalizeIdempotencyKey(body.clientRequestId);
+    const requestFingerprint = clientRequestId
+      ? fingerprintPayload({
+        productId,
+        days,
+        quotedPriceXof: body.quotedPriceXof ?? body.price,
+        paymentOperator,
+        payerPhone,
+      })
+      : null;
+    if (clientRequestId) {
+      const previous = await pool.query(
+        `SELECT id, shop_id, owner_id, product_id, status, starts_at, ends_at, data, created_at, updated_at
+           FROM teko_ads
+          WHERE owner_id = $1 AND data->>'clientRequestId' = $2
+          LIMIT 1`,
+        [user.id, clientRequestId],
+      );
+      if (previous.rowCount) {
+        assertMatchingFingerprint(previous.rows[0].data, requestFingerprint);
+        return sendJson(res, 200, { ad: sellerAdResponse(previous.rows[0]) });
+      }
+    }
     const config = await readSellerAdsConfig(pool);
     const quotedPriceXof = body.quotedPriceXof ?? body.price;
     const plan = resolveSellerAdQuote(config.config, days, quotedPriceXof);
@@ -7057,11 +7229,31 @@ async function handleRequest(req, res) {
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
+      if (clientRequestId) {
+        await lockIdempotencyScope(client, 'seller-ad', user.id, clientRequestId);
+        const previous = await client.query(
+          `SELECT id, shop_id, owner_id, product_id, status, starts_at, ends_at, data, created_at, updated_at
+             FROM teko_ads
+            WHERE owner_id = $1 AND data->>'clientRequestId' = $2
+            LIMIT 1
+            FOR UPDATE`,
+          [user.id, clientRequestId],
+        );
+        if (previous.rowCount) {
+          assertMatchingFingerprint(previous.rows[0].data, requestFingerprint);
+          await client.query('COMMIT');
+          return sendJson(res, 200, { ad: sellerAdResponse(previous.rows[0]) });
+        }
+      }
       const result = await client.query(
         `INSERT INTO teko_ads (id, shop_id, owner_id, product_id, status, data)
          VALUES ($1, $2, $3, $4, 'pending_payment', $5::jsonb)
          RETURNING id, shop_id, owner_id, product_id, status, data, created_at`,
         [id, product.rows[0].shop_id, user.id, productId, JSON.stringify({
+          ...(clientRequestId ? {
+            clientRequestId,
+            clientRequestFingerprint: requestFingerprint,
+          } : {}),
           days,
           price,
           paymentStatus: 'pending_manual_review',
@@ -7278,8 +7470,25 @@ async function handleRequest(req, res) {
     const shopId = String(body.shopId || '').trim();
     const accountId = String(body.accountId || '').trim();
     const amount = Number(body.amount);
+    const clientRequestId = normalizeIdempotencyKey(body.clientRequestId);
+    const requestFingerprint = clientRequestId
+      ? fingerprintPayload({ shopId, accountId, amount })
+      : null;
     if (!Number.isSafeInteger(amount) || amount <= 0) {
       throw fail(400, 'INVALID_WITHDRAWAL_AMOUNT', 'Withdrawal amount must be a positive whole number of FCFA.');
+    }
+    if (clientRequestId) {
+      const previous = await pool.query(
+        `SELECT id, amount, fee_amount, payout_amount, status, data, operator_id_snapshot
+           FROM teko_withdrawals
+          WHERE owner_id = $1 AND data->>'clientRequestId' = $2
+          LIMIT 1`,
+        [user.id, clientRequestId],
+      );
+      if (previous.rowCount) {
+        assertMatchingFingerprint(previous.rows[0].data, requestFingerprint);
+        return sendJson(res, 200, { withdrawal: sellerWithdrawalResponse(previous.rows[0]) });
+      }
     }
     const client = await pool.connect();
     let withdrawalProvider = 'manual';
@@ -7296,6 +7505,22 @@ async function handleRequest(req, res) {
     let id = '';
     try {
       await client.query('BEGIN');
+      if (clientRequestId) {
+        await lockIdempotencyScope(client, 'seller-withdrawal', user.id, clientRequestId);
+        const previous = await client.query(
+          `SELECT id, amount, fee_amount, payout_amount, status, data, operator_id_snapshot
+             FROM teko_withdrawals
+            WHERE owner_id = $1 AND data->>'clientRequestId' = $2
+            LIMIT 1
+            FOR UPDATE`,
+          [user.id, clientRequestId],
+        );
+        if (previous.rowCount) {
+          assertMatchingFingerprint(previous.rows[0].data, requestFingerprint);
+          await client.query('COMMIT');
+          return sendJson(res, 200, { withdrawal: sellerWithdrawalResponse(previous.rows[0]) });
+        }
+      }
       const shop = await client.query(
         "SELECT id, status FROM teko_shops WHERE id = $1 AND owner_id = $2 FOR UPDATE",
         [shopId, user.id],
@@ -7366,6 +7591,10 @@ async function handleRequest(req, res) {
         [
           id, user.id, shopId, accountId, amount, feeAmount, payoutAmount,
           JSON.stringify({
+            ...(clientRequestId ? {
+              clientRequestId,
+              clientRequestFingerprint: requestFingerprint,
+            } : {}),
             operatorId: account.rows[0].operator_id,
             countryCode,
             feePercent: paymentSettings.config.sellerWithdrawalFeePercent,

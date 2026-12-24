@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
 import {
   Animated,
   Image,
@@ -60,11 +61,16 @@ const storeCategoryOptions = [
 ];
 
 export function SellerShop({ navigation, route }) {
-  const { sv, saveShop, updateShop, deleteShop, user, hasVerifiedKyc, showActionModal, markSellerShopSetupStarted } = useCart();
+  const { sv, saveShop, updateShop, deleteShop, user, hasVerifiedKyc, refreshSellerShops, showActionModal, markSellerShopSetupStarted } = useCart();
   const insets = useSafeAreaInsets();
   const shop = route?.params?.createNew ? null : sv.shop;
   const shopIsPublished = shop?.status === 'published';
   const shopIsPublic = shopIsPublished && shop.visibility !== 'private';
+  useFocusEffect(useCallback(() => {
+    if (!route?.params?.createNew && user?.id && shop?.id) {
+      void refreshSellerShops().catch(() => {});
+    }
+  }, [refreshSellerShops, route?.params?.createNew, shop?.id, user?.id]));
   const [name, setName] = useState(shop?.name || '');
   const [description, setDescription] = useState(shop?.description || shop?.desc || '');
   const [phone, setPhone] = useState(shop?.phone || user?.phone || '');
@@ -313,7 +319,7 @@ export function SellerShop({ navigation, route }) {
       setTimeout(() => {
         showActionModal(
           'Votre boutique est en mode privé',
-          'Votre boutique est en mode privé pour le moment. Votre compte devrait être validé pour que votre boutique soit visible en public.',
+          'Votre vérification KYC doit être approuvée, puis la boutique validée par TEKO, avant de pouvoir la rendre publique.',
           'lock-closed-outline',
           'warning',
           'Compris',
@@ -732,11 +738,15 @@ export function SellerShop({ navigation, route }) {
             <Ionicons name={shopIsPublished ? (shopIsPublic ? 'eye-outline' : 'eye-off-outline') : 'time-outline'} size={21} color={shopIsPublic ? colors.green : colors.muted} />
             <View style={s.visibilityCopy}>
               <Text style={s.visibilityTitle}>
-                {!shopIsPublished ? 'Boutique en attente de validation' : shopIsPublic ? 'Boutique publique' : 'Boutique privée'}
+                {!shopIsPublished
+                  ? hasVerifiedKyc ? 'KYC approuvé · boutique à valider' : 'Vérification KYC requise'
+                  : shopIsPublic ? 'Boutique publique' : 'Boutique privée'}
               </Text>
               <Text style={s.visibilityText}>
                 {!shopIsPublished
-                  ? 'Votre boutique restera privée jusqu’à l’approbation de votre vérification d’identité (KYC).'
+                  ? hasVerifiedKyc
+                    ? 'Votre KYC est approuvé. La boutique restera privée jusqu’à son approbation par TEKO.'
+                    : 'La boutique restera privée jusqu’à l’approbation de votre KYC et de la boutique par TEKO.'
                   : shopIsPublic
                     ? 'Vos produits publics sont visibles par les clients.'
                     : 'Votre boutique et ses produits sont masqués aux clients.'}
@@ -835,7 +845,9 @@ export function SellerShop({ navigation, route }) {
                 <Text style={s.settingsDescription}>
                   {shopIsPublished
                     ? `Votre boutique est ${shopIsPublic ? 'publique' : 'privée'} auprès des clients.`
-                    : 'Votre boutique reste privée en attendant les validations nécessaires.'}
+                    : hasVerifiedKyc
+                      ? 'Votre KYC est approuvé. TEKO doit encore approuver la boutique avant sa publication.'
+                      : 'Votre boutique reste privée jusqu’à l’approbation du KYC et de la boutique par TEKO.'}
                 </Text>
                 <Btn
                   light
@@ -847,7 +859,9 @@ export function SellerShop({ navigation, route }) {
                 />
                 {!shopIsPublished && (
                   <Text style={s.settingsHint}>
-                    La mise en public sera disponible après l’approbation de la boutique et de votre vérification KYC.
+                    {hasVerifiedKyc
+                      ? 'Votre KYC est approuvé. Le bouton sera activé après l’approbation de la boutique par TEKO.'
+                      : 'La mise en public nécessite l’approbation de votre KYC et de la boutique par TEKO.'}
                   </Text>
                 )}
                 {shopIsPublished && !hasVerifiedKyc && !shopIsPublic && (

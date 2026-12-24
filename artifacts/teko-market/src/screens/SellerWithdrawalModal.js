@@ -10,6 +10,7 @@ import { SellerSectionTitle } from './SellerShared';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import ActionFeedbackToast from '../ActionFeedbackToast';
 import { ACTION_TOAST_DURATION_MS } from '../actionFeedback';
+import { createSubmissionId } from '../submissionId.mjs';
 
 const operatorLogos = {
   mixx: require('../../assets/payments/mixx-tg.png'),
@@ -30,6 +31,9 @@ export function SellerWithdrawalModal({ navigation, visible, onClose }) {
   const accounts = getShopRecords(sv.withdrawalAccounts, sv.shop?.id, shopCount);
   const [selectedAccountId, setSelectedAccountId] = useState(accounts[0]?.id || null);
   const [amount, setAmount] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const submitLockRef = useRef(false);
+  const requestIdRef = useRef({ fingerprint: '', clientRequestId: '' });
   const [modalToast, setModalToast] = useState(null);
   const toastId = useRef(0);
   const operators = useMemo(() => (paymentConfig?.countries || []).flatMap((country) => (
@@ -67,6 +71,7 @@ export function SellerWithdrawalModal({ navigation, visible, onClose }) {
     if (visible) {
       setAmount('');
       setModalToast(null);
+      requestIdRef.current = { fingerprint: '', clientRequestId: '' };
       void refreshPaymentConfig();
       void refreshPlatformControls();
     }
@@ -79,6 +84,7 @@ export function SellerWithdrawalModal({ navigation, visible, onClose }) {
   }, [modalToast?.id]);
 
   const close = () => {
+    if (submitLockRef.current) return;
     setModalToast(null);
     onClose?.();
   };
@@ -87,23 +93,44 @@ export function SellerWithdrawalModal({ navigation, visible, onClose }) {
     navigation.navigate('SellerWithdrawalAccount', { isNew: accounts.length < operators.length });
   };
   const requestWithdrawal = async () => {
-    const result = await addWithdrawal({ amount, accountId: selectedAccountId }, { suppressFeedback: true });
-    if (result.ok) {
-      setAmount('');
-      close();
-      setTimeout(() => {
-        showActionFeedback('Demande enregistrée', 'La demande est enregistrée. Le virement reste manuel.', 'wallet-outline', 'warning');
-      }, 250);
-      return;
+    if (submitLockRef.current) return;
+    submitLockRef.current = true;
+    setSubmitting(true);
+    const fingerprint = JSON.stringify([
+      String(sv.shop?.id || ''),
+      String(selectedAccountId || ''),
+      String(amount || ''),
+    ]);
+    if (requestIdRef.current.fingerprint !== fingerprint) {
+      requestIdRef.current = { fingerprint, clientRequestId: createSubmissionId() };
     }
-    toastId.current += 1;
-    setModalToast({
-      id: toastId.current,
-      title: 'Demande de retrait impossible',
-      message: result.error || 'Vérifiez le montant et le compte sélectionné.',
-      tone: 'error',
-      icon: 'alert-circle-outline',
-    });
+    try {
+      const result = await addWithdrawal({
+        amount,
+        accountId: selectedAccountId,
+        clientRequestId: requestIdRef.current.clientRequestId,
+      }, { suppressFeedback: true });
+      if (result.ok) {
+        requestIdRef.current = { fingerprint: '', clientRequestId: '' };
+        setAmount('');
+        onClose?.();
+        setTimeout(() => {
+          showActionFeedback('Demande enregistrée', 'La demande est enregistrée. Le virement reste manuel.', 'wallet-outline', 'warning');
+        }, 250);
+        return;
+      }
+      toastId.current += 1;
+      setModalToast({
+        id: toastId.current,
+        title: 'Demande de retrait impossible',
+        message: result.error || 'Vérifiez le montant et le compte sélectionné.',
+        tone: 'error',
+        icon: 'alert-circle-outline',
+      });
+    } finally {
+      submitLockRef.current = false;
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -182,7 +209,10 @@ export function SellerWithdrawalModal({ navigation, visible, onClose }) {
                   return (
                     <Pressable
                       key={account.id}
-                      onPress={() => setSelectedAccountId(account.id)}
+                      onPress={() => {
+                        requestIdRef.current = { fingerprint: '', clientRequestId: '' };
+                        setSelectedAccountId(account.id);
+                      }}
                       style={[styles.accountOption, selected && styles.accountOptionSelected]}
                       accessibilityRole="radio"
                       accessibilityState={{ checked: selected }}
@@ -207,7 +237,10 @@ export function SellerWithdrawalModal({ navigation, visible, onClose }) {
                   <View style={styles.amountInputWrap}>
                     <TextInput
                       value={amount}
-                      onChangeText={(value) => setAmount(value.replace(/\D/g, ''))}
+                      onChangeText={(value) => {
+                        requestIdRef.current = { fingerprint: '', clientRequestId: '' };
+                        setAmount(value.replace(/\D/g, ''));
+                      }}
                       keyboardType="number-pad"
                       placeholder={minimumAmount == null ? 'Montant' : String(minimumAmount)}
                       placeholderTextColor="#9AA69F"
@@ -225,11 +258,12 @@ export function SellerWithdrawalModal({ navigation, visible, onClose }) {
 
               <Pressable
                 onPress={requestWithdrawal}
-                disabled={!withdrawalControl.enabled || !selectedAccount || !selectedOperator}
-                style={[styles.submitButton, (!withdrawalControl.enabled || !selectedAccount || !selectedOperator) && styles.submitButtonDisabled]}
+                disabled={submitting || !withdrawalControl.enabled || !selectedAccount || !selectedOperator}
+                style={[styles.submitButton, (submitting || !withdrawalControl.enabled || !selectedAccount || !selectedOperator) && styles.submitButtonDisabled]}
                 accessibilityRole="button"
+                accessibilityState={{ disabled: submitting || !withdrawalControl.enabled || !selectedAccount || !selectedOperator, busy: submitting }}
               >
-                <Text style={styles.submitButtonText}>CONFIRMER</Text>
+                <Text style={styles.submitButtonText}>{submitting ? 'EN COURS…' : 'CONFIRMER'}</Text>
               </Pressable>
             </ScrollView>
           </View>

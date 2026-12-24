@@ -71,7 +71,7 @@ export function SellerKyc({ navigation, route }) {
   const { hasVerifiedKyc, user, getSellerKyc, submitSellerKyc, uploadSellerKycImage } = useCart();
   const fromRegistration = route?.params?.entry === 'signup';
   const [submission, setSubmission] = useState(null);
-  const [statusLoading, setStatusLoading] = useState(false);
+  const [statusLoading, setStatusLoading] = useState(true);
   const [statusError, setStatusError] = useState('');
   const [documentType, setDocumentType] = useState('national_id');
   const [fullName, setFullName] = useState(user?.name || user?.fullName || '');
@@ -109,6 +109,13 @@ export function SellerKyc({ navigation, route }) {
       setStatusLoading(false);
     }
   };
+  useEffect(() => {
+    if (!user?.id) {
+      setStatusLoading(false);
+      return;
+    }
+    void refreshSubmission();
+  }, [user?.id]);
   useEffect(() => {
     if (user?.name) setFullName((current) => current || user.name);
     if (user?.phone) setPhone((current) => current || user.phone);
@@ -318,7 +325,7 @@ export function SellerKyc({ navigation, route }) {
             <View style={k.statusHeading}><Ionicons name="time-outline" size={20} color="#87620F" /><Text style={k.statusTitle}>En attente d’examen</Text></View>
             <Text style={k.statusText}>Type de pièce : {documentTypeLabel(submission.document_type || submission.documentType)}</Text>
             <Text style={k.statusText}>Envoyé le {formatKycDate(submission.created_at || submission.createdAt)}</Text>
-            <Text style={k.noticeText}>La boutique ne sera pas publiée automatiquement. Seul un administrateur TEKO peut approuver le dossier.</Text>
+            <Text style={k.noticeText}>Le traitement de votre dossier prend au maximum 24 heures. Votre boutique pourra être publiée après son approbation.</Text>
           </View>
         )}
         {rejected && !statusLoading && !statusError && (

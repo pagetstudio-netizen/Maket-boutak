@@ -28,6 +28,7 @@ import { getLoginErrorMessage } from './authErrorMessages.mjs';
 import { getRateLimitMessage } from './rateLimitMessage.mjs';
 import { getGoogleAuthErrorMessage } from './googleAuthErrors.mjs';
 import { cartLineKey } from './productVariants.mjs';
+import { createSubmissionId } from './submissionId.mjs';
 const Ctx = createContext(null);
 const DEFAULT_PLATFORM_CONTROLS = {
   services: {
@@ -129,6 +130,10 @@ export function CartProvider({ children }) {
   const unpaidOrderReminderSentRef = useRef('');
   const toastSequence = useRef(0);
   const referralActionLock = useRef(false);
+  const loginPromiseRef = useRef(null);
+  const sellerAdInFlightRef = useRef(new Set());
+  const sellerAdRequestIdsRef = useRef(new Map());
+  const referralWithdrawalRequestIdsRef = useRef(new Map());
   const [notifs, setNotifs] = useState([]);
   const [registeredPushToken, setRegisteredPushToken] = useState(null);
   const [sv, setSv] = useState({
@@ -590,6 +595,27 @@ export function CartProvider({ children }) {
     }
     return submission;
   };
+  const refreshSellerShops = useCallback(async () => {
+    const response = await tekoApi('/v1/shops');
+    const shops = Array.isArray(response.shops)
+      ? response.shops.map((shop) => hideExpiredCertification(shop))
+      : [];
+    const kycStatus = shops[0]?.kycStatus;
+    if (typeof kycStatus === 'string' && kycStatus) {
+      setUser((current) => current ? { ...current, kycStatus } : current);
+    }
+    setSv((current) => {
+      const selectedShopId = String(current.activeShopId || current.shop?.id || '');
+      const shop = shops.find((item) => String(item.id) === selectedShopId) || shops[0] || null;
+      return {
+        ...current,
+        shops,
+        shop,
+        activeShopId: shop?.id || null,
+      };
+    });
+    return shops;
+  }, []);
   const submitSellerKyc = async (submission) => {
     try {
       const response = await tekoApi('/v1/seller/kyc', {
@@ -887,9 +913,16 @@ export function CartProvider({ children }) {
     if (!Number.isInteger(value) || value <= 0) return { ok: false, error: 'Saisissez un montant entier supérieur à 0 FCFA.' };
     if (value > summary.commissionXof) return { ok: false, error: 'Le montant dépasse votre commission disponible.' };
     if (phoneValue.replace(/\D/g, '').length < 8) return { ok: false, error: 'Saisissez un numéro de retrait valide.' };
+    const requestSignature = JSON.stringify([user.id, value, phoneValue]);
+    const clientRequestId = referralWithdrawalRequestIdsRef.current.get(requestSignature) || createSubmissionId();
+    referralWithdrawalRequestIdsRef.current.set(requestSignature, clientRequestId);
     referralActionLock.current = true;
     try {
-      const response = await tekoApi('/v1/referrals/withdrawals', { method: 'POST', body: { amount: value, phone: phoneValue } });
+      const response = await tekoApi('/v1/referrals/withdrawals', {
+        method: 'POST',
+        body: { amount: value, phone: phoneValue, clientRequestId },
+      });
+      referralWithdrawalRequestIdsRef.current.delete(requestSignature);
       const transaction = {
         ...response,
         userId: user.id,
@@ -1316,10 +1349,22 @@ export function CartProvider({ children }) {
       );
       return false;
     }
+    const requestSignature = JSON.stringify([
+      String(id),
+      Number(days),
+      Number(quotedPriceXof),
+      String(paymentOperator || ''),
+      String(payerPhone || ''),
+    ]);
+    if (sellerAdInFlightRef.current.has(requestSignature)) return false;
+    sellerAdInFlightRef.current.add(requestSignature);
+    const clientRequestId = sellerAdRequestIdsRef.current.get(requestSignature) || createSubmissionId();
+    sellerAdRequestIdsRef.current.set(requestSignature, clientRequestId);
     try {
       const response = await tekoApi('/v1/seller/ads', {
         method: 'POST',
         body: {
+          clientRequestId,
           productId: String(id),
           days: Number(days),
           quotedPriceXof: Number(quotedPriceXof),
@@ -1329,6 +1374,7 @@ export function CartProvider({ children }) {
       });
       const campaign = { ...response.ad, name: product.name };
       setSv((current) => ({ ...current, ads: [campaign, ...current.ads.filter((ad) => ad.id !== campaign.id)] }));
+      sellerAdRequestIdsRef.current.delete(requestSignature);
       showActionFeedback('Demande publicitaire enregistrée', 'La campagne attend la vérification manuelle du paiement.', 'megaphone-outline', 'warning');
       return true;
     } catch (error) {
@@ -1342,6 +1388,8 @@ export function CartProvider({ children }) {
         'error',
       );
       return false;
+    } finally {
+      sellerAdInFlightRef.current.delete(requestSignature);
     }
   };
   const stopAd = async (id) => {
@@ -1480,7 +1528,7 @@ export function CartProvider({ children }) {
       return { ok: false, error: 'Impossible d’enregistrer ce compte de retrait. Réessayez.' };
     }
   };
-  const addWithdrawal = async ({ amount, accountId }, { suppressFeedback = false } = {}) => {
+  const addWithdrawal = async ({ amount, accountId, clientRequestId }, { suppressFeedback = false } = {}) => {
     const accounts = sv.withdrawalAccounts || [];
     const account = accounts.find((item) => item.id === accountId);
     const shopCount = Math.max(sv.shops?.length || 0, 1);
@@ -1532,7 +1580,12 @@ export function CartProvider({ children }) {
     try {
       const response = await tekoApi('/v1/seller/withdrawals', {
         method: 'POST',
-        body: { shopId: sv.shop.id, accountId: account.id, amount: validation.amount },
+        body: {
+          shopId: sv.shop.id,
+          accountId: account.id,
+          amount: validation.amount,
+          ...(clientRequestId ? { clientRequestId } : {}),
+        },
       });
       withdrawal = {
         ...response.withdrawal,
@@ -1696,40 +1749,49 @@ export function CartProvider({ children }) {
   const total = items.reduce((s, i) => s + i.p.price * i.q, 0);
   const count = items.reduce((s, i) => s + i.q, 0);
   const login = async (email, pass) => {
-    const normalizedEmail = String(email || '').trim().toLowerCase();
-    let apiLoginSucceeded = false;
-    try {
-      const device = await getDeviceRegistrationPayload();
-      const location = await getOptionalCurrentLocationPayload();
-      const response = await tekoApi('/v1/auth/login', {
-        method: 'POST',
-        body: { email: normalizedEmail, password: String(pass || ''), device, location },
-      });
-      apiLoginSucceeded = true;
-      await setApiSessionToken(response.token);
-      const bootstrap = await tekoApi('/v1/bootstrap');
-      hydrateFromBackend(bootstrap);
-      const displayName = String(bootstrap.user?.name || normalizedEmail).trim();
-      showActionFeedback('Connexion réussie', `Bienvenue ${displayName}.`, 'log-in-outline');
-      if (bootstrap.settings?.notifications !== false) {
-        const isSeller = bootstrap.user?.role === 'Vendeur';
-        void presentDevicePushNotification({
-          title: `👋 Bonjour ${displayName} !`,
-          body: isSeller
-            ? 'Vous êtes connecté à votre compte Teko Market avec succès. Gérez vos boutiques, commandes et produits ! 🚀'
-            : 'Vous êtes connecté à votre compte Teko Market avec succès. Découvrez les meilleures offres et boutiques du moment ! 🛍️',
-          data: { route: isSeller ? 'Vendeur' : 'Client' },
+    if (loginPromiseRef.current) return loginPromiseRef.current;
+    const request = (async () => {
+      const normalizedEmail = String(email || '').trim().toLowerCase();
+      let apiLoginSucceeded = false;
+      try {
+        const device = await getDeviceRegistrationPayload();
+        const location = await getOptionalCurrentLocationPayload();
+        const response = await tekoApi('/v1/auth/login', {
+          method: 'POST',
+          body: { email: normalizedEmail, password: String(pass || ''), device, location },
         });
+        apiLoginSucceeded = true;
+        await setApiSessionToken(response.token);
+        const bootstrap = await tekoApi('/v1/bootstrap');
+        hydrateFromBackend(bootstrap);
+        const displayName = String(bootstrap.user?.name || normalizedEmail).trim();
+        showActionFeedback('Connexion réussie', `Bienvenue ${displayName}.`, 'log-in-outline');
+        if (bootstrap.settings?.notifications !== false) {
+          const isSeller = bootstrap.user?.role === 'Vendeur';
+          void presentDevicePushNotification({
+            title: `👋 Bonjour ${displayName} !`,
+            body: isSeller
+              ? 'Vous êtes connecté à votre compte Teko Market avec succès. Gérez vos boutiques, commandes et produits ! 🚀'
+              : 'Vous êtes connecté à votre compte Teko Market avec succès. Découvrez les meilleures offres et boutiques du moment ! 🛍️',
+            data: { route: isSeller ? 'Vendeur' : 'Client' },
+          });
+        }
+        return bootstrap.user;
+      } catch (error) {
+        showActionFeedback(
+          apiLoginSucceeded ? 'Compte non chargé' : 'Connexion impossible',
+          getLoginErrorMessage(error),
+          'alert-circle-outline',
+          'error',
+        );
+        throw error;
       }
-      return bootstrap.user;
-    } catch (error) {
-      showActionFeedback(
-        apiLoginSucceeded ? 'Compte non chargé' : 'Connexion impossible',
-        getLoginErrorMessage(error),
-        'alert-circle-outline',
-        'error',
-      );
-      throw error;
+    })();
+    loginPromiseRef.current = request;
+    try {
+      return await request;
+    } finally {
+      if (loginPromiseRef.current === request) loginPromiseRef.current = null;
     }
   };
   const register = async (account) => {
@@ -1897,6 +1959,7 @@ export function CartProvider({ children }) {
     const response = await tekoApi('/v1/orders', {
       method: 'POST',
       body: {
+        ...(info.clientRequestId ? { clientRequestId: String(info.clientRequestId) } : {}),
         items: items.map((item) => ({
           productId: item.p.id,
           quantity: item.q,
@@ -2078,7 +2141,7 @@ export function CartProvider({ children }) {
       return false;
     }
   };
-  const value = { items, favs, followedShops, orders, productReviews, referralTransactions, referralProgramConfig, refreshReferralProgramConfig, loyaltyWheel, refreshLoyaltyWheel, spinLoyaltyWheel, orderReports, submitOrderReport, confirmReceipt, addProductReview, user, sessionChecked, catalog, refreshCatalog, recentlyViewedIds, recordProductView, apiStatus, paymentConfig, paymentConfigLoading, paymentConfigError, refreshPaymentConfig, sellerAdsPricing, sellerAdsPricingLoading, sellerAdsPricingError, platformControls, refreshPlatformControls, platformControlsError, add, setQty, remove, toggleFav, toggleFollowShop, total, count, login, loginGoogle, pendingGoogleRegistration, setPendingGoogleRegistration, register, resetPass, changePassword, logout, updateProfile, updateCurrentLocation, markSellerShopSetupStarted, markSellerShopSetupCompleted, getSellerKyc, submitSellerKyc, uploadSellerKycImage, uploadSellerProductImage, generateSellerProductContent, getSellerCertificationSubscriptions, prepareSellerCertificationSubscription, getSellerReviews, setSellerReviewVisibility, enableCertificationPushReminders, registerPushDevice, registeredPushToken, checkReferralCode, ensureReferralCode, updateReferralCode, convertReferralCoins, requestReferralWithdrawal, settings, updateSettings, placeOrder, updateOrder, transitionSellerOrder, cancelSellerOrder, sv, hasVerifiedKyc, sellerProductPagination, loadMoreSellerProducts, getSellerProductDetails, notifs, notify, refreshNotifications, markNotificationRead, showActionFeedback, showActionModal, saveShop, updateShop, deleteShop, publishShop, unpublishShop, selectShop, saveWithdrawalAccount, addProduct, updateProduct, deleteProduct, promote, stopAd, refreshSellerCodes, addCode, updateCode, removeCode };
+  const value = { items, favs, followedShops, orders, productReviews, referralTransactions, referralProgramConfig, refreshReferralProgramConfig, loyaltyWheel, refreshLoyaltyWheel, spinLoyaltyWheel, orderReports, submitOrderReport, confirmReceipt, addProductReview, user, sessionChecked, catalog, refreshCatalog, recentlyViewedIds, recordProductView, apiStatus, paymentConfig, paymentConfigLoading, paymentConfigError, refreshPaymentConfig, sellerAdsPricing, sellerAdsPricingLoading, sellerAdsPricingError, platformControls, refreshPlatformControls, platformControlsError, add, setQty, remove, toggleFav, toggleFollowShop, total, count, login, loginGoogle, pendingGoogleRegistration, setPendingGoogleRegistration, register, resetPass, changePassword, logout, updateProfile, updateCurrentLocation, markSellerShopSetupStarted, markSellerShopSetupCompleted, getSellerKyc, refreshSellerShops, submitSellerKyc, uploadSellerKycImage, uploadSellerProductImage, generateSellerProductContent, getSellerCertificationSubscriptions, prepareSellerCertificationSubscription, getSellerReviews, setSellerReviewVisibility, enableCertificationPushReminders, registerPushDevice, registeredPushToken, checkReferralCode, ensureReferralCode, updateReferralCode, convertReferralCoins, requestReferralWithdrawal, settings, updateSettings, placeOrder, updateOrder, transitionSellerOrder, cancelSellerOrder, sv, hasVerifiedKyc, sellerProductPagination, loadMoreSellerProducts, getSellerProductDetails, notifs, notify, refreshNotifications, markNotificationRead, showActionFeedback, showActionModal, saveShop, updateShop, deleteShop, publishShop, unpublishShop, selectShop, saveWithdrawalAccount, addProduct, updateProduct, deleteProduct, promote, stopAd, refreshSellerCodes, addCode, updateCode, removeCode };
   return (
     <Ctx.Provider value={value}>
       <View style={{ flex: 1 }}>

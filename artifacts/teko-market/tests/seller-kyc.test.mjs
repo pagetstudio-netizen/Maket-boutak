@@ -3,9 +3,15 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { canPublishSellerProduct, canPublishSellerShop } from '../src/sellerKyc.mjs';
 
-test('opening KYC does not contact the status endpoint before a user action', async () => {
-  const screens = await readFile(new URL('../src/screens/SellerScreens.js', import.meta.url), 'utf8');
-  assert.doesNotMatch(screens, /useEffect\(\(\) => \{\s*refreshSubmission\(\)/);
+test('opening KYC loads the latest submission before deciding whether to show the form', async () => {
+  const [screens, cart] = await Promise.all([
+    readFile(new URL('../src/screens/SellerScreens.js', import.meta.url), 'utf8'),
+    readFile(new URL('../src/cart.js', import.meta.url), 'utf8'),
+  ]);
+  assert.match(screens, /const \[statusLoading, setStatusLoading\] = useState\(true\)/);
+  assert.match(screens, /useEffect\(\(\) => \{\s*if \(!user\?\.id\) \{\s*setStatusLoading\(false\);\s*return;\s*\}\s*void refreshSubmission\(\);\s*\}, \[user\?\.id\]\)/);
+  assert.match(screens, /\{!verified && !pending && !statusLoading && !statusError && \(/);
+  assert.match(cart, /const getSellerKyc = async \(\) => \{[\s\S]*?return submission;/);
   assert.match(screens, /Actualiser le statut de mon dossier/);
   assert.match(screens, /Impossible de vérifier votre dossier pour le moment/);
   assert.match(screens, /KYC_STORAGE_NOT_PRIVATE: 'La vérification sécurisée est momentanément indisponible/);
@@ -44,7 +50,9 @@ test('new seller registration opens the KYC submission page with a draft escape 
   assert.match(screens, /Adresse complète/);
   assert.match(screens, /selfieWithDocument/);
   assert.doesNotMatch(screens, /Vos justificatifs restent privés|Ils sont transmis à l’API/);
-  assert.match(screens, /Seul un administrateur TEKO peut approuver le dossier/);
+  assert.match(screens, /Le traitement de votre dossier prend au maximum 24 heures/);
+  assert.match(screens, /Votre boutique pourra être publiée après son approbation/);
+  assert.doesNotMatch(screens, /La boutique ne sera pas publiée automatiquement|Seul un administrateur TEKO peut approuver le dossier/);
 });
 
 test('shop and product visibility both enforce the KYC gate', async () => {
@@ -62,6 +70,6 @@ test('shop and product visibility both enforce the KYC gate', async () => {
   assert.match(products, /else if \(!hasVerifiedKyc\) navigation\.navigate\('SellerKyc'\)/);
   assert.match(products, /else publishProduct\(product\.id\)/);
   assert.match(shopForm, /creatingShop && !hasVerifiedKyc/);
-  assert.match(shopForm, /Votre boutique est en mode privé pour le moment/);
+  assert.match(shopForm, /Votre vérification KYC doit être approuvée, puis la boutique validée par TEKO/);
   assert.match(cart, /setActionDialog\(\{ kind: 'notice'/);
 });
