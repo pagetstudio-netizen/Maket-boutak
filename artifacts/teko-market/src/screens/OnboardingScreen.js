@@ -38,11 +38,11 @@ export default function OnboardingScreen({ navigation, onComplete }) {
 
   return (
     <View style={styles.screen} testID="onboarding-screen">
-      <View style={[styles.artwork, pageIndex === 1 && styles.illustrationArtwork]}>
+      <View style={styles.artwork}>
         <Image
           source={page.image}
-          style={[styles.image, pageIndex === 1 && styles.illustration]}
-          resizeMode={pageIndex === 0 ? 'cover' : 'contain'}
+          style={styles.image}
+          resizeMode="cover"
           accessible
           accessibilityLabel={page.imageLabel}
           testID={`onboarding-image-${pageIndex + 1}`}
@@ -118,19 +118,9 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     backgroundColor: colors.softGreen,
   },
-  illustrationArtwork: {
-    backgroundColor: colors.warmWhite,
-    paddingTop: 8,
-    marginHorizontal: 12,
-    borderRadius: 24,
-    overflow: 'hidden',
-  },
   image: {
     width: '100%',
     height: '100%',
-  },
-  illustration: {
-    transform: [{ scale: 1.28 }, { translateY: -8 }],
   },
   photoShade: {
     ...StyleSheet.absoluteFillObject,

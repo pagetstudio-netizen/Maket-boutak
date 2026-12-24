@@ -28,8 +28,8 @@ test('onboarding presents both French pages and completes before location access
   assert.match(app, /enabled=\{locationFlowEnabled\}/);
   assert.match(screen, /onboarding-primary-action/);
   assert.match(screen, /onboarding-login-action/);
-  assert.match(screen, /illustrationArtwork: \{[^}]*marginHorizontal: 12[^}]*borderRadius: 24[^}]*overflow: 'hidden'/);
-  assert.match(screen, /illustration: \{\s*transform: \[\{ scale: 1\.28 \}, \{ translateY: -8 \}\]/);
+  assert.match(screen, /<View style=\{styles\.artwork\}>[\s\S]*?resizeMode="cover"/);
+  assert.doesNotMatch(screen, /illustrationArtwork|styles\.illustration|resizeMode=\{pageIndex/);
 });
 
 test('startup source includes both supplied onboarding images for splash preloading', async () => {
