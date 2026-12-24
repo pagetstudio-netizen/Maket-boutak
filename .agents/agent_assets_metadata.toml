@@ -182,3 +182,45 @@ mtime_ms = 1798098137311
 storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:8edd7473-4578-48e7-8bd6-2f26d2a6bffd/74705f70-2da2-42c0-b62b-cdfa47c9c2ed/5ab01486-eb13-4d70-8151-274e64f36ab9"
 storage_version_token = "1798098201664609"
 content_type = "image/png"
+
+[[outputs]]
+id = "7d09B0MFXjm1YO1o0vnfP"
+uri = "file://attached_assets/generated_images/teko-promo-art-01-community.png"
+type = "image"
+title = "Visuel 1 — communauté"
+description = "Illustration originale de portraits clients et vendeurs, proposée comme image de notification TEKO."
+logical_id = "b5308a8d-e789-4151-87ca-464c67a107f7"
+content_hash = "sha256:9ab03ec1c1392c023b307b96b4f021ed8eb9414b377d19707f4da64f7483e6fb"
+size = 1512756
+mtime_ms = 1798152813318
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:8edd7473-4578-48e7-8bd6-2f26d2a6bffd/b5308a8d-e789-4151-87ca-464c67a107f7/93b752c3-bf24-428d-990c-1d368033582e"
+storage_version_token = "1798152813689676"
+content_type = "image/png"
+
+[[outputs]]
+id = "8bgH0gGofE2fJDUJM_QGX"
+uri = "file://attached_assets/generated_images/teko-promo-art-02-seller.png"
+type = "image"
+title = "Visuel 2 — vendeuse"
+description = "Illustration originale centrée sur une vendeuse et sa boutique, proposée comme image de notification TEKO."
+logical_id = "1b99743e-69ad-4456-872e-44935bb87504"
+content_hash = "sha256:cbc0994e27b2faf9ecbb49603a49d5b7ac5b2bc7f0d67e2b98c6d4e4bdd83368"
+size = 1639147
+mtime_ms = 1798152813066
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:8edd7473-4578-48e7-8bd6-2f26d2a6bffd/1b99743e-69ad-4456-872e-44935bb87504/bade9d69-aece-4974-a268-a8a3e50bc412"
+storage_version_token = "1798152814090675"
+content_type = "image/png"
+
+[[outputs]]
+id = "DCjnznGQggaRlSh60IBoY"
+uri = "file://attached_assets/generated_images/teko-promo-art-03-marketplace.png"
+type = "image"
+title = "Visuel 3 — marketplace"
+description = "Illustration originale d’une communauté autour de produits, proposée comme image de notification TEKO."
+logical_id = "8d60afd4-4054-4ca6-bdca-1d012ff7b279"
+content_hash = "sha256:acec0268c739218ee26657e766130d6f106713146378d886caa343c2e7dedb57"
+size = 1608197
+mtime_ms = 1798152812630
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:8edd7473-4578-48e7-8bd6-2f26d2a6bffd/8d60afd4-4054-4ca6-bdca-1d012ff7b279/365fb89a-2773-41bd-bed0-a5d28f0881d0"
+storage_version_token = "1798152814484877"
+content_type = "image/png"
