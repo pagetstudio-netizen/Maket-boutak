@@ -6,18 +6,32 @@ import { fileURLToPath } from 'node:url';
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const homeSource = readFileSync(path.join(appRoot, 'src/screens/HomeScreen.js'), 'utf8');
+const discoverySource = readFileSync(path.join(appRoot, 'src/marketDiscoveryCategories.js'), 'utf8');
 const imageMap = readFileSync(path.join(appRoot, 'src/homeCategoryImages.js'), 'utf8');
 const oldIconMap = readFileSync(path.join(appRoot, 'src/icons.js'), 'utf8');
 const startupImages = readFileSync(path.join(appRoot, 'src/startupImages.js'), 'utf8');
 
-test('client home uses circular Market photos and retains its original icons for restore', () => {
-  const imageRequires = [...imageMap.matchAll(/require\('([^']+)'\)/g)];
-  assert.equal(imageRequires.length, 10);
+test('each available Market photo has its own home category and original categories keep their icons', () => {
+  const imageRequires = [...discoverySource.matchAll(/require\('([^']+)'\)/g)];
+  const labels = [...discoverySource.matchAll(/label: '([^']+)'/g)].map(([, label]) => label);
+  assert.equal(imageRequires.length, 15);
+  assert.equal(new Set(labels).size, labels.length);
   for (const [, relativePath] of imageRequires) {
     assert.ok(existsSync(path.resolve(appRoot, 'src', relativePath)), `Missing category image ${relativePath}`);
   }
 
-  assert.match(homeSource, /const categoryPhoto = homeCategoryImages\[c\.name\]/);
+  const providedCategoryImages = [...imageMap.matchAll(/^\s*([^:\n]+): require\('([^']+)'\)/gm)];
+  assert.deepEqual(providedCategoryImages.map(([, name]) => name.trim()), ['Alimentation']);
+  for (const [, , relativePath] of providedCategoryImages) {
+    assert.ok(existsSync(path.resolve(appRoot, 'src', relativePath)), `Missing provided category image ${relativePath}`);
+  }
+
+  assert.match(homeSource, /const homeCategories = \[/);
+  assert.match(homeSource, /discoveryCategories\.map/);
+  assert.match(homeSource, /homeCategoryImages\[category\.name\]/);
+  assert.match(homeSource, /const categoryPhoto = c\.image/);
+  assert.match(homeSource, /homeCategories\.length \* categoryItemWidth/);
+  assert.match(homeSource, /discoveryCategory: category\.discoveryCategory/);
   assert.match(homeSource, /marketCategoryTile/);
   assert.match(homeSource, /marketCategoryPhoto/);
   assert.match(homeSource, /icons\[c\.name\]/);
@@ -25,5 +39,6 @@ test('client home uses circular Market photos and retains its original icons for
   assert.match(oldIconMap, /assets\/icons\/mode\.png/);
   assert.match(oldIconMap, /assets\/icons\/terrains-parcelles\.png/);
   assert.match(oldIconMap, /Keep these original category icons unchanged/);
+  assert.match(startupImages, /discoveryCategories\.map\(\(category\) => category\.image\)/);
   assert.match(startupImages, /\.\.\.Object\.values\(homeCategoryImages\)/);
 });

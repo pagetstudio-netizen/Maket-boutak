@@ -1,0 +1,17 @@
+export const discoveryCategories = [
+  { label: 'Mode homme', filter: ['Mode', 'Pagnes'], image: require('../attached_assets/2e9bfe13ce9cecfbfad8010b843651f6@resize_w214_nl_1797283615301.webp') },
+  { label: 'Mobiles & gadgets', filter: 'Électronique', image: require('../attached_assets/b3ae45e4ea16d61f0f6cf98ed623bb67@resize_w214_nl_1797283615462.webp') },
+  { label: 'Accessoires mobiles', filter: 'Électronique', image: require('../attached_assets/9f2080fe651867bceb3a4d0f474247b3@resize_w214_nl_1797283615492.webp') },
+  { label: 'Divertissement maison', filter: 'Électronique', image: require('../attached_assets/f88a53eadc71460a50ba49316235a5a5@resize_w214_nl_1797283615534.webp') },
+  { label: 'Mode femme', filter: ['Mode', 'Pagnes'], image: require('../attached_assets/372cf1ccdb799772760d819408df35ba@resize_w214_nl_(1)_1797283615646.webp') },
+  { label: 'Santé & soins personnels', filter: 'Beauté', image: require('../assets/market-category-personal-care.webp') },
+  { label: 'Maquillage & parfums', filter: 'Beauté', image: require('../assets/market-category-makeup.webp') },
+  { label: 'Électroménager', filter: 'Maison', image: require('../attached_assets/d31d29d2f160baeb7592964cd9090a52@resize_w214_nl_1797283615554.webp') },
+  { label: 'Accessoires femme', filter: ['Mode', 'Pagnes'], image: require('../attached_assets/9ab43516f83df1b1bc400edf56bccac7@resize_w214_nl_1797283615736.webp') },
+  { label: 'Chaussures femme', filter: ['Mode', 'Pagnes'], image: require('../assets/market-category-shoes.webp') },
+  { label: 'Animaux', filter: 'Animaux', image: require('../attached_assets/e5b8744b3e1839a74a0fb37ae03fd525@resize_w214_nl_1797283615714.webp') },
+  { label: 'Audio', filter: 'Électronique', image: require('../attached_assets/a116f9d1bba1320f6af1da6ea8163ffe@resize_w214_nl_1797283615695.webp') },
+  { label: 'Auto & motos', filter: 'Auto & motos', image: require('../assets/market-category-motors.webp') },
+  { label: 'Loisirs & papeterie', filter: 'Loisirs & papeterie', image: require('../attached_assets/a737581aaa07e6297b43da92b4734e94@resize_w214_nl_1797283615664.webp') },
+  { label: 'Jeux vidéo', filter: ['Produits digitaux', 'Électronique'], image: require('../attached_assets/0e6683c898fca05fbb5297fa271367dc@resize_w214_nl_1797283615680.webp') },
+];

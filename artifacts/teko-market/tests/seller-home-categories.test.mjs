@@ -28,17 +28,22 @@ test('customer home has an accessible button to advance and return through categ
   assert.match(home, /Retour/);
 });
 
-test('customer home reuses circular Market photos and keeps its original icon fallback', () => {
+test('customer home gives each circular Market photo its own category and keeps icon fallbacks', () => {
   const market = readFileSync(new URL('../src/screens/MarketScreen.js', import.meta.url), 'utf8');
-  assert.match(home, /const categoryPhoto = homeCategoryImages\[c\.name\]/);
+  const discovery = readFileSync(new URL('../src/marketDiscoveryCategories.js', import.meta.url), 'utf8');
+  assert.match(home, /const categoryPhoto = c\.image/);
+  assert.match(home, /discoveryCategories\.map/);
   assert.match(home, /const categoryImage = icons\[c\.name\]/);
   assert.match(home, /marketCategoryTile/);
   assert.match(home, /marketCategoryPhoto/);
-  assert.match(market, /discoveryCategories/);
-  assert.match(market, /market-category-personal-care\.webp/);
-  assert.match(market, /market-category-makeup\.webp/);
-  assert.match(market, /market-category-shoes\.webp/);
-  assert.match(market, /market-category-motors\.webp/);
+  assert.match(market, /import \{ discoveryCategories \} from '\.\.\/marketDiscoveryCategories'/);
+  assert.match(discovery, /label: 'Divertissement maison'/);
+  assert.match(discovery, /label: 'Mobiles & gadgets'/);
+  assert.match(discovery, /label: 'Mode femme'/);
+  assert.match(discovery, /market-category-personal-care\.webp/);
+  assert.match(discovery, /market-category-makeup\.webp/);
+  assert.match(discovery, /market-category-shoes\.webp/);
+  assert.match(discovery, /market-category-motors\.webp/);
 });
 
 test('category advance moves by one icon per press and returns only from the end', () => {

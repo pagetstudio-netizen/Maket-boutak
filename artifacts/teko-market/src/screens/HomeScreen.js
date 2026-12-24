@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, catTint } from '../theme';
 import { categories } from '../demo';
+import { discoveryCategories } from '../marketDiscoveryCategories';
 import { useCart } from '../cart';
 import { icons } from '../icons';
 import { homeCategoryImages } from '../homeCategoryImages';
@@ -24,6 +25,19 @@ import { remoteVisual } from '../theme';
 import { subscribeVisualUpdates } from '../appVisualIdentity.mjs';
 
 const MAX_HOME_PRODUCTS = 30;
+const homeCategories = [
+  ...categories.map((category) => ({
+    ...category,
+    discoveryCategory: null,
+    image: homeCategoryImages[category.name] || null,
+  })),
+  ...discoveryCategories.map((category) => ({
+    name: category.label,
+    icon: null,
+    image: category.image,
+    discoveryCategory: category.label,
+  })),
+];
 
 export default function HomeScreen({ navigation }) {
   const { user, followedShops, productReviews, catalog, refreshCatalog, recentlyViewedIds } = useCart();
@@ -46,7 +60,7 @@ export default function HomeScreen({ navigation }) {
   };
   const menuBannerWidth = Math.max(180, Math.min(width * 0.82, 320) - 40);
   const categoryItemWidth = (width - 32) / 5;
-  const categoryMaxScroll = Math.max(0, categories.length * categoryItemWidth - (width - 32));
+  const categoryMaxScroll = Math.max(0, homeCategories.length * categoryItemWidth - (width - 32));
   const categoriesAtEnd = isCategoryScrollAtEnd(categoryScrollX, categoryMaxScroll, categoryItemWidth);
   const followedIds = followedShops;
   const homeProducts = getHomeProductCatalog(catalog.products || [], []);
@@ -88,6 +102,13 @@ export default function HomeScreen({ navigation }) {
   const hasMoreHomeProducts = hasUnshownProducts(homeProducts, selectedProductIds);
   const go = (p) => navigation.navigate('Category', p);
   const submitSearch = () => go({ q: q.trim() });
+  const openHomeCategory = (category) => {
+    navigation.navigate('Market', {
+      category: category.discoveryCategory ? null : category.name,
+      discoveryCategory: category.discoveryCategory,
+      selectionId: Date.now(),
+    });
+  };
   const scrollCategories = () => {
     const nextOffset = getNextCategoryScrollOffset(categoryScrollX, categoryItemWidth, categoryMaxScroll);
     setCategoryScrollX(nextOffset);
@@ -206,11 +227,11 @@ export default function HomeScreen({ navigation }) {
           onMomentumScrollEnd={updateCategoryScroll}
           style={s.categoryStrip}
         >
-          {categories.map((c) => {
-            const categoryPhoto = homeCategoryImages[c.name];
+          {homeCategories.map((c, index) => {
+            const categoryPhoto = c.image;
             const categoryImage = icons[c.name];
             return (
-              <Pressable key={c.name} style={[s.categoryItem, { width: categoryItemWidth }]} onPress={() => navigation.navigate('Market', { category: c.name, selectionId: Date.now() })}>
+              <Pressable key={`${c.name}-${index}`} style={[s.categoryItem, { width: categoryItemWidth }]} onPress={() => openHomeCategory(c)}>
                 <View style={categoryPhoto ? s.marketCategoryTile : [s.categoryTile, { backgroundColor: catTint[c.name] }]}>
                   {categoryPhoto
                     ? <Image source={categoryPhoto} style={s.marketCategoryPhoto} resizeMode="contain" />

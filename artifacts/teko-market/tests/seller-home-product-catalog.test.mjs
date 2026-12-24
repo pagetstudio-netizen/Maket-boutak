@@ -43,17 +43,18 @@ test('Home caps product cards at 30 and only links when products are hidden', ()
   assert.doesNotMatch(home, /newArrivals = .*slice\(0, 8\)/);
 });
 
-test('Home uses circular Market category photos and preserves the old icon fallback', () => {
+test('Home gives Market category photos separate tiles and preserves the old icon fallback', () => {
   const home = readFileSync(new URL('../src/screens/HomeScreen.js', import.meta.url), 'utf8');
-  const market = readFileSync(new URL('../src/screens/MarketScreen.js', import.meta.url), 'utf8');
-  assert.match(home, /const categoryPhoto = homeCategoryImages\[c\.name\]/);
+  const discovery = readFileSync(new URL('../src/marketDiscoveryCategories.js', import.meta.url), 'utf8');
+  assert.match(home, /const categoryPhoto = c\.image/);
+  assert.match(home, /discoveryCategories\.map/);
   assert.match(home, /const categoryImage = icons\[c\.name\]/);
   assert.match(home, /marketCategoryTile/);
   assert.match(home, /marketCategoryPhoto/);
-  assert.match(market, /market-category-personal-care\.webp/);
-  assert.match(market, /market-category-makeup\.webp/);
-  assert.match(market, /market-category-shoes\.webp/);
-  assert.match(market, /market-category-motors\.webp/);
+  assert.match(discovery, /market-category-personal-care\.webp/);
+  assert.match(discovery, /market-category-makeup\.webp/);
+  assert.match(discovery, /market-category-shoes\.webp/);
+  assert.match(discovery, /market-category-motors\.webp/);
 });
 
 test('the Market link is needed only when unique products remain hidden', () => {
