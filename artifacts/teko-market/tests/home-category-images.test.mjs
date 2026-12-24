@@ -27,6 +27,7 @@ test('each available Market photo has its own home category and original categor
   }
 
   assert.match(homeSource, /const homeCategories = \[/);
+  assert.match(homeSource, /categories\.filter\(\(category\) => category\.name !== 'Mode'\)/);
   assert.match(homeSource, /discoveryCategories\.map/);
   assert.match(homeSource, /homeCategoryImages\[category\.name\]/);
   assert.match(homeSource, /const categoryPhoto = c\.image/);

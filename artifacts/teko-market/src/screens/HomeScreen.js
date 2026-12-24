@@ -26,7 +26,7 @@ import { subscribeVisualUpdates } from '../appVisualIdentity.mjs';
 
 const MAX_HOME_PRODUCTS = 30;
 const homeCategories = [
-  ...categories.map((category) => ({
+  ...categories.filter((category) => category.name !== 'Mode').map((category) => ({
     ...category,
     discoveryCategory: null,
     image: homeCategoryImages[category.name] || null,
