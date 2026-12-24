@@ -22,14 +22,14 @@ test('each available Market photo has its own home category and original categor
   }
 
   const providedCategoryImages = [...imageMap.matchAll(/^\s*([^:\n]+): require\('([^']+)'\)/gm)];
-  assert.deepEqual(providedCategoryImages.map(([, name]) => name.trim()), ['Alimentation', 'Beauté']);
+  assert.deepEqual(providedCategoryImages.map(([, name]) => name.trim()), ['Alimentation', 'Beauté', 'Immobilier']);
   for (const [, , relativePath] of providedCategoryImages) {
     assert.ok(existsSync(path.resolve(appRoot, 'src', relativePath)), `Missing provided category image ${relativePath}`);
   }
 
   assert.match(homeSource, /const homeCategories = \[/);
   assert.match(homeSource, /categories\.filter\(\(category\) => !\[/);
-  for (const category of ['Mode', 'Électronique', 'Maison', 'Immobilier', 'Maisons & villas', 'Terrains & parcelles']) {
+  for (const category of ['Mode', 'Électronique', 'Maison', 'Maisons & villas', 'Terrains & parcelles']) {
     assert.ok(homeSource.includes(`'${category}'`), `Expected ${category} to be hidden from the home category tiles`);
   }
   for (const category of ['Électronique', 'Maison', 'Immobilier', 'Maisons & villas', 'Terrains & parcelles']) {

@@ -30,7 +30,6 @@ const homeCategories = [
     'Mode',
     'Électronique',
     'Maison',
-    'Immobilier',
     'Maisons & villas',
     'Terrains & parcelles',
   ].includes(category.name)).map((category) => ({
