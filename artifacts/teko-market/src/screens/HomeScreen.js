@@ -26,7 +26,14 @@ import { subscribeVisualUpdates } from '../appVisualIdentity.mjs';
 
 const MAX_HOME_PRODUCTS = 30;
 const homeCategories = [
-  ...categories.filter((category) => category.name !== 'Mode').map((category) => ({
+  ...categories.filter((category) => ![
+    'Mode',
+    'Électronique',
+    'Maison',
+    'Immobilier',
+    'Maisons & villas',
+    'Terrains & parcelles',
+  ].includes(category.name)).map((category) => ({
     ...category,
     discoveryCategory: null,
     image: homeCategoryImages[category.name] || null,

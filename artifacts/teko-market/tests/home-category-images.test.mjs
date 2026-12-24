@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const homeSource = readFileSync(path.join(appRoot, 'src/screens/HomeScreen.js'), 'utf8');
 const discoverySource = readFileSync(path.join(appRoot, 'src/marketDiscoveryCategories.js'), 'utf8');
+const catalogSource = readFileSync(path.join(appRoot, 'src/demo.js'), 'utf8');
 const imageMap = readFileSync(path.join(appRoot, 'src/homeCategoryImages.js'), 'utf8');
 const oldIconMap = readFileSync(path.join(appRoot, 'src/icons.js'), 'utf8');
 const startupImages = readFileSync(path.join(appRoot, 'src/startupImages.js'), 'utf8');
@@ -27,7 +28,13 @@ test('each available Market photo has its own home category and original categor
   }
 
   assert.match(homeSource, /const homeCategories = \[/);
-  assert.match(homeSource, /categories\.filter\(\(category\) => category\.name !== 'Mode'\)/);
+  assert.match(homeSource, /categories\.filter\(\(category\) => !\[/);
+  for (const category of ['Mode', 'Électronique', 'Maison', 'Immobilier', 'Maisons & villas', 'Terrains & parcelles']) {
+    assert.ok(homeSource.includes(`'${category}'`), `Expected ${category} to be hidden from the home category tiles`);
+  }
+  for (const category of ['Électronique', 'Maison', 'Immobilier', 'Maisons & villas', 'Terrains & parcelles']) {
+    assert.ok(catalogSource.includes(`name: '${category}'`), `Expected ${category} to remain in the marketplace catalog`);
+  }
   assert.match(homeSource, /discoveryCategories\.map/);
   assert.match(homeSource, /homeCategoryImages\[category\.name\]/);
   assert.match(homeSource, /const categoryPhoto = c\.image/);
