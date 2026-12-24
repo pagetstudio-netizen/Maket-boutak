@@ -1,3 +1,4 @@
+// Keep these original category icons unchanged so the client home can be restored later.
 // Icônes illustrées TEKO (PNG dans assets/icons). Clés : noms de catégories et raccourcis.
 export const icons = {
   Mode: require('../assets/icons/mode.png'), Pagnes: require('../assets/icons/pagnes.png'),

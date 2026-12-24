@@ -10,6 +10,8 @@ import { getReferralWalletSummary } from '../src/referrals.mjs';
 
 const screenSource = readFileSync(new URL('../src/screens/LoyaltyWheelScreen.js', import.meta.url), 'utf8');
 const appSource = readFileSync(new URL('../App.js', import.meta.url), 'utf8');
+const cartSource = readFileSync(new URL('../src/cart.js', import.meta.url), 'utf8');
+const referralWalletSource = readFileSync(new URL('../src/screens/ReferralWalletScreen.js', import.meta.url), 'utf8');
 
 test('estimateTekoCoinsXof computes F CFA equivalent from active conversion rate', () => {
   assert.equal(estimateTekoCoinsXof(75, 75, 105), 105);
@@ -50,6 +52,14 @@ test('the fifth client tab opens the loyalty wheel and its back button returns h
   assert.match(appSource, /function ClientLoyaltyTab[\s\S]*?isTabScreen/);
   assert.match(screenSource, /const handleBack = \(\) => isTabScreen[\s\S]*?navigation\.navigate\('Accueil'\)/);
   assert.match(screenSource, /isTabScreen \? \['top'\] : \['top', 'bottom'\]/);
+});
+
+test('the cart context exposes platform refresh to both referral and loyalty screens', () => {
+  const contextValue = cartSource.match(/const value = \{([\s\S]*?)\};\s*return/);
+  assert.ok(contextValue, 'CartProvider must define its public context value');
+  assert.match(contextValue[1], /(?:^|,\s*)refreshPlatformControls(?:,|$)/);
+  assert.match(referralWalletSource, /refreshPlatformControls,/);
+  assert.match(screenSource, /refreshPlatformControls,/);
 });
 
 test('loyalty action sheets keep text readable and scroll within small screens', () => {

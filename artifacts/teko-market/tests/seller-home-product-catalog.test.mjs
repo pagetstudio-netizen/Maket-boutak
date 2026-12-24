@@ -43,11 +43,13 @@ test('Home caps product cards at 30 and only links when products are hidden', ()
   assert.doesNotMatch(home, /newArrivals = .*slice\(0, 8\)/);
 });
 
-test('Home uses its generic category icons while Market keeps its category images', () => {
+test('Home uses circular Market category photos and preserves the old icon fallback', () => {
   const home = readFileSync(new URL('../src/screens/HomeScreen.js', import.meta.url), 'utf8');
   const market = readFileSync(new URL('../src/screens/MarketScreen.js', import.meta.url), 'utf8');
+  assert.match(home, /const categoryPhoto = homeCategoryImages\[c\.name\]/);
   assert.match(home, /const categoryImage = icons\[c\.name\]/);
-  assert.doesNotMatch(home, /homeCategoryImages|market-category-|attached_assets\/.*resize_w214/);
+  assert.match(home, /marketCategoryTile/);
+  assert.match(home, /marketCategoryPhoto/);
   assert.match(market, /market-category-personal-care\.webp/);
   assert.match(market, /market-category-makeup\.webp/);
   assert.match(market, /market-category-shoes\.webp/);

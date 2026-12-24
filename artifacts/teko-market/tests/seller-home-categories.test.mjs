@@ -28,10 +28,12 @@ test('customer home has an accessible button to advance and return through categ
   assert.match(home, /Retour/);
 });
 
-test('customer home uses the old generic category icons without changing Market images', () => {
+test('customer home reuses circular Market photos and keeps its original icon fallback', () => {
   const market = readFileSync(new URL('../src/screens/MarketScreen.js', import.meta.url), 'utf8');
+  assert.match(home, /const categoryPhoto = homeCategoryImages\[c\.name\]/);
   assert.match(home, /const categoryImage = icons\[c\.name\]/);
-  assert.doesNotMatch(home, /homeCategoryImages|market-category-|attached_assets\/.*resize_w214/);
+  assert.match(home, /marketCategoryTile/);
+  assert.match(home, /marketCategoryPhoto/);
   assert.match(market, /discoveryCategories/);
   assert.match(market, /market-category-personal-care\.webp/);
   assert.match(market, /market-category-makeup\.webp/);

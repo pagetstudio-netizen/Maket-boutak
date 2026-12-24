@@ -7,6 +7,7 @@ import { colors, catTint } from '../theme';
 import { categories } from '../demo';
 import { useCart } from '../cart';
 import { icons } from '../icons';
+import { homeCategoryImages } from '../homeCategoryImages';
 import { PCard } from '../ui';
 import { getNextCategoryScrollOffset, isCategoryScrollAtEnd } from '../categoryScroll.mjs';
 import { getHomeProductCatalog, hasUnshownProducts, takeUniqueProducts } from '../homeProducts.mjs';
@@ -206,11 +207,14 @@ export default function HomeScreen({ navigation }) {
           style={s.categoryStrip}
         >
           {categories.map((c) => {
+            const categoryPhoto = homeCategoryImages[c.name];
             const categoryImage = icons[c.name];
             return (
               <Pressable key={c.name} style={[s.categoryItem, { width: categoryItemWidth }]} onPress={() => navigation.navigate('Market', { category: c.name, selectionId: Date.now() })}>
-                <View style={[s.categoryTile, { backgroundColor: catTint[c.name] }]}>
-                  {categoryImage
+                <View style={categoryPhoto ? s.marketCategoryTile : [s.categoryTile, { backgroundColor: catTint[c.name] }]}>
+                  {categoryPhoto
+                    ? <Image source={categoryPhoto} style={s.marketCategoryPhoto} resizeMode="contain" />
+                    : categoryImage
                     ? <Image source={categoryImage} style={s.categoryIcon} resizeMode="contain" />
                     : <Ionicons name={c.icon || 'grid-outline'} size={31} color={colors.forest} />}
                 </View>
@@ -286,6 +290,8 @@ const s = StyleSheet.create({
   categoryStrip: { flexGrow: 0 },
   categoryItem: { minHeight: 95, alignItems: 'center', paddingHorizontal: 2 },
   categoryTile: { width: 52, height: 52, borderRadius: 18, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.line },
+  marketCategoryTile: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#EEF0ED', backgroundColor: '#F4F5F3' },
+  marketCategoryPhoto: { width: 48, height: 48 },
   categoryIcon: { width: 34, height: 34 },
   categoryLabel: { maxWidth: '100%', color: colors.forest, fontSize: 10, lineHeight: 12, fontWeight: '700', marginTop: 5, textAlign: 'center' },
   bar: { width: 5, height: 21, borderRadius: 3, backgroundColor: colors.green }, more: { backgroundColor: colors.softGreen, paddingHorizontal: 12, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
