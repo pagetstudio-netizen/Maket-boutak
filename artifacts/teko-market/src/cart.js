@@ -1079,12 +1079,10 @@ export function CartProvider({ children }) {
       );
       return false;
     }
-    if (patch?.visibility === 'public' && (!hasVerifiedKyc || sv.shop.status !== 'published')) {
+    if (patch?.visibility === 'public' && !hasVerifiedKyc) {
       showActionFeedback(
-        'Boutique non publiée',
-        hasVerifiedKyc
-          ? 'La boutique doit d’abord être approuvée par TEKO avant de pouvoir apparaître dans la marketplace.'
-          : 'Votre identité doit être approuvée par TEKO avant de rendre la boutique publique.',
+        'Vérification requise',
+        'Votre identité doit être approuvée par TEKO avant de rendre la boutique publique.',
         'storefront-outline',
         'warning',
       );
@@ -2141,7 +2139,7 @@ export function CartProvider({ children }) {
       return false;
     }
   };
-  const value = { items, favs, followedShops, orders, productReviews, referralTransactions, referralProgramConfig, refreshReferralProgramConfig, loyaltyWheel, refreshLoyaltyWheel, spinLoyaltyWheel, orderReports, submitOrderReport, confirmReceipt, addProductReview, user, sessionChecked, catalog, refreshCatalog, recentlyViewedIds, recordProductView, apiStatus, paymentConfig, paymentConfigLoading, paymentConfigError, refreshPaymentConfig, sellerAdsPricing, sellerAdsPricingLoading, sellerAdsPricingError, platformControls, refreshPlatformControls, platformControlsError, add, setQty, remove, toggleFav, toggleFollowShop, total, count, login, loginGoogle, pendingGoogleRegistration, setPendingGoogleRegistration, register, resetPass, changePassword, logout, updateProfile, updateCurrentLocation, markSellerShopSetupStarted, markSellerShopSetupCompleted, getSellerKyc, refreshSellerShops, submitSellerKyc, uploadSellerKycImage, uploadSellerProductImage, generateSellerProductContent, getSellerCertificationSubscriptions, prepareSellerCertificationSubscription, getSellerReviews, setSellerReviewVisibility, enableCertificationPushReminders, registerPushDevice, registeredPushToken, checkReferralCode, ensureReferralCode, updateReferralCode, convertReferralCoins, requestReferralWithdrawal, settings, updateSettings, placeOrder, updateOrder, transitionSellerOrder, cancelSellerOrder, sv, hasVerifiedKyc, sellerProductPagination, loadMoreSellerProducts, getSellerProductDetails, notifs, notify, refreshNotifications, markNotificationRead, showActionFeedback, showActionModal, saveShop, updateShop, deleteShop, publishShop, unpublishShop, selectShop, saveWithdrawalAccount, addProduct, updateProduct, deleteProduct, promote, stopAd, refreshSellerCodes, addCode, updateCode, removeCode };
+  const value = { items, favs, followedShops, orders, productReviews, referralTransactions, referralProgramConfig, refreshReferralProgramConfig, loyaltyWheel, refreshLoyaltyWheel, spinLoyaltyWheel, orderReports, submitOrderReport, confirmReceipt, addProductReview, user, sessionChecked, catalog, refreshCatalog, recentlyViewedIds, recordProductView, apiStatus, paymentConfig, paymentConfigLoading, paymentConfigError, refreshPaymentConfig, sellerAdsPricing, sellerAdsPricingLoading, sellerAdsPricingError, refreshSellerAdsPricing, platformControls, refreshPlatformControls, platformControlsError, add, setQty, remove, toggleFav, toggleFollowShop, total, count, login, loginGoogle, pendingGoogleRegistration, setPendingGoogleRegistration, register, resetPass, changePassword, logout, updateProfile, updateCurrentLocation, markSellerShopSetupStarted, markSellerShopSetupCompleted, getSellerKyc, refreshSellerShops, submitSellerKyc, uploadSellerKycImage, uploadSellerProductImage, generateSellerProductContent, getSellerCertificationSubscriptions, prepareSellerCertificationSubscription, getSellerReviews, setSellerReviewVisibility, enableCertificationPushReminders, registerPushDevice, registeredPushToken, checkReferralCode, ensureReferralCode, updateReferralCode, convertReferralCoins, requestReferralWithdrawal, settings, updateSettings, placeOrder, updateOrder, transitionSellerOrder, cancelSellerOrder, sv, hasVerifiedKyc, sellerProductPagination, loadMoreSellerProducts, getSellerProductDetails, notifs, notify, refreshNotifications, markNotificationRead, showActionFeedback, showActionModal, saveShop, updateShop, deleteShop, publishShop, unpublishShop, selectShop, saveWithdrawalAccount, addProduct, updateProduct, deleteProduct, promote, stopAd, refreshSellerCodes, addCode, updateCode, removeCode };
   return (
     <Ctx.Provider value={value}>
       <View style={{ flex: 1 }}>

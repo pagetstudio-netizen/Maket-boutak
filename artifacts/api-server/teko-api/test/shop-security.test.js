@@ -69,3 +69,14 @@ test('shop approval gates use KYC records or the server-controlled account profi
   assert.doesNotMatch(serverSource, /shop_data\?\.kycStatus === 'approved'/);
   assert.doesNotMatch(serverSource, /s\.data->>'kycStatus' = 'approved'/);
 });
+
+test('seller can self-publish a draft shop after approved KYC without admin review', () => {
+  const patchStart = serverSource.indexOf("if (shopMatch && ['PATCH', 'PUT'].includes(req.method))");
+  const patchEnd = serverSource.indexOf("if (shopMatch && req.method === 'DELETE')", patchStart);
+  const shopPatchRoute = serverSource.slice(patchStart, patchEnd);
+  assert.match(shopPatchRoute, /if \(visibility === 'public'\)/);
+  assert.match(shopPatchRoute, /if \(\['paused', 'rejected'\]\.includes\(status\)\)/);
+  assert.match(shopPatchRoute, /sellerHasApprovedKyc\(pool, user\.id, user\.profile\)/);
+  assert.match(shopPatchRoute, /status = 'published'/);
+  assert.doesNotMatch(shopPatchRoute, /SHOP_REVIEW_REQUIRED/);
+});

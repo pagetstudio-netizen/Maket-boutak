@@ -3983,15 +3983,18 @@ async function handleRequest(req, res) {
       kycStatus: user.profile?.kycStatus || 'pending',
     };
     const name = String(body.name || data.name || row.name).trim().slice(0, 120);
-    const status = row.status === 'published' ? 'published' : 'draft';
+    let status = row.status || 'draft';
     const visibility = requestedVisibility === undefined
       ? (row.visibility === 'public' ? 'public' : 'private')
       : String(requestedVisibility);
     if (!['public', 'private'].includes(visibility)) throw fail(400, 'INVALID_SHOP_VISIBILITY', 'Shop visibility must be public or private.');
     if (visibility === 'public') {
-      if (status !== 'published') throw fail(409, 'SHOP_REVIEW_REQUIRED', 'TEKO must approve the shop before it can be made public.');
+      if (['paused', 'rejected'].includes(status)) {
+        throw fail(409, 'SHOP_NOT_AVAILABLE', 'This shop cannot be made public in its current status.');
+      }
       const approvedKyc = await sellerHasApprovedKyc(pool, user.id, user.profile);
       if (!approvedKyc) throw fail(403, 'KYC_REQUIRED', 'An approved seller identity verification is required before making the shop public.');
+      status = 'published';
     }
     await pool.query(
       `UPDATE teko_shops

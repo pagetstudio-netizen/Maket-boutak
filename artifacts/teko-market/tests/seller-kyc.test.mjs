@@ -62,7 +62,7 @@ test('shop and product visibility both enforce the KYC gate', async () => {
     readFile(new URL('../src/screens/SellerProductScreens.js', import.meta.url), 'utf8'),
     readFile(new URL('../src/screens/SellerShopScreen.js', import.meta.url), 'utf8'),
   ]);
-  assert.match(cart, /patch\?\.visibility === 'public' && \(!hasVerifiedKyc \|\| sv\.shop\.status !== 'published'\)/);
+  assert.match(cart, /patch\?\.visibility === 'public' && !hasVerifiedKyc/);
   assert.match(cart, /if \(patch\?\.status === 'published' && !canPublishSellerShop/);
   assert.match(cart, /canPublishSellerProduct\(sv\.shop, product, hasVerifiedKyc\)/);
   assert.doesNotMatch(dashboard, /Vérifier mon identité/);
@@ -70,6 +70,6 @@ test('shop and product visibility both enforce the KYC gate', async () => {
   assert.match(products, /else if \(!hasVerifiedKyc\) navigation\.navigate\('SellerKyc'\)/);
   assert.match(products, /else publishProduct\(product\.id\)/);
   assert.match(shopForm, /creatingShop && !hasVerifiedKyc/);
-  assert.match(shopForm, /Votre vérification KYC doit être approuvée, puis la boutique validée par TEKO/);
+  assert.match(shopForm, /Votre vérification KYC doit être approuvée avant de pouvoir rendre votre boutique publique/);
   assert.match(cart, /setActionDialog\(\{ kind: 'notice'/);
 });

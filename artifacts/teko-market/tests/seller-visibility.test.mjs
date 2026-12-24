@@ -75,18 +75,18 @@ test('seller dashboard hides shop-status cards and KYC still gates publishing', 
   assert.match(cartSource, /Votre boutique et ses produits ne sont plus visibles publiquement/);
 });
 
-test('seller visibility controls persist shop and product changes while retaining approval gates', () => {
-  assert.match(sellerShopScreen, /visibilityCard/);
+test('seller can self-publish a KYC-approved shop and private-state guidance disappears when public', () => {
+  assert.match(sellerShopScreen, /shop && !shopIsPublic && \(/);
+  assert.match(sellerShopScreen, /Votre boutique est prête/);
   assert.match(
     sellerShopScreen,
-    /Votre KYC est approuvé\. La boutique restera privée jusqu’à son approbation par TEKO\./,
+    /Votre boutique est actuellement en mode privé\. Cliquez sur Paramètres pour la rendre publique\./,
   );
-  assert.match(sellerShopScreen, /Votre KYC est approuvé\. TEKO doit encore approuver la boutique avant sa publication\./);
-  assert.match(sellerShopScreen, /KYC approuvé · boutique à valider/);
-  assert.match(sellerShopScreen, /Votre vérification KYC doit être approuvée, puis la boutique validée par TEKO/);
+  assert.match(sellerShopScreen, /Votre KYC doit être approuvé avant de pouvoir rendre la boutique publique\./);
+  assert.match(sellerShopScreen, /shopIsRestricted \|\| \(!shopIsPublic && !hasVerifiedKyc\)/);
   assert.match(sellerShopScreen, /useFocusEffect\(useCallback\(\(\) => \{[\s\S]*?refreshSellerShops\(\)/);
   assert.match(cartSource, /const refreshSellerShops = useCallback\(async \(\) => \{[\s\S]*?tekoApi\('\/v1\/shops'\)/);
-  assert.match(sellerShopScreen, /disabled=\{!shopIsPublished \|\| settingsBusy \|\| \(!shopIsPublic && !hasVerifiedKyc\)\}/);
+  assert.match(cartSource, /patch\?\.visibility === 'public' && !hasVerifiedKyc/);
   assert.match(sellerShopScreen, /updateShop\(\{ visibility: shopIsPublic \? 'private' : 'public' \}\)/);
   assert.match(sellerProductsScreen, /Rendre \$\{product\.name\} public/);
   assert.match(sellerProductsScreen, /Visibilité des produits/);
@@ -96,6 +96,8 @@ test('seller visibility controls persist shop and product changes while retainin
   assert.match(apiSource, /INVALID_PRODUCT_VISIBILITY/);
   assert.match(apiSource, /requestedVisibility = body\.visibility \?\? sourcePatch\.visibility/);
   assert.match(apiSource, /INVALID_SHOP_VISIBILITY/);
+  assert.match(apiSource, /if \(visibility === 'public'\) \{[\s\S]*?sellerHasApprovedKyc\(pool, user\.id, user\.profile\)[\s\S]*?status = 'published';/);
+  assert.doesNotMatch(apiSource, /TEKO must approve the shop before it can be made public/);
 });
 
 test('cart provider exposes a defined action to make a shop private', () => {
