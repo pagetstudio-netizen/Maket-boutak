@@ -7960,7 +7960,10 @@ const server = http.createServer(async (req, res) => {
           errorCode,
           status,
           errorName: sanitizeDiagnosticText(error.name || 'Error', 100),
-          technicalMessage: sanitizeDiagnosticText(error.message || 'Request failed.', 1200),
+          technicalMessage: sanitizeDiagnosticText([
+            error.message || 'Request failed.',
+            error.providerDiagnostic ? `Provider: ${error.providerDiagnostic}` : '',
+          ].filter(Boolean).join(' · '), 1200),
           errorStack: sanitizeDiagnosticText(error.stack || '', 1600),
           platform: sanitizeDiagnosticText(req.headers['x-teko-platform'], 20),
           appVersion: sanitizeDiagnosticText(req.headers['x-teko-app-version'], 40),

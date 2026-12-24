@@ -119,7 +119,9 @@ function parseGeminiProductResponse(payload, mode) {
 }
 
 function providerError(payload, status) {
-  const providerStatus = String(payload?.error?.status || '').toUpperCase();
+  const rawProviderStatus = String(payload?.error?.status || '').toUpperCase();
+  const providerStatus = /^[A-Z][A-Z0-9_]{0,79}$/.test(rawProviderStatus) ? rawProviderStatus : '';
+  const providerCode = Number.isInteger(payload?.error?.code) ? payload.error.code : null;
   const providerMessage = String(payload?.error?.message || '').toLowerCase();
   if (
     status === 429
@@ -128,7 +130,13 @@ function providerError(payload, status) {
   ) {
     return aiError(429, 'TEKO_AI_QUOTA_REACHED', DAILY_QUOTA_MESSAGE);
   }
-  return aiError(503, 'TEKO_AI_PROVIDER_UNAVAILABLE', 'TEKO AI est momentanément indisponible. Réessayez plus tard.');
+  const error = aiError(503, 'TEKO_AI_PROVIDER_UNAVAILABLE', 'TEKO AI est momentanément indisponible. Réessayez plus tard.');
+  error.providerDiagnostic = [
+    `Gemini HTTP ${Number.isInteger(status) ? status : 'inconnu'}`,
+    providerStatus || null,
+    providerCode === null ? null : `code ${providerCode}`,
+  ].filter(Boolean).join(' · ');
+  return error;
 }
 
 function geminiRequestBody(mode, details, images) {

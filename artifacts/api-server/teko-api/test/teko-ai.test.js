@@ -141,6 +141,35 @@ test('maps the Google free-tier exhaustion response to the required seller messa
   );
 });
 
+test('keeps only safe Gemini provider status details for internal error alerts', async () => {
+  await assert.rejects(
+    generateProductContent({
+      mode: 'description',
+      images: [{ mimeType: 'image/jpeg', data: 'aW1hZ2U=' }],
+      apiKey: 'server-only-key',
+      fetchImpl: async () => ({
+        ok: false,
+        status: 403,
+        json: async () => ({
+          error: {
+            code: 403,
+            status: 'PERMISSION_DENIED',
+            message: 'Do not expose this provider message or any credential.',
+          },
+        }),
+      }),
+    }),
+    (error) => {
+      assert.equal(error.code, 'TEKO_AI_PROVIDER_UNAVAILABLE');
+      assert.equal(error.providerDiagnostic, 'Gemini HTTP 403 · PERMISSION_DENIED · code 403');
+      assert.doesNotMatch(error.providerDiagnostic, /credential|provider message/i);
+      assert.equal(error.message, 'TEKO AI est momentanément indisponible. Réessayez plus tard.');
+      return true;
+    },
+  );
+  assert.match(apiServerSource, /error\.providerDiagnostic \? `Provider: \$\{error\.providerDiagnostic\}`/);
+});
+
 test('does not call Gemini without a server key and maps request timeouts', async () => {
   await assert.rejects(
     generateProductContent({
