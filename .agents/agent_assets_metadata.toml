@@ -280,3 +280,87 @@ mtime_ms = 1798153024102
 storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:8edd7473-4578-48e7-8bd6-2f26d2a6bffd/225ad740-15d6-4618-a3bc-6579d1c95c99/2628755c-da2f-4e51-88ce-a099add8972b"
 storage_version_token = "1798153055726557"
 content_type = "image/png"
+
+[[outputs]]
+id = "clLq6XtaeHcLqAu8vVjGN"
+uri = "file://attached_assets/generated_images/teko-notification-icon-bell.png"
+type = "image"
+title = "Icône notification — cloche"
+description = "Visuel PNG transparent de cloche TEKO avec accent orange."
+logical_id = "1f4247b4-bc3d-4401-b9da-3d919aa5dd8f"
+content_hash = "sha256:c8b57ca5449832d8b3ec24b8baa5483c78b643d4de448ff02b39861c60f326bc"
+size = 1317439
+mtime_ms = 1798153236154
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:8edd7473-4578-48e7-8bd6-2f26d2a6bffd/1f4247b4-bc3d-4401-b9da-3d919aa5dd8f/0f04e671-b6ea-49a9-b742-83b523ad6ff5"
+storage_version_token = "1798153294535879"
+content_type = "image/png"
+
+[[outputs]]
+id = "bDecI4gxLttSWtlwHZsKJ"
+uri = "file://attached_assets/generated_images/teko-notification-icon-megaphone.png"
+type = "image"
+title = "Icône notification — annonce"
+description = "Visuel PNG transparent de mégaphone TEKO pour une annonce."
+logical_id = "95c08ec7-9f17-4643-9203-494e71f3bc41"
+content_hash = "sha256:fcbe8fc2e382c5753afcf185c00fdb834aed248383df26291338723a2e14646c"
+size = 1607651
+mtime_ms = 1798153239906
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:8edd7473-4578-48e7-8bd6-2f26d2a6bffd/95c08ec7-9f17-4643-9203-494e71f3bc41/24249873-50ea-4186-bfbd-c780575455b5"
+storage_version_token = "1798153294965351"
+content_type = "image/png"
+
+[[outputs]]
+id = "jlBCd4_1LJz3h9yLpA6o_"
+uri = "file://attached_assets/generated_images/teko-notification-icon-gift.png"
+type = "image"
+title = "Icône notification — cadeau"
+description = "Visuel PNG transparent de cadeau TEKO pour une offre."
+logical_id = "8fa4922d-1ba9-44d9-865b-a6fd7e41cc47"
+content_hash = "sha256:63c14be87c90f2b6df5f6465e8ae4669c2416e25cab22770b31e7fc748bae6cb"
+size = 1762070
+mtime_ms = 1798153237146
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:8edd7473-4578-48e7-8bd6-2f26d2a6bffd/8fa4922d-1ba9-44d9-865b-a6fd7e41cc47/3655193c-f504-4ca1-8ebd-6e7ea9373300"
+storage_version_token = "1798153295381537"
+content_type = "image/png"
+
+[[outputs]]
+id = "JFkmsBG05dy5VeKKRkB05"
+uri = "file://attached_assets/generated_images/teko-notification-app-bell.png"
+type = "image"
+title = "Aperçu pop-up — cloche"
+description = "Maquette mobile TEKO avec l’icône cloche recadrée dans l’image du pop-up."
+logical_id = "53b2f8bd-1cba-4cea-94d7-6013bf3f503a"
+content_hash = "sha256:5b604774926e8f8a5dc3d6688edfd5f273d70dea7f853657bce0e03b415b9504"
+size = 606187
+mtime_ms = 1798153269670
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:8edd7473-4578-48e7-8bd6-2f26d2a6bffd/53b2f8bd-1cba-4cea-94d7-6013bf3f503a/87c91c87-f66b-4abf-8c0e-42e50c992337"
+storage_version_token = "1798153295742064"
+content_type = "image/png"
+
+[[outputs]]
+id = "HsMsREO5l3VUXgvYXrP1D"
+uri = "file://attached_assets/generated_images/teko-notification-app-megaphone.png"
+type = "image"
+title = "Aperçu pop-up — mégaphone"
+description = "Maquette mobile TEKO avec l’icône mégaphone recadrée dans l’image du pop-up."
+logical_id = "dcb9e88a-05bb-4980-95bd-c439098980be"
+content_hash = "sha256:0ded6685ed282a6f88caa2f52f349441ea25190bdff722b4f41c4f0d20cf14e7"
+size = 648429
+mtime_ms = 1798153270430
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:8edd7473-4578-48e7-8bd6-2f26d2a6bffd/dcb9e88a-05bb-4980-95bd-c439098980be/434fb3a8-cd39-47cf-8432-921c94e7b347"
+storage_version_token = "1798153296103385"
+content_type = "image/png"
+
+[[outputs]]
+id = "jJOUOFzH94FV6CQlqYCei"
+uri = "file://attached_assets/generated_images/teko-notification-app-gift.png"
+type = "image"
+title = "Aperçu pop-up — cadeau"
+description = "Maquette mobile TEKO avec l’icône cadeau recadrée dans l’image du pop-up."
+logical_id = "e7491e9b-8ac2-400f-80bd-bf001d3b6eb0"
+content_hash = "sha256:4c809c5020787798887bad701246ded8441cd241a6f36a87a0e839e8acc51308"
+size = 662071
+mtime_ms = 1798153271086
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:8edd7473-4578-48e7-8bd6-2f26d2a6bffd/e7491e9b-8ac2-400f-80bd-bf001d3b6eb0/3f895166-95d8-430f-8ca9-6c70c61a4975"
+storage_version_token = "1798153296499395"
+content_type = "image/png"
