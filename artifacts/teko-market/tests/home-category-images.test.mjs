@@ -22,7 +22,7 @@ test('each available Market photo has its own home category and original categor
   }
 
   const providedCategoryImages = [...imageMap.matchAll(/^\s*([^:\n]+): require\('([^']+)'\)/gm)];
-  assert.deepEqual(providedCategoryImages.map(([, name]) => name.trim()), ['Alimentation']);
+  assert.deepEqual(providedCategoryImages.map(([, name]) => name.trim()), ['Alimentation', 'Beauté']);
   for (const [, , relativePath] of providedCategoryImages) {
     assert.ok(existsSync(path.resolve(appRoot, 'src', relativePath)), `Missing provided category image ${relativePath}`);
   }
