@@ -8,7 +8,7 @@ import { getShopBannerUri } from '../shopBanners.mjs';
 
 export { getShopBannerUri } from '../shopBanners.mjs';
 
-export const defaultShopBanner = require('../../attached_assets/image_1796947535411.png');
+export const defaultShopBanner = require('../../assets/optimized/default-shop-banner.webp');
 
 export default function ShopBanner({
   shop,

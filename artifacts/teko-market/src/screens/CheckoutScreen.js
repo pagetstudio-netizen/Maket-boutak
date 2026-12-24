@@ -16,6 +16,7 @@ import { couponLabel, discountForCoupon, eligibleCouponsForItems } from '../coup
 import { calculatePaymentProtectionFee } from '../paymentProtection.mjs';
 import { getCheckoutErrorMessage, getServiceUnavailableMessage } from '../paymentErrorMessages.mjs';
 import { getCurrentLocationPayload } from '../currentLocation';
+import { getCheckoutDeliverySummary, getProductDeliveryDisplayInfo } from '../sellerShopSetup.mjs';
 
 const paymentLogos = {
   mixx: require('../../assets/payments/mixx-tg.png'),
@@ -47,7 +48,7 @@ export default function CheckoutScreen({ navigation, route }) {
   const [locationModalVisible, setLocationModalVisible] = useState(false);
   const locationReady = Boolean(addr.trim());
   const digitalItems = items.filter(({ p }) => p.productType === 'digital');
-  const deliveryItems = items.filter(({ p }) => p.productType !== 'digital' && (p.deliveryTime || p.deliveryInstructions || p.deliveryFee != null));
+  const deliveryItems = items.filter(({ p }) => p.productType !== 'digital');
   const availableCountries = (paymentConfig?.countries || []).filter((country) => country.status === 'active');
   const paymentCountry = availableCountries.find((country) => country.code === paymentCountryCode) || null;
   const activeOperators = (paymentCountry?.operators || [])
@@ -69,10 +70,8 @@ export default function CheckoutScreen({ navigation, route }) {
   const paymentOptions = paymentControl.enabled
     ? configuredPaymentOptions
     : configuredPaymentOptions.filter((option) => option.key === 'cash');
-  const deliveryFee = items.reduce((sum, item) => {
-    const unitFee = Number(item.p.deliveryFee);
-    return sum + (item.p.productType !== 'digital' && item.p.deliveryFee != null && Number.isFinite(unitFee) && unitFee >= 0 ? unitFee * item.q : 0);
-  }, 0);
+  const deliverySummary = getCheckoutDeliverySummary(items, addr, sv.shops, sv.shop);
+  const deliveryFee = deliverySummary.fee;
   const [code, setCode] = useState(null); const [inp, setInp] = useState(route?.params?.promoCode || ''); const [show, setShow] = useState(false); const [cerr, setCerr] = useState('');
   const negotiationOffer = route?.params?.negotiationOffer || null;
   const negotiationSavings = useMemo(() => {
@@ -483,14 +482,25 @@ export default function CheckoutScreen({ navigation, route }) {
       </View>
       {deliveryItems.length > 0 && <>
         <Text style={s.h}>Modalités précisées par la boutique</Text>
-        {deliveryItems.map((item, index) => (
-          <View key={`${item.p.id || item.p.name}-${index}`} style={s.deliveryCard}>
-            <Text style={s.deliveryName}>{item.p.name}</Text>
-            {!!item.p.deliveryTime && <Text style={s.deliveryText}>Délai : {item.p.deliveryTime}</Text>}
-            {item.p.deliveryFee != null && <Text style={s.deliveryText}>Frais : {Number(item.p.deliveryFee) === 0 ? 'offerts' : `${fcfa(Number(item.p.deliveryFee) * item.q)} pour ${item.q} article${item.q === 1 ? '' : 's'}`}</Text>}
-            {!!item.p.deliveryInstructions && <Text style={s.deliveryText}>{item.p.deliveryInstructions}</Text>}
-          </View>
-        ))}
+        {deliveryItems.map((item, index) => {
+          const productShop = item.p.shop
+            || sv.shops?.find((shop) => String(shop.id) === String(item.p.shopId))
+            || (String(sv.shop?.id) === String(item.p.shopId) ? sv.shop : null);
+          const shopDelivery = getProductDeliveryDisplayInfo(item.p, productShop);
+          return (
+            <View key={`${item.p.id || item.p.name}-${index}`} style={s.deliveryCard}>
+              <Text style={s.deliveryName}>{item.p.name}</Text>
+              {!!item.p.deliveryTime && <Text style={s.deliveryText}>Délai : {item.p.deliveryTime}</Text>}
+              {!!shopDelivery.areas.length && <Text style={s.deliveryText}>Zones : {shopDelivery.areas.join(' · ')}</Text>}
+              {!!shopDelivery.rates.length && (
+                <Text style={s.deliveryText}>
+                  Tarifs de la boutique : {shopDelivery.rates.map(({ area, amount }) => `${area} : ${amount === 0 ? 'offerts' : fcfa(amount)}`).join(' · ')}
+                </Text>
+              )}
+              {!!item.p.deliveryInstructions && <Text style={s.deliveryText}>{item.p.deliveryInstructions}</Text>}
+            </View>
+          );
+        })}
       </>}
       <View style={s.locationSummary}>
         <View style={s.locationSummaryIcon}><Ionicons name="location" size={20} color={colors.green} /></View>

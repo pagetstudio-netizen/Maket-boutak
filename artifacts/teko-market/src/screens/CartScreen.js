@@ -14,7 +14,13 @@ export default function CartScreen({ navigation }) {
   const { items, setQty, remove, total, count } = useCart();
   const onScroll = useClientTabScroll();
   const insets = useSafeAreaInsets();
-  const hasSellerTerms = items.some(({ p }) => p.productType !== 'digital' && (p.deliveryTime || p.deliveryInstructions || p.deliveryFee != null));
+  const hasSellerTerms = items.some(({ p }) => p.productType !== 'digital' && (
+    p.deliveryTime
+    || p.deliveryInstructions
+    || p.deliveryAreas?.length
+    || p.shop?.deliveryAreas?.length
+    || p.shop?.deliveryRates?.length
+  ));
   const confirmRemove = (product, variantKey = '', variant = null) => confirmAction({
     title: 'Retirer cet article ?',
     message: [product.name, variant?.label].filter(Boolean).join(' · '),

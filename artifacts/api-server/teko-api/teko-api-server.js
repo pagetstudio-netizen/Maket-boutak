@@ -44,6 +44,7 @@ const { publicSupportContact, readSupportContact } = require('./teko-support-con
 const { publicReferralConfig, readReferralConfig } = require('./teko-referral-config');
 const { generateUniqueReferralCode } = require('./teko-referral-code');
 const { getProductVariant, normalizeProductVariantInventory } = require('./teko-product-variants');
+const { validateProductDeliveryAreas } = require('./teko-product-delivery');
 const { verifyGoogleIdToken } = require('./teko-google-auth');
 const { validateAccountEmail } = require('./teko-account-email');
 const { sanitizeSellerShopDataPatch, sanitizeStoredShopData } = require('./teko-shop-data');
@@ -108,6 +109,7 @@ const {
   storeKycFiles,
 } = require('./teko-kyc');
 const { purgeRejectedKycPhotos } = require('./teko-kyc-retention');
+const { notifyKycOperationFailure } = require('./teko-kyc-notifications');
 const {
   attachProductMedia,
   productDataWithMedia,
@@ -205,6 +207,14 @@ const ADMIN_ROLE_PERMISSIONS = {
   kyc_reviewer: ['admin.read', 'dashboard.read', 'kyc.read', 'kyc.manage', 'audit.read', 'referral_wallets.manage'],
   auditor: ['admin.read', 'dashboard.read', 'users.read', 'shops.read', 'products.read', 'orders.read', 'finance.read', 'withdrawals.read', 'reports.read', 'kyc.read', 'certifications.read', 'audit.read', 'security.read', 'referral_wallets.manage'],
 };
+
+async function reportKycOperationalFailure(error, { userId, operation }) {
+  try {
+    await notifyKycOperationFailure(pool, { userId, operation, error });
+  } catch {
+    console.error(JSON.stringify({ code: 'KYC_FAILURE_ALERT_QUEUE_FAILED', operation }));
+  }
+}
 
 function dispatchPushNotification(userId, { title, body, data = {}, channelId = 'teko-notifications' } = {}) {
   if (!userId || !title) return;
@@ -865,9 +875,7 @@ function shopDeliveryFee(shopData, requestedArea) {
     const configured = normalizeArea(rate?.area);
     return configured && area && (area.includes(configured) || configured.includes(area));
   });
-  if (!match) {
-    throw fail(400, 'DELIVERY_AREA_UNAVAILABLE', 'A delivery area with a configured rate is required.');
-  }
+  if (!match) return 0;
   const amount = Number(match.amount);
   return Number.isFinite(amount) && amount >= 0 ? amount : 0;
 }
@@ -3505,12 +3513,17 @@ async function handleRequest(req, res) {
 
   if (req.method === 'POST' && route === '/v1/seller/kyc/files') {
     ensureSeller(user);
-    const fileKind = String(url.searchParams.get('kind') || '');
-    if (!['documentFront', 'documentBack', 'selfieWithDocument'].includes(fileKind)) {
-      throw fail(400, 'INVALID_KYC_FILE_KIND', 'Choose a valid identity document photo type.');
+    try {
+      const fileKind = String(url.searchParams.get('kind') || '');
+      if (!['documentFront', 'documentBack', 'selfieWithDocument'].includes(fileKind)) {
+        throw fail(400, 'INVALID_KYC_FILE_KIND', 'Choose a valid identity document photo type.');
+      }
+      const asset = await uploadKycImage(req, pool, { ownerId: user.id, fileKind });
+      return sendJson(res, 201, { asset });
+    } catch (error) {
+      await reportKycOperationalFailure(error, { userId: user.id, operation: 'photo_upload' });
+      throw error;
     }
-    const asset = await uploadKycImage(req, pool, { ownerId: user.id, fileKind });
-    return sendJson(res, 201, { asset });
   }
 
   if (req.method === 'GET' && route === '/v1/admin/auth/me') {
@@ -3707,6 +3720,7 @@ async function handleRequest(req, res) {
 
   if (route === '/v1/seller/kyc' && req.method === 'POST') {
     ensureSeller(user);
+    try {
     const body = await readJson(req, MAX_KYC_BODY_BYTES);
     const documentType = String(body.documentType || '');
     const fullName = String(body.fullName || '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -3827,6 +3841,10 @@ async function handleRequest(req, res) {
       throw error;
     } finally {
       client.release();
+    }
+    } catch (error) {
+      await reportKycOperationalFailure(error, { userId: user.id, operation: 'submission' });
+      throw error;
     }
   }
 
@@ -4056,7 +4074,7 @@ async function handleRequest(req, res) {
     const body = await readJson(req);
     const shopId = String(body.shopId || '').trim();
     const shop = await pool.query(
-      "SELECT id FROM teko_shops WHERE id = $1 AND owner_id = $2 AND status <> 'deleted'",
+      "SELECT id, data FROM teko_shops WHERE id = $1 AND owner_id = $2 AND status <> 'deleted'",
       [shopId, user.id],
     );
     if (!shop.rowCount) throw fail(404, 'SHOP_NOT_FOUND', 'Create or select your shop first.');
@@ -4065,12 +4083,13 @@ async function handleRequest(req, res) {
     if (name.length < 2 || !Number.isFinite(price) || price < 0) throw fail(400, 'INVALID_PRODUCT', 'Product name and a non-negative price are required.');
     const id = `product-${randomUUID()}`;
     const data = body.data && typeof body.data === 'object' ? body.data : body;
+    const deliveryAreas = validateProductDeliveryAreas(data.deliveryAreas, shop.rows[0].data || {});
       const variantInventory = normalizeProductVariantInventory(
         data,
         Number.isInteger(body.stock) ? body.stock : null,
       );
       if (!variantInventory.ok) throw fail(400, variantInventory.code, variantInventory.message);
-    const mediaAssetIds = validateProductMediaIds(data.mediaAssetIds);
+    const mediaAssetIds = validateProductMediaIds(data.mediaAssetIds, { min: 2, max: 3 });
     const client = await pool.connect();
     let removedStorageKeys = [];
     try {
@@ -4087,7 +4106,10 @@ async function handleRequest(req, res) {
         assetIds: mediaAssetIds,
       });
       removedStorageKeys = media.removedStorageKeys;
-      const productData = productDataWithMedia(variantInventory.data, media);
+      const productData = {
+        ...productDataWithMedia(variantInventory.data, media),
+        deliveryAreas,
+      };
       const result = await client.query(
         'UPDATE teko_products SET stock = $2, data = $3::jsonb WHERE id = $1 RETURNING *',
         [id, variantInventory.stock, JSON.stringify(productData)],
@@ -4180,7 +4202,7 @@ async function handleRequest(req, res) {
     try {
       await client.query('BEGIN');
       const existing = await client.query(
-        `SELECT p.* FROM teko_products p
+        `SELECT p.*, s.data AS shop_data FROM teko_products p
           JOIN teko_shops s ON s.id = p.shop_id
          WHERE p.id = $1 AND p.owner_id = $2 AND s.status <> 'deleted'
          FOR UPDATE OF p`,
@@ -4192,7 +4214,8 @@ async function handleRequest(req, res) {
       const name = String(body.name || data.name || row.name).trim().slice(0, 140);
       const price = body.price === undefined ? Number(row.price) : Number(body.price);
       if (!Number.isFinite(price) || price < 0) throw fail(400, 'INVALID_PRICE', 'Price must be non-negative.');
-      const mediaAssetIds = validateProductMediaIds(data.mediaAssetIds);
+      const deliveryAreas = validateProductDeliveryAreas(data.deliveryAreas, row.shop_data || {});
+      const mediaAssetIds = validateProductMediaIds(data.mediaAssetIds, { min: 2, max: 3 });
       const variantInventory = normalizeProductVariantInventory(
         data,
         Number.isInteger(body.stock) ? body.stock : row.stock,
@@ -4205,7 +4228,10 @@ async function handleRequest(req, res) {
         assetIds: mediaAssetIds,
       });
       removedStorageKeys = media.removedStorageKeys;
-      const productData = productDataWithMedia(variantInventory.data, media);
+      const productData = {
+        ...productDataWithMedia(variantInventory.data, media),
+        deliveryAreas,
+      };
       const result = await client.query(
         `UPDATE teko_products SET name = $3, category = $4, price = $5, stock = $6,
            data = $7::jsonb, status = 'draft', updated_at = now()

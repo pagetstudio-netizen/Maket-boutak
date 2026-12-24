@@ -9,7 +9,7 @@ const STATIC_ROUTE_SEGMENTS = new Set([
   'favorites', 'follows', 'notifications', 'devices', 'kyc', 'codes', 'ads', 'tracking',
   'status', 'cancel', 'receive', 'confirm', 'visibility', 'search', 'upload', 'uploads',
   'media', 'config', 'accounts', 'request', 'history', 'settings', 'withdrawal', 'mobile',
-  'export', 'native-action',
+  'export', 'native-action', 'referral-wallet', 'loyalty-wheel',
 ]);
 
 function sanitizeDiagnosticText(value, maxLength = 1200) {

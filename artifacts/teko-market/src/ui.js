@@ -9,7 +9,7 @@ import { fcfa } from './demo';
 import { useCart } from './cart';
 import { openActionFeedback } from './actionFeedback';
 import { hasProductDiscount, productDiscountLabel } from './productPricing';
-import { getShopDeliveryDisplayInfo } from './sellerShopSetup.mjs';
+import { getProductDeliveryDisplayInfo } from './sellerShopSetup.mjs';
 
 const tints = ['#19352B', '#294B3D', '#385C4C'];
 const emptyStateArt = {
@@ -333,7 +333,7 @@ export function PCard({ p, w, showShopIdentity = false, shopIdentity }) {
   const displayShop = shopIdentity || productShop || p.shop || null;
   const displayShopName = displayShop?.name || p.shopName || p.sellerName || '';
   const isCertifiedShop = displayShop?.cert === true;
-  const shopDelivery = p.productType === 'digital' ? { areas: [], rates: [] } : getShopDeliveryDisplayInfo(productShop);
+  const shopDelivery = p.productType === 'digital' ? { areas: [], rates: [] } : getProductDeliveryDisplayInfo(p, displayShop);
   return (
     <Pressable style={[u.card, w ? { width: w } : { flex: 1 }]} onPress={() => nav.navigate('Product', { id: p.id })}>
       <View style={u.imageFrame}>

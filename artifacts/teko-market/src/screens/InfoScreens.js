@@ -423,13 +423,6 @@ export function ChangePasswordScreen({ navigation }) {
 export function ProfileScreen({ navigation }) {
   const { user, logout, orders, favs } = useCart();
   const onScroll = useClientTabScroll();
-  const currentLocation = user?.currentLocation || null;
-  const currentLocationLabel = currentLocation
-    ? [currentLocation.city, currentLocation.region, currentLocation.country].filter(Boolean).join(', ')
-    : '';
-  const currentLocationUpdatedAt = currentLocation?.updatedAt
-    ? new Date(currentLocation.updatedAt).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })
-    : null;
   const go = (n, p) => () => navigation.navigate(n, p);
   const signOut = () => confirmAction({
     title: 'Se déconnecter ?',
@@ -449,18 +442,6 @@ export function ProfileScreen({ navigation }) {
       {[['Commandes', orders.length, 'receipt-outline'], ['Favoris', favs.length, 'heart-outline']].map(([l, n, ic]) => (
         <View key={l} style={[s.card, { flex: 1, alignItems: 'center', marginBottom: 0 }]}><Ionicons name={ic} size={20} /><Text style={{ fontWeight: '800', fontSize: 18 }}>{n}</Text><Text style={{ color: colors.muted, fontSize: 12 }}>{l}</Text></View>))}
     </View>
-    {currentLocation && <View style={[s.card, { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 12 }]}>
-      <Ionicons name="location-outline" size={22} color={colors.forest} />
-      <View style={{ flex: 1 }}>
-        <Text style={{ color: colors.forest, fontWeight: '800' }}>Localisation actuelle</Text>
-        <Text style={{ color: colors.muted, fontSize: 12, marginTop: 3 }}>
-          {currentLocationLabel || 'Position enregistrée pour votre compte'}
-        </Text>
-        {!!currentLocationUpdatedAt && <Text style={{ color: colors.muted, fontSize: 10, marginTop: 2 }}>
-          Mise à jour : {currentLocationUpdatedAt}
-        </Text>}
-      </View>
-    </View>}
     {!user && <View style={{ gap: 10, marginVertical: 12 }}><Btn t="Se connecter" icon="log-in-outline" onPress={go('Login')} /><Btn light t="Créer un compte" icon="person-add-outline" onPress={go('Role')} /></View>}
     {user?.role === 'Vendeur' && <Row icon="storefront-outline" t="Espace vendeur" onPress={go('Vendeur')} />}
     {user?.role === 'Livreur' && <Row icon="bicycle-outline" t="Espace livreur" onPress={go('Livreur')} />}

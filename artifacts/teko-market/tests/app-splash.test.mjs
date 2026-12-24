@@ -16,7 +16,7 @@ test('startup splash preloads marketplace images before opening the app', () => 
   assert.match(startupImagesSource, /\.\.\.ads\.map\(\(ad\) => ad\.img\)/);
   assert.match(startupImagesSource, /Object\.values\(icons\)/);
   assert.match(startupImagesSource, /onboarding\/market-merchant-photo\.jpg/);
-  assert.match(startupImagesSource, /onboarding\/merchant-illustration\.png/);
+  assert.match(startupImagesSource, /optimized\/market-vendor-photo\.webp/);
 });
 
 test('startup splash keeps only the logo and accessible progress bar', () => {

@@ -6,7 +6,7 @@ const source = (path) => readFile(new URL(path, import.meta.url), 'utf8');
 
 test('role screen uses supplied artwork and sends buyer and seller selections to registration', async () => {
   const screen = await source('../src/screens/RoleScreen.js');
-  assert.match(screen, /20261210_225152_1796944071358\.png/);
+  assert.match(screen, /assets\/optimized\/role-collage\.webp/);
   assert.match(screen, /20261210_225344_1796944071416\.png/);
   assert.match(screen, /Je souhaite acheter/);
   assert.match(screen, /Je suis un vendeur/);

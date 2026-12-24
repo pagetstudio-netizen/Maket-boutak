@@ -27,6 +27,8 @@ test('render crashes use the safe diagnostic endpoint without session or raw sta
   assert.ok(renderReportFunction);
   assert.match(renderReportFunction, /\/v1\/client-errors/);
   assert.match(renderReportFunction, /renderErrorFingerprint/);
+  assert.match(renderReportFunction, /CLIENT_RENDER_SCREENS\.has\(screen\)/);
+  assert.match(renderReportFunction, /failedPath: `\/v1\/mobile\/\$\{safeScreen\}`/);
   assert.match(renderReportFunction, /clientStack: String\(componentStack \|\| ''\)/);
   assert.doesNotMatch(renderReportFunction, /Authorization|readSessionToken|error\?\.stack/);
 });

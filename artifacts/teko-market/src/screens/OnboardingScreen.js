@@ -14,8 +14,8 @@ const pages = [
   {
     title: 'Faites grandir votre boutique',
     body: 'Créez votre boutique, publiez vos produits et trouvez de nouveaux clients sur TEKO Market.',
-    image: require('../../assets/onboarding/merchant-illustration.png'),
-    imageLabel: 'Illustration d’une commerçante derrière son étal',
+    image: require('../../assets/optimized/market-vendor-photo.webp'),
+    imageLabel: 'Une vendeuse présente ses légumes et tient un terminal de paiement',
   },
 ];
 

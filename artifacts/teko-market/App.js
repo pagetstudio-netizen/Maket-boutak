@@ -8,7 +8,9 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { initialWindowMetrics, SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { CartProvider, useCart } from './src/cart';
+import { reportClientRenderError } from './src/tekoApi';
 import { colors } from './src/theme';
 import { BackButton } from './src/components/BackButton';
 import NetworkBoundary from './src/components/NetworkBoundary';
@@ -61,6 +63,22 @@ const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
 const navigationRef = createNavigationContainerRef();
 
+function ReferralWalletRoute(props) {
+  return (
+    <ErrorBoundary onError={(error, stack) => reportClientRenderError(error, stack, 'referral-wallet')}>
+      <ReferralWalletScreen {...props} />
+    </ErrorBoundary>
+  );
+}
+
+function LoyaltyWheelRoute(props) {
+  return (
+    <ErrorBoundary onError={(error, stack) => reportClientRenderError(error, stack, 'loyalty-wheel')}>
+      <LoyaltyWheelScreen {...props} />
+    </ErrorBoundary>
+  );
+}
+
 function CustomerOrdersTab(props) {
   const { user } = useCart();
   return user?.id
@@ -78,7 +96,7 @@ function CustomerAccountTab(props) {
 function ClientLoyaltyTab(props) {
   const { user } = useCart();
   return user?.id
-    ? <LoyaltyWheelScreen {...props} isTabScreen />
+    ? <LoyaltyWheelRoute {...props} isTabScreen />
     : <CustomerAuthRequiredScreen {...props} target="Fidélité" />;
 }
 
@@ -435,8 +453,8 @@ function AppNavigation({ onboardingCompleted, onOnboardingCompleted }) {
           <Stack.Screen name="ChangePassword" component={ChangePasswordScreen} options={NH} />
           <Stack.Screen name="ProfileEdit" component={ProfileEditScreen} options={NH} />
           <Stack.Screen name="LegalInfo" component={LegalInfoScreen} options={({ route }) => T(route.params?.type === 'terms' ? 'Conditions d’utilisation' : route.params?.type === 'privacy' ? 'Politique de confidentialité' : 'À propos de TEKO')} />
-          <Stack.Screen name="ReferralWallet" component={ReferralWalletScreen} options={NH} />
-          <Stack.Screen name="LoyaltyWheel" component={LoyaltyWheelScreen} options={NH} />
+          <Stack.Screen name="ReferralWallet" component={ReferralWalletRoute} options={NH} />
+          <Stack.Screen name="LoyaltyWheel" component={LoyaltyWheelRoute} options={NH} />
           <Stack.Screen name="NegotiationsInbox" component={NegotiationsInboxScreen} options={NH} />
           <Stack.Screen name="NegotiationChat" component={NegotiationChatScreen} options={NH} />
           <Stack.Screen name="Contact" component={ContactScreen} options={T('Aide et Assistance')} />

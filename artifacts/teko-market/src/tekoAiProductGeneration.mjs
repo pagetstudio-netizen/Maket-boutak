@@ -43,7 +43,7 @@ export function tekoAiProductErrorMessage(error) {
     return 'Une ancienne photo n’est pas liée au stockage TEKO. Réimportez-la dans cette fiche avant de lancer la génération.';
   }
   if (code === 'TEKO_AI_NOT_CONFIGURED') {
-    return 'TEKO AI n’est pas encore configuré sur le serveur.';
+    return 'Le serveur TEKO ne détecte pas GEMINI_API_KEY. Vérifiez cette variable dans Node.js sur Plesk, puis redémarrez l’API. Les secrets Replit ne sont pas transmis à Plesk.';
   }
   if (code === 'TEKO_AI_TIMEOUT' || code === 'API_TIMEOUT') {
     return 'TEKO AI met trop de temps à répondre. Vérifiez votre connexion puis réessayez.';

@@ -180,10 +180,13 @@ function publicMediaUrl(storageKey) {
   return `${configuredPublicBaseUrl()}/media/${encodedKey}`;
 }
 
-function validateProductMediaIds(value, { required = true } = {}) {
+function validateProductMediaIds(value, { required = true, min = required ? 1 : 0, max = 3 } = {}) {
   if (value === undefined && !required) return [];
-  if (!Array.isArray(value) || value.length < (required ? 1 : 0) || value.length > 5) {
-    throw mediaError(400, 'PRODUCT_MEDIA_REQUIRED', 'Add between one and five product photos.');
+  if (!Array.isArray(value) || value.length < min) {
+    throw mediaError(400, 'PRODUCT_MEDIA_REQUIRED', `Add at least ${min} product photos.`);
+  }
+  if (value.length > max) {
+    throw mediaError(400, 'PRODUCT_MEDIA_LIMIT', `Use at most ${max} product photos.`);
   }
   const ids = value.map((item) => String(item || '').trim());
   if (ids.some((id) => !/^media-[A-Za-z0-9-]{16,100}$/.test(id)) || new Set(ids).size !== ids.length) {

@@ -19,12 +19,14 @@ import { clearImagePickerRequest, saveImagePickerRequest } from '../imagePickerR
 import { buildProductVariantOptions } from '../productVariants.mjs';
 import TekoAiProductDialog from './TekoAiProductDialog';
 import { generatedProductFieldPatch, TEKO_AI_GENERATION_MODES, tekoAiProductErrorMessage } from '../tekoAiProductGeneration.mjs';
+import { getShopDeliveryDisplayInfo } from '../sellerShopSetup.mjs';
 
 const colorsList = [
   ['Noir', '#111827'], ['Blanc', '#E5E7EB'], ['Rouge', '#EF4444'], ['Bleu', '#3B82F6'],
   ['Vert', '#22C55E'], ['Jaune', '#FFC400'], ['Orange', '#FF8A3D'], ['Rose', '#FF5C8A'],
 ];
-const MAX_IMAGES = 5;
+const MIN_IMAGES = 2;
+const MAX_IMAGES = 3;
 const deliveryOptions = ['À convenir', '24 à 48 h', '2 à 3 jours', '3 à 5 jours', 'Personnalisé'];
 
 export function SellerProducts({ navigation }) {
@@ -268,8 +270,22 @@ export function SellerProductForm({ navigation, route }) {
   ));
   const [deliveryTime, setDeliveryTime] = useState(existing?.deliveryTime === 'À convenir' || deliveryOptions.includes(existing?.deliveryTime) ? existing.deliveryTime : existing?.deliveryTime ? 'Personnalisé' : '');
   const [customDeliveryTime, setCustomDeliveryTime] = useState(existing?.deliveryTime && !deliveryOptions.includes(existing.deliveryTime) ? existing.deliveryTime : '');
-  const [deliveryFee, setDeliveryFee] = useState(existing?.deliveryFee ? String(existing.deliveryFee) : '');
+  const [deliveryAreas, setDeliveryAreas] = useState(
+    () => Array.isArray(existing?.deliveryAreas) ? existing.deliveryAreas : null,
+  );
   const [deliveryInstructions, setDeliveryInstructions] = useState(existing?.deliveryInstructions || '');
+  const shopDeliveryInfo = getShopDeliveryDisplayInfo(sv.shop);
+  const selectedDeliveryAreas = Array.isArray(deliveryAreas)
+    ? shopDeliveryInfo.areas.filter((area) => deliveryAreas.some((selected) => selected.toLocaleLowerCase() === area.toLocaleLowerCase()))
+    : shopDeliveryInfo.areas;
+  const deliveryAreaOptions = shopDeliveryInfo.areas.map((area) => {
+    const rate = shopDeliveryInfo.rates.find((candidate) => candidate.area.toLocaleLowerCase() === area.toLocaleLowerCase());
+    return {
+      value: area,
+      label: area,
+      description: rate ? `Tarif boutique : ${fcfa(rate.amount)}` : 'Tarif défini par la boutique',
+    };
+  });
   const [allowNegotiation, setAllowNegotiation] = useState(Boolean(existing?.allowNegotiation));
   const [attributes, setAttributes] = useState(
     existing?.attributes?.length
@@ -518,7 +534,6 @@ export function SellerProductForm({ navigation, route }) {
     promo: discountEnabled && discountType === 'percent' ? parsedDiscount : 0,
   };
   const parsedStock = Number(stock);
-  const parsedDeliveryFee = Number(deliveryFee);
   const normalizedDeliveryTime = deliveryTime === 'Personnalisé' ? customDeliveryTime.trim() : deliveryTime;
   const productCategory = productType === 'digital' ? DIGITAL_STORE_CATEGORY : category;
   const discountValid = !discountEnabled || discountCalculation.valid;
@@ -528,7 +543,8 @@ export function SellerProductForm({ navigation, route }) {
     && variantCountValid
     && (variantOptions.length ? variantStockValid : Number.isInteger(parsedStock) && parsedStock >= 0)
     && description.trim().length >= 5
-    && images.length > 0
+    && images.length >= MIN_IMAGES
+    && images.length <= MAX_IMAGES
     && (productType !== 'digital' || Boolean(digitalFile));
 
   const save = async () => {
@@ -543,20 +559,21 @@ export function SellerProductForm({ navigation, route }) {
     if (!variantCountValid) return setError('Un produit ne peut pas dépasser 100 combinaisons de variantes.');
     if (!variantOptions.length && (!Number.isInteger(parsedStock) || parsedStock < 0)) return setError('Le stock doit être un nombre entier positif ou nul.');
     if (description.trim().length < 5) return setError('Ajoutez une description d’au moins 5 caractères.');
-    if (!images.length) return setError('Importez au moins une photo du produit.');
+    if (images.length < MIN_IMAGES) return setError(`Importez au moins ${MIN_IMAGES} photos du produit.`);
+    if (images.length > MAX_IMAGES) return setError(`Gardez au maximum ${MAX_IMAGES} photos du produit.`);
     if (productType === 'digital' && !shopAllowsDigital) return setError('Ajoutez « Produits digitaux » aux catégories de votre boutique avant de créer ce produit.');
     if (productType === 'physical' && productCategoryOptions.length === 0) return setError('Ajoutez une catégorie de produits physiques aux catégories de votre boutique.');
     if (productType === 'digital' && !digitalFile) return setError('Importez le fichier numérique à remettre après validation du paiement.');
     if (productType === 'digital') return setError('Le stockage sécurisé des fichiers numériques n’est pas encore connecté. Aucun fichier ne sera enregistré.');
     if (productType === 'physical' && deliveryTime === 'Personnalisé' && !customDeliveryTime.trim()) return setError('Indiquez le délai personnalisé ou retirez cette sélection.');
+    if (productType === 'physical' && shopDeliveryInfo.areas.length && !selectedDeliveryAreas.length) {
+      return setError('Choisissez au moins une zone de livraison configurée pour votre boutique.');
+    }
     setError('');
 
     const normalizedAttributes = attributes
       .map((item) => ({ name: item.name.trim(), value: item.value.trim() }))
       .filter((item) => item.name && item.value);
-    if (productType === 'physical' && deliveryFee.trim() && (!Number.isInteger(parsedDeliveryFee) || parsedDeliveryFee < 0)) {
-      return setError('Les frais de livraison doivent être un montant entier positif ou nul.');
-    }
     if (saving) return;
     setSaving(true);
     const resolvedImages = [...images];
@@ -629,7 +646,8 @@ export function SellerProductForm({ navigation, route }) {
         inventory: normalizedVariantInventory,
       },
       deliveryTime: productType === 'physical' ? normalizedDeliveryTime : '',
-      deliveryFee: productType === 'physical' && deliveryFee.trim() ? parsedDeliveryFee : null,
+      deliveryAreas: selectedDeliveryAreas,
+      deliveryFee: null,
       deliveryInstructions: productType === 'physical' ? deliveryInstructions.trim() : '',
       attributes: normalizedAttributes,
       specs: normalizedAttributes.map((item) => [item.name, item.value]),
@@ -703,7 +721,7 @@ export function SellerProductForm({ navigation, route }) {
         <ProductFormSection
           icon="camera-outline"
           title="Photos"
-          subtitle={`${images.length}/${MAX_IMAGES} photos ajoutées`}
+          subtitle={`${images.length}/${MAX_IMAGES} photos · ${MIN_IMAGES} minimum`}
           required="Obligatoire"
         >
           <View style={[s.photosContent, screenWidth < 315 && s.photosContentStacked]}>
@@ -743,7 +761,7 @@ export function SellerProductForm({ navigation, route }) {
               </ScrollView>
             )}
           </View>
-          <Text style={s.helper}>{productType === 'digital' ? 'Ajoutez une image de présentation pour votre fichier numérique.' : 'Choisissez une à cinq photos depuis votre appareil.'}</Text>
+          <Text style={s.helper}>Ajoutez au moins deux photos du produit, trois au maximum.</Text>
           {!!imageError && <Text style={s.errorText} accessibilityRole="alert">{imageError}</Text>}
         </ProductFormSection>
 
@@ -984,13 +1002,26 @@ export function SellerProductForm({ navigation, route }) {
                 maxLength={70}
               />
             )}
-            <SellerField
-              label="Frais de livraison par article (FCFA)"
-              placeholder="Laisser vide si à convenir"
-              value={deliveryFee}
-              onChangeText={(value) => { setDeliveryFee(value.replace(/[^\d]/g, '')); setError(''); }}
-              keyboardType="number-pad"
-            />
+            {deliveryAreaOptions.length ? (
+              <>
+                <SelectField
+                  label="Zones de livraison de ce produit"
+                  value={selectedDeliveryAreas}
+                  options={deliveryAreaOptions}
+                  onChange={(value) => { setDeliveryAreas(value); setError(''); }}
+                  multiple
+                  placeholder="Choisir les zones configurées"
+                />
+                <Text style={s.helper}>Les tarifs configurés dans votre boutique s’appliqueront. Aucun frais supplémentaire par article ne sera ajouté.</Text>
+              </>
+            ) : (
+              <View style={{ gap: 8 }}>
+                <Text style={s.helper}>Aucune zone n’est configurée pour votre boutique. Les frais de livraison ne peuvent pas encore être calculés.</Text>
+                <Pressable onPress={() => navigation.navigate('SellerShop')} accessibilityRole="button">
+                  <Text style={s.inlineLink}>Configurer mes zones de livraison</Text>
+                </Pressable>
+              </View>
+            )}
             <SellerField
               label="Consigne de remise"
               placeholder="Zone couverte, point de retrait ou autre précision"
@@ -1150,11 +1181,11 @@ export function SellerProductForm({ navigation, route }) {
           {attributes.filter((item) => item.name.trim() && item.value.trim()).map((item, index) => (
             <View key={`${item.name}-${index}`} style={s.modalInfoCard}><Text style={s.modalInfoTitle}>{item.name}</Text><Text style={s.modalInfoText}>{item.value}</Text></View>
           ))}
-          {productType === 'physical' && (normalizedDeliveryTime || deliveryInstructions.trim() || deliveryFee.trim()) && (
+          {productType === 'physical' && (normalizedDeliveryTime || deliveryInstructions.trim() || selectedDeliveryAreas.length) && (
             <View style={s.modalInfoCard}>
-              <Text style={s.modalInfoTitle}>Remise indiquée par la boutique</Text>
+              <Text style={s.modalInfoTitle}>Livraison</Text>
               {!!normalizedDeliveryTime && <Text style={s.modalInfoText}>Délai : {normalizedDeliveryTime}</Text>}
-              {!!deliveryFee.trim() && <Text style={s.modalInfoText}>Frais par article : {fcfa(parsedDeliveryFee)}</Text>}
+              {!!selectedDeliveryAreas.length && <Text style={s.modalInfoText}>Zones : {selectedDeliveryAreas.join(' · ')}</Text>}
               {!!deliveryInstructions.trim() && <Text style={s.modalInfoText}>{deliveryInstructions.trim()}</Text>}
             </View>
           )}

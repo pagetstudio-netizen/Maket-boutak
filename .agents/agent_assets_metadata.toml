@@ -42,3 +42,143 @@ mtime_ms = 1797877623798
 storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:8edd7473-4578-48e7-8bd6-2f26d2a6bffd/870dd852-a78e-442a-95c1-40000d51068c/a4272cd4-0a3d-4b22-8988-8ee0a12e562d"
 storage_version_token = "1797877627666706"
 content_type = "application/octet-stream"
+
+[[outputs]]
+id = "rjBapPc3mqwDjM2dG6ybC"
+uri = "file://generated-artifacts/teko-category-icons/mode.png"
+type = "image"
+title = "Mode"
+description = "Image candidate for the Mode category; not installed in the app."
+logical_id = "12aa3a3e-63f9-4b74-910a-864584e30b12"
+content_hash = "sha256:ba713f22969d4b562e93c419041a27b2d6736a20867c6665df64b9ca7b434e39"
+size = 1850430
+mtime_ms = 1798098137395
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:8edd7473-4578-48e7-8bd6-2f26d2a6bffd/12aa3a3e-63f9-4b74-910a-864584e30b12/e4fd0bdb-1a06-4b6b-aeec-c56173a7c836"
+storage_version_token = "1798098197962135"
+content_type = "image/png"
+
+[[outputs]]
+id = "KZxk8Sg2vsEa--Q89PK3m"
+uri = "file://generated-artifacts/teko-category-icons/pagnes.png"
+type = "image"
+title = "Pagnes"
+description = "Image candidate for the Pagnes category; not installed in the app."
+logical_id = "a54b0ebd-2079-4da4-a90b-8c225ba59cba"
+content_hash = "sha256:e0bf584994d074c18c1b37f8db87d6ba2030199e0702173e482332dab263a548"
+size = 2396823
+mtime_ms = 1798098141419
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:8edd7473-4578-48e7-8bd6-2f26d2a6bffd/a54b0ebd-2079-4da4-a90b-8c225ba59cba/c1cd0858-3b2b-4b28-9eb9-81c57f298c3e"
+storage_version_token = "1798098198436143"
+content_type = "image/png"
+
+[[outputs]]
+id = "-u-wjX70hFrbi5juRrNBs"
+uri = "file://generated-artifacts/teko-category-icons/electronique.png"
+type = "image"
+title = "Électronique"
+description = "Image candidate for the Électronique category; not installed in the app."
+logical_id = "cfe9d03f-0cfe-4cd4-bf5a-48739073473c"
+content_hash = "sha256:6ea37cf06cfdbf4033dc7317c3b187660536081d23aab75a260ed44e66a5556b"
+size = 1537248
+mtime_ms = 1798098137999
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:8edd7473-4578-48e7-8bd6-2f26d2a6bffd/cfe9d03f-0cfe-4cd4-bf5a-48739073473c/4d0c1089-4796-4415-942c-ff4eb1562e38"
+storage_version_token = "1798098198834612"
+content_type = "image/png"
+
+[[outputs]]
+id = "EK_oEzslvb9LP_-qdxgO8"
+uri = "file://generated-artifacts/teko-category-icons/alimentation.png"
+type = "image"
+title = "Alimentation"
+description = "Image candidate for the Alimentation category; not installed in the app."
+logical_id = "45589ea8-f1ba-46e0-8ec7-e2386da89d03"
+content_hash = "sha256:72a939dc65412120f7dff037c8f2025e3320ad1f38f7d2e061d768cc62fe0c6e"
+size = 2081758
+mtime_ms = 1798098136419
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:8edd7473-4578-48e7-8bd6-2f26d2a6bffd/45589ea8-f1ba-46e0-8ec7-e2386da89d03/f8bffd33-a1fc-4723-a26f-7ce4e1dc7e76"
+storage_version_token = "1798098199245366"
+content_type = "image/png"
+
+[[outputs]]
+id = "rr-2kSmQRUl4ISrd5kjX7"
+uri = "file://generated-artifacts/teko-category-icons/beaute.png"
+type = "image"
+title = "Beauté"
+description = "Image candidate for the Beauté category; not installed in the app."
+logical_id = "4f0351e5-818c-49b5-9a08-c8b9784e0f91"
+content_hash = "sha256:b2c3d6fe44c45650568b914a91e1b7444b846c805fa90c69be2946d5cbb0ff21"
+size = 1758298
+mtime_ms = 1798098138711
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:8edd7473-4578-48e7-8bd6-2f26d2a6bffd/4f0351e5-818c-49b5-9a08-c8b9784e0f91/bb7727e8-5a25-4e3b-af09-394bc25871e6"
+storage_version_token = "1798098199633584"
+content_type = "image/png"
+
+[[outputs]]
+id = "2mHe0iYfqtJFe2pxU_O13"
+uri = "file://generated-artifacts/teko-category-icons/maison.png"
+type = "image"
+title = "Maison"
+description = "Image candidate for the Maison category; not installed in the app."
+logical_id = "c486ca58-f83a-4d99-8ce6-dc74250a1122"
+content_hash = "sha256:dc1a59320f119e045c4fc1b15337ff96ec1cf2649f0865afa93754671c3e47ab"
+size = 2028482
+mtime_ms = 1798098140451
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:8edd7473-4578-48e7-8bd6-2f26d2a6bffd/c486ca58-f83a-4d99-8ce6-dc74250a1122/b7475872-3501-45b2-a2bf-99b1e94a721c"
+storage_version_token = "1798098200010236"
+content_type = "image/png"
+
+[[outputs]]
+id = "BH6w1FTBDPF8vxSjHWRSV"
+uri = "file://generated-artifacts/teko-category-icons/produits-digitaux.png"
+type = "image"
+title = "Produits digitaux"
+description = "Image candidate for the Produits digitaux category; not installed in the app."
+logical_id = "c1774caf-47d3-41c9-8e56-fc6fa8d63cf3"
+content_hash = "sha256:0a592229a2facb65ded3b05f98d0a60cfd9f3c907e0931f427f839af0acb69eb"
+size = 1501014
+mtime_ms = 1798098137735
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:8edd7473-4578-48e7-8bd6-2f26d2a6bffd/c1774caf-47d3-41c9-8e56-fc6fa8d63cf3/630760ca-3f12-443e-9201-701bdc9fa667"
+storage_version_token = "1798098200403270"
+content_type = "image/png"
+
+[[outputs]]
+id = "hXsvPpCjCof0f8LDH1KmZ"
+uri = "file://generated-artifacts/teko-category-icons/immobilier.png"
+type = "image"
+title = "Immobilier"
+description = "Image candidate for the Immobilier category; not installed in the app."
+logical_id = "0f4aa6c2-2b71-4881-9192-e77e32cbaa94"
+content_hash = "sha256:85b8f798486f8fbe3afb0fc811a7f5c8fc6513efe7884dc87cfd0cda388129ff"
+size = 1951627
+mtime_ms = 1798098140935
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:8edd7473-4578-48e7-8bd6-2f26d2a6bffd/0f4aa6c2-2b71-4881-9192-e77e32cbaa94/2bbfe690-fa7d-4d10-a77b-53bce2628de5"
+storage_version_token = "1798098200819333"
+content_type = "image/png"
+
+[[outputs]]
+id = "r7p6YLeRVznoKwNF0DMpI"
+uri = "file://generated-artifacts/teko-category-icons/maisons-villas.png"
+type = "image"
+title = "Maisons & villas"
+description = "Image candidate for the Maisons & villas category; not installed in the app."
+logical_id = "c06e8def-4aca-474b-ad23-2984afdf417d"
+content_hash = "sha256:ef6ba68c144963735123a653cc3d883414efd1a26a2e36dffd066b233836356d"
+size = 1891767
+mtime_ms = 1798098140087
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:8edd7473-4578-48e7-8bd6-2f26d2a6bffd/c06e8def-4aca-474b-ad23-2984afdf417d/da30a745-6e7d-4751-ac31-a59c052e09be"
+storage_version_token = "1798098201255452"
+content_type = "image/png"
+
+[[outputs]]
+id = "XLTcfZR4bipgWFDPZMG0P"
+uri = "file://generated-artifacts/teko-category-icons/terrains-parcelles.png"
+type = "image"
+title = "Terrains & parcelles"
+description = "Image candidate for the Terrains & parcelles category; not installed in the app."
+logical_id = "74705f70-2da2-42c0-b62b-cdfa47c9c2ed"
+content_hash = "sha256:4e14f636566907c9b98d0a505ce55847bb291b39b0f7b4ba8833995de941e51e"
+size = 2011103
+mtime_ms = 1798098137311
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:8edd7473-4578-48e7-8bd6-2f26d2a6bffd/74705f70-2da2-42c0-b62b-cdfa47c9c2ed/5ab01486-eb13-4d70-8151-274e64f36ab9"
+storage_version_token = "1798098201664609"
+content_type = "image/png"

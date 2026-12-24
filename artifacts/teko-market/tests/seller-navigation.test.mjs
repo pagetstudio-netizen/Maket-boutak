@@ -239,10 +239,12 @@ test('screen-specific back fallbacks preserve seller, customer and authenticatio
   assert.match(homeSource, /onScroll=\{onScroll\}/);
 });
 
-test('seller orders can be searched by reference and delivery comes from product settings', () => {
+test('seller orders can be searched by reference and products use configured delivery zones', () => {
   assert.match(financeSource, /Rechercher par référence/);
   assert.match(productFormSource, /Aperçu du brouillon/);
-  assert.match(productFormSource, /Frais de livraison par article/);
+  assert.match(productFormSource, /Zones de livraison de ce produit/);
+  assert.match(productFormSource, /Aucun frais supplémentaire par article/);
+  assert.doesNotMatch(productFormSource, /Frais de livraison par article/);
   assert.doesNotMatch(checkoutSource, /Standard \(24-48 h\)|Express \(même jour\)/);
 });
 

@@ -8,6 +8,8 @@ test('opening KYC does not contact the status endpoint before a user action', as
   assert.doesNotMatch(screens, /useEffect\(\(\) => \{\s*refreshSubmission\(\)/);
   assert.match(screens, /Actualiser le statut de mon dossier/);
   assert.match(screens, /Impossible de vérifier votre dossier pour le moment/);
+  assert.match(screens, /KYC_STORAGE_NOT_PRIVATE: 'La vérification sécurisée est momentanément indisponible/);
+  assert.doesNotMatch(screens, /Le stockage des justificatifs doit être placé hors du dossier public/);
 });
 
 test('a seller shop stays private until the account has an actual KYC approval', () => {
@@ -35,7 +37,7 @@ test('new seller registration opens the KYC submission page with a draft escape 
   const app = await readFile(new URL('../App.js', import.meta.url), 'utf8');
   assert.match(auth, /routes: \[\{ name: 'SellerKyc', params: \{ entry: 'signup' \} \}\]/);
   assert.match(app, /name="SellerKyc" component=\{SellerKyc\} options=\{NH\}/);
-  assert.match(screens, /kyc-verification-mascot-transparent\.png/);
+  assert.match(screens, /assets\/optimized\/kyc-verification-mascot\.webp/);
   assert.match(screens, /Préparer mes brouillons/);
   assert.match(screens, /Numéro de la pièce/);
   assert.match(screens, /Numéro de téléphone/);

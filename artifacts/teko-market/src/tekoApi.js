@@ -7,6 +7,7 @@ import { getDeviceRegistrationPayload, getDeviceRequestHeaders } from './deviceS
 
 const TOKEN_KEY = 'teko_api_session';
 const API_BASE_URL = String(Constants.expoConfig?.extra?.apiBaseUrl || '').replace(/\/$/, '');
+const CLIENT_RENDER_SCREENS = new Set(['native-action', 'referral-wallet', 'loyalty-wheel']);
 let tokenCache;
 
 export class TekoApiError extends Error {
@@ -87,8 +88,8 @@ async function reportClientApiError(path, method, error) {
   }
 }
 
-function renderErrorFingerprint(error, componentStack) {
-  const value = `${String(error?.name || 'Error')}\n${String(componentStack || '')}`;
+function renderErrorFingerprint(error, componentStack, screen) {
+  const value = `${screen}\n${String(error?.name || 'Error')}\n${String(componentStack || '')}`;
   let hash = 2166136261;
   for (let index = 0; index < value.length; index += 1) {
     hash = Math.imul(hash ^ value.charCodeAt(index), 16777619);
@@ -96,8 +97,9 @@ function renderErrorFingerprint(error, componentStack) {
   return `APP_RENDER_${(hash >>> 0).toString(16)}`;
 }
 
-export function reportClientRenderError(error, componentStack) {
+export function reportClientRenderError(error, componentStack, screen = 'native-action') {
   if (!API_BASE_URL) return;
+  const safeScreen = CLIENT_RENDER_SCREENS.has(screen) ? screen : 'native-action';
 
   void (async () => {
     const device = await getDeviceRegistrationPayload().catch(() => null);
@@ -114,10 +116,10 @@ export function reportClientRenderError(error, componentStack) {
           ...deviceHeaders,
         },
         body: JSON.stringify({
-          failedPath: '/v1/mobile/native-action',
+          failedPath: `/v1/mobile/${safeScreen}`,
           failedMethod: 'POST',
           status: 0,
-          errorCode: renderErrorFingerprint(error, componentStack),
+          errorCode: renderErrorFingerprint(error, componentStack, safeScreen),
           errorName: String(error?.name || 'Error').slice(0, 100),
           technicalMessage: String(error?.message || 'A rendering error occurred.').slice(0, 1_200),
           clientStack: String(componentStack || '').slice(0, 4_000),

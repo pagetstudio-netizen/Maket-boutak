@@ -4,10 +4,19 @@ import test from 'node:test';
 
 const entry = readFileSync(new URL('../index.js', import.meta.url), 'utf8');
 const fallback = readFileSync(new URL('../components/ErrorFallback.tsx', import.meta.url), 'utf8');
+const app = readFileSync(new URL('../App.js', import.meta.url), 'utf8');
 
 test('root error boundary reports render failures to the existing diagnostics endpoint', () => {
   assert.match(entry, /reportClientRenderError/);
   assert.match(entry, /<ErrorBoundary onError=\{reportClientRenderError\}>/);
+});
+
+test('referral and loyalty render errors are reported with their screen names', () => {
+  assert.match(app, /function ReferralWalletRoute\(props\)[\s\S]*?reportClientRenderError\(error, stack, 'referral-wallet'\)/);
+  assert.match(app, /function LoyaltyWheelRoute\(props\)[\s\S]*?reportClientRenderError\(error, stack, 'loyalty-wheel'\)/);
+  assert.match(app, /name="ReferralWallet" component=\{ReferralWalletRoute\}/);
+  assert.match(app, /name="LoyaltyWheel" component=\{LoyaltyWheelRoute\}/);
+  assert.match(app, /<LoyaltyWheelRoute \{\.\.\.props\} isTabScreen \/>/);
 });
 
 test('recovery screen is French and retries without reloading the whole app', () => {

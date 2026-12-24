@@ -5,7 +5,7 @@ import { Pressable } from '../TekoPressable';
 import { StatusBar } from 'expo-status-bar';
 import { useCart } from '../cart';
 
-const collage = require('../../attached_assets/20261210_225152_1796944071358.png');
+const collage = require('../../assets/optimized/role-collage.webp');
 const welcomeArtwork = require('../../attached_assets/20261210_225344_1796944071416.png');
 
 function RoleAction({ label, role, onPress, scale }) {

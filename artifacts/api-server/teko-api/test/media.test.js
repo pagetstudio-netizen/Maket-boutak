@@ -44,7 +44,7 @@ test('product image URLs use HTTPS and reject unsafe storage paths', () => {
   }
 });
 
-test('product asset references are unique and limited to five images', () => {
+test('product asset references are unique and limited to three images', () => {
   const ids = [
     'media-123e4567-e89b-12d3-a456-426614174000',
     'media-123e4567-e89b-12d3-a456-426614174001',
@@ -52,8 +52,9 @@ test('product asset references are unique and limited to five images', () => {
   assert.deepEqual(validateProductMediaIds(ids), ids);
   assert.throws(() => validateProductMediaIds([ids[0], ids[0]]), { code: 'INVALID_PRODUCT_MEDIA' });
   assert.throws(() => validateProductMediaIds([]), { code: 'PRODUCT_MEDIA_REQUIRED' });
-  const sixIds = Array.from({ length: 6 }, (_, index) => `media-asset-${String(index).padStart(16, '0')}`);
-  assert.throws(() => validateProductMediaIds(sixIds), { code: 'PRODUCT_MEDIA_REQUIRED' });
+  assert.throws(() => validateProductMediaIds([ids[0]], { min: 2, max: 3 }), { code: 'PRODUCT_MEDIA_REQUIRED' });
+  const fourIds = Array.from({ length: 4 }, (_, index) => `media-asset-${String(index).padStart(16, '0')}`);
+  assert.throws(() => validateProductMediaIds(fourIds), { code: 'PRODUCT_MEDIA_LIMIT' });
 });
 
 test('persisted product media uses server URLs and asset IDs instead of device file paths', () => {

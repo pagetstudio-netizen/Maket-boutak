@@ -34,7 +34,7 @@ test('shows the required quota message and keeps errors understandable', () => {
   );
   assert.match(
     tekoAiProductErrorMessage({ code: 'TEKO_AI_NOT_CONFIGURED' }),
-    /pas encore configuré sur le serveur/,
+    /GEMINI_API_KEY[\s\S]*Node\.js sur Plesk[\s\S]*redémarrez l’API/,
   );
   assert.match(
     tekoAiProductErrorMessage({ code: 'TEKO_AI_TIMEOUT' }),

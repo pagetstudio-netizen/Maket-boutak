@@ -3,6 +3,8 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import {
   areShopDeliveryRatesValid,
+  getCheckoutDeliverySummary,
+  getProductDeliveryDisplayInfo,
   getShopDeliveryDisplayInfo,
   normalizeShopDeliveryAreas,
   normalizeShopDeliveryRates,
@@ -75,6 +77,49 @@ test('shop delivery display preserves configured areas and only displays explici
   });
 });
 
+test('products inherit configured shop areas and display only the selected zone tariff', () => {
+  const shop = {
+    id: 'shop-1',
+    deliveryAreas: ['Lomé', 'Kara'],
+    deliveryRates: [
+      { area: 'Lomé', amount: 500 },
+      { area: 'Kara', amount: 1200 },
+    ],
+  };
+  assert.deepEqual(getProductDeliveryDisplayInfo({}, shop), {
+    areas: ['Lomé', 'Kara'],
+    rates: [
+      { area: 'Lomé', amount: 500 },
+      { area: 'Kara', amount: 1200 },
+    ],
+  });
+  assert.deepEqual(getProductDeliveryDisplayInfo({ deliveryAreas: ['Kara'] }, shop), {
+    areas: ['Kara'],
+    rates: [{ area: 'Kara', amount: 1200 }],
+  });
+});
+
+test('checkout applies matching shop tariffs without rejecting customers outside product zones', () => {
+  const shop = {
+    id: 'shop-1',
+    deliveryAreas: ['Lomé', 'Kara'],
+    deliveryRates: [
+      { area: 'Lomé', amount: 500 },
+      { area: 'Kara', amount: 1200 },
+    ],
+  };
+  const items = [
+    { p: { id: 'p-1', name: 'Sac', shopId: shop.id, shop, deliveryAreas: ['Lomé'] }, q: 3 },
+    { p: { id: 'p-2', name: 'Chemise', shopId: shop.id, shop, deliveryAreas: ['Lomé', 'Kara'] }, q: 2 },
+  ];
+  assert.deepEqual(getCheckoutDeliverySummary(items, 'Agoè, Lome', [shop]), {
+    fee: 500,
+  });
+  const outsideSelectedZone = getCheckoutDeliverySummary(items, 'Kara', [shop]);
+  assert.deepEqual(outsideSelectedZone, { fee: 1200 });
+  assert.deepEqual(getCheckoutDeliverySummary(items, 'Atakpamé', [shop]), { fee: 0 });
+});
+
 test('selecting a delivery area keeps the onboarding state valid and removes its tariff when deselected', () => {
   const selected = toggleShopDeliveryAreaSelection(
     ['Lomé'],
@@ -108,7 +153,7 @@ test('the form saves a selected theme, logo, delivery areas, and optional tariff
   assert.doesNotMatch(form, /const pickBanner = async|bannerUploadCard/);
   assert.match(form, /banner: bannerUri \? \{ uri: bannerUri \} : null/);
   assert.match(form, /ShopBanner/);
-  assert.match(banner, /require\('\.\.\/\.\.\/attached_assets\/image_1796947535411\.png'\)/);
+  assert.match(banner, /require\('\.\.\/\.\.\/assets\/optimized\/default-shop-banner\.webp'\)/);
   assert.match(banner, /LinearGradient/);
   assert.match(banner, /logoCenter: \{ \.\.\.StyleSheet\.absoluteFillObject, alignItems: 'center', justifyContent: 'center' \}/);
   assert.match(banner, /resizeMode="contain"/);

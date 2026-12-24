@@ -258,7 +258,7 @@ export function SellerKyc({ navigation, route }) {
         INVALID_KYC_ADDRESS: 'Saisissez une adresse complète.',
         KYC_CONSENT_REQUIRED: 'Confirmez l’utilisation de ces informations pour la vérification.',
         KYC_STORAGE_NOT_CONFIGURED: 'L’envoi sécurisé des justificatifs est momentanément indisponible. Réessayez plus tard.',
-        KYC_STORAGE_NOT_PRIVATE: 'Le stockage des justificatifs doit être placé hors du dossier public du site.',
+        KYC_STORAGE_NOT_PRIVATE: 'La vérification sécurisée est momentanément indisponible. Réessayez plus tard.',
         KYC_SECURITY_NOT_CONFIGURED: 'La vérification sécurisée est momentanément indisponible. Réessayez plus tard.',
       };
       setError(messages[result.code] || 'Le dossier n’a pas pu être envoyé. Vérifiez votre connexion puis réessayez.');
@@ -285,7 +285,7 @@ export function SellerKyc({ navigation, route }) {
         contentContainerStyle={k.content}
         showsVerticalScrollIndicator={false}
       >
-        <Image source={require('../../assets/kyc-verification-mascot-transparent.png')} style={k.illustration} resizeMode="contain" accessibilityLabel="Mascotte TEKO pour la vérification d’identité" />
+        <Image source={require('../../assets/optimized/kyc-verification-mascot.webp')} style={k.illustration} resizeMode="contain" accessibilityLabel="Mascotte TEKO pour la vérification d’identité" />
         <Text style={k.title}>
           {verified ? 'Identité vérifiée' : pending ? 'Dossier en cours d’examen' : rejected ? 'Dossier à corriger' : 'Vérification d’identité'}
         </Text>

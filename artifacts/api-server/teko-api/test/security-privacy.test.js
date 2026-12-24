@@ -1,6 +1,8 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const test = require('node:test');
 const {
   getClientContext,
@@ -9,6 +11,15 @@ const {
   sanitizeSecurityEventData,
 } = require('../teko-security');
 const { getConfiguredAdminPanel } = require('../teko-admin-panel');
+const adminAppSource = fs.readFileSync(
+  path.join(__dirname, '../../../teko-admin/src/App.tsx'),
+  'utf8',
+);
+
+test('administrator session tokens are kept in memory instead of browser storage', () => {
+  assert.match(adminAppSource, /let adminAuthToken: string \| null = null;/);
+  assert.doesNotMatch(adminAppSource, /teko-admin-session-token|sessionStorage\.(?:getItem|setItem|removeItem)\([^)]*token/i);
+});
 
 test('security events redact email values, including nested historical event data', () => {
   const safe = sanitizeSecurityEventData({

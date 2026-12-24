@@ -10,7 +10,7 @@ test('product form presents the photo and detail cards in the reference order, i
   const detailsSection = formSource.indexOf('icon="document-text-outline" title="Détails"');
   assert.ok(photoSection >= 0);
   assert.ok(detailsSection > photoSection);
-  assert.match(formSource, /photos ajoutées/);
+  assert.match(formSource, /photos · \$\{MIN_IMAGES\} minimum/);
   assert.match(formSource, /required="Obligatoire"/);
   assert.match(formSource, /Ajouter une photo/);
   assert.match(formSource, /Que vendez-vous \?/);

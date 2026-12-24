@@ -15,6 +15,8 @@ test('onboarding presents both French pages and completes before location access
   const app = await readFile(new URL('../App.js', import.meta.url), 'utf8');
   assert.match(screen, /Le marché local, dans votre poche/);
   assert.match(screen, /Faites grandir votre boutique/);
+  assert.match(screen, /assets\/optimized\/market-vendor-photo\.webp/);
+  assert.match(screen, /Une vendeuse présente ses légumes et tient un terminal de paiement/);
   assert.match(screen, /Découvrez des produits près de vous et soutenez les commerçants d’ici\./);
   assert.match(screen, /Créez votre boutique, publiez vos produits et trouvez de nouveaux clients sur TEKO Market\./);
   assert.match(screen, /finish\('Client'\)/);
@@ -33,5 +35,5 @@ test('onboarding presents both French pages and completes before location access
 test('startup source includes both supplied onboarding images for splash preloading', async () => {
   const startupImages = await readFile(new URL('../src/startupImages.js', import.meta.url), 'utf8');
   assert.match(startupImages, /onboarding\/market-merchant-photo\.jpg/);
-  assert.match(startupImages, /onboarding\/merchant-illustration\.png/);
+  assert.match(startupImages, /optimized\/market-vendor-photo\.webp/);
 });

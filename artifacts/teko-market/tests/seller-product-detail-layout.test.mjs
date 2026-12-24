@@ -19,12 +19,13 @@ test('product details keep the reference layout and its existing purchase action
 });
 
 test('product cards and product details show shop delivery zones and entered tariffs', () => {
-  assert.match(ui, /getShopDeliveryDisplayInfo\(productShop\)/);
+  assert.match(ui, /getProductDeliveryDisplayInfo\(p, displayShop\)/);
   assert.match(ui, /Zones : \{shopDelivery\.areas\.join\(' · '\)\}/);
   assert.match(ui, /shopDelivery\.rates\.map/);
-  assert.match(screen, /getShopDeliveryDisplayInfo\(productShop\)/);
+  assert.match(screen, /getProductDeliveryDisplayInfo\(p, productShop\)/);
   assert.match(screen, /Zones desservies : \{shopDelivery\.areas\.join\(' · '\)\}/);
   assert.match(screen, /Tarifs par zone :/);
+  assert.doesNotMatch(screen, /Frais :.*par article/);
 });
 
 test('product details keep verified reviews and the seller profile without a map button', () => {

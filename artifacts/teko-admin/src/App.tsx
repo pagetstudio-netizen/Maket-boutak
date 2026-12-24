@@ -66,39 +66,16 @@ import type {
 } from '@workspace/api-client-react';
 import logo from '@/assets/teko-logo.png';
 
-const ADMIN_SESSION_TOKEN_KEY = 'teko-admin-session-token';
 const ADMIN_SESSION_TOKEN_PATTERN = /^[A-Za-z0-9_-]{32,128}$/;
 
-function readStoredAdminToken(): string | null {
-  if (typeof window === 'undefined') return null;
-  try {
-    const token = window.sessionStorage.getItem(ADMIN_SESSION_TOKEN_KEY);
-    if (token && ADMIN_SESSION_TOKEN_PATTERN.test(token)) return token;
-    if (token) window.sessionStorage.removeItem(ADMIN_SESSION_TOKEN_KEY);
-  } catch {
-    // In-memory authentication still works when browser storage is unavailable.
-  }
-  return null;
-}
-
-let adminAuthToken: string | null = readStoredAdminToken();
+let adminAuthToken: string | null = null;
 
 function storeAdminToken(token: string) {
-  adminAuthToken = token;
-  try {
-    window.sessionStorage.setItem(ADMIN_SESSION_TOKEN_KEY, token);
-  } catch {
-    // In-memory authentication still works when browser storage is unavailable.
-  }
+  adminAuthToken = ADMIN_SESSION_TOKEN_PATTERN.test(token) ? token : null;
 }
 
 function clearAdminToken() {
   adminAuthToken = null;
-  try {
-    window.sessionStorage.removeItem(ADMIN_SESSION_TOKEN_KEY);
-  } catch {
-    // Keep logout safe when browser storage is unavailable.
-  }
 }
 
 setAuthTokenGetter(() => adminAuthToken);

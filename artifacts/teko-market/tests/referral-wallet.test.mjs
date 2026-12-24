@@ -113,7 +113,7 @@ test('referral rewards and conversion copy use the centrally managed API configu
 });
 
 test('invite shortcuts open the wallet directly without an intermediate invite page', () => {
-  assert.match(appSource, /name="ReferralWallet" component=\{ReferralWalletScreen\}/);
+  assert.match(appSource, /name="ReferralWallet" component=\{ReferralWalletRoute\}/);
   assert.doesNotMatch(appSource, /name="Invite"/);
   assert.match(homeSource, /'Inviter des amis',\s*\(\) => runAuthenticatedMenuAction\('referrals',\s*\(\) => navigation\.getParent\(\)\?\.navigate\('ReferralWallet'\)\)/);
   assert.match(sellerMenuSource, /Inviter des amis', 'ReferralWallet'/);

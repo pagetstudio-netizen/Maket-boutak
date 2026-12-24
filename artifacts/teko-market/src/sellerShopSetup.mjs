@@ -132,3 +132,76 @@ export function getShopDeliveryDisplayInfo(shop) {
   ])];
   return { areas, rates };
 }
+
+function normalizeDeliveryAreaKey(value) {
+  return String(value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLocaleLowerCase('fr')
+    .trim();
+}
+
+function deliveryAreaMatches(left, right) {
+  const normalizedLeft = normalizeDeliveryAreaKey(left);
+  const normalizedRight = normalizeDeliveryAreaKey(right);
+  return Boolean(
+    normalizedLeft
+    && normalizedRight
+    && (normalizedLeft.includes(normalizedRight) || normalizedRight.includes(normalizedLeft)),
+  );
+}
+
+export function getProductDeliveryDisplayInfo(product, shop) {
+  const shopDelivery = getShopDeliveryDisplayInfo(shop);
+  const selectedAreas = Array.isArray(product?.deliveryAreas) && product.deliveryAreas.length
+    ? product.deliveryAreas
+    : shopDelivery.areas;
+  const areas = shopDelivery.areas.filter((area) => (
+    selectedAreas.some((selected) => normalizeDeliveryAreaKey(selected) === normalizeDeliveryAreaKey(area))
+  ));
+  const rates = shopDelivery.rates.filter((rate) => (
+    areas.some((area) => normalizeDeliveryAreaKey(area) === normalizeDeliveryAreaKey(rate.area))
+  ));
+  return { areas, rates };
+}
+
+export function getCheckoutDeliverySummary(items = [], requestedArea = '', shops = [], currentShop = null) {
+  const area = String(requestedArea || '').trim();
+  const candidates = [
+    ...(Array.isArray(shops) ? shops : []),
+    ...(currentShop ? [currentShop] : []),
+  ];
+  const feesByShop = new Map();
+
+  for (const item of Array.isArray(items) ? items : []) {
+    const product = item?.p || {};
+    if (product.productType === 'digital') continue;
+    const shopId = String(product.shopId || product.shop?.id || product.sellerId || product.id || '');
+    const shop = product.shop
+      || candidates.find((candidate) => String(candidate?.id || '') === shopId)
+      || null;
+    if (!shop) continue;
+
+    if (feesByShop.has(shopId)) continue;
+    const rates = getShopDeliveryDisplayInfo(shop).rates;
+    if (!rates.length) {
+      feesByShop.set(shopId, 0);
+      continue;
+    }
+    if (!area) {
+      feesByShop.set(shopId, 0);
+      continue;
+    }
+    const match = rates.find((rate) => deliveryAreaMatches(area, rate.area));
+    if (!match) {
+      feesByShop.set(shopId, 0);
+      continue;
+    }
+    const amount = Number(match.amount);
+    feesByShop.set(shopId, Number.isFinite(amount) && amount >= 0 ? amount : 0);
+  }
+
+  return {
+    fee: [...feesByShop.values()].reduce((sum, amount) => sum + amount, 0),
+  };
+}

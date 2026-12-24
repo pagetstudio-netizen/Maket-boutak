@@ -14,7 +14,7 @@ import { DIGITAL_PRODUCT_FORMATS } from '../digitalProducts.mjs';
 import { formatShopLocations } from '../locationDisplay.mjs';
 import { getPublicSellerProducts } from '../sellerShops.mjs';
 import { getShopRatingSummary } from '../shopRating.mjs';
-import { getShopDeliveryDisplayInfo } from '../sellerShopSetup.mjs';
+import { getProductDeliveryDisplayInfo } from '../sellerShopSetup.mjs';
 import { tekoApi } from '../tekoApi';
 import { getProductVariantOptions } from '../productVariants.mjs';
 
@@ -130,11 +130,10 @@ export default function ProductScreen({ route, navigation }) {
   const f = favs.includes(p.id);
   const productCoupon = eligibleCouponsForProduct(sv.sellerCodes, p)[0];
   const isDigitalProduct = p.productType === 'digital';
-  const shopDelivery = isDigitalProduct ? { areas: [], rates: [] } : getShopDeliveryDisplayInfo(productShop);
+  const shopDelivery = isDigitalProduct ? { areas: [], rates: [] } : getProductDeliveryDisplayInfo(p, productShop);
   const hasSellerDeliveryInfo = !isDigitalProduct && Boolean(
     p.deliveryTime
     || p.deliveryInstructions
-    || p.deliveryFee != null
     || shopDelivery.areas.length
     || shopDelivery.rates.length,
   );
@@ -314,7 +313,6 @@ export default function ProductScreen({ route, navigation }) {
                 <Text style={s.deliveryTitle}>Informations indiquées par la boutique</Text>
               </View>
               {!!p.deliveryTime && <Text style={s.deliveryText}>Délai : {p.deliveryTime}</Text>}
-              {p.deliveryFee != null && <Text style={s.deliveryText}>Frais : {Number(p.deliveryFee) === 0 ? 'offerts' : fcfa(Number(p.deliveryFee))} par article</Text>}
               {!!p.deliveryInstructions && <Text style={s.deliveryText}>{p.deliveryInstructions}</Text>}
               {!!shopDelivery.areas.length && <Text style={s.deliveryText}>Zones desservies : {shopDelivery.areas.join(' · ')}</Text>}
               {!!shopDelivery.rates.length && (

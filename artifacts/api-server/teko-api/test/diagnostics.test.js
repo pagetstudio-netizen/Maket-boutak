@@ -5,6 +5,7 @@ const test = require('node:test');
 const {
   clientErrorDedupeKey,
   normalizeClientErrorReport,
+  normalizeFailurePath,
   sanitizeDiagnosticText,
 } = require('../teko-diagnostics');
 const { formatSecurityAlert } = require('../teko-telegram');
@@ -74,6 +75,26 @@ test('render error reports preserve a static app path and redact personal data',
   assert.equal(report.technicalMessage, 'Cannot render [EMAIL] with token=[REDACTED]');
   assert.match(report.clientStack, /HomeScreen/);
   assert.doesNotMatch(JSON.stringify(report), /user@example\.com|secret-value/);
+});
+
+test('client render diagnostics preserve the referral and loyalty screen names for Telegram', () => {
+  for (const screen of ['referral-wallet', 'loyalty-wheel']) {
+    const path = `/v1/mobile/${screen}`;
+    const report = normalizeClientErrorReport({
+      failedPath: path,
+      failedMethod: 'POST',
+      status: 0,
+      errorCode: `APP_RENDER_${screen.replace(/-/g, '_')}`,
+    });
+    assert.equal(normalizeFailurePath(path), path);
+    assert.equal(report.failedPath, path);
+    const message = formatSecurityAlert({
+      eventType: 'system.client_error',
+      severity: 'high',
+      data: report,
+    });
+    assert.match(message, new RegExp(`Action échouée : POST ${path.replaceAll('-', '\\-')}`));
+  }
 });
 
 test('client error deduplication distinguishes routes and error codes', () => {
