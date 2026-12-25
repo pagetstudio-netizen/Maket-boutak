@@ -2839,13 +2839,15 @@ components:
             grossCommissionsXof: { type: number }
             estimatedProviderFeesXof: { type: number }
             netCommissionsXof: { type: number }
+            sellerTotalBalanceXof: { type: number }
+            totalCoinsAcrossAccounts: { type: integer }
             pendingRefunds: { type: integer }
             pendingPayments: { type: integer }
             pendingKyc: { type: integer }
             pendingReports: { type: integer }
             pendingWithdrawals: { type: integer }
             activeCertifications: { type: integer }
-          required: [users, sellers, activeUsers, payingBuyers, publishedShops, activeSellers, shops, products, orders, pendingOrders, completedOrders, cancelledOrders, paymentsReceivedXof, completedWithdrawalsXof, buyerProtectionFeesXof, sellerCollectionFeesXof, sellerWithdrawalFeesXof, grossCommissionsXof, estimatedProviderFeesXof, netCommissionsXof, pendingRefunds, pendingPayments, pendingKyc, pendingReports, pendingWithdrawals, activeCertifications]
+          required: [users, sellers, activeUsers, payingBuyers, publishedShops, activeSellers, shops, products, orders, pendingOrders, completedOrders, cancelledOrders, paymentsReceivedXof, completedWithdrawalsXof, buyerProtectionFeesXof, sellerCollectionFeesXof, sellerWithdrawalFeesXof, grossCommissionsXof, estimatedProviderFeesXof, netCommissionsXof, sellerTotalBalanceXof, totalCoinsAcrossAccounts, pendingRefunds, pendingPayments, pendingKyc, pendingReports, pendingWithdrawals, activeCertifications]
         series:
           type: array
           items: { $ref: "#/components/schemas/AdminSeriesPoint" }

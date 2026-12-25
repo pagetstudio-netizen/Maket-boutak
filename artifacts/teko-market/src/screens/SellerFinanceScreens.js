@@ -35,6 +35,10 @@ export function getSellerOrders(orders = [], productIds = null) {
       ? productIds
       : new Set(productIds.map(String));
   return orders.flatMap((order) => {
+    const paymentProvider = String(order.providerId || order.paymentProviderId || '').toLowerCase();
+    const paymentStatus = String(order.paymentStatus || '').toLowerCase();
+    if (['gomboplus', 'feexpay'].includes(paymentProvider)
+      && !['paid', 'refunded'].includes(paymentStatus)) return [];
     const items = (Array.isArray(order.items) ? order.items : [])
       .filter((item) => item?.p?.seller === 'me'
         && (!allowedProductIds || allowedProductIds.has(String(item.p?.id))))

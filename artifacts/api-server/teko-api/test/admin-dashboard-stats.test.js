@@ -5,7 +5,7 @@ const { createAdminRouteHandler } = require('../teko-admin-routes');
 const today = new Date().toISOString().slice(0, 10);
 const admin = { id: 'admin-1', full_name: 'Admin TEKO', admin_role: 'super_admin' };
 
-function createHarness({ settings = {}, totals = {}, series = [] } = {}) {
+function createHarness({ settings = {}, totals = {}, balances = {}, series = [] } = {}) {
   const calls = [];
   const permissions = [];
   const saved = [];
@@ -30,6 +30,7 @@ function createHarness({ settings = {}, totals = {}, series = [] } = {}) {
         if (sql.includes('SELECT setting_value FROM teko_runtime_settings')) {
           return { rows: [{ setting_value: settings }], rowCount: 1 };
         }
+        if (sql.includes('seller_balance_total_xof')) return { rows: [balances], rowCount: 1 };
         if (sql.includes('AS active_users')) return { rows: [totals], rowCount: 1 };
         if (sql.includes('WITH bounds AS')) return { rows: series, rowCount: series.length };
         if (sql.includes('FROM teko_audit_events')) return { rows: [], rowCount: 0 };
@@ -77,6 +78,10 @@ test('dashboard applies custom dates and reset baseline and separates revenue fr
       seller_withdrawal_fees_xof: '400',
       estimated_provider_fees_xof: '125',
     },
+    balances: {
+      seller_balance_total_xof: '15200.50',
+      total_coins_across_accounts: '875',
+    },
     series: [{ date: today, orders: '2', gross_xof: '10000', registrations: '3', active_sellers: '1' }],
   });
   const response = await harness.run('GET', `/v1/admin/dashboard?fromDate=${fromDate}&toDate=${today}`);
@@ -88,6 +93,8 @@ test('dashboard applies custom dates and reset baseline and separates revenue fr
   assert.equal(response.body.totals.grossCommissionsXof, 900);
   assert.equal(response.body.totals.estimatedProviderFeesXof, 125);
   assert.equal(response.body.totals.netCommissionsXof, 775);
+  assert.equal(response.body.totals.sellerTotalBalanceXof, 15200.5);
+  assert.equal(response.body.totals.totalCoinsAcrossAccounts, 875);
   assert.equal(response.body.totals.users, 0);
   assert.equal(response.body.series[0].activeSellers, 1);
 

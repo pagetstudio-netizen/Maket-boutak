@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { FlatList, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Pressable } from '../TekoPressable';
+import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '../theme';
@@ -46,6 +47,10 @@ function StatusBadge({ status }) {
 function OrderCard({ order, buyerId, onTrack, onReport, onConfirmReceipt }) {
   const items = Array.isArray(order.items) ? order.items : [];
   const tone = statusTone(order.status);
+  const providerId = String(order.providerId || order.paymentProviderId || '').toLowerCase();
+  const paymentStatus = String(order.paymentStatus || '').toLowerCase();
+  const awaitingAutomaticPayment = ['gomboplus', 'feexpay'].includes(providerId)
+    && !['paid', 'refunded'].includes(paymentStatus);
   const itemCount = items.reduce((count, item) => count + (Number(item.q) || 1), 0);
   const previewItems = items.slice(0, 2);
   const hiddenItems = Math.max(0, items.length - previewItems.length);
@@ -117,7 +122,7 @@ function OrderCard({ order, buyerId, onTrack, onReport, onConfirmReceipt }) {
           <Text style={s.receiptHoldText}>Si vous avez reçu votre colis, cliquez sur « Recevoir mon colis » pour régler le paiement au vendeur.</Text>
         </View>
       )}
-      {tone !== 'delivered' && tone !== 'cancelled' && <Pressable
+      {tone !== 'delivered' && tone !== 'cancelled' && !awaitingAutomaticPayment && <Pressable
         style={s.trackButton}
         onPress={() => onTrack(order)}
         accessibilityRole="button"
@@ -177,8 +182,11 @@ function EmptyState({ hasOrders, onDiscover, onReset }) {
 export function OrdersScreen({ navigation }) {
   const onScroll = useClientTabScroll();
   const insets = useSafeAreaInsets();
-  const { orders, submitOrderReport, user, confirmReceipt } = useCart();
+  const { orders, refreshOrders, submitOrderReport, user, confirmReceipt } = useCart();
   const buyerId = getBuyerIdentity(user);
+  useFocusEffect(useCallback(() => {
+    void refreshOrders();
+  }, [refreshOrders]));
   const customerOrders = useMemo(
     () => buyerId ? orders.filter((order) => order.buyerId === buyerId) : [],
     [buyerId, orders],

@@ -27,6 +27,8 @@ export type AdminDashboardTotals = {
   grossCommissionsXof: number;
   estimatedProviderFeesXof: number;
   netCommissionsXof: number;
+  sellerTotalBalanceXof: number;
+  totalCoinsAcrossAccounts: number;
   pendingRefunds: number;
   pendingPayments: number;
   pendingKyc: number;

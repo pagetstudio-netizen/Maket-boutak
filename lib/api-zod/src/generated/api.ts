@@ -425,6 +425,8 @@ export const GetAdminDashboardResponse = zod.object({
   "grossCommissionsXof": zod.number(),
   "estimatedProviderFeesXof": zod.number(),
   "netCommissionsXof": zod.number(),
+  "sellerTotalBalanceXof": zod.number(),
+  "totalCoinsAcrossAccounts": zod.int(),
   "pendingRefunds": zod.int(),
   "pendingPayments": zod.int(),
   "pendingKyc": zod.int(),

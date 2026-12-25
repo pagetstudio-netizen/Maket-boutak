@@ -2075,7 +2075,13 @@ export function CartProvider({ children }) {
           : `La demande a été transmise à ${paymentProviderName}. Gardez la référence ${order.paymentReference || order.id} et ne payez pas une seconde fois pendant la vérification.`
       : `La commande ${order.id} est enregistrée. Le paiement reste en attente de vérification manuelle.`;
     showActionFeedback(
-      automaticPayment && paymentStatus === 'paid' ? 'Paiement confirmé' : 'Commande enregistrée',
+      automaticPayment && paymentStatus === 'paid'
+        ? 'Paiement confirmé'
+        : automaticPayment && paymentStatus === 'failed'
+          ? 'Paiement non confirmé'
+          : automaticPayment
+            ? 'Paiement en vérification'
+            : 'Commande enregistrée',
       paymentMessage,
       'receipt-outline',
       automaticPayment && paymentStatus === 'failed' ? 'warning' : undefined,

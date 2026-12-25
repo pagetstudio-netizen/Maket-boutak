@@ -233,13 +233,15 @@ function formatSecurityAlert({ eventType, severity, actorName, data = {}, contex
 }
 
 async function enqueueTelegramMessage(client, eventType, message, dedupeKey = null) {
-  if (!hasTelegramDeliveryConfig()) return;
-  await client.query(
+  if (!hasTelegramDeliveryConfig()) return false;
+  const result = await client.query(
     `INSERT INTO teko_telegram_outbox (id, dedupe_key, event_type, message)
      VALUES ($1, $2, $3, $4)
-     ON CONFLICT (dedupe_key) DO NOTHING`,
+     ON CONFLICT (dedupe_key) DO NOTHING
+     RETURNING id`,
     [`telegram-${randomUUID()}`, dedupeKey, safeText(eventType, 100) || 'event', safeMessage(message)],
   );
+  return Boolean(result?.rowCount);
 }
 
 async function telegramApi(method, payload) {

@@ -69,6 +69,7 @@ const { validateAccountEmail } = require('./teko-account-email');
 const { purgeAccountDeletionFileQueue, queueAccountFilesForDeletion } = require('./teko-account-deletion');
 const { normalizeAdminNotificationPopupInput } = require('./teko-admin-notification-popup');
 const { adminShopContactSummary } = require('./teko-shop-data');
+const { loadPlatformBalances } = require('./teko-platform-balances');
 
 const NATIVE_SHARE_DOMAIN = 'share.myteko.africa';
 const DASHBOARD_ANALYTICS_SETTING_KEY = 'dashboard_analytics';
@@ -2424,7 +2425,7 @@ function createAdminRouteHandler({
         ? Math.ceil(((rangeEnd || new Date(`${today}T00:00:00.000Z`)).getTime() - requestedStart.getTime()) / 86400000)
         : null;
       const grain = rangeLengthDays !== null && rangeLengthDays <= 180 ? 'day' : 'month';
-      const [totals, series, recent] = await Promise.all([
+      const [totals, series, recent, balances] = await Promise.all([
         pool.query(
           `SELECT
              (SELECT count(*)::int FROM teko_users u
@@ -2573,6 +2574,7 @@ function createAdminRouteHandler({
           [rangeStartIso, rangeEndIso, grain],
         ),
         auditRows(8),
+        loadPlatformBalances(pool),
       ]);
       const row = totals.rows[0] || {};
       const grossCommissionsXof = (Number(row.buyer_protection_fees_xof) || 0)
@@ -2606,6 +2608,8 @@ function createAdminRouteHandler({
           grossCommissionsXof,
           estimatedProviderFeesXof,
           netCommissionsXof: grossCommissionsXof - estimatedProviderFeesXof,
+          sellerTotalBalanceXof: balances.sellerTotalBalanceXof,
+          totalCoinsAcrossAccounts: balances.totalCoinsAcrossAccounts,
           pendingRefunds: Number(row.pending_refunds) || 0,
           pendingPayments: Number(row.pending_payments) || 0,
           pendingKyc: Number(row.pending_kyc) || 0,

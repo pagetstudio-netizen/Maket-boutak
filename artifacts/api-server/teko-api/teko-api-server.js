@@ -213,6 +213,7 @@ const {
   sendDirectSecurityAlert,
   TELEGRAM_WEBHOOK_PATH,
 } = require('./teko-telegram');
+const { enqueueDailyAdminReport } = require('./teko-daily-report');
 const {
   clientErrorDedupeKey,
   normalizeClientErrorReport,
@@ -998,8 +999,14 @@ async function getOrderForUser(orderId, user, queryable = pool) {
       WHERE o.id = $1
         AND (
           o.buyer_id = $2
-          OR EXISTS (SELECT 1 FROM teko_order_items own WHERE own.order_id = o.id AND own.seller_id = $2)
           OR $3 = 'Admin'
+           OR (
+             EXISTS (SELECT 1 FROM teko_order_items own WHERE own.order_id = o.id AND own.seller_id = $2)
+             AND (
+               COALESCE(o.data->>'providerId', o.data->>'paymentProviderId', 'manual') NOT IN ('gomboplus', 'feexpay')
+               OR o.payment_status IN ('paid', 'refunded')
+             )
+           )
         )
       GROUP BY o.id
       LIMIT 1`,
@@ -1353,6 +1360,7 @@ async function applyGomboPaymentStatus(orderId, update, {
 } = {}) {
   const client = await pool.connect();
   let paymentPush = null;
+  const sellerOrderPushes = [];
   let result;
   try {
     await client.query('BEGIN');
@@ -1472,6 +1480,42 @@ async function applyGomboPaymentStatus(orderId, update, {
         });
         paymentPush = { userId: order.buyer_id, title, body, data: notificationData };
       }
+      if (previousStatus !== 'paid' && nextStatus === 'paid') {
+        const sellers = await client.query(
+          `SELECT DISTINCT oi.seller_id, oi.shop_id, shop.name AS shop_name
+             FROM teko_order_items oi
+             JOIN teko_shops shop ON shop.id = oi.shop_id
+            WHERE oi.order_id = $1
+            ORDER BY oi.seller_id, oi.shop_id`,
+          [order.id],
+        );
+        for (const seller of sellers.rows) {
+          const title = 'Nouvelle commande';
+          const body = `Le paiement de la commande ${order.order_reference} a été confirmé.`;
+          const notificationData = {
+            type: 'seller_order_received',
+            route: 'Vendeur',
+            orderId: order.id,
+            orderReference: order.order_reference,
+            transactionReference: order.transaction_reference,
+            paymentReference: order.payment_reference,
+            paymentStatus: 'paid',
+            shopId: seller.shop_id,
+            icon: 'receipt-outline',
+          };
+          await client.query(
+            `INSERT INTO teko_notifications (id, user_id, category, title, body, data)
+             VALUES ($1, $2, 'orders', $3, $4, $5::jsonb)`,
+            [`notification-${randomUUID()}`, seller.seller_id, title, body, JSON.stringify(notificationData)],
+          );
+          sellerOrderPushes.push({
+            userId: seller.seller_id,
+            title,
+            body: `${body} · ${seller.shop_name}`,
+            data: notificationData,
+          });
+        }
+      }
     }
     await client.query('COMMIT');
     result = { orderId: order.id, paymentStatus: nextStatus, providerStatus, changed };
@@ -1482,6 +1526,13 @@ async function applyGomboPaymentStatus(orderId, update, {
     client.release();
   }
   if (paymentPush) dispatchPushNotification(paymentPush.userId, paymentPush);
+  for (const sellerPush of sellerOrderPushes) {
+    dispatchPushNotification(sellerPush.userId, {
+      title: sellerPush.title,
+      body: sellerPush.body,
+      data: sellerPush.data,
+    });
+  }
   return result;
 }
 
@@ -2573,7 +2624,15 @@ async function listOrders(user) {
     `SELECT DISTINCT o.id
        FROM teko_orders o
        LEFT JOIN teko_order_items oi ON oi.order_id = o.id
-      WHERE o.buyer_id = $1 OR oi.seller_id = $1 OR $2 = 'Admin'
+      WHERE o.buyer_id = $1
+         OR $2 = 'Admin'
+         OR (
+           oi.seller_id = $1
+           AND (
+             COALESCE(o.data->>'providerId', o.data->>'paymentProviderId', 'manual') NOT IN ('gomboplus', 'feexpay')
+             OR o.payment_status IN ('paid', 'refunded')
+           )
+         )
       ORDER BY o.id DESC
       LIMIT 200`,
     [user.id, user.role],
@@ -5096,7 +5155,7 @@ async function handleRequest(req, res) {
           [id, product.id, product.shop_id, product.owner_id, quantity, product.price, JSON.stringify(snapshot)],
         );
         const sellerProductKey = `${product.owner_id}:${product.id}`;
-        if (!notifiedSellerProducts.has(sellerProductKey)) {
+        if (selectedPaymentProvider === 'manual' && !notifiedSellerProducts.has(sellerProductKey)) {
           await client.query(
             `INSERT INTO teko_notifications (id, user_id, category, title, body, data)
              VALUES ($1, $2, 'orders', 'Nouvelle commande', $3, $4::jsonb)`,
@@ -5119,7 +5178,9 @@ async function handleRequest(req, res) {
           );
           notifiedSellerProducts.add(sellerProductKey);
         }
-        orderPushRecipients.set(product.owner_id, product.shop_name);
+        if (selectedPaymentProvider === 'manual') {
+          orderPushRecipients.set(product.owner_id, product.shop_name);
+        }
       }
       const orderRisk = await recordOrderRiskAssessment(client, req, {
         orderId: id,
@@ -5623,13 +5684,18 @@ async function handleRequest(req, res) {
       throw fail(400, 'INVALID_DELIVERY_LOCATION', 'Delivery coordinates are invalid.');
     }
     const orderResult = await pool.query(
-      `SELECT id, delivery_address, delivery_latitude, delivery_longitude, data
+      `SELECT id, delivery_address, delivery_latitude, delivery_longitude, data, payment_status
          FROM teko_orders
         WHERE id = $1 AND buyer_id = $2 AND status <> 'Annulée'
         LIMIT 1`,
       [orderId, user.id],
     );
     if (!orderResult.rowCount) throw fail(404, 'ORDER_NOT_FOUND', 'Order not found.');
+    const orderData = orderResult.rows[0].data || {};
+    const orderProvider = String(orderData.providerId || orderData.paymentProviderId || 'manual').toLowerCase();
+    if (['gomboplus', 'feexpay'].includes(orderProvider) && orderResult.rows[0].payment_status !== 'paid') {
+      throw fail(409, 'PAYMENT_NOT_CONFIRMED', 'La livraison ne peut pas être suivie avant la confirmation du paiement.');
+    }
     const customerToken = randomBytes(24).toString('base64url');
     const courierToken = randomBytes(24).toString('base64url');
     const expiresAt = new Date(Date.now() + 12 * 60 * 60_000);
@@ -8448,6 +8514,29 @@ const telegramDispatchInterval = setInterval(async () => {
 }, 5_000);
 telegramDispatchInterval.unref();
 
+let dailyAdminReportRunning = false;
+let dailyAdminReportCheckedFor = '';
+async function checkDailyAdminReport() {
+  if (process.env.TEKO_BACKGROUND_JOBS_ENABLED === '0' || !hasTelegramDeliveryConfig() || dailyAdminReportRunning) return;
+  const currentDay = new Date().toISOString().slice(0, 10);
+  if (dailyAdminReportCheckedFor === currentDay) return;
+  dailyAdminReportRunning = true;
+  try {
+    await enqueueDailyAdminReport(pool, new Date());
+    dailyAdminReportCheckedFor = currentDay;
+  } catch (error) {
+    console.warn(JSON.stringify({
+      code: error.code || 'DAILY_ADMIN_REPORT_FAILED',
+      message: 'Scheduled daily administrator report could not be queued.',
+    }));
+  } finally {
+    dailyAdminReportRunning = false;
+  }
+}
+const dailyAdminReportInterval = setInterval(checkDailyAdminReport, 30_000);
+dailyAdminReportInterval.unref();
+void checkDailyAdminReport();
+
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`TEKO API listening on port ${PORT}`);
 });
@@ -8456,6 +8545,7 @@ async function shutdown() {
   clearInterval(kycCleanupInterval);
   clearInterval(mediaCleanupInterval);
   clearInterval(telegramDispatchInterval);
+  clearInterval(dailyAdminReportInterval);
   server.close(() => {});
   await pool.end().catch(() => {});
 }

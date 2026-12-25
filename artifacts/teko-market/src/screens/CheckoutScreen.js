@@ -5,7 +5,7 @@ import { Pressable } from '../TekoPressable';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import * as Location from 'expo-location';
-import { colors } from '../theme';
+import { accent, colors, settingsPalette } from '../theme';
 import { fcfa } from '../demo';
 import { useCart } from '../cart';
 import { getOrderReference, getPaymentReference, getTransactionReference } from '../orderReferences.mjs';
@@ -30,6 +30,7 @@ export default function CheckoutScreen({ navigation, route }) {
     items, total, placeOrder, updateOrder, sv, showActionFeedback,
     paymentConfig, paymentConfigLoading, paymentConfigError, refreshPaymentConfig,
     platformControls, refreshPlatformControls, updateCurrentLocation,
+    refreshOrders,
   } = useCart();
   const purchaseControl = platformControls?.services?.purchases || { enabled: true, reason: '' };
   const paymentControl = platformControls?.services?.payments || { enabled: true, reason: '' };
@@ -178,10 +179,13 @@ export default function CheckoutScreen({ navigation, route }) {
     const paymentName = done.paymentName
       || paymentOptions.find((option) => option.key === done.pay)?.name
       || 'Non précisé';
-    const automaticPayment = ['gomboplus', 'feexpay'].includes(done.providerId);
-    const paymentProviderName = done.providerId === 'feexpay' ? 'FeexPay' : 'Gumbo+';
+    const checkoutProvider = String(done.providerId || done.paymentProviderId || '').toLowerCase();
+    const automaticPayment = ['gomboplus', 'feexpay'].includes(checkoutProvider);
+    const paymentProviderName = checkoutProvider === 'feexpay' ? 'FeexPay' : 'Gumbo+';
     const paymentStatus = String(done.paymentStatus || 'pending').toLowerCase();
     const providerPaymentStatus = String(done.providerStatus || '').toLowerCase();
+    const paymentFailed = automaticPayment && paymentStatus === 'failed';
+    const paymentPending = automaticPayment && !['paid', 'failed', 'refunded'].includes(paymentStatus);
     const paymentNoticeTitle = automaticPayment
       ? paymentStatus === 'paid'
         ? `Paiement confirmé par ${paymentProviderName}`
@@ -198,7 +202,9 @@ export default function CheckoutScreen({ navigation, route }) {
             ? `La réponse du prestataire est incertaine. Ne payez pas une seconde fois ; TEKO peut vérifier cette transaction avec la référence ${done.providerReference || done.paymentReference || done.id}.`
             : `La demande a été envoyée à ${paymentProviderName}. Attendez la confirmation et ne payez pas une seconde fois. Référence : ${done.providerReference || done.paymentReference || '—'}.`
       : 'TEKO vérifie les règlements manuellement. Aucun paiement ni remboursement automatique n’est activé pour ce moyen.';
-    const paymentNoticeIcon = automaticPayment && paymentStatus === 'paid' ? 'checkmark-circle-outline' : 'time-outline';
+    const paymentNoticeIcon = paymentFailed
+      ? 'close-circle-outline'
+      : automaticPayment && paymentStatus === 'paid' ? 'checkmark-circle-outline' : 'time-outline';
     return (
       <ScrollView
         style={s.successPage}
@@ -208,12 +214,26 @@ export default function CheckoutScreen({ navigation, route }) {
         <View style={s.successHero}>
           <View style={s.successMarkOuter}>
             <View style={s.successMark}>
-              <Ionicons name="checkmark" size={39} color={colors.forest} />
+              <Ionicons
+                name={paymentFailed ? 'close' : paymentPending ? 'time-outline' : 'checkmark'}
+                size={39}
+                color={paymentFailed ? colors.white : colors.forest}
+              />
             </View>
           </View>
-          <Text style={s.successEyebrow}>COMMANDE ENREGISTRÉE</Text>
-          <Text style={s.successTitle}>Merci pour votre commande !</Text>
-          <Text style={s.successSubtitle}>Votre référence est prête. Gardez-la pour retrouver facilement votre commande.</Text>
+          <Text style={s.successEyebrow}>
+            {paymentFailed ? 'PAIEMENT NON CONFIRMÉ' : paymentPending ? 'PAIEMENT EN VÉRIFICATION' : 'COMMANDE ENREGISTRÉE'}
+          </Text>
+          <Text style={s.successTitle}>
+            {paymentFailed ? 'Le paiement n’a pas abouti' : paymentPending ? 'Paiement en cours de vérification' : 'Merci pour votre commande !'}
+          </Text>
+          <Text style={s.successSubtitle}>
+            {paymentFailed
+              ? 'Le vendeur n’a pas reçu cette commande. Retrouvez votre tentative dans Mes commandes et son statut de paiement.'
+              : paymentPending
+                ? 'La demande est enregistrée. Le vendeur ne recevra la commande qu’après confirmation du paiement. Ne payez pas une seconde fois pendant la vérification.'
+                : 'Votre référence est prête. Gardez-la pour retrouver facilement votre commande.'}
+          </Text>
         </View>
 
         <View style={s.successOrderCard}>
@@ -223,7 +243,24 @@ export default function CheckoutScreen({ navigation, route }) {
               <Text style={s.successOrderLabel}>RÉFÉRENCE DE COMMANDE</Text>
               <Text style={s.successOrderId}>{done.id}</Text>
             </View>
-             <View style={s.successStatus}><Ionicons name="checkmark-circle" size={14} color="#16844A" /><Text style={s.successStatusText}>Commande reçue</Text></View>
+              <View style={[
+                s.successStatus,
+                paymentFailed && { backgroundColor: colors.surface },
+                paymentPending && { backgroundColor: colors.softGreen },
+              ]}>
+                <Ionicons
+                  name={paymentFailed ? 'close-circle-outline' : paymentPending ? 'time-outline' : 'checkmark-circle'}
+                  size={14}
+                  color={paymentFailed ? settingsPalette.danger : paymentPending ? colors.muted : colors.forest}
+                />
+                <Text style={[
+                  s.successStatusText,
+                  paymentFailed && { color: settingsPalette.danger },
+                  paymentPending && { color: colors.muted },
+                ]}>
+                  {paymentFailed ? 'Paiement échoué' : paymentPending ? 'Paiement en attente' : 'Commande reçue'}
+                </Text>
+              </View>
           </View>
           <View style={s.successDivider} />
           {(done.items || []).slice(0, 3).map((item, index) => (
@@ -253,7 +290,7 @@ export default function CheckoutScreen({ navigation, route }) {
         </View>
 
         <View style={s.paymentPendingNotice}>
-          <Ionicons name={paymentNoticeIcon} size={19} color={automaticPayment && paymentStatus === 'paid' ? '#16844A' : '#8A6916'} />
+          <Ionicons name={paymentNoticeIcon} size={19} color={paymentFailed ? settingsPalette.danger : automaticPayment && paymentStatus === 'paid' ? colors.forest : accent.gold} />
           <View style={s.paymentPendingCopy}>
             <Text style={s.paymentPendingTitle}>{paymentNoticeTitle}</Text>
             <Text style={s.paymentPendingText}>{paymentNoticeText}</Text>
@@ -364,7 +401,9 @@ export default function CheckoutScreen({ navigation, route }) {
         clientRequestId: orderRequestRef.current.clientRequestId,
       });
       orderRequestRef.current = { fingerprint: '', clientRequestId: '' };
-      if (order.deliveryRequired && order.address) {
+      const automaticPayment = ['gomboplus', 'feexpay'].includes(String(order.providerId || order.paymentProviderId || '').toLowerCase());
+      const paymentConfirmed = !automaticPayment || String(order.paymentStatus || '').toLowerCase() === 'paid';
+      if (order.deliveryRequired && order.address && paymentConfirmed) {
         try {
           const session = await createTrackingSession({ orderId: order.id, address: order.address, destination: deliveryCoordinates });
           const tokens = { trackingToken: session.customerToken, courierToken: session.courierToken };
@@ -378,6 +417,7 @@ export default function CheckoutScreen({ navigation, route }) {
         setDone({ ...order, paymentName: selectedPaymentName });
       }
     } catch (error) {
+      void refreshOrders();
       if (error.code === 'PAYMENT_AMOUNT_BELOW_MINIMUM' || error.code === 'PAYMENT_AMOUNT_ABOVE_MAXIMUM') {
         showActionFeedback(
           error.code === 'PAYMENT_AMOUNT_BELOW_MINIMUM' ? 'Montant trop faible' : 'Montant trop élevé',

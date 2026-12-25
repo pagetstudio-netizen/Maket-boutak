@@ -526,6 +526,23 @@ function Dashboard({ onNavigate, canManageFinance }: { onNavigate: (href: string
         <div className="provider-settings-actions"><button className="btn btn-primary" type="submit" disabled={updateSettings.isPending} data-testid="button-save-provider-fees"><Save size={13} />{updateSettings.isPending ? 'Enregistrement…' : 'Enregistrer les taux'}</button><button className="btn" type="button" onClick={() => setSettingsOpen(false)} data-testid="button-cancel-provider-fees">Annuler</button></div>
       </form>}
     </section>
+    <section className="dashboard-block" aria-labelledby="dashboard-global-balances-title">
+      <div className="dashboard-block-head"><div><span className="eyebrow">État actuel</span><h2 id="dashboard-global-balances-title">Soldes globaux</h2><p>Soldes courants, indépendants de la période sélectionnée.</p></div></div>
+      <div className="metric-grid">
+        <div className="surface metric dashboard-metric" data-testid="dashboard-metric-seller-total-balance">
+          <span className="metric-label">Solde total des vendeurs</span>
+          <span className="metric-value">{xof(totals?.sellerTotalBalanceXof)}</span>
+          <span className="metric-foot">Somme des soldes actuels des boutiques vendeurs; comptes clients exclus.</span>
+          <Wallet size={16} aria-hidden="true" />
+        </div>
+        <div className="surface metric dashboard-metric" data-testid="dashboard-metric-total-coins">
+          <span className="metric-label">Teko coins sur les comptes</span>
+          <span className="metric-value">{count(totals?.totalCoinsAcrossAccounts)}</span>
+          <span className="metric-foot">Total des coins détenus par les comptes client et vendeur.</span>
+          <Gift size={16} aria-hidden="true" />
+        </div>
+      </div>
+    </section>
     <div className="grid-two">
       <section className="surface section-card" aria-labelledby="orders-chart-title"><div className="section-title"><div><h2 id="orders-chart-title">Commandes & volume brut</h2><p>Volume brut distinct des commissions de TEKO</p></div></div>
         {dashboard.isLoading && !data ? <div className="dashboard-chart-skeleton">{[1, 2, 3, 4, 5].map((n) => <div className="skeleton" key={n} />)}</div> : values.length ? <><div className="dashboard-legend"><span><i className="legend-orders" />Commandes</span><span><i className="legend-gross" />Volume brut</span></div><div className="bar-chart" data-testid="dashboard-orders-chart">{values.map((point, index) => <div className="bar-pair" key={point.date} title={`${date(point.date)} · ${point.orders} commandes · ${money(point.grossXof)}`}><div className="bar" style={{ height: `${Math.max(5, point.orders / maxOrders * 83)}%`, animationDelay: `${index * 25}ms` }} /><div className="bar gross" style={{ height: `${Math.max(5, point.grossXof / maxGross * 83)}%`, animationDelay: `${index * 25 + 25}ms` }} /></div>)}</div><div className="chart-labels">{values.filter((_, index) => index === 0 || index === values.length - 1 || index % Math.max(1, Math.floor(values.length / 5)) === 0).map((point) => <span key={point.date}>{new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: 'short' }).format(new Date(`${point.date}T12:00:00`))}</span>)}</div></> : <div className="dashboard-inline-empty">Aucune série d’activité pour cette période.</div>}
