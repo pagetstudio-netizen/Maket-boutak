@@ -18,6 +18,7 @@ import { isNotificationVisibleToUser } from '../notificationEvents.mjs';
 import { formatNotificationTimestamp } from '../notificationPresentation.mjs';
 import { getNotificationDestination } from '../notificationNavigation.mjs';
 import { subscribeVisualUpdates } from '../appVisualIdentity.mjs';
+import { openActionFeedback } from '../actionFeedback';
 
 const clientAvatarImage = require('../../assets/client-avatar.png');
 
@@ -220,6 +221,13 @@ export function SettingsScreen({ navigation }) {
   const openSupport = () => user?.role === 'Vendeur'
     ? navigation.navigate('Support', { topic: 'Vendeurs' })
     : navigation.navigate('Contact');
+  const showTwoFactorComingSoon = () => openActionFeedback({
+    kind: 'result',
+    title: 'Vérification en deux étapes',
+    message: 'Cette fonctionnalité est en cours de déploiement et sera disponible prochainement.',
+    icon: 'shield-checkmark-outline',
+    tone: 'info',
+  });
   const appVersion = Constants.expoConfig?.version || '1.0.0';
   const signOut = () => confirmAction({
     title: 'Se déconnecter ?',
@@ -257,13 +265,12 @@ export function SettingsScreen({ navigation }) {
               onPress={() => navigation.navigate('ChangePassword')}
             />
             <View style={s.settingsDivider} />
-            <SettingsToggleRow
+            <SettingsUnavailableRow
               icon="shield-checkmark-outline"
               title="Vérification en deux étapes"
               subtitle="Bientôt disponible"
-              value={false}
-              disabled
               accessibilityLabel="Vérification en deux étapes, bientôt disponible"
+              onPress={showTwoFactorComingSoon}
             />
           </>}
           {!user && <SettingsNavigationRow
@@ -301,8 +308,8 @@ export function SettingsScreen({ navigation }) {
           <View style={s.settingsDivider} />
           <SettingsNavigationRow
             icon="cash-outline"
-            title="Demande de remboursement"
-            onPress={() => navigation.navigate('Support', { topic: 'Paiement' })}
+            title="Politique de remboursement"
+            onPress={() => openLegalPage('refund')}
           />
           <View style={s.settingsDivider} />
           <SettingsNavigationRow
@@ -365,6 +372,28 @@ function SettingsToggleRow({ icon, title, subtitle, value, onValueChange, disabl
         testID={title === 'Notifications push' ? 'switch-push-notifications' : 'switch-two-step-verification'}
       />
     </View>
+  );
+}
+
+function SettingsUnavailableRow({ icon, title, subtitle, accessibilityLabel, onPress }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      style={s.settingsRow}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel || title}
+      accessibilityHint="Afficher les informations sur cette fonctionnalité"
+      testID="button-two-step-coming-soon"
+    >
+      <Ionicons name={icon} size={24} color={colors.black} style={s.settingsRowIcon} />
+      <View style={s.settingsCopy}>
+        <Text style={s.settingsTitle}>{title}</Text>
+        {!!subtitle && <Text style={s.settingsHelp}>{subtitle}</Text>}
+      </View>
+      <View style={s.settingsUnavailableTrack} accessible={false}>
+        <View style={s.settingsUnavailableThumb} />
+      </View>
+    </Pressable>
   );
 }
 export function ChangePasswordScreen({ navigation }) {
@@ -554,7 +583,7 @@ const s = StyleSheet.create({
     backgroundColor: colors.white,
     borderBottomWidth: 1,
     borderBottomColor: settingsPalette.divider,
-    paddingTop: Platform.OS === 'web' ? 67 : 0,
+    paddingTop: 0,
   },
   settingsHeader: { height: 56, backgroundColor: colors.white, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center' },
   settingsBack: { width: 40, height: 42, alignItems: 'center', justifyContent: 'center' },
@@ -576,6 +605,20 @@ const s = StyleSheet.create({
     elevation: 1,
   },
   settingsRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 64 },
+  settingsUnavailableTrack: {
+    width: 42,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: settingsPalette.disabled,
+    justifyContent: 'center',
+    paddingHorizontal: 2,
+  },
+  settingsUnavailableThumb: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: colors.white,
+  },
   settingsRowIcon: { width: 28, textAlign: 'center' },
   settingsCopy: { flex: 1, gap: 3 },
   settingsTitle: { color: colors.black, fontSize: 15, fontWeight: '500' },
