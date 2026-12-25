@@ -156,7 +156,12 @@ const {
   FOLLOWED_SHOP_PRODUCT_BODY,
   createFollowedShopProductNotifications,
 } = require('./teko-shop-follow-notifications');
-const { findActiveIpBlock, getClientContext, recordSecurityEvent } = require('./teko-security');
+const {
+  deliverSecurityAlert,
+  findActiveIpBlock,
+  getClientContext,
+  recordSecurityEvent,
+} = require('./teko-security');
 const { assertRateLimit } = require('./teko-rate-limit');
 const { sanitizeSelfProfilePatch } = require('./teko-user-profile');
 const {
@@ -187,13 +192,11 @@ const {
   handleTelegramWebhook,
   hasTelegramDeliveryConfig,
   enqueueTelegramMessage,
-  formatSecurityAlert,
   sendDirectSecurityAlert,
   TELEGRAM_WEBHOOK_PATH,
 } = require('./teko-telegram');
 const {
   clientErrorDedupeKey,
-  isShopVisibilityCompatibilityFailure,
   normalizeClientErrorReport,
   sanitizeDiagnosticText,
 } = require('./teko-diagnostics');
@@ -2540,7 +2543,11 @@ function statusIndex(status) {
 async function handleRequest(req, res) {
   applyApiSecurityHeaders(res);
   if (!applyCors(req, res)) {
-    await recordSecurityEvent(pool, req, { eventType: 'request.origin_denied', severity: 'medium' }).catch(() => {});
+    await recordSecurityEvent(pool, req, {
+      eventType: 'request.origin_denied',
+      severity: 'medium',
+      directTelegram: true,
+    }).catch(() => {});
     return sendJson(res, 403, { error: 'ORIGIN_NOT_ALLOWED' });
   }
   if (req.method === 'OPTIONS') {
@@ -2561,6 +2568,7 @@ async function handleRequest(req, res) {
         eventType: 'ip.blocked_request',
         severity: 'high',
         data: { blockId: activeBlock.id },
+        directTelegram: true,
       });
       return sendJson(res, 403, {
         error: 'IP_BLOCKED',
@@ -2828,36 +2836,13 @@ async function handleRequest(req, res) {
       incidentId: `client-${randomUUID()}`,
     };
     try {
-      const shopVisibilityCompatibilityFailure = isShopVisibilityCompatibilityFailure(report);
-      const eventRecorded = await recordSecurityEvent(pool, req, {
+      await recordSecurityEvent(pool, req, {
         eventType: 'system.client_error',
         severity: report.status >= 500 || report.status === 0 ? 'high' : 'medium',
         data,
         dedupeKey: clientErrorDedupeKey(report),
-        skipTelegram: shopVisibilityCompatibilityFailure,
+        directTelegram: true,
       });
-      if (shopVisibilityCompatibilityFailure && eventRecorded) {
-        const alert = {
-          eventType: 'system.client_error',
-          severity: 'medium',
-          data,
-          context: getClientContext(req),
-        };
-        let sent = false;
-        try {
-          sent = await sendDirectSecurityAlert(alert);
-        } catch {
-          sent = false;
-        }
-        if (!sent) {
-          await enqueueTelegramMessage(
-            pool,
-            'security.alert',
-            formatSecurityAlert(alert),
-            `client-shop-visibility:${data.incidentId}`,
-          ).catch(() => {});
-        }
-      }
     } catch (error) {
       await sendDirectSecurityAlert({
         eventType: 'system.client_error',
@@ -3019,6 +3004,7 @@ async function handleRequest(req, res) {
           status: 401,
           ...(locationLabel ? { locationLabel } : {}),
         },
+        directTelegram: true,
       });
       throw fail(401, 'INVALID_CREDENTIALS', 'Email or password is incorrect.');
     }
@@ -3035,15 +3021,27 @@ async function handleRequest(req, res) {
       });
       await persistCurrentLocation(client, account.id, currentLocation);
       const locationLabel = currentLocationAlertLabel(currentLocation);
-      await recordSecurityEvent(client, req, {
+      const loginAlertData = { role: account.role, ...(locationLabel ? { locationLabel } : {}) };
+      const loginEvent = await recordSecurityEvent(client, req, {
         eventType: 'user.login.success',
         severity: 'info',
         actorUserId: account.id,
         actorName: account.full_name,
-        data: { role: account.role, ...(locationLabel ? { locationLabel } : {}) },
+        data: loginAlertData,
+        skipTelegram: true,
+        returnDetails: true,
       });
       const session = await persistSession(client, account.id, deviceActivity.deviceId);
       await client.query('COMMIT');
+      if (loginEvent) {
+        void deliverSecurityAlert(pool, req, {
+          eventType: 'user.login.success',
+          severity: 'info',
+          actorName: account.full_name,
+          data: loginAlertData,
+          occurredAt: loginEvent.occurredAt,
+        }, `security-event:${loginEvent.id}`).catch(() => {});
+      }
       return sendJson(res, 200, { user: publicUser(account), ...session });
     } catch (error) {
       await client.query('ROLLBACK').catch(() => {});
@@ -3083,6 +3081,7 @@ async function handleRequest(req, res) {
           eventType: 'admin.login.failed',
           severity: 'high',
           data: { reason: 'configured_credentials_mismatch' },
+        directTelegram: true,
         }).catch(() => {});
         return sendJson(res, 401, {
           error: 'INVALID_CREDENTIALS',
@@ -3096,6 +3095,7 @@ async function handleRequest(req, res) {
         eventType: 'admin.login.failed',
         severity: 'high',
         data: { reason: 'invalid_credentials_format', errorCode: 'INVALID_CREDENTIALS_FORMAT', status: 400 },
+        directTelegram: true,
       }).catch(() => {});
       throw fail(400, 'INVALID_CREDENTIALS_FORMAT', 'Enter a valid email address and password.');
     }
@@ -3117,6 +3117,7 @@ async function handleRequest(req, res) {
         eventType: 'admin.login.failed',
         severity: 'high',
         data: { attemptedEmail: email },
+        directTelegram: true,
       });
       throw fail(401, 'INVALID_CREDENTIALS', 'Email or password is incorrect.');
     }
@@ -3133,6 +3134,7 @@ async function handleRequest(req, res) {
         actorUserId: account.id,
         actorName: account.full_name,
         data: { adminRole: account.admin_role },
+        directTelegram: true,
       });
       return sendJson(res, 200, { user: publicAdminUser(account), ...session });
     } catch (error) {
@@ -3236,19 +3238,31 @@ async function handleRequest(req, res) {
         });
         await persistCurrentLocation(client, account.id, currentLocation);
         const locationLabel = currentLocationAlertLabel(currentLocation);
-        await recordSecurityEvent(client, req, {
+        const loginAlertData = {
+          role: account.role,
+          provider: 'google',
+          ...(locationLabel ? { locationLabel } : {}),
+        };
+        const loginEvent = await recordSecurityEvent(client, req, {
           eventType: 'user.login.success',
           severity: 'info',
           actorUserId: account.id,
           actorName: account.full_name,
-          data: {
-            role: account.role,
-            provider: 'google',
-            ...(locationLabel ? { locationLabel } : {}),
-          },
+          data: loginAlertData,
+          skipTelegram: true,
+          returnDetails: true,
         });
         const session = await persistSession(client, account.id, deviceActivity.deviceId);
         await client.query('COMMIT');
+        if (loginEvent) {
+          void deliverSecurityAlert(pool, req, {
+            eventType: 'user.login.success',
+            severity: 'info',
+            actorName: account.full_name,
+            data: loginAlertData,
+            occurredAt: loginEvent.occurredAt,
+          }, `security-event:${loginEvent.id}`).catch(() => {});
+        }
         return sendJson(res, 200, { user: publicUser(account), ...session });
       }
 
@@ -3345,22 +3359,36 @@ async function handleRequest(req, res) {
         eventType: deviceEvent,
       });
       await persistCurrentLocation(client, account.id, currentLocation);
+      let loginEvent = null;
+      let loginAlertData = null;
       if (deviceEvent === 'login_success') {
         const locationLabel = currentLocationAlertLabel(currentLocation);
-        await recordSecurityEvent(client, req, {
+        loginAlertData = {
+          role: account.role,
+          provider: 'google',
+          ...(locationLabel ? { locationLabel } : {}),
+        };
+        loginEvent = await recordSecurityEvent(client, req, {
           eventType: 'user.login.success',
           severity: 'info',
           actorUserId: account.id,
           actorName: account.full_name,
-          data: {
-            role: account.role,
-            provider: 'google',
-            ...(locationLabel ? { locationLabel } : {}),
-          },
+          data: loginAlertData,
+          skipTelegram: true,
+          returnDetails: true,
         });
       }
       const session = await persistSession(client, account.id, deviceActivity.deviceId);
       await client.query('COMMIT');
+      if (loginEvent) {
+        void deliverSecurityAlert(pool, req, {
+          eventType: 'user.login.success',
+          severity: 'info',
+          actorName: account.full_name,
+          data: loginAlertData,
+          occurredAt: loginEvent.occurredAt,
+        }, `security-event:${loginEvent.id}`).catch(() => {});
+      }
       return sendJson(res, deviceEvent === 'registration' ? 201 : 200, { user: publicUser(account), ...session });
     } catch (error) {
       await client.query('ROLLBACK').catch(() => {});
@@ -8213,6 +8241,7 @@ const server = http.createServer(async (req, res) => {
           actorUserId: req.adminActor.id,
           actorName: req.adminActor.full_name,
           data: { status, errorCode: String(error.code || 'API_ERROR').slice(0, 100) },
+          directTelegram: true,
         }).catch(() => {});
       }
       if (status >= 500) {
@@ -8245,6 +8274,7 @@ const server = http.createServer(async (req, res) => {
             actorName: req.adminActor?.full_name || null,
             data: reportData,
             dedupeKey,
+            directTelegram: true,
           });
         } catch (loggingError) {
           await sendDirectSecurityAlert({

@@ -87,17 +87,8 @@ function clientErrorDedupeKey(report) {
   ].join(':').slice(0, 300);
 }
 
-function isShopVisibilityCompatibilityFailure(report) {
-  return report?.category === 'api'
-    && report.failedPath === '/v1/shops/:id'
-    && report.failedMethod === 'PATCH'
-    && report.status === 409
-    && ['SHOP_REVIEW_REQUIRED', 'SHOP_APPROVAL_REQUIRED'].includes(report.errorCode);
-}
-
 module.exports = {
   clientErrorDedupeKey,
-  isShopVisibilityCompatibilityFailure,
   normalizeClientErrorReport,
   normalizeFailurePath,
   sanitizeDiagnosticText,

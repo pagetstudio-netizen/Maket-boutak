@@ -75,16 +75,18 @@ async function writeAdminAudit(client, actorUserId, eventType, entityType, entit
       JSON.stringify(data),
     ],
   );
-  await enqueueTelegramMessage(
-    client,
-    'admin.action',
-    formatAdminAuditMessage({
-      eventType, entityType, entityId, data,
-      actorName: actor.name || 'Administration',
-      request,
-    }),
-    `admin-audit:${auditId}`,
-  );
+  if (eventType !== 'admin_session_created') {
+    await enqueueTelegramMessage(
+      client,
+      'admin.action',
+      formatAdminAuditMessage({
+        eventType, entityType, entityId, data,
+        actorName: actor.name || 'Administration',
+        request,
+      }),
+      `admin-audit:${auditId}`,
+    );
+  }
   if (context) context.recorded = true;
 }
 

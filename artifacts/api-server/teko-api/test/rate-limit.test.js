@@ -225,11 +225,22 @@ test('an expired cooldown resets the quota so the next request can proceed', asy
   assert.equal(pool.events.filter((event) => event.eventType === 'request.rate_limit.hit').length, 2);
 });
 
-test('blocked administrator logins queue a deduplicated Telegram security alert', async () => {
+test('blocked administrator logins send one direct Telegram security alert', async () => {
   const previousToken = process.env.TELEGRAM_BOT_TOKEN;
   const previousChatId = process.env.TELEGRAM_ADMIN_CHAT_ID;
+  const previousFetch = global.fetch;
   process.env.TELEGRAM_BOT_TOKEN = 'test-token-not-sent';
   process.env.TELEGRAM_ADMIN_CHAT_ID = '-1001234567890';
+  const postedMessages = [];
+  global.fetch = async (_url, options) => {
+    postedMessages.push(JSON.parse(options.body));
+    return {
+      ok: true,
+      async json() {
+        return { ok: true, result: { message_id: 100 } };
+      },
+    };
+  };
   const pool = createRateLimitPool();
   const request = { ...req(), url: '/v1/admin/auth/login' };
   const config = {
@@ -242,18 +253,19 @@ test('blocked administrator logins queue a deduplicated Telegram security alert'
   try {
     await assertRateLimit(pool, request, config);
     await assert.rejects(assertRateLimit(pool, request, config), (error) => error.status === 429);
+    await new Promise((resolve) => setImmediate(resolve));
   } finally {
     if (previousToken === undefined) delete process.env.TELEGRAM_BOT_TOKEN;
     else process.env.TELEGRAM_BOT_TOKEN = previousToken;
     if (previousChatId === undefined) delete process.env.TELEGRAM_ADMIN_CHAT_ID;
     else process.env.TELEGRAM_ADMIN_CHAT_ID = previousChatId;
+    global.fetch = previousFetch;
   }
 
-  const alert = pool.telegramOutbox.find((params) => params[2] === 'security.alert');
-  assert.ok(alert, 'the blocked admin login should create a Telegram security alert');
-  assert.match(alert[3], /Limitation de tentatives de connexion/);
-  assert.match(alert[3], /admin_login/);
-  assert.doesNotMatch(alert[3], /administrator@example\.com/);
+  assert.equal(postedMessages.length, 1, 'the blocked admin login should send one direct security alert');
+  assert.match(postedMessages[0].text, /Limitation de tentatives de connexion/);
+  assert.match(postedMessages[0].text, /admin_login/);
+  assert.doesNotMatch(postedMessages[0].text, /administrator@example\.com/);
 });
 
 test('public API requests and signed payment callbacks have IP limits', () => {

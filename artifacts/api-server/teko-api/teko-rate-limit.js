@@ -216,6 +216,7 @@ async function assertRateLimit(pool, req, {
         eventType: 'auth.rate_limited',
         severity: 'high',
         data: { category: 'admin_login', action: 'auth:admin-login', status: 429 },
+        directTelegram: true,
       }).catch(() => {});
     }
     throw rateLimitError(Math.max(1, Math.ceil(retryAfterMs / 1000)));

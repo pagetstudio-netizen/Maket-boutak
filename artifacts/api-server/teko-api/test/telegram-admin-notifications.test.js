@@ -93,7 +93,7 @@ test('order payments, KYC, and seller withdrawals all create Telegram-enabled ad
   assert.match(server.slice(referralStart, referralEnd), /enqueueTelegramMessage\(/);
 });
 
-test('a successful administrator login queues a Telegram audit message', async () => {
+test('successful administrator login avoids a duplicate queued alert and uses direct security delivery', async () => {
   const previousToken = process.env.TELEGRAM_BOT_TOKEN;
   const previousChatId = process.env.TELEGRAM_ADMIN_CHAT_ID;
   process.env.TELEGRAM_BOT_TOKEN = 'test-token-not-sent';
@@ -131,8 +131,13 @@ test('a successful administrator login queues a Telegram audit message', async (
   }
 
   const outbox = queries.find(({ sql }) => sql.includes('INSERT INTO teko_telegram_outbox'));
-  assert.ok(outbox, 'successful admin login should create a Telegram outbox message');
-  assert.equal(outbox.params[2], 'admin.action');
-  assert.match(outbox.params[3], /Connexion administrateur/);
-  assert.match(outbox.params[3], /Administrateur test/);
+  assert.ok(
+    queries.some(({ sql }) => sql.includes('INSERT INTO teko_audit_events')),
+    'the successful login must remain in the administrator audit',
+  );
+  assert.equal(outbox, undefined, 'the direct login alert must not be queued for a later duplicate send');
+  const server = await readFile(path.join(__dirname, '..', 'teko-api-server.js'), 'utf8');
+  const successStart = server.indexOf("eventType: 'admin.login.success'");
+  assert.ok(successStart >= 0);
+  assert.match(server.slice(successStart, successStart + 300), /directTelegram: true/);
 });

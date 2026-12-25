@@ -265,3 +265,72 @@ test('API access-denied handling requests direct delivery and uses a route-speci
     /eventType: 'request\.access_denied'[\s\S]*?dedupeKey: `\$\{status\}:\$\{requestContext\.method\}:\$\{requestContext\.path\}:\$\{errorCode\}`,[\s\S]*?directTelegram: true/,
   );
 });
+
+test('successful logins and application/API errors request administrator delivery', () => {
+  const clientErrorStart = apiServerSource.indexOf("if (req.method === 'POST' && route === '/v1/client-errors')");
+  const clientErrorEnd = apiServerSource.indexOf("if (req.method === 'POST' && route === '/v1/auth/register')", clientErrorStart);
+  assert.ok(clientErrorStart >= 0 && clientErrorEnd > clientErrorStart);
+  assert.match(apiServerSource.slice(clientErrorStart, clientErrorEnd), /eventType: 'system\.client_error'[\s\S]*?directTelegram: true/);
+  assert.match(apiServerSource, /eventType: 'system\.api_error'[\s\S]*?directTelegram: true/);
+  assert.match(apiServerSource, /eventType: 'user\.login\.failed'[\s\S]*?directTelegram: true/);
+  assert.match(apiServerSource, /eventType: 'admin\.login\.failed'[\s\S]*?directTelegram: true/);
+  assert.match(apiServerSource, /eventType: 'admin\.login\.success'[\s\S]*?directTelegram: true/);
+  assert.match(apiServerSource, /eventType: 'user\.login\.success'[\s\S]*?skipTelegram: true,[\s\S]*?returnDetails: true/);
+  assert.match(apiServerSource, /if \(loginEvent\) \{\s*void deliverSecurityAlert\(pool, req/);
+});
+
+test('direct Telegram delivery can send low-severity successful-login alerts', async () => {
+  const previousToken = process.env.TELEGRAM_BOT_TOKEN;
+  const previousChatId = process.env.TELEGRAM_ADMIN_CHAT_ID;
+  const previousFetch = global.fetch;
+  process.env.TELEGRAM_BOT_TOKEN = 'test-token-not-sent';
+  process.env.TELEGRAM_ADMIN_CHAT_ID = '-1001234567890';
+  const postedMessages = [];
+  global.fetch = async (_url, options) => {
+    postedMessages.push(JSON.parse(options.body));
+    return {
+      ok: true,
+      async json() {
+        return { ok: true, result: { message_id: 101 } };
+      },
+    };
+  };
+  const pool = {
+    async query(sql, values) {
+      if (sql.includes('INSERT INTO teko_security_events')) {
+        return {
+          rowCount: 1,
+          rows: [{ id: values[0], occurred_at: new Date('2026-12-25T13:00:00.000Z') }],
+        };
+      }
+      if (sql.includes('INSERT INTO teko_telegram_outbox')) return { rowCount: 1, rows: [] };
+      throw new Error(`Unexpected query: ${sql}`);
+    },
+  };
+
+  try {
+    await recordSecurityEvent(pool, {
+      method: 'POST',
+      url: '/v1/admin/auth/login',
+      headers: { 'user-agent': 'Admin browser' },
+      socket: { remoteAddress: '203.0.113.10' },
+    }, {
+      eventType: 'admin.login.success',
+      severity: 'info',
+      actorName: 'Administrateur test',
+      data: { adminRole: 'owner' },
+      directTelegram: true,
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+  } finally {
+    if (previousToken === undefined) delete process.env.TELEGRAM_BOT_TOKEN;
+    else process.env.TELEGRAM_BOT_TOKEN = previousToken;
+    if (previousChatId === undefined) delete process.env.TELEGRAM_ADMIN_CHAT_ID;
+    else process.env.TELEGRAM_ADMIN_CHAT_ID = previousChatId;
+    global.fetch = previousFetch;
+  }
+
+  assert.equal(postedMessages.length, 1);
+  assert.match(postedMessages[0].text, /Connexion administrateur/);
+  assert.match(postedMessages[0].text, /Administrateur test/);
+});

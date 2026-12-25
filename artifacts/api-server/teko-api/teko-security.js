@@ -10,6 +10,20 @@ const {
 const { getConfiguredAdminPanel } = require('./teko-admin-panel');
 
 const EMAIL_PATTERN = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
+const FIVE_MINUTE_DEDUPE_EVENTS = new Set([
+  'admin.login.failed',
+  'auth.rate_limited',
+  'fraud.high_risk_login',
+  'fraud.high_risk_transaction',
+  'fraud.mass_registration',
+  'fraud.repeated_auth_attempts',
+  'fraud.shared_device',
+  'ip.blocked_request',
+  'request.origin_denied',
+  'system.api_error',
+  'system.client_error',
+  'user.login.failed',
+]);
 
 function redactEmailValues(value, key = '') {
   if (/email/i.test(key) && typeof value === 'string') return '[EMAIL REDACTED]';
@@ -112,24 +126,14 @@ async function recordSecurityEvent(pool, req, {
   dedupeKey = null,
   skipTelegram = false,
   directTelegram = false,
+  returnDetails = false,
 } = {}) {
   const context = getClientContext(req);
   const normalizedSeverity = ['info', 'low', 'medium', 'high', 'critical'].includes(severity) ? severity : 'info';
   const normalizedEventType = String(eventType || 'unknown').slice(0, 100);
   const deduplicateWindow = normalizedEventType === 'request.access_denied'
     ? '1 day'
-    : [
-    'auth.rate_limited',
-    'ip.blocked_request',
-    'request.origin_denied',
-    'fraud.shared_device',
-    'fraud.mass_registration',
-    'fraud.high_risk_login',
-    'fraud.high_risk_transaction',
-    'fraud.repeated_auth_attempts',
-    'system.api_error',
-    'system.client_error',
-  ].includes(normalizedEventType)
+    : FIVE_MINUTE_DEDUPE_EVENTS.has(normalizedEventType)
       ? '5 minutes'
       : null;
   const eventId = `security-${randomUUID()}`;
@@ -177,8 +181,12 @@ async function recordSecurityEvent(pool, req, {
   ]);
   if (
     inserted.rowCount
-    && (normalizedSeverity !== 'low' || normalizedEventType === 'admin.action.failed')
-    && !duplicateAuditEvents.has(normalizedEventType)
+    && (
+      directTelegram
+      || normalizedSeverity !== 'low'
+      || normalizedEventType === 'admin.action.failed'
+    )
+    && (directTelegram || !duplicateAuditEvents.has(normalizedEventType))
     && !skipTelegram
   ) {
     const alert = {
@@ -190,20 +198,7 @@ async function recordSecurityEvent(pool, req, {
       occurredAt: inserted.rows?.[0]?.occurred_at || new Date(),
     };
     if (directTelegram) {
-      let sent = false;
-      try {
-        sent = await sendDirectSecurityAlert(alert);
-      } catch {
-        sent = false;
-      }
-      if (!sent) {
-        await enqueueTelegramMessage(
-          pool,
-          'security.alert',
-          formatSecurityAlert(alert),
-          `security-event:${eventId}`,
-        );
-      }
+      void deliverSecurityAlert(pool, req, alert, `security-event:${eventId}`).catch(() => {});
     } else {
       await enqueueTelegramMessage(
         pool,
@@ -213,7 +208,38 @@ async function recordSecurityEvent(pool, req, {
       );
     }
   }
+  if (returnDetails) {
+    return inserted.rowCount
+      ? {
+        id: inserted.rows?.[0]?.id || eventId,
+        occurredAt: inserted.rows?.[0]?.occurred_at || new Date(),
+      }
+      : null;
+  }
   return Boolean(inserted.rowCount);
+}
+
+async function deliverSecurityAlert(pool, req, alert, dedupeKey = `security-direct:${randomUUID()}`) {
+  const message = {
+    ...alert,
+    context: alert.context || getClientContext(req),
+    occurredAt: alert.occurredAt || new Date(),
+  };
+  let sent = false;
+  try {
+    sent = await sendDirectSecurityAlert(message);
+  } catch {
+    sent = false;
+  }
+  if (!sent) {
+    await enqueueTelegramMessage(
+      pool,
+      'security.alert',
+      formatSecurityAlert(message),
+      dedupeKey,
+    );
+  }
+  return sent;
 }
 
 async function findActiveIpBlock(pool, ipAddress) {
@@ -230,6 +256,7 @@ async function findActiveIpBlock(pool, ipAddress) {
 
 module.exports = {
   findActiveIpBlock,
+  deliverSecurityAlert,
   getClientContext,
   normalizeIp,
   redactAdminPath,
