@@ -27,16 +27,23 @@ test('restyled form keeps existing product save, photo, digital, discount and dr
   assert.match(formSource, /status: 'draft'/);
   assert.match(formSource, /calculateProductPrice/);
   assert.match(formSource, /setPreviewOpen\(true\)/);
-  assert.match(formSource, /<Pressable\s+onPress=\{\(\) => save\(\)\}/);
+  assert.match(formSource, /<Pressable\s+onPress=\{\(\) => \(existing \? save\(\) : openSaveChoices\(\)\)\}/);
   assert.match(appSource, /name="SellerProductForm"[\s\S]*?options=\{\{ headerShown: false \}\}/);
   assert.match(formSource, /showSellerAccountMenu=\{Boolean\(existing\)\}/);
 });
 
-test('new products can be explicitly published when the shop and seller meet requirements', () => {
+test('new product save opens a top-down choice between draft and publication', () => {
   assert.match(formSource, /const canPublishOnCreate = Boolean\([\s\S]*?hasVerifiedKyc[\s\S]*?sv\.shop\?\.status === 'published'[\s\S]*?sv\.shop\.visibility !== 'private'/);
-  assert.match(formSource, /\{!existing &&[\s\S]*product-publish-button/);
-  assert.match(formSource, /onPress=\{\(\) => save\(true\)\}/);
-  assert.match(formSource, /accessibilityLabel="Enregistrer et publier le produit"/);
+  assert.match(formSource, /testID="product-save-options"/);
+  assert.match(formSource, /onShow=\{\(\) => Animated\.spring\(saveChoiceTranslateY,[\s\S]*?toValue: 0/);
+  assert.match(formSource, /testID="product-save-draft"/);
+  assert.match(formSource, /Enregistrer en brouillon/);
+  assert.match(formSource, /testID="product-save-publish"/);
+  assert.match(formSource, /Publier le produit/);
+  assert.match(formSource, /publishBlockMessage/);
+  assert.doesNotMatch(formSource, /testID="product-publish-button"/);
+  assert.match(formSource, /void save\(false\)/);
+  assert.match(formSource, /void save\(true\)/);
   assert.match(formSource, /publishProduct\(saved\.id, saved\)/);
   assert.match(formSource, /icon="eye-outline" title="Aperçu du brouillon"/);
 });

@@ -175,7 +175,9 @@ export default function CheckoutScreen({ navigation, route }) {
     const doneDiscount = Number(done.discount) || 0;
     const doneProtectionFee = Number(done.protectionFee) || 0;
     const doneDigitalItems = (done.items || []).filter((item) => item.p?.productType === 'digital');
-    const paymentName = pays.find((option) => option.key === done.pay)?.name || 'Non précisé';
+    const paymentName = done.paymentName
+      || paymentOptions.find((option) => option.key === done.pay)?.name
+      || 'Non précisé';
     const automaticPayment = ['gomboplus', 'feexpay'].includes(done.providerId);
     const paymentProviderName = done.providerId === 'feexpay' ? 'FeexPay' : 'Gumbo+';
     const paymentStatus = String(done.paymentStatus || 'pending').toLowerCase();
@@ -330,6 +332,7 @@ export default function CheckoutScreen({ navigation, route }) {
     submitLockRef.current = true;
     setConfirmVisible(false);
     setSubmitting(true);
+    const selectedPaymentName = paymentOptions.find((option) => option.key === pay)?.name || 'Non précisé';
     const orderDetails = {
       address: addr.trim(),
       deliveryCoordinates,
@@ -366,13 +369,13 @@ export default function CheckoutScreen({ navigation, route }) {
           const session = await createTrackingSession({ orderId: order.id, address: order.address, destination: deliveryCoordinates });
           const tokens = { trackingToken: session.customerToken, courierToken: session.courierToken };
           updateOrder(order.id, tokens);
-          setDone({ ...order, ...tokens });
+          setDone({ ...order, ...tokens, paymentName: selectedPaymentName });
         } catch {
           setTrackingError('Le suivi est indisponible pour le moment. Votre commande est enregistrée.');
-          setDone(order);
+          setDone({ ...order, paymentName: selectedPaymentName });
         }
       } else {
-        setDone(order);
+        setDone({ ...order, paymentName: selectedPaymentName });
       }
     } catch (error) {
       if (error.code === 'PAYMENT_AMOUNT_BELOW_MINIMUM' || error.code === 'PAYMENT_AMOUNT_ABOVE_MAXIMUM') {

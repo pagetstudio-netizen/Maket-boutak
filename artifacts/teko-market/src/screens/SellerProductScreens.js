@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Image, Modal, ScrollView, Text, View, StyleSheet, useWindowDimensions } from 'react-native';
+import { Animated, Image, Modal, Platform, ScrollView, Text, View, StyleSheet, useWindowDimensions } from 'react-native';
 import { Pressable } from '../TekoPressable';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
@@ -209,7 +209,7 @@ function ProductFormSection({ icon, title, subtitle, required, children }) {
 
 export function SellerProductForm({ navigation, route }) {
   const { sv, hasVerifiedKyc, addProduct, updateProduct, publishProduct, uploadSellerProductImage, generateSellerProductContent } = useCart();
-  const { width: screenWidth } = useWindowDimensions();
+  const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const productId = route?.params?.productId;
   const shopProducts = getShopProducts(sv.products, sv.shop?.id, Math.max(sv.shops?.length || 0, 1));
   const existing = shopProducts.find((item) => item.id === productId) || route?.params?.productData;
@@ -296,6 +296,8 @@ export function SellerProductForm({ navigation, route }) {
   const [digitalFileError, setDigitalFileError] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [saveChoiceVisible, setSaveChoiceVisible] = useState(false);
+  const saveChoiceTranslateY = useRef(new Animated.Value(-640)).current;
   const [previewOpen, setPreviewOpen] = useState(false);
   const [aiDialogVisible, setAiDialogVisible] = useState(false);
   const [aiDialogStep, setAiDialogStep] = useState('question');
@@ -305,6 +307,10 @@ export function SellerProductForm({ navigation, route }) {
   const [aiGenerating, setAiGenerating] = useState(false);
   const aiAbortControllerRef = useRef(null);
   useEffect(() => () => aiAbortControllerRef.current?.abort(), []);
+  const openSaveChoices = () => {
+    saveChoiceTranslateY.setValue(-Math.max(screenHeight, 640));
+    setSaveChoiceVisible(true);
+  };
   const openTekoAi = (mode) => {
     aiAbortControllerRef.current?.abort();
     aiAbortControllerRef.current = null;
@@ -702,11 +708,12 @@ export function SellerProductForm({ navigation, route }) {
         <Text style={s.formHeaderSubtitle} numberOfLines={1}>{sv.shop?.name}</Text>
       </View>
       <Pressable
-        onPress={() => save()}
+        onPress={() => (existing ? save() : openSaveChoices())}
         disabled={!ready || saving}
         style={[s.headerSaveButton, (!ready || saving) && s.headerSaveButtonDisabled]}
         accessibilityRole="button"
         accessibilityLabel={existing ? 'Enregistrer les modifications' : 'Enregistrer le produit'}
+        testID="product-save-options"
       >
         <Text style={[s.headerSaveText, (!ready || saving) && s.headerSaveTextDisabled]}>{saving ? 'Envoi…' : 'Enregistrer'}</Text>
       </Pressable>
@@ -1167,26 +1174,97 @@ export function SellerProductForm({ navigation, route }) {
             <Ionicons name="chevron-forward" size={17} color={colors.forest} />
           </Pressable>
         </ProductFormSection>
-        {!existing && (
-          <View style={s.publishProductActions}>
-            <Pressable
-              onPress={() => save(true)}
-              disabled={!ready || saving || !canPublishOnCreate}
-              style={[s.publishProductButton, (!ready || saving || !canPublishOnCreate) && s.publishProductButtonDisabled]}
-              accessibilityRole="button"
-              accessibilityLabel="Enregistrer et publier le produit"
-              accessibilityState={{ disabled: !ready || saving || !canPublishOnCreate }}
-              testID="product-publish-button"
-            >
-              <Ionicons name="eye-outline" size={19} color={colors.white} />
-              <Text style={s.publishProductButtonText}>{saving ? 'Publication…' : 'Publier le produit'}</Text>
-            </Pressable>
-            {!canPublishOnCreate && (
-              <Text style={s.publishProductHint}>{publishBlockMessage}</Text>
-            )}
-          </View>
-        )}
       </View>
+      <Modal
+        visible={saveChoiceVisible}
+        transparent
+        animationType="none"
+        statusBarTranslucent
+        onRequestClose={() => setSaveChoiceVisible(false)}
+        onShow={() => Animated.spring(saveChoiceTranslateY, {
+          toValue: 0,
+          useNativeDriver: Platform.OS !== 'web',
+          tension: 62,
+          friction: 11,
+        }).start()}
+      >
+        <View style={s.saveChoiceOverlay}>
+          <Pressable
+            style={StyleSheet.absoluteFillObject}
+            onPress={() => setSaveChoiceVisible(false)}
+            accessibilityRole="button"
+            accessibilityLabel="Fermer les options d’enregistrement"
+          />
+          <Animated.View
+            style={[s.saveChoiceCard, { transform: [{ translateY: saveChoiceTranslateY }] }]}
+            accessibilityViewIsModal
+          >
+            <View style={s.saveChoiceHeading}>
+              <View style={s.saveChoiceIcon}>
+                <Ionicons name="cube-outline" size={23} color={colors.forest} />
+              </View>
+              <View style={s.saveChoiceTitleGroup}>
+                <Text style={s.saveChoiceTitle}>Enregistrer le produit</Text>
+                <Text style={s.saveChoiceSubtitle}>Choisissez comment le rendre disponible.</Text>
+              </View>
+              <Pressable
+                onPress={() => setSaveChoiceVisible(false)}
+                style={s.saveChoiceClose}
+                accessibilityRole="button"
+                accessibilityLabel="Fermer"
+              >
+                <Ionicons name="close" size={21} color={colors.forest} />
+              </Pressable>
+            </View>
+            <Pressable
+              onPress={() => {
+                setSaveChoiceVisible(false);
+                void save(false);
+              }}
+              disabled={!ready || saving}
+              style={[s.saveChoiceOption, (!ready || saving) && s.saveChoiceOptionDisabled]}
+              accessibilityRole="button"
+              accessibilityLabel="Enregistrer le produit en brouillon"
+              accessibilityState={{ disabled: !ready || saving }}
+              testID="product-save-draft"
+            >
+              <View style={s.saveChoiceOptionIcon}>
+                <Ionicons name="document-text-outline" size={21} color={colors.forest} />
+              </View>
+              <View style={s.saveChoiceOptionCopy}>
+                <Text style={s.saveChoiceOptionTitle}>Enregistrer en brouillon</Text>
+                <Text style={s.saveChoiceOptionDescription}>Le produit reste privé. Vous pourrez le publier plus tard.</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={19} color={colors.muted} />
+            </Pressable>
+            <Pressable
+              onPress={() => {
+                setSaveChoiceVisible(false);
+                void save(true);
+              }}
+              disabled={!ready || saving || !canPublishOnCreate}
+              style={[s.saveChoiceOption, s.saveChoicePublishOption, (!ready || saving || !canPublishOnCreate) && s.saveChoiceOptionDisabled]}
+              accessibilityRole="button"
+              accessibilityLabel="Publier le produit"
+              accessibilityState={{ disabled: !ready || saving || !canPublishOnCreate }}
+              testID="product-save-publish"
+            >
+              <View style={s.saveChoicePublishIcon}>
+                <Ionicons name="eye-outline" size={21} color={colors.white} />
+              </View>
+              <View style={s.saveChoiceOptionCopy}>
+                <Text style={[s.saveChoiceOptionTitle, s.saveChoicePublishTitle]}>Publier le produit</Text>
+                <Text style={[s.saveChoiceOptionDescription, s.saveChoicePublishDescription]}>
+                  {canPublishOnCreate
+                    ? 'Le produit sera visible par les clients.'
+                    : publishBlockMessage}
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={19} color={colors.white} />
+            </Pressable>
+          </Animated.View>
+        </View>
+      </Modal>
       <Modal visible={previewOpen} animationType="slide" onRequestClose={() => setPreviewOpen(false)}>
         <ScrollView style={s.modalRoot} contentContainerStyle={s.modalContent}>
           <View style={s.modalHeader}>
@@ -1261,11 +1339,24 @@ const s = StyleSheet.create({
   headerSaveButtonDisabled: { backgroundColor: '#E7E9EC' },
   headerSaveText: { color: colors.white, fontSize: 12, fontWeight: '800' },
   headerSaveTextDisabled: { color: colors.muted },
-  publishProductActions: { gap: 8, paddingTop: 2 },
-  publishProductButton: { minHeight: 50, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9, paddingHorizontal: 16, borderRadius: 15, backgroundColor: colors.offlineAction },
-  publishProductButtonDisabled: { opacity: 0.45 },
-  publishProductButtonText: { color: colors.white, fontSize: 14, fontWeight: '800' },
-  publishProductHint: { color: colors.muted, fontSize: 11, lineHeight: 16, textAlign: 'center' },
+  saveChoiceOverlay: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20, backgroundColor: 'rgba(25, 53, 43, 0.42)' },
+  saveChoiceCard: { width: '100%', maxWidth: 440, gap: 12, padding: 18, borderRadius: 22, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white, elevation: 14, shadowColor: colors.forest, shadowOpacity: 0.18, shadowRadius: 22, shadowOffset: { width: 0, height: 10 } },
+  saveChoiceHeading: { flexDirection: 'row', alignItems: 'center', gap: 11, paddingBottom: 4 },
+  saveChoiceIcon: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: colors.softGreen },
+  saveChoiceTitleGroup: { flex: 1, minWidth: 0, gap: 3 },
+  saveChoiceTitle: { color: colors.forest, fontSize: 17, fontWeight: '900' },
+  saveChoiceSubtitle: { color: colors.muted, fontSize: 11, lineHeight: 15 },
+  saveChoiceClose: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: 18, backgroundColor: colors.canvas },
+  saveChoiceOption: { minHeight: 78, flexDirection: 'row', alignItems: 'center', gap: 11, paddingHorizontal: 12, paddingVertical: 12, borderRadius: 16, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.canvas },
+  saveChoiceOptionDisabled: { opacity: 0.55 },
+  saveChoiceOptionIcon: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: colors.softGreen },
+  saveChoiceOptionCopy: { flex: 1, minWidth: 0, gap: 4 },
+  saveChoiceOptionTitle: { color: colors.forest, fontSize: 13, fontWeight: '800' },
+  saveChoiceOptionDescription: { color: colors.muted, fontSize: 10, lineHeight: 14 },
+  saveChoicePublishOption: { borderColor: colors.offlineAction, backgroundColor: colors.offlineAction },
+  saveChoicePublishIcon: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: 'rgba(255, 255, 255, 0.16)' },
+  saveChoicePublishTitle: { color: colors.white },
+  saveChoicePublishDescription: { color: 'rgba(255, 255, 255, 0.86)' },
   formSection: { gap: 14, padding: 16, borderRadius: 19, borderWidth: 1, borderColor: '#ECEDEF', backgroundColor: colors.white, elevation: 1, shadowColor: '#18201C', shadowOpacity: 0.045, shadowRadius: 7, shadowOffset: { width: 0, height: 2 } },
   formSectionHeader: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 11 },
   formSectionIcon: { width: 46, height: 46, alignItems: 'center', justifyContent: 'center', borderRadius: 15, backgroundColor: '#E9F7F2' },
