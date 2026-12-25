@@ -71,6 +71,7 @@ test('seller dashboard hides shop-status cards and KYC still gates publishing', 
   assert.match(sellerScreen, /retirer de l’argent et publier votre boutique/);
   assert.match(sellerProductsScreen, /shopIsPublic && product\.status === 'published' \? 'Public' : 'Privé'/);
   assert.match(cartSource, /const value = \{[\s\S]*?publishProduct, unpublishProduct/);
+  assert.match(sellerProductsScreen, /name=\{product\.status === 'published' \? 'eye-off-outline' : 'eye-outline'\}/);
   assert.match(cartSource, /tekoApi\(`\/v1\/products\/\$\{encodeURIComponent\(id\)\}`/);
   assert.match(apiSource, /p\.status = 'published' AND s\.status = 'published'/);
   assert.match(cartSource, /Votre boutique et ses produits ne sont plus visibles publiquement/);

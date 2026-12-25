@@ -128,7 +128,7 @@ export function SellerProducts({ navigation }) {
                 accessibilityLabel={product.status === 'published' ? `Rendre ${product.name} privé` : `Rendre ${product.name} public`}
               >
                 <Ionicons
-                  name={product.status === 'published' ? 'eye-off-outline' : 'cloud-upload-outline'}
+                  name={product.status === 'published' ? 'eye-off-outline' : 'eye-outline'}
                   size={20}
                   color={product.status === 'published' ? '#477A86' : '#B9622C'}
                 />
@@ -208,7 +208,7 @@ function ProductFormSection({ icon, title, subtitle, required, children }) {
 }
 
 export function SellerProductForm({ navigation, route }) {
-  const { sv, addProduct, updateProduct, uploadSellerProductImage, generateSellerProductContent } = useCart();
+  const { sv, hasVerifiedKyc, addProduct, updateProduct, publishProduct, uploadSellerProductImage, generateSellerProductContent } = useCart();
   const { width: screenWidth } = useWindowDimensions();
   const productId = route?.params?.productId;
   const shopProducts = getShopProducts(sv.products, sv.shop?.id, Math.max(sv.shops?.length || 0, 1));
@@ -546,10 +546,22 @@ export function SellerProductForm({ navigation, route }) {
     && images.length >= MIN_IMAGES
     && images.length <= MAX_IMAGES
     && (productType !== 'digital' || Boolean(digitalFile));
+  const canPublishOnCreate = Boolean(
+    hasVerifiedKyc
+    && sv.shop?.status === 'published'
+    && sv.shop.visibility !== 'private',
+  );
+  const publishBlockMessage = !hasVerifiedKyc
+    ? 'Votre identité doit être approuvée avant de publier un produit.'
+    : 'Rendez d’abord votre boutique publique pour publier un produit.';
 
-  const save = async () => {
+  const save = async (publishAfterSave = false) => {
     if (!sv.shop) {
       setError('Enregistrez d’abord votre boutique.');
+      return;
+    }
+    if (publishAfterSave && !canPublishOnCreate) {
+      setError(publishBlockMessage);
       return;
     }
     if (name.trim().length < 2) return setError('Saisissez un nom de produit (2 caractères minimum).');
@@ -661,7 +673,15 @@ export function SellerProductForm({ navigation, route }) {
     };
     const saved = existing
       ? await updateProduct(existing.id, next)
-      : await addProduct(next);
+      : await addProduct(next, { suppressFeedback: publishAfterSave });
+    if (saved && publishAfterSave) {
+      const published = await publishProduct(saved.id, saved);
+      if (!published) {
+        setSaving(false);
+        goBackOrNavigate(navigation, 'SellerProducts');
+        return;
+      }
+    }
     setSaving(false);
     if (!saved) return;
     goBackOrNavigate(navigation, 'SellerProducts');
@@ -682,7 +702,7 @@ export function SellerProductForm({ navigation, route }) {
         <Text style={s.formHeaderSubtitle} numberOfLines={1}>{sv.shop?.name}</Text>
       </View>
       <Pressable
-        onPress={save}
+        onPress={() => save()}
         disabled={!ready || saving}
         style={[s.headerSaveButton, (!ready || saving) && s.headerSaveButtonDisabled]}
         accessibilityRole="button"
@@ -1147,6 +1167,25 @@ export function SellerProductForm({ navigation, route }) {
             <Ionicons name="chevron-forward" size={17} color={colors.forest} />
           </Pressable>
         </ProductFormSection>
+        {!existing && (
+          <View style={s.publishProductActions}>
+            <Pressable
+              onPress={() => save(true)}
+              disabled={!ready || saving || !canPublishOnCreate}
+              style={[s.publishProductButton, (!ready || saving || !canPublishOnCreate) && s.publishProductButtonDisabled]}
+              accessibilityRole="button"
+              accessibilityLabel="Enregistrer et publier le produit"
+              accessibilityState={{ disabled: !ready || saving || !canPublishOnCreate }}
+              testID="product-publish-button"
+            >
+              <Ionicons name="eye-outline" size={19} color={colors.white} />
+              <Text style={s.publishProductButtonText}>{saving ? 'Publication…' : 'Publier le produit'}</Text>
+            </Pressable>
+            {!canPublishOnCreate && (
+              <Text style={s.publishProductHint}>{publishBlockMessage}</Text>
+            )}
+          </View>
+        )}
       </View>
       <Modal visible={previewOpen} animationType="slide" onRequestClose={() => setPreviewOpen(false)}>
         <ScrollView style={s.modalRoot} contentContainerStyle={s.modalContent}>
@@ -1222,6 +1261,11 @@ const s = StyleSheet.create({
   headerSaveButtonDisabled: { backgroundColor: '#E7E9EC' },
   headerSaveText: { color: colors.white, fontSize: 12, fontWeight: '800' },
   headerSaveTextDisabled: { color: colors.muted },
+  publishProductActions: { gap: 8, paddingTop: 2 },
+  publishProductButton: { minHeight: 50, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9, paddingHorizontal: 16, borderRadius: 15, backgroundColor: colors.offlineAction },
+  publishProductButtonDisabled: { opacity: 0.45 },
+  publishProductButtonText: { color: colors.white, fontSize: 14, fontWeight: '800' },
+  publishProductHint: { color: colors.muted, fontSize: 11, lineHeight: 16, textAlign: 'center' },
   formSection: { gap: 14, padding: 16, borderRadius: 19, borderWidth: 1, borderColor: '#ECEDEF', backgroundColor: colors.white, elevation: 1, shadowColor: '#18201C', shadowOpacity: 0.045, shadowRadius: 7, shadowOffset: { width: 0, height: 2 } },
   formSectionHeader: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 11 },
   formSectionIcon: { width: 46, height: 46, alignItems: 'center', justifyContent: 'center', borderRadius: 15, backgroundColor: '#E9F7F2' },

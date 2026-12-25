@@ -46,7 +46,7 @@ test('keeps AI optional on the existing product form and shows the agreed prompt
   const form = readFileSync(new URL('../src/screens/SellerProductScreens.js', import.meta.url), 'utf8');
   const dialog = readFileSync(new URL('../src/screens/TekoAiProductDialog.js', import.meta.url), 'utf8');
   assert.match(form, /useState\(false\);\s*\n\s*const \[aiDialogStep/);
-  assert.match(form, /addProduct\(next\)/);
+  assert.match(form, /addProduct\(next(?:, \{[^}]+\})?\)/);
   assert.match(form, /teko-ai-generate-name/);
   assert.match(form, /teko-ai-generate-description/);
   assert.match(dialog, /Souhaitez-vous ajouter d'autres informations pour améliorer la génération de votre fiche produit \?/);

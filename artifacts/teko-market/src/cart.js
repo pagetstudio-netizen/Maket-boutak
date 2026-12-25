@@ -1212,8 +1212,8 @@ export function CartProvider({ children }) {
     });
     return { ok: true };
   };
-  const publishProduct = async (id) => {
-    const product = sv.products.find((item) => item.id === id);
+  const publishProduct = async (id, productOverride = null) => {
+    const product = productOverride || sv.products.find((item) => item.id === id);
     if (!canPublishSellerProduct(sv.shop, product, hasVerifiedKyc)) {
       showActionFeedback(
         'Publication indisponible',
@@ -1304,7 +1304,7 @@ export function CartProvider({ children }) {
       return null;
     }
   };
-  const addProduct = async (product) => {
+  const addProduct = async (product, options = {}) => {
     const { digitalAsset, ...productData } = product;
     if (digitalAsset) {
       showActionFeedback('Stockage sécurisé requis', 'Les fichiers numériques ne peuvent pas être publiés avant la configuration d’un stockage sécurisé.', 'lock-closed-outline', 'warning');
@@ -1338,7 +1338,9 @@ export function CartProvider({ children }) {
       ...current,
       products: [draft, ...current.products],
     }));
-    showActionFeedback('Brouillon enregistré', 'Le produit est sauvegardé et attend sa publication.', 'cube-outline');
+    if (!options?.suppressFeedback) {
+      showActionFeedback('Brouillon enregistré', 'Le produit est sauvegardé et attend sa publication.', 'cube-outline');
+    }
     return draft;
   };
   const updateProduct = async (id, patch) => {

@@ -23,11 +23,20 @@ test('restyled form keeps existing product save, photo, digital, discount and dr
   assert.match(formSource, /ImagePicker\.launchImageLibraryAsync/);
   assert.match(formSource, /DocumentPicker\.getDocumentAsync/);
   assert.match(formSource, /updateProduct\(existing\.id, next\)/);
-  assert.match(formSource, /addProduct\(next\)/);
+  assert.match(formSource, /addProduct\(next, \{ suppressFeedback: publishAfterSave \}\)/);
   assert.match(formSource, /status: 'draft'/);
   assert.match(formSource, /calculateProductPrice/);
   assert.match(formSource, /setPreviewOpen\(true\)/);
-  assert.match(formSource, /<Pressable\s+onPress={save}/);
+  assert.match(formSource, /<Pressable\s+onPress=\{\(\) => save\(\)\}/);
   assert.match(appSource, /name="SellerProductForm"[\s\S]*?options=\{\{ headerShown: false \}\}/);
   assert.match(formSource, /showSellerAccountMenu=\{Boolean\(existing\)\}/);
+});
+
+test('new products can be explicitly published when the shop and seller meet requirements', () => {
+  assert.match(formSource, /const canPublishOnCreate = Boolean\([\s\S]*?hasVerifiedKyc[\s\S]*?sv\.shop\?\.status === 'published'[\s\S]*?sv\.shop\.visibility !== 'private'/);
+  assert.match(formSource, /\{!existing &&[\s\S]*product-publish-button/);
+  assert.match(formSource, /onPress=\{\(\) => save\(true\)\}/);
+  assert.match(formSource, /accessibilityLabel="Enregistrer et publier le produit"/);
+  assert.match(formSource, /publishProduct\(saved\.id, saved\)/);
+  assert.match(formSource, /icon="eye-outline" title="Aperçu du brouillon"/);
 });
