@@ -341,7 +341,10 @@ export function SellerShop({ navigation, route }) {
     let failureMessage = '';
     const updated = await updateShop(
       { visibility: shopIsPublic ? 'private' : 'public' },
-      { onError: (message) => { failureMessage = message; } },
+      {
+        suppressFeedback: true,
+        onError: (message) => { failureMessage = message; },
+      },
     );
     setSettingsBusy(false);
     if (!updated) {

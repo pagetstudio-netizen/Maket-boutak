@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const {
   clientErrorDedupeKey,
+  isShopVisibilityCompatibilityFailure,
   normalizeClientErrorReport,
   normalizeFailurePath,
   sanitizeDiagnosticText,
@@ -111,6 +112,19 @@ test('client error deduplication distinguishes routes and error codes', () => {
     errorCode: 'LOGIN_DISABLED',
   });
   assert.notEqual(clientErrorDedupeKey(first), clientErrorDedupeKey(second));
+});
+
+test('legacy shop publication failures are recognized for administrator-only alerts', () => {
+  const report = normalizeClientErrorReport({
+    failedPath: '/v1/shops/shop_123',
+    failedMethod: 'PATCH',
+    status: 409,
+    errorCode: 'SHOP_REVIEW_REQUIRED',
+  });
+  assert.equal(report.failedPath, '/v1/shops/:id');
+  assert.equal(isShopVisibilityCompatibilityFailure(report), true);
+  assert.equal(isShopVisibilityCompatibilityFailure({ ...report, failedMethod: 'GET' }), false);
+  assert.equal(isShopVisibilityCompatibilityFailure({ ...report, status: 500 }), false);
 });
 
 test('Telegram system-error alerts include safe technical context without account secrets', () => {

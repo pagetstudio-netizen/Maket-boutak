@@ -87,7 +87,9 @@ test('seller can self-publish a KYC-approved shop and private-state guidance dis
   assert.match(sellerShopScreen, /useFocusEffect\(useCallback\(\(\) => \{[\s\S]*?refreshSellerShops\(\)/);
   assert.match(cartSource, /const refreshSellerShops = useCallback\(async \(\) => \{[\s\S]*?tekoApi\('\/v1\/shops'\)/);
   assert.match(cartSource, /patch\?\.visibility === 'public' && !hasVerifiedKyc/);
-  assert.match(sellerShopScreen, /updateShop\(\s*\{\s*visibility: shopIsPublic \? 'private' : 'public'\s*\},\s*\{\s*onError:/);
+  assert.match(sellerShopScreen, /updateShop\(\s*\{\s*visibility: shopIsPublic \? 'private' : 'public'\s*\},\s*\{\s*suppressFeedback: true,\s*onError:/);
+  assert.match(sellerShopScreen, /suppressFeedback: true/);
+  assert.match(cartSource, /if \(!options\?\.suppressFeedback\) \{\s*showActionFeedback\('Boutique non modifiée'/);
   assert.match(sellerShopScreen, /setSettingsError\(failureMessage \|\| 'La visibilité de la boutique n’a pas pu être modifiée/);
   assert.match(sellerProductsScreen, /Rendre \$\{product\.name\} public/);
   assert.match(sellerProductsScreen, /Visibilité des produits/);

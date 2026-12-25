@@ -2,7 +2,11 @@
 
 const net = require('node:net');
 const { randomUUID } = require('node:crypto');
-const { enqueueTelegramMessage, formatSecurityAlert } = require('./teko-telegram');
+const {
+  enqueueTelegramMessage,
+  formatSecurityAlert,
+  sendDirectSecurityAlert,
+} = require('./teko-telegram');
 const { getConfiguredAdminPanel } = require('./teko-admin-panel');
 
 const EMAIL_PATTERN = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
@@ -106,11 +110,15 @@ async function recordSecurityEvent(pool, req, {
   targetUserId = null,
   data = {},
   dedupeKey = null,
+  skipTelegram = false,
+  directTelegram = false,
 } = {}) {
   const context = getClientContext(req);
   const normalizedSeverity = ['info', 'low', 'medium', 'high', 'critical'].includes(severity) ? severity : 'info';
   const normalizedEventType = String(eventType || 'unknown').slice(0, 100);
-  const deduplicateWindow = [
+  const deduplicateWindow = normalizedEventType === 'request.access_denied'
+    ? '1 day'
+    : [
     'auth.rate_limited',
     'ip.blocked_request',
     'request.origin_denied',
@@ -122,8 +130,8 @@ async function recordSecurityEvent(pool, req, {
     'system.api_error',
     'system.client_error',
   ].includes(normalizedEventType)
-    ? '5 minutes'
-    : null;
+      ? '5 minutes'
+      : null;
   const eventId = `security-${randomUUID()}`;
   const normalizedDedupeKey = dedupeKey ? String(dedupeKey).slice(0, 300) : null;
   const eventData = sanitizeSecurityEventData(data);
@@ -171,20 +179,39 @@ async function recordSecurityEvent(pool, req, {
     inserted.rowCount
     && (normalizedSeverity !== 'low' || normalizedEventType === 'admin.action.failed')
     && !duplicateAuditEvents.has(normalizedEventType)
+    && !skipTelegram
   ) {
-    await enqueueTelegramMessage(
-      pool,
-      'security.alert',
-      formatSecurityAlert({
-        eventType: normalizedEventType,
-        severity: normalizedSeverity,
-        actorName,
-        data: eventData,
-        context,
-        occurredAt: inserted.rows?.[0]?.occurred_at || new Date(),
-      }),
-      `security-event:${eventId}`,
-    );
+    const alert = {
+      eventType: normalizedEventType,
+      severity: normalizedSeverity,
+      actorName,
+      data: eventData,
+      context,
+      occurredAt: inserted.rows?.[0]?.occurred_at || new Date(),
+    };
+    if (directTelegram) {
+      let sent = false;
+      try {
+        sent = await sendDirectSecurityAlert(alert);
+      } catch {
+        sent = false;
+      }
+      if (!sent) {
+        await enqueueTelegramMessage(
+          pool,
+          'security.alert',
+          formatSecurityAlert(alert),
+          `security-event:${eventId}`,
+        );
+      }
+    } else {
+      await enqueueTelegramMessage(
+        pool,
+        'security.alert',
+        formatSecurityAlert(alert),
+        `security-event:${eventId}`,
+      );
+    }
   }
   return Boolean(inserted.rowCount);
 }

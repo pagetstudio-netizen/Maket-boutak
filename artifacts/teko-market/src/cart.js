@@ -1108,23 +1108,27 @@ export function CartProvider({ children }) {
     if (!sv.shop) return false;
     if (patch?.status === 'published' && !canPublishSellerShop(sv.shop, hasVerifiedKyc)) {
       const message = 'La boutique ne peut pas être publique avant l’approbation réelle du KYC.';
-      showActionFeedback(
-        'Vérification requise',
-        message,
-        'shield-checkmark-outline',
-        'warning',
-      );
+      if (!options?.suppressFeedback) {
+        showActionFeedback(
+          'Vérification requise',
+          message,
+          'shield-checkmark-outline',
+          'warning',
+        );
+      }
       options?.onError?.(message);
       return false;
     }
     if (patch?.visibility === 'public' && !hasVerifiedKyc) {
       const message = 'Votre identité doit être approuvée par TEKO avant de rendre la boutique publique.';
-      showActionFeedback(
-        'Vérification requise',
-        message,
-        'storefront-outline',
-        'warning',
-      );
+      if (!options?.suppressFeedback) {
+        showActionFeedback(
+          'Vérification requise',
+          message,
+          'storefront-outline',
+          'warning',
+        );
+      }
       options?.onError?.(message);
       return false;
     }
@@ -1149,16 +1153,20 @@ export function CartProvider({ children }) {
       const message = patch?.visibility
         ? getShopVisibilityFailureMessage(error)
         : 'Impossible d’enregistrer ces informations. Réessayez.';
-      showActionFeedback('Boutique non modifiée', message, 'alert-circle-outline', 'error');
+      if (!options?.suppressFeedback) {
+        showActionFeedback('Boutique non modifiée', message, 'alert-circle-outline', 'error');
+      }
       options?.onError?.(message);
       return false;
     }
-    if (patch?.visibility === 'private') {
-      showActionFeedback('Boutique passée en privé', 'Votre boutique et ses produits ne sont plus visibles publiquement.', 'eye-off-outline');
-    } else if (patch?.visibility === 'public') {
-      showActionFeedback('Boutique rendue publique', 'Votre boutique et ses produits publics apparaissent dans la marketplace.', 'eye-outline');
-    } else {
-      showActionFeedback('Boutique mise à jour', 'Les informations de la boutique ont été enregistrées.', 'storefront-outline');
+    if (!options?.suppressFeedback) {
+      if (patch?.visibility === 'private') {
+        showActionFeedback('Boutique passée en privé', 'Votre boutique et ses produits ne sont plus visibles publiquement.', 'eye-off-outline');
+      } else if (patch?.visibility === 'public') {
+        showActionFeedback('Boutique rendue publique', 'Votre boutique et ses produits publics apparaissent dans la marketplace.', 'eye-outline');
+      } else {
+        showActionFeedback('Boutique mise à jour', 'Les informations de la boutique ont été enregistrées.', 'storefront-outline');
+      }
     }
     return true;
   };

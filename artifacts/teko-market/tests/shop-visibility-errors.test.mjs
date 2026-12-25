@@ -8,10 +8,10 @@ test('shop visibility reports a missing KYC approval without exposing API codes'
   assert.doesNotMatch(message, /KYC_REQUIRED|403/);
 });
 
-test('shop visibility identifies when Plesk still enforces the former approval rule', () => {
+test('shop visibility hides the old server rule from sellers', () => {
   const message = getShopVisibilityFailureMessage({ code: 'SHOP_REVIEW_REQUIRED', status: 409 });
-  assert.match(message, /serveur Plesk applique encore l’ancienne règle/);
-  assert.doesNotMatch(message, /SHOP_REVIEW_REQUIRED|409/);
+  assert.match(message, /n’a pas pu être modifiée/);
+  assert.doesNotMatch(message, /Plesk|ancienne règle|déployer|SHOP_REVIEW_REQUIRED|409/);
 });
 
 test('shop visibility maps temporary server and connectivity failures to neutral French copy', () => {

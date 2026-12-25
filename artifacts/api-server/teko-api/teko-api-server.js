@@ -187,11 +187,13 @@ const {
   handleTelegramWebhook,
   hasTelegramDeliveryConfig,
   enqueueTelegramMessage,
+  formatSecurityAlert,
   sendDirectSecurityAlert,
   TELEGRAM_WEBHOOK_PATH,
 } = require('./teko-telegram');
 const {
   clientErrorDedupeKey,
+  isShopVisibilityCompatibilityFailure,
   normalizeClientErrorReport,
   sanitizeDiagnosticText,
 } = require('./teko-diagnostics');
@@ -2826,12 +2828,36 @@ async function handleRequest(req, res) {
       incidentId: `client-${randomUUID()}`,
     };
     try {
-      await recordSecurityEvent(pool, req, {
+      const shopVisibilityCompatibilityFailure = isShopVisibilityCompatibilityFailure(report);
+      const eventRecorded = await recordSecurityEvent(pool, req, {
         eventType: 'system.client_error',
         severity: report.status >= 500 || report.status === 0 ? 'high' : 'medium',
         data,
         dedupeKey: clientErrorDedupeKey(report),
+        skipTelegram: shopVisibilityCompatibilityFailure,
       });
+      if (shopVisibilityCompatibilityFailure && eventRecorded) {
+        const alert = {
+          eventType: 'system.client_error',
+          severity: 'medium',
+          data,
+          context: getClientContext(req),
+        };
+        let sent = false;
+        try {
+          sent = await sendDirectSecurityAlert(alert);
+        } catch {
+          sent = false;
+        }
+        if (!sent) {
+          await enqueueTelegramMessage(
+            pool,
+            'security.alert',
+            formatSecurityAlert(alert),
+            `client-shop-visibility:${data.incidentId}`,
+          ).catch(() => {});
+        }
+      }
     } catch (error) {
       await sendDirectSecurityAlert({
         eventType: 'system.client_error',
@@ -8236,12 +8262,15 @@ const server = http.createServer(async (req, res) => {
           }).catch(() => {});
         }
       } else if ([401, 403].includes(status) && requestContext.path.startsWith('/v1/') && !requestContext.path.endsWith('/auth/login')) {
+        const errorCode = String(error.code || 'ACCESS_DENIED').slice(0, 100);
         await recordSecurityEvent(pool, req, {
           eventType: 'request.access_denied',
           severity: 'medium',
           actorUserId: req.adminActor?.id || null,
           actorName: req.adminActor?.full_name || null,
-          data: { status, errorCode: String(error.code || 'ACCESS_DENIED').slice(0, 100) },
+          data: { status, errorCode },
+          dedupeKey: `${status}:${requestContext.method}:${requestContext.path}:${errorCode}`,
+          directTelegram: true,
         }).catch(() => {});
       } else if (status === 404 && requestContext.path.startsWith('/v1/')) {
         await recordSecurityEvent(pool, req, {
