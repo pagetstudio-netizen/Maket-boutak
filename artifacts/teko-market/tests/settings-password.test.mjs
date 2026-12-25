@@ -27,7 +27,7 @@ test('client and seller share the same settings layout and real destinations', (
   assert.match(settings, /title="Service client"/);
   assert.match(settings, /title="Politique de remboursement"[\s\S]*?openLegalPage\('refund'\)/);
   assert.match(settings, /title="Conditions d’utilisation"/);
-  assert.match(settings, /title="À propos"[\s\S]*?navigation\.navigate\('LegalInfo', \{ type: 'about' \}\)/);
+  assert.match(settings, /title="À propos de TEKO"[\s\S]*?openLegalPage\('about'\)/);
   assert.match(settingsSource, /paddingTop: 0/);
   assert.match(settings, /settingsVersion[\s\S]*Version \{appVersion\}/);
   assert.match(settings, /const appVersion = getCurrentAppVersion\(\)/);

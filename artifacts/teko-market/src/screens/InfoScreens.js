@@ -322,8 +322,8 @@ export function SettingsScreen({ navigation }) {
           <View style={s.settingsDivider} />
           <SettingsNavigationRow
             icon="information-circle-outline"
-            title="À propos"
-            onPress={() => navigation.navigate('LegalInfo', { type: 'about' })}
+            title="À propos de TEKO"
+            onPress={() => openLegalPage('about')}
           />
         </View>
         {user && <Pressable
