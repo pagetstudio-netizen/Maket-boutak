@@ -21,6 +21,10 @@ test('product form presents the photo and detail cards in the reference order, i
 
 test('restyled form keeps existing product save, photo, digital, discount and draft preview behavior', () => {
   assert.match(formSource, /ImagePicker\.launchImageLibraryAsync/);
+  assert.match(formSource, /allowsEditing: true,[\s\S]*?aspect: \[1, 1\]/);
+  assert.match(formSource, /testID="product-add-cropped-photo"/);
+  assert.match(formSource, /imageDimensions,/);
+  assert.match(formSource, /resizeMode="contain" accessibilityLabel=\{`Photo \$\{index \+ 1\} du produit`\}/);
   assert.match(formSource, /DocumentPicker\.getDocumentAsync/);
   assert.match(formSource, /updateProduct\(existing\.id, next\)/);
   assert.match(formSource, /addProduct\(next, \{ suppressFeedback: publishAfterSave \}\)/);

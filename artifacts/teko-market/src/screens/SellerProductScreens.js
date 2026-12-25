@@ -107,6 +107,7 @@ export function SellerProducts({ navigation }) {
                 icon={product.icon || 'cube-outline'}
                 size={24}
                 style={s.thumbnail}
+                resizeMode="contain"
               />
               <View style={s.productCopy}>
                 <Text style={s.productName} numberOfLines={1}>{product.name}</Text>
@@ -258,6 +259,11 @@ export function SellerProductForm({ navigation, route }) {
   const [imageAssetIds, setImageAssetIds] = useState(() => (
     Array.isArray(existing?.mediaAssetIds) ? existing.mediaAssetIds : initialImages.map(() => null)
   ));
+  const [imageDimensions, setImageDimensions] = useState(() => (
+    initialImages.map((_, index) => (
+      Array.isArray(existing?.imageDimensions) ? existing.imageDimensions[index] || null : null
+    ))
+  ));
   const imagesRef = useRef(initialImages);
   const [imageMimeTypes, setImageMimeTypes] = useState(() => (
     Array.isArray(existing?.imageMimeTypes) ? existing.imageMimeTypes : initialImages.map(() => 'image/jpeg')
@@ -407,6 +413,8 @@ export function SellerProductForm({ navigation, route }) {
       .map((asset) => ({
         uri: asset.uri,
         mimeType: String(asset.mimeType || 'image/jpeg').toLowerCase(),
+        width: Number(asset.width) || null,
+        height: Number(asset.height) || null,
       }));
     const supportedAssets = selectedAssets.filter((asset) => ['image/jpeg', 'image/png', 'image/webp'].includes(asset.mimeType));
     if (supportedAssets.length !== selectedAssets.length) {
@@ -419,6 +427,9 @@ export function SellerProductForm({ navigation, route }) {
     setImages(nextImages);
     setImageAssetIds((current) => [...current, ...uniqueSelected.map(() => null)].slice(0, MAX_IMAGES));
     setImageMimeTypes((current) => [...current, ...uniqueSelected.map((asset) => asset.mimeType)].slice(0, MAX_IMAGES));
+    setImageDimensions((current) => [...current, ...uniqueSelected.map((asset) => (
+      asset.width && asset.height ? { width: asset.width, height: asset.height } : null
+    ))].slice(0, MAX_IMAGES));
   }, []);
   useEffect(() => {
     if (route?.params?.openPreview) setPreviewOpen(true);
@@ -459,6 +470,36 @@ export function SellerProductForm({ navigation, route }) {
     } catch {
       await clearImagePickerRequest();
       setImageError('La galerie photo n’a pas pu être ouverte. Réessayez depuis votre téléphone.');
+    }
+  };
+
+  const pickCroppedImage = async () => {
+    if (images.length >= MAX_IMAGES) {
+      setImageError(`Vous pouvez importer jusqu’à ${MAX_IMAGES} photos.`);
+      return;
+    }
+    setImageError('');
+    try {
+      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permission.granted) {
+        setImageError('Autorisez l’accès aux photos pour recadrer une image.');
+        return;
+      }
+      await saveImagePickerRequest({
+        screen: route?.name || 'SellerProductForm',
+        params: route?.params || {},
+      });
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.76,
+      });
+      await clearImagePickerRequest();
+      if (!result.canceled) applyPickedAssets(result.assets || []);
+    } catch {
+      await clearImagePickerRequest();
+      setImageError('Le recadrage de la photo n’a pas pu être ouvert. Réessayez depuis votre téléphone.');
     }
   };
 
@@ -658,6 +699,7 @@ export function SellerProductForm({ navigation, route }) {
       gallery: resolvedImages,
       mediaAssetIds: resolvedAssetIds,
       imageMimeTypes,
+      imageDimensions,
       variants: {
         colors: productType === 'physical' ? selectedColors : [],
         sizes: productType === 'physical' ? normalizedSizes : [],
@@ -768,7 +810,7 @@ export function SellerProductForm({ navigation, route }) {
               <ScrollView style={s.photosScroll} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.imageRow}>
                 {images.map((uri, index) => (
                   <View key={`${uri}-${index}`} style={s.photoFrame}>
-                    <Image source={{ uri }} style={s.photo} resizeMode="cover" accessibilityLabel={`Photo ${index + 1} du produit`} />
+                    <Image source={{ uri }} style={s.photo} resizeMode="contain" accessibilityLabel={`Photo ${index + 1} du produit`} />
                     <Pressable
                       onPress={() => {
                         const nextImages = imagesRef.current.filter((_, itemIndex) => itemIndex !== index);
@@ -776,6 +818,7 @@ export function SellerProductForm({ navigation, route }) {
                         setImages(nextImages);
                         setImageAssetIds((current) => current.filter((_, itemIndex) => itemIndex !== index));
                         setImageMimeTypes((current) => current.filter((_, itemIndex) => itemIndex !== index));
+                        setImageDimensions((current) => current.filter((_, itemIndex) => itemIndex !== index));
                       }}
                       style={s.removePhoto}
                       accessibilityRole="button"
@@ -788,6 +831,19 @@ export function SellerProductForm({ navigation, route }) {
               </ScrollView>
             )}
           </View>
+          {Platform.OS !== 'web' && (
+            <Pressable
+              onPress={pickCroppedImage}
+              disabled={images.length >= MAX_IMAGES}
+              style={[s.cropPhotoButton, images.length >= MAX_IMAGES && s.cropPhotoButtonDisabled]}
+              accessibilityRole="button"
+              accessibilityLabel="Choisir et recadrer une photo en carré"
+              testID="product-add-cropped-photo"
+            >
+              <Ionicons name="crop-outline" size={18} color={colors.forest} />
+              <Text style={s.cropPhotoButtonText}>Ajouter une photo recadrée en carré</Text>
+            </Pressable>
+          )}
           <Text style={s.helper}>Ajoutez au moins deux photos du produit, trois au maximum.</Text>
           {!!imageError && <Text style={s.errorText} accessibilityRole="alert">{imageError}</Text>}
         </ProductFormSection>
@@ -1150,7 +1206,7 @@ export function SellerProductForm({ navigation, route }) {
 
         <ProductFormSection icon="eye-outline" title="Aperçu du brouillon" subtitle="Vérifiez la fiche avant de l’enregistrer">
           <View style={s.previewCard}>
-            <Img uri={images[0]} icon="cube-outline" size={30} style={s.previewImage} />
+            <Img uri={images[0]} icon="cube-outline" size={30} style={s.previewImage} resizeMode="contain" />
             <View style={s.previewCopy}>
               <View style={s.previewBadge}><Text style={s.previewBadgeText}>BROUILLON · NON PUBLIÉ</Text></View>
               <Text style={s.previewName} numberOfLines={2}>{name.trim() || 'Nom du produit'}</Text>
@@ -1276,7 +1332,7 @@ export function SellerProductForm({ navigation, route }) {
               <Ionicons name="close" size={22} color={colors.forest} />
             </Pressable>
           </View>
-          <Img uri={images[0]} icon="cube-outline" size={46} style={s.modalImage} />
+          <Img uri={images[0]} icon="cube-outline" size={46} style={s.modalImage} resizeMode="contain" />
           <View style={s.modalProductInfo}>
             <View style={s.previewBadge}><Text style={s.previewBadgeText}>BROUILLON · NON PUBLIÉ</Text></View>
             <Text style={s.modalProductName}>{name.trim() || 'Nom du produit'}</Text>
@@ -1435,6 +1491,9 @@ const s = StyleSheet.create({
   discountPreviewSavings: { color: '#B52D55', fontSize: 10, fontWeight: '900' },
   discountPreviewFinal: { color: colors.forest, fontSize: 14, fontWeight: '900' },
   helper: { color: colors.muted, fontSize: 11, lineHeight: 16 },
+  cropPhotoButton: { minHeight: 42, alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, borderRadius: 13, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.canvas },
+  cropPhotoButtonDisabled: { opacity: 0.5 },
+  cropPhotoButtonText: { color: colors.forest, fontSize: 11, fontWeight: '700' },
   imageRow: { gap: 10, paddingVertical: 2 },
   photoFrame: { position: 'relative', width: 92, height: 92 },
   photo: { width: 92, height: 92, borderRadius: 14, backgroundColor: colors.surface },

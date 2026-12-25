@@ -10,6 +10,7 @@ import { useCart } from './cart';
 import { openActionFeedback } from './actionFeedback';
 import { hasProductDiscount, productDiscountLabel } from './productPricing';
 import { getProductDeliveryDisplayInfo } from './sellerShopSetup.mjs';
+import { boundedProductImageAspectRatio, getProductImageAspectRatio } from './productImageLayout.mjs';
 
 const tints = ['#19352B', '#294B3D', '#385C4C'];
 const emptyStateArt = {
@@ -69,16 +70,16 @@ export function ImagePreviewModal({ visible, uri, title, onClose, fallbackIcon =
 }
 
 // Images can opt out of the lightbox so their parent press action handles the tap.
-export function Img({ uri, icon = 'image-outline', style, size = 44, n = 0, preview = true, previewTitle }) {
+export function Img({ uri, icon = 'image-outline', style, size = 44, n = 0, preview = true, previewTitle, resizeMode = 'cover', onImageLoad }) {
   const [bad, setBad] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
   useEffect(() => setBad(false), [uri]);
   if (!preview) {
-    if (uri && !bad) return <Image source={typeof uri === 'string' ? { uri } : uri} style={style} resizeMode="cover" onError={() => setBad(true)} />;
+    if (uri && !bad) return <Image source={typeof uri === 'string' ? { uri } : uri} style={style} resizeMode={resizeMode} onLoad={onImageLoad} onError={() => setBad(true)} />;
     return <View style={[style, { backgroundColor: tints[n % 3], alignItems: 'center', justifyContent: 'center' }]}><Ionicons name={icon} size={size} color={colors.green} /></View>;
   }
   const content = uri && !bad
-    ? <Image source={typeof uri === 'string' ? { uri } : uri} style={StyleSheet.absoluteFillObject} resizeMode="cover" onError={() => setBad(true)} />
+    ? <Image source={typeof uri === 'string' ? { uri } : uri} style={StyleSheet.absoluteFillObject} resizeMode={resizeMode} onLoad={onImageLoad} onError={() => setBad(true)} />
     : <View style={[StyleSheet.absoluteFillObject, { backgroundColor: tints[n % 3], alignItems: 'center', justifyContent: 'center' }]}><Ionicons name={icon} size={size} color={colors.green} /></View>;
   return (
     <>
@@ -325,6 +326,16 @@ export function PCard({ p, w, showShopIdentity = false, shopIdentity }) {
   const { favs, toggleFav, add, sv } = useCart();
   const f = favs.includes(p.id);
   const image = p.images?.[0] || p.image || p.gallery?.[0];
+  const [loadedImageAspectRatio, setLoadedImageAspectRatio] = useState(() => getProductImageAspectRatio(p));
+  useEffect(() => {
+    setLoadedImageAspectRatio(getProductImageAspectRatio(p));
+  }, [p.id, image]);
+  const imageAspectRatio = getProductImageAspectRatio(p) || loadedImageAspectRatio || 1;
+  const onProductImageLoad = (event) => {
+    const source = event?.nativeEvent?.source;
+    const ratio = boundedProductImageAspectRatio(source?.width, source?.height);
+    if (ratio) setLoadedImageAspectRatio(ratio);
+  };
   const sellerShops = sv?.shops?.length ? sv.shops : sv?.shop ? [sv.shop] : [];
   const productShop = p.seller === 'me'
     ? sellerShops.find((shop) => String(shop.id) === String(p.shopId || sv.shop?.id))
@@ -336,8 +347,8 @@ export function PCard({ p, w, showShopIdentity = false, shopIdentity }) {
   const shopDelivery = p.productType === 'digital' ? { areas: [], rates: [] } : getProductDeliveryDisplayInfo(p, displayShop);
   return (
     <Pressable style={[u.card, w ? { width: w } : { flex: 1 }]} onPress={() => nav.navigate('Product', { id: p.id })}>
-      <View style={u.imageFrame}>
-        <Img uri={image} icon={p.icon} n={parseInt(p.id, 10) || 1} style={u.img} preview={false} previewTitle={p.name} />
+      <View style={[u.imageFrame, { aspectRatio: imageAspectRatio }]}>
+        <Img uri={image} icon={p.icon} n={parseInt(p.id, 10) || 1} style={u.img} preview={false} previewTitle={p.name} resizeMode="contain" onImageLoad={onProductImageLoad} />
         {p.sponsored && <View style={u.ad}><Text style={{ fontSize: 10, fontWeight: '800' }}>Sponsorisé</Text></View>}
         {hasProductDiscount(p) && <View style={u.promo}><Text style={u.promoT}>{productDiscountLabel(p)}</Text></View>}
         <Pressable
@@ -401,7 +412,7 @@ const u = StyleSheet.create({
   deliverySummaryText: { color: colors.muted, fontSize: 9, lineHeight: 13 },
   shopIdentity: { minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 5 },
   shopIdentityName: { flexShrink: 1, color: colors.muted, fontSize: 10, lineHeight: 14, fontWeight: '700' },
-  imageFrame: { width: '100%', height: 124, borderRadius: 15, overflow: 'hidden' },
+  imageFrame: { width: '100%', aspectRatio: 1, borderRadius: 15, overflow: 'hidden', backgroundColor: colors.surface },
   img: { width: '100%', height: '100%', borderRadius: 15, overflow: 'hidden' },
   heart: { position: 'absolute', right: 7, top: 7, width: 34, height: 34, borderRadius: 17, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center', elevation: 2 },
   pr: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 },

@@ -4,6 +4,7 @@ import { Ionicons, MaterialIcons } from '@expo/vector-icons';
 import { Pressable } from '../TekoPressable';
 import { colors } from '../theme';
 import { getSponsoredCarouselNavigation } from '../sponsoredCarousel.mjs';
+import { getProductImageAspectRatio } from '../productImageLayout.mjs';
 
 function imageSource(image) {
   if (!image) return null;
@@ -74,11 +75,12 @@ function SponsoredShopCard({ item, width, onOpenShop, navigationControl }) {
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.products}>
         {products.map((product) => {
           const source = imageSource(product.image || product.images?.[0] || product.gallery?.[0]);
+          const productImageStyle = [s.productImage, { aspectRatio: getProductImageAspectRatio(product) || 1 }];
           return (
             <View key={product.id} style={s.product}>
               {source
-                ? <Image source={source} style={s.productImage} resizeMode="cover" />
-                : <View style={[s.productImage, s.imageFallback]}><Ionicons name={product.icon || 'cube-outline'} size={24} color={colors.forest} /></View>}
+                ? <Image source={source} style={productImageStyle} resizeMode="contain" />
+                : <View style={[...productImageStyle, s.imageFallback]}><Ionicons name={product.icon || 'cube-outline'} size={24} color={colors.forest} /></View>}
               <Text numberOfLines={1} style={s.productName}>{product.name}</Text>
             </View>
           );
@@ -178,7 +180,7 @@ const s = StyleSheet.create({
   ratingText: { color: '#725A1B', fontSize: 11, fontWeight: '800' },
   products: { gap: 8, paddingTop: 13 },
   product: { width: 88, gap: 5 },
-  productImage: { width: 88, height: 74, borderRadius: 12, backgroundColor: colors.softGreen },
+  productImage: { width: 88, borderRadius: 12, backgroundColor: colors.softGreen },
   imageFallback: { alignItems: 'center', justifyContent: 'center' },
   productName: { color: colors.forest, fontSize: 10, fontWeight: '700' },
   footer: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 10 },

@@ -17,6 +17,7 @@ import { getShopRatingSummary } from '../shopRating.mjs';
 import { getProductDeliveryDisplayInfo } from '../sellerShopSetup.mjs';
 import { tekoApi } from '../tekoApi';
 import { getProductVariantOptions } from '../productVariants.mjs';
+import { boundedProductImageAspectRatio, getProductImageAspectRatio, getProductImageFrameHeight } from '../productImageLayout.mjs';
 
 export default function ProductScreen({ route, navigation }) {
   const { sv, catalog, favs, toggleFav, add, user, orders, productReviews, addProductReview, recordProductView } = useCart();
@@ -103,11 +104,13 @@ export default function ProductScreen({ route, navigation }) {
   }, [p?.gallery, p?.images, p?.image]);
   const galleryRef = useRef(null);
   const [activeImageIndex, setActiveImageIndex] = useState(0);
+  const [loadedImageRatios, setLoadedImageRatios] = useState({});
   const [reviewOpen, setReviewOpen] = useState(false);
   const [reviewRating, setReviewRating] = useState(5);
   const [reviewComment, setReviewComment] = useState('');
   useEffect(() => {
     setActiveImageIndex(0);
+    setLoadedImageRatios({});
     galleryRef.current?.scrollToOffset({ offset: 0, animated: false });
   }, [p?.id]);
   if (!p || !sel) {
@@ -152,16 +155,26 @@ export default function ProductScreen({ route, navigation }) {
             const nextIndex = Math.min(gallery.length - 1, Math.max(0, Math.round(event.nativeEvent.contentOffset.x / width)));
             setActiveImageIndex(nextIndex);
           }}
-          renderItem={({ item, index }) => (
-            <Img
-              uri={item || p.image}
-              icon={p.icon}
-              n={(parseInt(p.id, 10) || 1) + index}
-              size={90}
-               style={{ width, height: Math.min(280, Math.max(220, width * 0.67)) }}
-              previewTitle={p.name}
-            />
-          )}
+          renderItem={({ item, index }) => {
+            const aspectRatio = getProductImageAspectRatio(p, index) || loadedImageRatios[index] || 1;
+            const imageHeight = getProductImageFrameHeight(width, aspectRatio, { minHeight: 220, maxHeight: 380 }) || 280;
+            return (
+              <Img
+                uri={item || p.image}
+                icon={p.icon}
+                n={(parseInt(p.id, 10) || 1) + index}
+                size={90}
+                style={{ width, height: imageHeight, backgroundColor: colors.surface }}
+                previewTitle={p.name}
+                resizeMode="contain"
+                onImageLoad={(event) => {
+                  const source = event?.nativeEvent?.source;
+                  const ratio = boundedProductImageAspectRatio(source?.width, source?.height);
+                  if (ratio) setLoadedImageRatios((current) => current[index] === ratio ? current : { ...current, [index]: ratio });
+                }}
+              />
+            );
+          }}
         />
         <View style={{ padding: 16 }}>
           {gallery.length > 1 && (
@@ -189,6 +202,7 @@ export default function ProductScreen({ route, navigation }) {
                     size={23}
                     style={s.thumbnailImage}
                     preview={false}
+                    resizeMode="contain"
                   />
                 </Pressable>
               )}

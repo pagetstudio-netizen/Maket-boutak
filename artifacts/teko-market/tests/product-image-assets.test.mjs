@@ -26,7 +26,8 @@ test('sample products keep their assigned local photo as the main image and gall
 test('product cards constrain photos to their own card and prefer the product image', () => {
   const ui = readFileSync(join(root, 'src/ui.js'), 'utf8');
   assert.match(ui, /const image = p\.images\?\.\[0\] \|\| p\.image \|\| p\.gallery\?\.\[0\]/);
-  assert.match(ui, /<View style=\{u\.imageFrame\}>/);
-  assert.match(ui, /imageFrame: \{ width: '100%', height: 124/);
+  assert.match(ui, /<View style=\{\[u\.imageFrame, \{ aspectRatio: imageAspectRatio \}\]\}>/);
+  assert.match(ui, /imageFrame: \{ width: '100%', aspectRatio: 1/);
+  assert.match(ui, /resizeMode="contain" onImageLoad=\{onProductImageLoad\}/);
   assert.match(ui, /img: \{ width: '100%', height: '100%'/);
 });
