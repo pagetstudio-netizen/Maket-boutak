@@ -88,6 +88,9 @@ test('public share payload excludes private fields and rejects unsafe image URLs
       logo: { uri: 'javascript:alert(1)' },
       banner: 'https://cdn.example.test/banner.jpg',
       phone: '+22800000000',
+      whatsapp: '+22800000001',
+      email: 'private@example.test',
+      social: { facebook: 'https://facebook.com/demo' },
       ownerEmail: 'private@example.test',
       cert: true,
       certificationExpiresAt: '2099-01-01T00:00:00.000Z',
@@ -96,6 +99,9 @@ test('public share payload excludes private fields and rejects unsafe image URLs
   assert.equal(shop.logoUrl, '');
   assert.equal(shop.imageUrl, 'https://cdn.example.test/banner.jpg');
   assert.equal('phone' in shop, false);
+  assert.equal('whatsapp' in shop, false);
+  assert.equal('email' in shop, false);
+  assert.equal('social' in shop, false);
   assert.equal('ownerEmail' in shop, false);
   assert.equal(shop.certified, false);
 });

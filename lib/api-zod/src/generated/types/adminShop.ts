@@ -17,5 +17,6 @@ export interface AdminShop {
   city: string;
   kycStatus: string;
   productCount: number;
+  contactSummary?: string;
   createdAt: Date;
 }

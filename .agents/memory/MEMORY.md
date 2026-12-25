@@ -12,3 +12,5 @@
 - [Fréquence des pop-ups TEKO](teko-notification-popups.md) — afficher chaque notification administrateur au maximum deux fois par personne, sans réinitialiser le compteur à la reconnexion.
 - [Géolocalisation du panneau admin](teko-admin-geolocation.md) — autoriser le panneau et ses API uniquement depuis le Togo via un en-tête proxy fiable; ne pas bloquer l’application client/vendeur.
 - [Droits personnalisés du panneau admin](teko-admin-custom-permissions.md) — attribuer des droits de lecture et de gestion par section, avec application côté API et accès aux admins réservé aux super-administrateurs.
+- [Coordonnées privées des boutiques](teko-shop-private-contacts.md) — les coordonnées et réseaux sociaux des boutiques restent visibles uniquement aux administrateurs autorisés.
+- [Déduplication de l’accueil](teko-home-deduplication.md) — ne pas réafficher un même produit ou une même boutique dans plusieurs sections de l’accueil.

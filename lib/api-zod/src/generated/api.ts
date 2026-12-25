@@ -949,6 +949,7 @@ export const ListAdminShopsResponse = zod.object({
   "city": zod.string(),
   "kycStatus": zod.string(),
   "productCount": zod.int(),
+  "contactSummary": zod.string().optional(),
   "createdAt": zod.coerce.date()
 }))
 }))

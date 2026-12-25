@@ -72,20 +72,22 @@ function SponsoredShopCard({ item, width, onOpenShop, navigationControl }) {
         {navigationControl?.side === 'right' && carouselButton}
       </View>
 
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.products}>
-        {products.map((product) => {
-          const source = imageSource(product.image || product.images?.[0] || product.gallery?.[0]);
-          const productImageStyle = [s.productImage, { aspectRatio: getProductImageAspectRatio(product) || 1 }];
-          return (
-            <View key={product.id} style={s.product}>
-              {source
-                ? <Image source={source} style={productImageStyle} resizeMode="contain" />
-                : <View style={[...productImageStyle, s.imageFallback]}><Ionicons name={product.icon || 'cube-outline'} size={24} color={colors.forest} /></View>}
-              <Text numberOfLines={1} style={s.productName}>{product.name}</Text>
-            </View>
-          );
-        })}
-      </ScrollView>
+      {products.length > 0 && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.products}>
+          {products.map((product) => {
+            const source = imageSource(product.image || product.images?.[0] || product.gallery?.[0]);
+            const productImageStyle = [s.productImage, { aspectRatio: getProductImageAspectRatio(product) || 1 }];
+            return (
+              <View key={product.id} style={s.product}>
+                {source
+                  ? <Image source={source} style={productImageStyle} resizeMode="contain" />
+                  : <View style={[...productImageStyle, s.imageFallback]}><Ionicons name={product.icon || 'cube-outline'} size={24} color={colors.forest} /></View>}
+                <Text numberOfLines={1} style={s.productName}>{product.name}</Text>
+              </View>
+            );
+          })}
+        </ScrollView>
+      )}
 
       <View style={s.footer}>
         <View style={s.descriptionWrap}>

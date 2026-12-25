@@ -2366,6 +2366,7 @@ components:
         city: { type: string }
         kycStatus: { type: string }
         productCount: { type: integer }
+        contactSummary: { type: string }
         createdAt: { type: string, format: date-time }
       required: [id, name, ownerId, ownerName, ownerEmail, status, visibility, city, kycStatus, productCount, createdAt]
     AdminProduct:

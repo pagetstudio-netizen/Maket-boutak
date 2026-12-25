@@ -192,6 +192,22 @@ test('the first screen asks only for the shop name and description before moving
   assert.match(form, /Sélectionnez jusqu’à trois catégories/);
 });
 
+test('seller shop contacts are not configurable or displayed, while private shop socials are not rendered', async () => {
+  const [form, profile, sellerManagement, apiData] = await Promise.all([
+    readFile(new URL('../src/screens/SellerShopScreen.js', import.meta.url), 'utf8'),
+    readFile(new URL('../src/screens/SellerProfileScreen.js', import.meta.url), 'utf8'),
+    readFile(new URL('../src/screens/SellerManagementScreens.js', import.meta.url), 'utf8'),
+    readFile(new URL('../../api-server/teko-api/teko-shop-data.js', import.meta.url), 'utf8'),
+  ]);
+  assert.doesNotMatch(form, /label="(?:Téléphone|WhatsApp|Adresse e-mail)"/);
+  assert.doesNotMatch(form, /phone:\s*phone|email:\s*email|whatsapp:\s*whatsapp|social:\s*shop\?\.social/);
+  assert.match(form, /réservées à l’administration/);
+  assert.doesNotMatch(profile, /socialLinks|socialValues|Linking\.openURL/);
+  assert.doesNotMatch(sellerManagement, /socialFields|setSocial|saveSocial|Réseaux sociaux/);
+  assert.match(apiData, /PRIVATE_SHOP_CONTACT_KEYS/);
+  assert.match(apiData, /adminShopContactSummary/);
+});
+
 test('shop creation keeps the native page title without the duplicate TEKO brand row', async () => {
   const [form, app] = await Promise.all([
     readFile(new URL('../src/screens/SellerShopScreen.js', import.meta.url), 'utf8'),

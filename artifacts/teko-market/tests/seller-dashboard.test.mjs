@@ -84,7 +84,7 @@ test('server-backed seller and profile screens no longer claim data is only loca
   const profile = read('../src/screens/InfoScreens.js');
   assert.doesNotMatch(sellerManagement, /Enregistrement local|conservées dans l’application pendant cette session|données de boutique restent locales/);
   assert.doesNotMatch(profile, /disponibles dans cette session et ne sont pas encore synchronisés/);
-  assert.match(sellerManagement, /Liens enregistrés\./);
+  assert.doesNotMatch(sellerManagement, /Liens enregistrés\.|Enregistrer les liens|socialFields/);
 });
 
 test('seller dashboard omits the two shop-status cards', () => {

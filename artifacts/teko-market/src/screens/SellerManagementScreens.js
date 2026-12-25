@@ -13,22 +13,14 @@ import { formatReverseGeocodeAddress, getReadableAddressLabel } from '../locatio
 import { getShopShareUrl, recordShopShareEvent } from '../shareLinks.mjs';
 
 const regions = ['Maritime', 'Plateaux', 'Centrale', 'Kara', 'Savanes'];
-const socialFields = [
-  ['facebook', 'Facebook', 'Lien ou nom de page'],
-  ['instagram', 'Instagram', '@votrecompte'],
-  ['tiktok', 'TikTok', '@votrecompte'],
-  ['youtube', 'YouTube', 'Lien de chaîne'],
-];
 
 export function SellerPersonalInfoScreen({ navigation }) {
   return <PersonalInfoScreen navigation={navigation} fallbackRoute="Vendeur" />;
 }
 
 export function SellerShopDetailsScreen({ navigation }) {
-  const { sv, updateShop, showActionFeedback } = useCart();
+  const { sv, showActionFeedback } = useCart();
   const shop = sv.shop;
-  const [social, setSocial] = useState({ facebook: '', instagram: '', tiktok: '', youtube: '', ...(shop?.social || {}) });
-  const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const shareInProgress = useRef(false);
   const lastShareStartedAt = useRef(0);
@@ -50,18 +42,6 @@ export function SellerShopDetailsScreen({ navigation }) {
       .finally(() => { if (active) setShareUrlLoading(false); });
     return () => { active = false; };
   }, [shop?.id]);
-
-  const saveSocial = async () => {
-    if (!shop) return;
-    const saved = await updateShop({ social: Object.fromEntries(Object.entries(social).map(([key, value]) => [key, value.trim()])) });
-    if (!saved) {
-      setError('Impossible d’enregistrer les liens. Réessayez.');
-      setMessage('');
-      return;
-    }
-    setMessage('Liens enregistrés.');
-    setError('');
-  };
 
   const shopLink = shopShareUrl || (shareUrlLoading ? 'Préparation du lien…' : 'Lien de partage indisponible');
 
@@ -99,11 +79,11 @@ export function SellerShopDetailsScreen({ navigation }) {
       <View style={s.header}>
         <Text style={s.eyebrow}>APRÈS LA CRÉATION</Text>
         <Text style={s.title}>Compléter ma boutique</Text>
-        <Text style={s.subtitle}>Ajoutez les lieux où vous accueillez vos clients et vos liens publics.</Text>
+        <Text style={s.subtitle}>Ajoutez les lieux où vous accueillez vos clients et partagez le lien public de votre boutique.</Text>
       </View>
       {!shop ? (
         <>
-          <SellerNotice title="Créez d’abord votre boutique">Vous pourrez ensuite ajouter plusieurs localisations et vos réseaux sociaux.</SellerNotice>
+          <SellerNotice title="Créez d’abord votre boutique">Vous pourrez ensuite ajouter les différentes localisations de votre boutique.</SellerNotice>
           <Btn tone="blue" t="Créer ma boutique" icon="storefront-outline" onPress={() => navigation.navigate('SellerShop')} />
         </>
       ) : (
@@ -144,20 +124,7 @@ export function SellerShopDetailsScreen({ navigation }) {
           </Pressable>
           <Btn light tone="blue" t="Demander la certification" icon="ribbon-outline" onPress={() => navigation.navigate('Certification')} />
 
-          <SellerSectionTitle>Réseaux sociaux</SellerSectionTitle>
-          {socialFields.map(([key, label, placeholder]) => (
-            <SellerField
-              key={key}
-              label={label}
-              placeholder={placeholder}
-              value={social[key] || ''}
-              onChangeText={(value) => { setSocial((current) => ({ ...current, [key]: value })); setMessage(''); }}
-              autoCapitalize="none"
-            />
-          ))}
           {!!error && <Text style={s.error} accessibilityRole="alert">{error}</Text>}
-          {!!message && <Text style={s.successText} accessibilityLiveRegion="polite">{message}</Text>}
-          <Btn light tone="blue" t="Enregistrer les liens" icon="save-outline" onPress={saveSocial} />
 
           <SellerSectionTitle>Lien de la boutique</SellerSectionTitle>
           <View style={s.linkCard}>

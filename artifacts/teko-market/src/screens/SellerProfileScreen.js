@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Image,
-  Linking,
   Modal,
   Platform,
   ScrollView,
@@ -119,18 +118,6 @@ export default function SellerProfileScreen({ route, navigation }) {
   const shopTheme = isOwnShop && typeof x?.theme === 'object' ? x.theme : null;
   const themePrimary = shopTheme?.primaryColor || colors.forest;
   const themeAccent = shopTheme?.accentColor || '#E7A4A8';
-  const socialValues = { ...(x?.social || {}), ...(x?.whatsapp ? { whatsapp: x.whatsapp } : {}) };
-  const socialLinks = [
-    ['facebook', 'logo-facebook', 'Facebook'],
-    ['instagram', 'logo-instagram', 'Instagram'],
-    ['tiktok', 'logo-tiktok', 'TikTok'],
-    ['youtube', 'logo-youtube', 'YouTube'],
-    ['whatsapp', 'logo-whatsapp', 'WhatsApp'],
-  ].filter(([key]) => (
-    typeof socialValues[key] === 'string'
-    && socialValues[key].trim()
-    && (key !== 'whatsapp' || /\d/.test(socialValues[key]))
-  ));
   const isCertified = x?.cert === true;
   const isFollowing = Boolean(x && followedShops.includes(x.id));
 
@@ -298,22 +285,6 @@ export default function SellerProfileScreen({ route, navigation }) {
           </Pressable>
         </View>
 
-        {socialLinks.length > 0 && (
-          <View style={s.socialRow} accessibilityLabel="Réseaux sociaux de la boutique">
-            {socialLinks.map(([key, icon, label]) => (
-              <Pressable
-                key={key}
-                style={s.socialButton}
-                onPress={() => Linking.openURL(link(key, socialValues[key])).catch(() => {})}
-                accessibilityRole="button"
-                accessibilityLabel={`Ouvrir ${label} de ${x.name}`}
-              >
-                <Ionicons name={icon} size={20} color={colors.forest} />
-              </Pressable>
-            ))}
-          </View>
-        )}
-
         <View style={s.catalog}>
           <View style={s.catalogHeading}>
             <Text style={[s.catalogTitle, { color: themePrimary }]}>Produits de la boutique</Text>
@@ -455,21 +426,6 @@ function normalizeSearch(value) {
     .trim();
 }
 
-const link = (key, value) => {
-  const raw = String(value || '').trim();
-  if (/^https?:\/\//i.test(raw)) return raw;
-  if (/^(?:www\.)?(?:facebook|instagram|tiktok|youtube)\.com\//i.test(raw)) return `https://${raw}`;
-  if (/^(?:www\.)?wa\.me\//i.test(raw)) return `https://${raw}`;
-  const handle = raw.replace(/^@/, '');
-  if (key === 'whatsapp') {
-    const digits = raw.replace(/\D/g, '');
-    return digits ? `https://wa.me/${digits}` : 'https://wa.me/';
-  }
-  if (key === 'tiktok') return `https://www.tiktok.com/@${handle}`;
-  if (key === 'youtube') return `https://www.youtube.com/${handle}`;
-  return `https://${key}.com/${handle}`;
-};
-
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.white },
   scroll: { flex: 1, backgroundColor: colors.white },
@@ -497,8 +453,6 @@ const s = StyleSheet.create({
   shareButton: { backgroundColor: '#D5E8FA' },
   shareOnly: { flex: 1 },
   shareText: { flexShrink: 1, color: '#193B61', fontSize: 12, lineHeight: 15, fontWeight: '800', textAlign: 'center' },
-  socialRow: { flexDirection: 'row', gap: 8, marginTop: 13 },
-  socialButton: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.canvas, borderWidth: 1, borderColor: colors.line, alignItems: 'center', justifyContent: 'center' },
   catalog: { marginTop: 24 },
   catalogHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 12 },
   catalogTitle: { color: colors.forest, fontSize: 19, fontWeight: '900' },

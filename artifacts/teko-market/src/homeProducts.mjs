@@ -21,6 +21,22 @@ export function takeUniqueProducts(products = [], seenIds = new Set(), limit = I
   return selected;
 }
 
+export function takeUniqueShopCards(shopCards = [], seenShopIds = new Set(), seenProductIds = new Set()) {
+  const selected = [];
+  for (const card of Array.isArray(shopCards) ? shopCards : []) {
+    const shopId = card?.shopId ?? card?.shop?.id;
+    if (shopId == null) continue;
+    const id = String(shopId);
+    if (seenShopIds.has(id)) continue;
+    seenShopIds.add(id);
+    selected.push({
+      ...card,
+      products: takeUniqueProducts(card.products, seenProductIds),
+    });
+  }
+  return selected;
+}
+
 export function hasUnshownProducts(products = [], displayedIds = new Set()) {
   return products.some((product) => (
     product?.id != null && !displayedIds.has(String(product.id))

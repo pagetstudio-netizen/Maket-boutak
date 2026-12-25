@@ -3,15 +3,24 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
-const { sanitizeSellerShopDataPatch, sanitizeStoredShopData } = require('../teko-shop-data');
+const {
+  adminShopContactSummary,
+  sanitizeSellerShopDataPatch,
+  sanitizeShopDataForNonAdmin,
+  sanitizeStoredShopData,
+} = require('../teko-shop-data');
 
 const serverSource = readFileSync(require.resolve('../teko-api-server.js'), 'utf8');
+const adminRoutesSource = readFileSync(require.resolve('../teko-admin-routes.js'), 'utf8');
 
-test('seller shop patches keep editable fields and reject trust and billing fields', () => {
+test('seller shop patches keep storefront fields but reject private contacts and trust fields', () => {
   assert.deepEqual(sanitizeSellerShopDataPatch({
     name: 'Boutique Demo',
     description: 'Mode locale',
     city: 'Lomé',
+    phone: '+22890000000',
+    email: 'boutique@example.test',
+    whatsapp: '+22890000000',
     social: { instagram: '@demo' },
     verified: true,
     certified: true,
@@ -28,7 +37,6 @@ test('seller shop patches keep editable fields and reject trust and billing fiel
     name: 'Boutique Demo',
     description: 'Mode locale',
     city: 'Lomé',
-    social: { instagram: '@demo' },
   });
 });
 
@@ -36,8 +44,29 @@ test('shop patch sanitizer removes prototype keys at every nested level', () => 
   const submitted = JSON.parse('{"description":"Boutique","social":{"instagram":"@demo","__proto__":{"admin":true}},"constructor":{"prototype":{"role":"Admin"}}}');
   assert.deepEqual(sanitizeSellerShopDataPatch(submitted), {
     description: 'Boutique',
-    social: { instagram: '@demo' },
   });
+});
+
+test('stored contacts remain available to administrators but are absent from non-admin shop data', () => {
+  const stored = {
+    description: 'Boutique',
+    phone: '+22890000000',
+    email: 'boutique@example.test',
+    whatsapp: '+22890123456',
+    social: {
+      facebook: 'https://facebook.com/demo',
+      instagram: '@demo',
+      tiktok: 'https://tiktok.com/@demo',
+      youtube: 'https://youtube.com/@demo',
+    },
+  };
+
+  assert.deepEqual(sanitizeStoredShopData(stored), stored);
+  assert.deepEqual(sanitizeShopDataForNonAdmin(stored), { description: 'Boutique' });
+  assert.equal(
+    adminShopContactSummary(stored),
+    'Téléphone : +22890000000 · E-mail : boutique@example.test · WhatsApp : +22890123456 · Facebook : https://facebook.com/demo · Instagram : @demo · TikTok : https://tiktok.com/@demo · YouTube : https://youtube.com/@demo',
+  );
 });
 
 test('stored shop output removes previously persisted trust flags', () => {
@@ -62,6 +91,16 @@ test('shop create and update routes sanitize seller-controlled data before persi
   assert.match(serverSource, /sanitizeSellerShopDataPatch\(sourcePatch\)/);
   assert.match(serverSource, /\.\.\.sanitizeStoredShopData\(currentData\)/);
   assert.doesNotMatch(serverSource, /\.\.\.currentData,\s*\.\.\.patch/);
+  assert.match(serverSource, /sanitizeShopDataForNonAdmin\(row\.data \|\| \{\}\)/);
+});
+
+test('private contact summary is returned only by the admin shops list route', () => {
+  const adminShopRouteStart = adminRoutesSource.indexOf("route === '/v1/admin/shops'");
+  const adminShopRouteEnd = adminRoutesSource.indexOf("const shopStatusMatch", adminShopRouteStart);
+  const adminShopRoute = adminRoutesSource.slice(adminShopRouteStart, adminShopRouteEnd);
+  assert.match(adminShopRoute, /ensureAdmin\(user, 'shops\.read'\)/);
+  assert.match(adminShopRoute, /s\.data/);
+  assert.match(adminShopRoute, /contactSummary: adminShopContactSummary\(row\.data\)/);
 });
 
 test('shop approval gates use KYC records or the server-controlled account profile', () => {

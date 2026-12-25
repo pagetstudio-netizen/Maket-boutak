@@ -65,7 +65,11 @@ const { getProductVariant, normalizeProductVariantInventory } = require('./teko-
 const { validateProductDeliveryAreas } = require('./teko-product-delivery');
 const { verifyGoogleIdToken } = require('./teko-google-auth');
 const { validateAccountEmail } = require('./teko-account-email');
-const { sanitizeSellerShopDataPatch, sanitizeStoredShopData } = require('./teko-shop-data');
+const {
+  sanitizeSellerShopDataPatch,
+  sanitizeShopDataForNonAdmin,
+  sanitizeStoredShopData,
+} = require('./teko-shop-data');
 const { applyApiSecurityHeaders } = require('./teko-http-security');
 const {
   TurnstileError,
@@ -819,7 +823,7 @@ const handleAdminRoute = createAdminRouteHandler({
 });
 
 function asShop(row) {
-  const data = sanitizeStoredShopData(row.data || {});
+  const data = sanitizeShopDataForNonAdmin(row.data || {});
   data.cert = row.active_certification === true;
   data.certificationExpiresAt = row.active_certification_expires_at || null;
   data.kycStatus = row.seller_kyc_status || 'unverified';

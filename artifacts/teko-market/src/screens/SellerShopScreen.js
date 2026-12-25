@@ -46,7 +46,6 @@ const logoIcons = [
   ['home', 'Maison'],
 ];
 const logoColors = [colors.green, accent.gold, accent.coral, accent.blue, accent.violet, accent.orange];
-const defaults = { facebook: '', instagram: '', tiktok: '', youtube: '' };
 function getShopLogoMimeType(value, fallbackPath = '') {
   const mimeType = String(value || '').toLowerCase();
   if (['image/png', 'image/jpeg', 'image/webp'].includes(mimeType)) return mimeType;
@@ -74,9 +73,6 @@ export function SellerShop({ navigation, route }) {
   }, [refreshSellerShops, route?.params?.createNew, shop?.id, user?.id]));
   const [name, setName] = useState(shop?.name || '');
   const [description, setDescription] = useState(shop?.description || shop?.desc || '');
-  const [phone, setPhone] = useState(shop?.phone || user?.phone || '');
-  const [email, setEmail] = useState(shop?.email || user?.email || '');
-  const [whatsapp, setWhatsapp] = useState(shop?.whatsapp || '');
   const [selectedCategories, setSelectedCategories] = useState(
     Array.isArray(shop?.categories) && shop.categories.length
       ? shop.categories
@@ -292,13 +288,9 @@ export function SellerShop({ navigation, route }) {
       category: selectedCategories[0],
       categories: selectedCategories,
       digitalSalesEnabled: selectedCategories.includes(DIGITAL_STORE_CATEGORY),
-      phone: phone.trim(),
-      email: email.trim(),
-      whatsapp: whatsapp.trim(),
       city: shop?.city || '',
       address: shop?.address || {},
       locations: shop?.locations || [],
-      social: shop?.social || { ...defaults },
       logo: { icon, color: logoColor, ...(logoUri ? { uri: logoUri, mimeType: logoMimeType } : {}) },
       banner: bannerUri ? { uri: bannerUri } : null,
       theme: {
@@ -395,10 +387,6 @@ export function SellerShop({ navigation, route }) {
     }
     if (stepIndex === 5 && !areShopDeliveryRatesValid(deliveryRates)) {
       setError('Complétez chaque zone avec un tarif entier, ou supprimez la ligne.');
-      return;
-    }
-    if (stepIndex === 6 && email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      setError('Vérifiez le format de votre adresse e-mail.');
       return;
     }
     if (stepIndex === SHOP_SETUP_STEPS.length - 1) {
@@ -702,13 +690,9 @@ export function SellerShop({ navigation, route }) {
             <Text style={s.reviewLineText}>{deliveryAreas.length ? deliveryAreas.join(' · ') : 'Zones de livraison à configurer plus tard'}</Text>
           </View>
           {!!deliveryRates.length && <Text style={s.reviewRates}>{deliveryRates.filter((rate) => String(rate.amount).trim()).length} tarif(s) de livraison renseigné(s)</Text>}
-          <Text style={s.reviewSectionTitle}>Coordonnées (facultatif)</Text>
-          <SellerField label="Téléphone" placeholder="+228…" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
-          <SellerField label="WhatsApp" placeholder="+228…" value={whatsapp} onChangeText={setWhatsapp} keyboardType="phone-pad" />
-          <SellerField label="Adresse e-mail" placeholder="boutique@exemple.tg" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" />
           <View style={s.helperCard}>
             <Ionicons name="shield-checkmark-outline" size={17} color={selectedTheme.primaryColor} />
-            <Text style={s.helperText}>Les adresses physiques et les réseaux sociaux pourront être ajoutés après la création.</Text>
+            <Text style={s.helperText}>Les coordonnées de contact sont réservées à l’administration et ne sont pas affichées sur la boutique.</Text>
           </View>
         </View>
       );
@@ -1075,7 +1059,6 @@ const s = StyleSheet.create({
   reviewLine: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, paddingVertical: 5 },
   reviewLineText: { flex: 1, color: colors.forest, fontSize: 11, lineHeight: 16 },
   reviewRates: { color: colors.muted, fontSize: 10 },
-  reviewSectionTitle: { color: colors.black, fontSize: 13, fontWeight: '900', marginTop: 3 },
   helperCard: { flexDirection: 'row', alignItems: 'flex-start', gap: 9, padding: 12, borderRadius: 14, backgroundColor: '#EEF4FF' },
   error: { padding: 10, borderRadius: 10, color: '#9B3539', backgroundColor: '#F8E9E6', fontSize: 12, lineHeight: 17 },
   footerWrap: { gap: 8, paddingTop: 8 },

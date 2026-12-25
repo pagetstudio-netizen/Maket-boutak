@@ -68,6 +68,7 @@ const {
 const { validateAccountEmail } = require('./teko-account-email');
 const { purgeAccountDeletionFileQueue, queueAccountFilesForDeletion } = require('./teko-account-deletion');
 const { normalizeAdminNotificationPopupInput } = require('./teko-admin-notification-popup');
+const { adminShopContactSummary } = require('./teko-shop-data');
 
 const NATIVE_SHARE_DOMAIN = 'share.myteko.africa';
 const DASHBOARD_ANALYTICS_SETTING_KEY = 'dashboard_analytics';
@@ -3916,7 +3917,7 @@ function createAdminRouteHandler({
         params,
       );
       const rows = await pool.query(
-        `SELECT s.id, s.name, s.owner_id, u.full_name AS owner_name, u.email AS owner_email,
+        `SELECT s.id, s.name, s.owner_id, s.data, u.full_name AS owner_name, u.email AS owner_email,
                 s.status, s.visibility, COALESCE(s.city, '') AS city,
                  COALESCE((SELECT k.status FROM teko_seller_kyc_submissions k
                     WHERE k.owner_id = s.owner_id ORDER BY k.created_at DESC LIMIT 1),
@@ -3932,6 +3933,7 @@ function createAdminRouteHandler({
         ownerEmail: row.owner_email, status: row.status, visibility: row.visibility,
         city: row.city, kycStatus: row.kyc_status || 'unverified',
         productCount: Number(row.product_count) || 0, createdAt: row.created_at,
+        contactSummary: adminShopContactSummary(row.data),
       }));
       return sendJson(res, 200, pagedResponse(items, count.rows[0]?.total, options));
     }

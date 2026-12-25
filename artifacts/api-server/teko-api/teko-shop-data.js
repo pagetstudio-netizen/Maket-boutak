@@ -7,13 +7,9 @@ const EDITABLE_SHOP_DATA_KEYS = new Set([
   'category',
   'categories',
   'digitalsalesenabled',
-  'phone',
-  'email',
-  'whatsapp',
   'city',
   'address',
   'locations',
-  'social',
   'logo',
   'banner',
   'theme',
@@ -34,6 +30,13 @@ const RESERVED_SHOP_DATA_KEYS = new Set([
   'certificationexpiresat',
   'kycstatus',
 ]);
+const PRIVATE_SHOP_CONTACT_KEYS = new Set(['phone', 'email', 'whatsapp', 'social']);
+const ADMIN_SOCIAL_CONTACTS = [
+  ['facebook', 'Facebook'],
+  ['instagram', 'Instagram'],
+  ['tiktok', 'TikTok'],
+  ['youtube', 'YouTube'],
+];
 
 const UNSAFE_OBJECT_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
@@ -66,6 +69,32 @@ function sanitizeSellerShopDataPatch(value) {
   return patch;
 }
 
+function sanitizeShopDataForNonAdmin(value) {
+  const safe = sanitizeStoredShopData(value);
+  for (const key of Object.keys(safe)) {
+    if (PRIVATE_SHOP_CONTACT_KEYS.has(key.toLowerCase())) delete safe[key];
+  }
+  return safe;
+}
+
+function adminShopContactSummary(value) {
+  const data = sanitizeStoredShopData(value);
+  const contacts = [];
+  const addContact = (label, value, maxLength = 500) => {
+    if (typeof value !== 'string') return;
+    const normalized = value.trim().slice(0, maxLength);
+    if (normalized) contacts.push(`${label} : ${normalized}`);
+  };
+  addContact('Téléphone', data.phone, 80);
+  addContact('E-mail', data.email, 254);
+  addContact('WhatsApp', data.whatsapp, 80);
+  const social = data.social && typeof data.social === 'object' && !Array.isArray(data.social)
+    ? data.social
+    : {};
+  for (const [key, label] of ADMIN_SOCIAL_CONTACTS) addContact(label, social[key], 500);
+  return contacts.join(' · ');
+}
+
 function sanitizeStoredShopData(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
   const safe = copySafeJsonValue(value);
@@ -77,5 +106,7 @@ function sanitizeStoredShopData(value) {
 
 module.exports = {
   sanitizeSellerShopDataPatch,
+  sanitizeShopDataForNonAdmin,
   sanitizeStoredShopData,
+  adminShopContactSummary,
 };

@@ -12,7 +12,7 @@ import { icons } from '../icons';
 import { homeCategoryImages } from '../homeCategoryImages';
 import { PCard } from '../ui';
 import { getNextCategoryScrollOffset, isCategoryScrollAtEnd } from '../categoryScroll.mjs';
-import { getHomeProductCatalog, hasUnshownProducts, takeUniqueProducts } from '../homeProducts.mjs';
+import { getHomeProductCatalog, hasUnshownProducts, takeUniqueProducts, takeUniqueShopCards } from '../homeProducts.mjs';
 import { getSponsoredShopCards } from '../sponsoredShops.mjs';
 import { getSponsoredProducts } from '../sponsoredProducts.mjs';
 import { chunkSponsoredItems } from '../sponsoredCarousel.mjs';
@@ -72,21 +72,27 @@ export default function HomeScreen({ navigation }) {
   const followedIds = followedShops;
   const homeProducts = getHomeProductCatalog(catalog.products || [], []);
   const homeProductsById = new Map(homeProducts.map((product) => [String(product.id), product]));
-  const recentlyViewedProducts = (recentlyViewedIds || [])
-    .map((id) => homeProductsById.get(String(id)))
-    .filter(Boolean)
-    .slice(0, 8);
-  const sponsoredShops = getSponsoredShopCards({
+  const selectedProductIds = new Set();
+  const recentlyViewedProducts = takeUniqueProducts(
+    (recentlyViewedIds || []).map((id) => homeProductsById.get(String(id))).filter(Boolean),
+    selectedProductIds,
+    8,
+  );
+  const followedProducts = takeUniqueProducts(
+    homeProducts.filter((product) => followedIds.includes(product.seller) || followedIds.includes(product.shopId)),
+    selectedProductIds,
+    5,
+  );
+  const sponsoredShopCards = getSponsoredShopCards({
     campaigns: catalog.ads || [],
     demoProducts: catalog.products || [],
     demoSellers: catalog.shops || [],
     productReviews,
   });
-  const selectedProductIds = new Set();
-  const followedProducts = takeUniqueProducts(
-    homeProducts.filter((product) => followedIds.includes(product.seller) || followedIds.includes(product.shopId)),
+  const sponsoredShops = takeUniqueShopCards(
+    sponsoredShopCards,
+    new Set(),
     selectedProductIds,
-    5,
   );
   const sponsoredProducts = takeUniqueProducts(getSponsoredProducts({
     campaigns: catalog.ads || [],
@@ -100,7 +106,7 @@ export default function HomeScreen({ navigation }) {
     selectedProductIds,
     8,
   );
-  const selectedHomeProductCount = followedProducts.length + sponsoredProducts.length + popularProducts.length;
+  const selectedHomeProductCount = selectedProductIds.size;
   const remainingProducts = takeUniqueProducts(
     [...homeProducts].reverse(),
     selectedProductIds,
