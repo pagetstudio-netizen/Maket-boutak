@@ -12,6 +12,8 @@ export interface AdminAccount {
   name: string;
   email: string;
   adminRole: AdminRole;
+  /** @nullable */
+  adminPermissions: string[] | null;
   active: boolean;
   createdAt: Date;
 }

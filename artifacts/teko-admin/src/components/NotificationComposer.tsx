@@ -19,6 +19,7 @@ import giftImage from '../assets/notification-campaign/icon-gift.png';
 type Audience = AdminNotificationBroadcastInput['audience'];
 type ImageKey = NonNullable<AdminNotificationBroadcastInput['popup']>['imageKey'];
 type ButtonTarget = NonNullable<AdminNotificationBroadcastInput['popup']>['buttonTarget'];
+type ButtonMode = 'internal' | 'external';
 
 const audienceOptions: { value: Audience; title: string; detail: string }[] = [
   { value: 'all', title: 'Tout TEKO', detail: 'Clients et vendeurs' },
@@ -41,10 +42,29 @@ const visuals: { key: ImageKey; label: string; image: string; group: 'illustrati
   { key: 'icon_gift', label: 'Cadeau', image: giftImage, group: 'icon' },
 ];
 
-const destinations: { value: NonNullable<ButtonTarget>; label: string }[] = [
-  { value: 'Notifications', label: 'Notifications' },
-  { value: 'SellerAds', label: 'Campagnes vendeur' },
-  { value: 'SellerKyc', label: 'Vérification KYC' },
+const destinations: { value: NonNullable<ButtonTarget>; label: string; audience: 'all' | 'client' | 'seller' }[] = [
+  { value: 'Notifications', label: 'Notifications', audience: 'all' },
+  { value: 'Market', label: 'Marché', audience: 'all' },
+  { value: 'Support', label: 'Assistance', audience: 'all' },
+  { value: 'Contact', label: 'Aide et contact', audience: 'all' },
+  { value: 'ClientHome', label: 'Accueil client', audience: 'client' },
+  { value: 'ClientOrders', label: 'Mes commandes', audience: 'client' },
+  { value: 'ClientProfile', label: 'Mon profil', audience: 'client' },
+  { value: 'Cart', label: 'Panier', audience: 'client' },
+  { value: 'Favorites', label: 'Mes favoris', audience: 'client' },
+  { value: 'ClientTransactions', label: 'Mes transactions', audience: 'client' },
+  { value: 'LoyaltyWheel', label: 'Fidélité', audience: 'client' },
+  { value: 'Vendeur', label: 'Espace vendeur', audience: 'seller' },
+  { value: 'SellerShop', label: 'Ma boutique', audience: 'seller' },
+  { value: 'SellerProducts', label: 'Mes produits', audience: 'seller' },
+  { value: 'SellerAds', label: 'TEKO Ads', audience: 'seller' },
+  { value: 'SellerKyc', label: 'Vérification KYC', audience: 'seller' },
+  { value: 'SellerCodes', label: 'Codes de réduction', audience: 'seller' },
+  { value: 'SellerWallet', label: 'Portefeuille vendeur', audience: 'seller' },
+  { value: 'SellerTransactions', label: 'Transactions vendeur', audience: 'seller' },
+  { value: 'SellerAnalytics', label: 'Statistiques vendeur', audience: 'seller' },
+  { value: 'Certification', label: 'Certification', audience: 'seller' },
+  { value: 'SellerReviews', label: 'Avis clients', audience: 'seller' },
 ];
 
 const audienceLabel = (value: Audience) => audienceOptions.find((item) => item.value === value)?.title ?? 'Tout TEKO';
@@ -120,6 +140,8 @@ export default function NotificationComposer() {
   const [buttonEnabled, setButtonEnabled] = useState(false);
   const [buttonLabel, setButtonLabel] = useState('');
   const [buttonTarget, setButtonTarget] = useState<NonNullable<ButtonTarget>>('Notifications');
+  const [buttonMode, setButtonMode] = useState<ButtonMode>('internal');
+  const [buttonUrl, setButtonUrl] = useState('');
   const [error, setError] = useState('');
   const [jobId, setJobId] = useState('');
   const busy = broadcast.isPending;
@@ -141,19 +163,32 @@ export default function NotificationComposer() {
   });
   const selectedVisual = visuals.find((visual) => visual.key === imageKey) ?? visuals[0];
   const sellerAudience = ['Vendeur', 'kyc_unverified', 'kyc_verified', 'ads_none'].includes(audience);
+  const clientAudience = audience === 'Client';
   const availableDestinations = destinations.filter((destination) => (
-    destination.value === 'Notifications' || sellerAudience
+    destination.audience === 'all'
+    || (destination.audience === 'seller' && sellerAudience)
+    || (destination.audience === 'client' && clientAudience)
   ));
+  const validHttpsUrl = (value: string) => {
+    if (value.length > 2048) return false;
+    try {
+      const url = new URL(value.trim());
+      return url.protocol === 'https:' && Boolean(url.hostname) && !url.username && !url.password;
+    } catch {
+      return false;
+    }
+  };
   const canSubmit = title.trim().length >= 3 && body.trim().length >= 3 &&
     (!buttonEnabled || (buttonLabel.trim().length >= 2 && buttonLabel.trim().length <= 40)) &&
+    (!buttonEnabled || buttonMode !== 'external' || validHttpsUrl(buttonUrl)) &&
     (!audience.startsWith('app_outdated') || Boolean(audienceCount.data)) &&
     !busy;
 
   useEffect(() => {
-    if (buttonTarget !== 'Notifications' && !sellerAudience) {
+    if (!availableDestinations.some((destination) => destination.value === buttonTarget)) {
       setButtonTarget('Notifications');
     }
-  }, [buttonTarget, sellerAudience]);
+  }, [availableDestinations, buttonTarget]);
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -162,6 +197,7 @@ export default function NotificationComposer() {
     const cleanTitle = title.trim();
     const cleanBody = body.trim();
     const cleanButtonLabel = buttonLabel.trim();
+    const cleanButtonUrl = buttonUrl.trim();
 
     if (cleanTitle.length < 3 || cleanBody.length < 3) {
       setError('Le titre et le message doivent contenir au moins 3 caractères.');
@@ -171,6 +207,10 @@ export default function NotificationComposer() {
       setError('Le libellé du bouton doit contenir entre 2 et 40 caractères.');
       return;
     }
+    if (buttonEnabled && buttonMode === 'external' && !validHttpsUrl(cleanButtonUrl)) {
+      setError('Saisissez un lien HTTPS valide. Il ouvrira le navigateur ou l’application associée.');
+      return;
+    }
 
     const payload: AdminNotificationBroadcastInput = {
       audience,
@@ -178,7 +218,11 @@ export default function NotificationComposer() {
       body: cleanBody,
       popup: {
         imageKey,
-        ...(buttonEnabled ? { buttonLabel: cleanButtonLabel, buttonTarget } : {}),
+        ...(buttonEnabled ? {
+          buttonLabel: cleanButtonLabel,
+          buttonTarget: buttonMode === 'external' ? 'ExternalUrl' : buttonTarget,
+          ...(buttonMode === 'external' ? { buttonUrl: cleanButtonUrl } : {}),
+        } : {}),
       },
     };
 
@@ -189,6 +233,8 @@ export default function NotificationComposer() {
       setBody('');
       setButtonEnabled(false);
       setButtonLabel('');
+      setButtonUrl('');
+      setButtonMode('internal');
     } catch (submitError) {
       setError(errorMessage(submitError));
     }
@@ -328,13 +374,32 @@ export default function NotificationComposer() {
             </label>
             {buttonEnabled ? (
               <div className="teko-composer__cta-fields">
-                <label className="teko-composer__label" htmlFor="teko-button-label">Libellé du bouton</label>
-                <input id="teko-button-label" className="teko-composer__input" value={buttonLabel} onChange={(event) => setButtonLabel(event.target.value)} placeholder="Ex. Découvrir" maxLength={40} minLength={2} required disabled={busy} data-testid="input-popup-button-label" />
-                <div className="teko-composer__count">{buttonLabel.length}<span> / 40</span></div>
-                <label className="teko-composer__label teko-composer__label--target" htmlFor="teko-button-target">Destination</label>
-                <select id="teko-button-target" className="teko-composer__input teko-composer__select" value={buttonTarget} onChange={(event) => setButtonTarget(event.target.value as NonNullable<ButtonTarget>)} disabled={busy} data-testid="select-popup-button-target">
-                  {availableDestinations.map((destination) => <option key={destination.value} value={destination.value}>{destination.label}</option>)}
-                </select>
+                <div className="teko-composer__cta-field">
+                  <label className="teko-composer__label" htmlFor="teko-button-label">Libellé du bouton</label>
+                  <input id="teko-button-label" className="teko-composer__input" value={buttonLabel} onChange={(event) => setButtonLabel(event.target.value)} placeholder="Ex. Découvrir" maxLength={40} minLength={2} required disabled={busy} data-testid="input-popup-button-label" />
+                  <div className="teko-composer__count">{buttonLabel.length}<span> / 40</span></div>
+                </div>
+                <div className="teko-composer__cta-field">
+                  <label className="teko-composer__label" htmlFor="teko-button-mode">Type de destination</label>
+                  <select id="teko-button-mode" className="teko-composer__input teko-composer__select" value={buttonMode} onChange={(event) => setButtonMode(event.target.value as ButtonMode)} disabled={busy} data-testid="select-popup-button-mode">
+                    <option value="internal">Page dans l’application</option>
+                    <option value="external">Lien HTTPS externe</option>
+                  </select>
+                  {buttonMode === 'internal' ? (
+                    <>
+                      <label className="teko-composer__label" htmlFor="teko-button-target">Page de destination</label>
+                      <select id="teko-button-target" className="teko-composer__input teko-composer__select" value={buttonTarget} onChange={(event) => setButtonTarget(event.target.value as NonNullable<ButtonTarget>)} disabled={busy} data-testid="select-popup-button-target">
+                        {availableDestinations.map((destination) => <option key={destination.value} value={destination.value}>{destination.label}</option>)}
+                      </select>
+                    </>
+                  ) : (
+                    <>
+                      <label className="teko-composer__label" htmlFor="teko-button-url">Lien HTTPS</label>
+                      <input id="teko-button-url" className="teko-composer__input" type="url" inputMode="url" autoCapitalize="none" autoCorrect="off" value={buttonUrl} onChange={(event) => setButtonUrl(event.target.value)} placeholder="https://exemple.com/page" maxLength={2048} required disabled={busy} data-testid="input-popup-button-url" />
+                      <small className="teko-composer__destination-help">Le téléphone ouvrira le navigateur ou l’application associée à ce lien si elle est installée.</small>
+                    </>
+                  )}
+                </div>
               </div>
             ) : (
               <div className="teko-composer__optional-empty"><span className="teko-composer__empty-line" />Aucun bouton ne sera affiché<span className="teko-composer__empty-line" /></div>

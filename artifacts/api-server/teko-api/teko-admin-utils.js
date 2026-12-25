@@ -9,7 +9,21 @@ function runWithAdminAuditContext(req, callback) {
     request: getClientContext(req),
     actor: null,
     recorded: false,
+    route: null,
   }, callback);
+}
+
+function setAdminRequestRoute(route) {
+  const context = auditContextStorage.getStore();
+  if (context) context.route = String(route || '').slice(0, 240);
+}
+
+function getAdminRequestRoute() {
+  const context = auditContextStorage.getStore();
+  return {
+    path: context?.route || context?.request?.path || '',
+    method: context?.request?.method || '',
+  };
 }
 
 function setAdminAuditActor(user) {
@@ -111,9 +125,11 @@ async function createAdminNotification(client, { category, title, body, entityTy
 module.exports = {
   adminListOptions,
   createAdminNotification,
+  getAdminRequestRoute,
   hasAdminAuditRecord,
   pagedResponse,
   runWithAdminAuditContext,
   setAdminAuditActor,
+  setAdminRequestRoute,
   writeAdminAudit,
 };

@@ -73,12 +73,15 @@ export const AdminRole = {
   finance: 'finance',
   kyc_reviewer: 'kyc_reviewer',
   auditor: 'auditor',
+  custom: 'custom',
 } as const;
 
 export interface CreateAdminAccountInput {
   /** @maxLength 254 */
   email: string;
   adminRole: AdminRole;
+  /** @minItems 1 */
+  adminPermissions?: string[];
   /**
      * @minLength 5
      * @maxLength 500
@@ -88,6 +91,8 @@ export interface CreateAdminAccountInput {
 
 export interface UpdateAdminAccountRoleInput {
   adminRole: AdminRole;
+  /** @minItems 1 */
+  adminPermissions?: string[];
   active: boolean;
   /**
      * @minLength 5
@@ -102,6 +107,8 @@ export interface AdminIdentity {
   email: string;
   role: string;
   adminRole: string;
+  /** @nullable */
+  adminPermissions: string[] | null;
 }
 
 export interface AdminAccount {
@@ -109,6 +116,8 @@ export interface AdminAccount {
   name: string;
   email: string;
   adminRole: AdminRole;
+  /** @nullable */
+  adminPermissions: string[] | null;
   active: boolean;
   createdAt: string;
 }
@@ -830,8 +839,28 @@ export type AdminNotificationBroadcastInputPopupButtonTarget = typeof AdminNotif
 
 export const AdminNotificationBroadcastInputPopupButtonTarget = {
   Notifications: 'Notifications',
+  Market: 'Market',
+  Support: 'Support',
+  Contact: 'Contact',
+  ClientHome: 'ClientHome',
+  ClientOrders: 'ClientOrders',
+  ClientProfile: 'ClientProfile',
+  Cart: 'Cart',
+  Favorites: 'Favorites',
+  ClientTransactions: 'ClientTransactions',
+  LoyaltyWheel: 'LoyaltyWheel',
+  Vendeur: 'Vendeur',
+  SellerShop: 'SellerShop',
+  SellerProducts: 'SellerProducts',
   SellerAds: 'SellerAds',
   SellerKyc: 'SellerKyc',
+  SellerCodes: 'SellerCodes',
+  SellerWallet: 'SellerWallet',
+  SellerTransactions: 'SellerTransactions',
+  SellerAnalytics: 'SellerAnalytics',
+  Certification: 'Certification',
+  SellerReviews: 'SellerReviews',
+  ExternalUrl: 'ExternalUrl',
 } as const;
 
 export type AdminNotificationBroadcastInputPopup = {
@@ -844,6 +873,11 @@ export type AdminNotificationBroadcastInputPopup = {
   buttonLabel?: string | null;
   /** @nullable */
   buttonTarget?: AdminNotificationBroadcastInputPopupButtonTarget;
+  /**
+     * @maxLength 2048
+     * @nullable
+     */
+  buttonUrl?: string | null;
 };
 
 export type AdminNotificationAudience = typeof AdminNotificationAudience[keyof typeof AdminNotificationAudience];

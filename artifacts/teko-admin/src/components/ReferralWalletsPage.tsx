@@ -158,7 +158,7 @@ function ReferralWalletAdjustmentDialog({
   </div>;
 }
 
-export default function ReferralWalletsPage() {
+export default function ReferralWalletsPage({ canManage = true }: { canManage?: boolean }) {
   const queryClient = useQueryClient();
   const turnstileConfig = useGetAdminTurnstileConfig({ query: { retry: false } });
   const [search, setSearch] = useState('');
@@ -182,6 +182,7 @@ export default function ReferralWalletsPage() {
   useEffect(() => { setPage(1); }, [search]);
 
   const edit = (wallet: AdminReferralWallet) => {
+    if (!canManage) return;
     setDialogError('');
     setNotice('');
     adjustment.reset();
@@ -189,7 +190,7 @@ export default function ReferralWalletsPage() {
   };
 
   const save = (input: AdminReferralWalletAdjustmentInput) => {
-    if (!target) return;
+    if (!canManage || !target) return;
     setDialogError('');
     adjustment.mutate(
       { id: target.id, data: input },
@@ -242,15 +243,15 @@ export default function ReferralWalletsPage() {
       ? <div className="empty-state"><p>{search ? 'Aucun compte ne correspond à la recherche.' : 'Aucun wallet client ou vendeur à afficher.'}</p></div>
       : <div className="table-wrap">
         <table>
-          <thead><tr><th>Compte</th><th>Type</th><th>Teko coins</th><th>Commission disponible</th><th>Action</th></tr></thead>
+          <thead><tr><th>Compte</th><th>Type</th><th>Teko coins</th><th>Commission disponible</th>{canManage && <th>Action</th>}</tr></thead>
           <tbody>{items.map((wallet) => <tr key={wallet.id} data-testid={`row-referral-wallet-${wallet.id}`}>
             <td><div className="cell-title">{wallet.name || 'Compte TEKO'}</div><div className="cell-sub">{wallet.email || wallet.id}</div></td>
             <td><span className="status-pill status-neutral">{wallet.role}</span></td>
             <td><strong>{formatCoins(wallet.coinsBalance)}</strong></td>
             <td><strong>{formatXof(wallet.xofBalance)}</strong></td>
-            <td><button className="btn btn-small" onClick={() => edit(wallet)} data-testid={`button-adjust-referral-wallet-${wallet.id}`}>
+            {canManage && <td><button className="btn btn-small" onClick={() => edit(wallet)} data-testid={`button-adjust-referral-wallet-${wallet.id}`}>
               <Wallet size={12} /> Modifier les soldes
-            </button></td>
+            </button></td>}
           </tr>)}</tbody>
         </table>
       </div>}
@@ -263,7 +264,7 @@ export default function ReferralWalletsPage() {
       </div>
     </div>}
 
-    {target && <ReferralWalletAdjustmentDialog
+    {target && canManage && <ReferralWalletAdjustmentDialog
       wallet={target}
       busy={adjustment.isPending}
       error={dialogError}

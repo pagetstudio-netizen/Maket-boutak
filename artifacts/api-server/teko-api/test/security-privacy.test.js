@@ -11,6 +11,10 @@ const {
   sanitizeSecurityEventData,
 } = require('../teko-security');
 const { getConfiguredAdminPanel } = require('../teko-admin-panel');
+const adminProxySource = fs.readFileSync(
+  path.join(__dirname, '../../src/routes/admin-proxy.ts'),
+  'utf8',
+);
 const adminAppSource = fs.readFileSync(
   path.join(__dirname, '../../../teko-admin/src/App.tsx'),
   'utf8',
@@ -20,9 +24,16 @@ const apiServerSource = fs.readFileSync(
   'utf8',
 );
 
-test('administrator session tokens are kept in memory instead of browser storage', () => {
+test('administrator session token stays out of browser storage and resumes through a private HttpOnly cookie', () => {
   assert.match(adminAppSource, /let adminAuthToken: string \| null = null;/);
   assert.doesNotMatch(adminAppSource, /teko-admin-session-token|sessionStorage\.(?:getItem|setItem|removeItem)\([^)]*token/i);
+  assert.match(apiServerSource, /ADMIN_SESSION_TTL_MS = 24 \* 60 \* 60 \* 1000/);
+  assert.match(apiServerSource, /readAdminSessionCookie\(req\.headers\.cookie\)/);
+  assert.match(apiServerSource, /serializeAdminSessionCookie\(session\.token, session\.expiresAt\)/);
+  assert.match(apiServerSource, /DELETE FROM teko_admin_sessions WHERE token_hash = \$1', \[user\.token_hash\]/);
+  assert.match(adminProxySource, /httpOnly: true/);
+  assert.match(adminProxySource, /sameSite: "strict"/);
+  assert.match(adminProxySource, /adminSessionCookieToken\(req\)/);
 });
 
 test('security events redact email values, including nested historical event data', () => {

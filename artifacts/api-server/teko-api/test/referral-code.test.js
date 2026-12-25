@@ -51,6 +51,6 @@ test('the one-time migration shortens long codes and preserves short codes', () 
     { id: 'long-2', code: 'ALICED01' },
   ]);
   assert.match(migrationSource, /const REFERRAL_CODE_MIGRATION_VERSION = 25/);
-  assert.match(migrationSource, /const MIGRATION_VERSION = 28/);
+  assert.match(migrationSource, /const MIGRATION_VERSION = 29/);
   assert.match(migrationSource, /buildShortReferralCodeUpdates\(accounts\.rows\)/);
 });

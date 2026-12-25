@@ -190,6 +190,9 @@ type Schema<T> = { parse: (value: unknown) => T };
 const router: IRouter = Router();
 const upstreamTimeoutMs = 20_000;
 let cachedPleskHealth: { expiresAt: number; status: "ok" | "unavailable"; error?: string } | undefined;
+const adminSessionCookieName = "__Secure-teko_admin_session";
+const adminSessionCookiePath = "/api/admin-proxy";
+const adminSessionTokenPattern = /^[A-Za-z0-9_-]{32,128}$/;
 const queryAllowlist = new Set([
   "period",
   "fromDate",
@@ -208,6 +211,25 @@ const queryAllowlist = new Set([
   "page",
   "pageSize",
 ]);
+
+function adminSessionCookieToken(req: Request): string | null {
+  const matches = String(req.headers.cookie || "")
+    .split(";")
+    .map((part) => part.trim())
+    .filter((part) => part.startsWith(`${adminSessionCookieName}=`));
+  if (matches.length !== 1) return null;
+  const token = matches[0].slice(adminSessionCookieName.length + 1);
+  return adminSessionTokenPattern.test(token) ? token : null;
+}
+
+function clearAdminSessionCookie(res: Response): void {
+  res.clearCookie(adminSessionCookieName, {
+    httpOnly: true,
+    secure: true,
+    sameSite: "strict",
+    path: adminSessionCookiePath,
+  });
+}
 
 function configuredPanelUrl(): URL | null {
   const raw = String(process.env.RESPONSABLE_PANEL_URL || "").trim();
@@ -414,7 +436,14 @@ async function proxyRequest(
     streamBody?: boolean;
   },
 ): Promise<void> {
-  const authorization = String(req.headers.authorization || "");
+  const suppliedAuthorization = String(req.headers.authorization || "");
+  const bearerToken = suppliedAuthorization.startsWith("Bearer ")
+    ? suppliedAuthorization.slice(7).trim()
+    : "";
+  const sessionToken = adminSessionTokenPattern.test(bearerToken)
+    ? bearerToken
+    : adminSessionCookieToken(req);
+  const authorization = sessionToken ? `Bearer ${sessionToken}` : "";
   const isLogin = options.upstreamPath === "/v1/admin/auth/login";
   const isTurnstileConfig = options.upstreamPath === "/v1/admin/auth/turnstile-config";
   if (isLogin && !isConfiguredPanelRequest(req, { requireLoginPath: true })) {
@@ -425,7 +454,7 @@ async function proxyRequest(
     res.status(404).json({ error: "NOT_FOUND" });
     return;
   }
-  if (!isLogin && !isTurnstileConfig && !/^Bearer [A-Za-z0-9_-]{32,128}$/.test(authorization)) {
+  if (!isLogin && !isTurnstileConfig && !sessionToken) {
     res.status(401).json({ error: "AUTH_REQUIRED", message: "Sign in to continue." });
     return;
   }
@@ -498,12 +527,30 @@ async function proxyRequest(
 
   const data: unknown = await upstream.json().catch(() => null);
   if (!upstream.ok) {
+    if (options.upstreamPath === "/v1/admin/auth/me") clearAdminSessionCookie(res);
     res.setHeader("Content-Type", "application/json; charset=utf-8");
     res.json(data || { error: "PLESK_API_ERROR", message: "The TEKO API rejected the request." });
     return;
   }
 
   const response = options.responseSchema ? options.responseSchema.parse(data) : data;
+  if (isLogin) {
+    const session = response as { token?: unknown; expiresAt?: unknown };
+    const token = typeof session?.token === "string" ? session.token : "";
+    const expiresAt = typeof session?.expiresAt === "string" ? Date.parse(session.expiresAt) : NaN;
+    const maxAge = Math.min(24 * 60 * 60 * 1000, expiresAt - Date.now());
+    if (adminSessionTokenPattern.test(token) && Number.isFinite(expiresAt) && maxAge > 0) {
+      res.cookie(adminSessionCookieName, token, {
+        maxAge,
+        expires: new Date(expiresAt),
+        httpOnly: true,
+        secure: true,
+        sameSite: "strict",
+        path: adminSessionCookiePath,
+      });
+    }
+  }
+  if (options.upstreamPath === "/v1/admin/auth/logout") clearAdminSessionCookie(res);
   res.json(response);
 }
 

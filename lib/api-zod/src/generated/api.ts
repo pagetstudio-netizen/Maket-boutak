@@ -59,7 +59,8 @@ export const AdminLoginResponse = zod.object({
   "name": zod.string(),
   "email": zod.email(),
   "role": zod.string(),
-  "adminRole": zod.string()
+  "adminRole": zod.string(),
+  "adminPermissions": zod.array(zod.string()).nullable()
 }),
   "token": zod.string(),
   "expiresAt": zod.coerce.date()
@@ -84,7 +85,8 @@ export const GetAdminSessionResponse = zod.object({
   "name": zod.string(),
   "email": zod.email(),
   "role": zod.string(),
-  "adminRole": zod.string()
+  "adminRole": zod.string(),
+  "adminPermissions": zod.array(zod.string()).nullable()
 }),
   "expiresAt": zod.coerce.date()
 })
@@ -154,6 +156,8 @@ export const broadcastAdminNotificationBodyBodyMax = 400;
 export const broadcastAdminNotificationBodyPopupButtonLabelMin = 2;
 export const broadcastAdminNotificationBodyPopupButtonLabelMax = 40;
 
+export const broadcastAdminNotificationBodyPopupButtonUrlMax = 2048;
+
 
 
 export const BroadcastAdminNotificationBody = zod.object({
@@ -163,7 +167,8 @@ export const BroadcastAdminNotificationBody = zod.object({
   "popup": zod.object({
   "imageKey": zod.enum(['community', 'seller', 'marketplace', 'icon_bell', 'icon_megaphone', 'icon_gift']),
   "buttonLabel": zod.string().min(broadcastAdminNotificationBodyPopupButtonLabelMin).max(broadcastAdminNotificationBodyPopupButtonLabelMax).nullish(),
-  "buttonTarget": zod.union([zod.literal('Notifications'),zod.literal('SellerAds'),zod.literal('SellerKyc'),zod.literal(null)]).nullish()
+  "buttonTarget": zod.union([zod.literal('Notifications'),zod.literal('Market'),zod.literal('Support'),zod.literal('Contact'),zod.literal('ClientHome'),zod.literal('ClientOrders'),zod.literal('ClientProfile'),zod.literal('Cart'),zod.literal('Favorites'),zod.literal('ClientTransactions'),zod.literal('LoyaltyWheel'),zod.literal('Vendeur'),zod.literal('SellerShop'),zod.literal('SellerProducts'),zod.literal('SellerAds'),zod.literal('SellerKyc'),zod.literal('SellerCodes'),zod.literal('SellerWallet'),zod.literal('SellerTransactions'),zod.literal('SellerAnalytics'),zod.literal('Certification'),zod.literal('SellerReviews'),zod.literal('ExternalUrl'),zod.literal(null)]).nullish(),
+  "buttonUrl": zod.url().max(broadcastAdminNotificationBodyPopupButtonUrlMax).nullish()
 }).optional()
 })
 
@@ -297,7 +302,8 @@ export const ListAdminAccountsResponse = zod.object({
   "userId": zod.string(),
   "name": zod.string(),
   "email": zod.email(),
-  "adminRole": zod.enum(['super_admin', 'operations', 'finance', 'kyc_reviewer', 'auditor']),
+  "adminRole": zod.enum(['super_admin', 'operations', 'finance', 'kyc_reviewer', 'auditor', 'custom']),
+  "adminPermissions": zod.array(zod.string()).nullable(),
   "active": zod.boolean(),
   "createdAt": zod.coerce.date()
 }))
@@ -309,6 +315,8 @@ export const ListAdminAccountsResponse = zod.object({
  */
 export const createAdminAccountBodyEmailMax = 254;
 
+export const createAdminAccountBodyAdminPermissionsMin = 1;
+
 export const createAdminAccountBodyNoteMin = 5;
 export const createAdminAccountBodyNoteMax = 500;
 
@@ -316,7 +324,8 @@ export const createAdminAccountBodyNoteMax = 500;
 
 export const CreateAdminAccountBody = zod.object({
   "email": zod.email().max(createAdminAccountBodyEmailMax),
-  "adminRole": zod.enum(['super_admin', 'operations', 'finance', 'kyc_reviewer', 'auditor']),
+  "adminRole": zod.enum(['super_admin', 'operations', 'finance', 'kyc_reviewer', 'auditor', 'custom']),
+  "adminPermissions": zod.array(zod.string()).min(createAdminAccountBodyAdminPermissionsMin).optional(),
   "note": zod.string().min(createAdminAccountBodyNoteMin).max(createAdminAccountBodyNoteMax)
 })
 
@@ -341,13 +350,16 @@ export const UpdateAdminAccountRoleParams = zod.object({
   "id": zod.coerce.string().min(updateAdminAccountRolePathIdMin).max(updateAdminAccountRolePathIdMax)
 })
 
+export const updateAdminAccountRoleBodyAdminPermissionsMin = 1;
+
 export const updateAdminAccountRoleBodyNoteMin = 5;
 export const updateAdminAccountRoleBodyNoteMax = 500;
 
 
 
 export const UpdateAdminAccountRoleBody = zod.object({
-  "adminRole": zod.enum(['super_admin', 'operations', 'finance', 'kyc_reviewer', 'auditor']),
+  "adminRole": zod.enum(['super_admin', 'operations', 'finance', 'kyc_reviewer', 'auditor', 'custom']),
+  "adminPermissions": zod.array(zod.string()).min(updateAdminAccountRoleBodyAdminPermissionsMin).optional(),
   "active": zod.boolean(),
   "note": zod.string().min(updateAdminAccountRoleBodyNoteMin).max(updateAdminAccountRoleBodyNoteMax)
 })

@@ -9,6 +9,8 @@ import type { AdminRole } from './adminRole';
 
 export interface UpdateAdminAccountRoleInput {
   adminRole: AdminRole;
+  /** @minItems 1 */
+  adminPermissions?: string[];
   active: boolean;
   /**
      * @minLength 5

@@ -1,5 +1,6 @@
 const { randomUUID } = require('node:crypto');
 const { adminListOptions, pagedResponse, writeAdminAudit } = require('./teko-admin-utils');
+const { normalizeCustomAdminPermissions } = require('./teko-admin-permissions');
 const {
   getClientContext,
   normalizeIp,
@@ -66,6 +67,7 @@ const {
 } = require('./teko-api-push');
 const { validateAccountEmail } = require('./teko-account-email');
 const { purgeAccountDeletionFileQueue, queueAccountFilesForDeletion } = require('./teko-account-deletion');
+const { normalizeAdminNotificationPopupInput } = require('./teko-admin-notification-popup');
 
 const NATIVE_SHARE_DOMAIN = 'share.myteko.africa';
 const DASHBOARD_ANALYTICS_SETTING_KEY = 'dashboard_analytics';
@@ -2183,13 +2185,17 @@ function createAdminRouteHandler({
         params,
       );
       const rows = await pool.query(
-        `SELECT u.id, u.full_name, u.email, a.admin_role, a.active, a.created_at
+        `SELECT u.id, u.full_name, u.email, a.admin_role, a.custom_permissions, a.active, a.created_at
            FROM teko_admin_accounts a JOIN teko_users u ON u.id = a.user_id ${where}
           ORDER BY a.created_at ASC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
         [...params, options.pageSize, (options.page - 1) * options.pageSize],
       );
       const items = rows.rows.map((row) => ({
-        userId: row.id, name: row.full_name, email: row.email, adminRole: row.admin_role,
+        userId: row.id,
+        name: row.full_name,
+        email: row.email,
+        adminRole: row.custom_permissions ? 'custom' : row.admin_role,
+        adminPermissions: Array.isArray(row.custom_permissions) ? row.custom_permissions : null,
         active: row.active, createdAt: row.created_at,
       }));
       return sendJson(res, 200, pagedResponse(items, count.rows[0]?.total, options));
@@ -2200,12 +2206,17 @@ function createAdminRouteHandler({
       const body = await readJson(req);
       const email = String(body.email || '').trim().toLowerCase();
       const adminRole = String(body.adminRole || '');
+      const customPermissions = adminRole === 'custom'
+        ? normalizeCustomAdminPermissions(body.adminPermissions)
+        : null;
       const note = String(body.note || '').trim().slice(0, 500);
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
-        || !['super_admin', 'operations', 'finance', 'kyc_reviewer', 'auditor'].includes(adminRole)
+        || !['super_admin', 'operations', 'finance', 'kyc_reviewer', 'auditor', 'custom'].includes(adminRole)
+        || (adminRole === 'custom' && !customPermissions)
         || note.length < 5) {
-        throw fail(400, 'INVALID_ADMIN_ACCOUNT', 'Enter a valid account email, role and reason of at least five characters.');
+        throw fail(400, 'INVALID_ADMIN_ACCOUNT', 'Enter a valid account email, role, permissions and reason of at least five characters.');
       }
+      const storedRole = adminRole === 'custom' ? 'operations' : adminRole;
       const client = await pool.connect();
       try {
         await client.query('BEGIN');
@@ -2217,11 +2228,16 @@ function createAdminRouteHandler({
         const existing = await client.query('SELECT 1 FROM teko_admin_accounts WHERE user_id = $1', [account.rows[0].id]);
         if (existing.rowCount) throw fail(409, 'ADMIN_ALREADY_EXISTS', 'This account already has administrator access.');
         await client.query(
-          `INSERT INTO teko_admin_accounts (user_id, admin_role, active) VALUES ($1, $2, true)`,
-          [account.rows[0].id, adminRole],
+          `INSERT INTO teko_admin_accounts (user_id, admin_role, custom_permissions, active)
+           VALUES ($1, $2, $3::jsonb, true)`,
+          [account.rows[0].id, storedRole, customPermissions ? JSON.stringify(customPermissions) : null],
         );
         await client.query(`UPDATE teko_users SET role = 'Admin', updated_at = now() WHERE id = $1`, [account.rows[0].id]);
-        await writeAdminAudit(client, user.id, 'administrator_access_granted', 'admin_account', account.rows[0].id, { adminRole, note });
+        await writeAdminAudit(client, user.id, 'administrator_access_granted', 'admin_account', account.rows[0].id, {
+          adminRole,
+          adminPermissions: customPermissions,
+          note,
+        });
         await client.query('COMMIT');
         return sendJson(res, 200, { ok: true, id: account.rows[0].id, status: adminRole });
       } catch (error) {
@@ -2238,17 +2254,23 @@ function createAdminRouteHandler({
       const body = await readJson(req);
       const adminRole = String(body.adminRole || '');
       const active = body.active === true;
+      const customPermissions = adminRole === 'custom'
+        ? normalizeCustomAdminPermissions(body.adminPermissions)
+        : null;
       const note = String(body.note || '').trim().slice(0, 500);
       const targetId = adminRoleMatch[1];
-      if (!['super_admin', 'operations', 'finance', 'kyc_reviewer', 'auditor'].includes(adminRole) || note.length < 5) {
+      if (!['super_admin', 'operations', 'finance', 'kyc_reviewer', 'auditor', 'custom'].includes(adminRole)
+        || (adminRole === 'custom' && !customPermissions)
+        || note.length < 5) {
         throw fail(400, 'INVALID_ADMIN_ROLE', 'Choose a valid administrator role and provide a reason of at least five characters.');
       }
+      const storedRole = adminRole === 'custom' ? 'operations' : adminRole;
       if (targetId === user.id) throw fail(409, 'SELF_ADMIN_CHANGE', 'Use another Super Admin to change your own role or access.');
       const client = await pool.connect();
       try {
         await client.query('BEGIN');
         const target = await client.query(
-          `SELECT admin_role, active FROM teko_admin_accounts WHERE user_id = $1 FOR UPDATE`,
+          `SELECT admin_role, custom_permissions, active FROM teko_admin_accounts WHERE user_id = $1 FOR UPDATE`,
           [targetId],
         );
         if (!target.rowCount) throw fail(404, 'ADMIN_ACCOUNT_NOT_FOUND', 'Administrator account not found.');
@@ -2259,14 +2281,17 @@ function createAdminRouteHandler({
           if (Number(count.rows[0]?.total) <= 1) throw fail(409, 'LAST_SUPER_ADMIN', 'At least one active Super Admin must remain.');
         }
         await client.query(
-          `UPDATE teko_admin_accounts SET admin_role = $2, active = $3, updated_at = now() WHERE user_id = $1`,
-          [targetId, adminRole, active],
+          `UPDATE teko_admin_accounts
+              SET admin_role = $2, custom_permissions = $3::jsonb, active = $4, updated_at = now()
+            WHERE user_id = $1`,
+          [targetId, storedRole, customPermissions ? JSON.stringify(customPermissions) : null, active],
         );
         await client.query('DELETE FROM teko_admin_sessions WHERE user_id = $1', [targetId]);
         await writeAdminAudit(client, user.id, 'administrator_role_updated', 'admin_account', targetId, {
-          previousRole: target.rows[0].admin_role,
+          previousRole: target.rows[0].custom_permissions ? 'custom' : target.rows[0].admin_role,
           previousActive: target.rows[0].active,
           adminRole,
+          adminPermissions: customPermissions,
           active,
           note,
         });
@@ -2991,37 +3016,7 @@ function createAdminRouteHandler({
       }
       let popup = null;
       if (body.popup !== undefined) {
-        const popupInput = body.popup;
-        if (!popupInput || typeof popupInput !== 'object' || Array.isArray(popupInput)) {
-          throw fail(400, 'INVALID_BROADCAST_POPUP', 'Choisissez un visuel valide pour la notification pop-up.');
-        }
-        const imageKey = String(popupInput.imageKey || '');
-        const allowedImages = ['community', 'seller', 'marketplace', 'icon_bell', 'icon_megaphone', 'icon_gift'];
-        if (!allowedImages.includes(imageKey)) {
-          throw fail(400, 'INVALID_BROADCAST_POPUP_IMAGE', 'Choisissez un visuel valide pour la notification pop-up.');
-        }
-        const buttonLabel = typeof popupInput.buttonLabel === 'string'
-          ? popupInput.buttonLabel.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim()
-          : '';
-        const buttonTarget = popupInput.buttonTarget == null ? '' : String(popupInput.buttonTarget);
-        const allowedButtonTargets = ['Notifications', 'SellerAds', 'SellerKyc'];
-        const sellerAudiences = ['Vendeur', 'kyc_unverified', 'kyc_verified', 'ads_none'];
-        if (buttonLabel.length > 40 || (buttonLabel.length > 0 && buttonLabel.length < 2)) {
-          throw fail(400, 'INVALID_BROADCAST_BUTTON_LABEL', 'Le texte du bouton doit contenir entre 2 et 40 caractères.');
-        }
-        if (buttonLabel && !allowedButtonTargets.includes(buttonTarget)) {
-          throw fail(400, 'INVALID_BROADCAST_BUTTON_TARGET', 'Choisissez une destination valide pour le bouton.');
-        }
-        if (!buttonLabel && buttonTarget) {
-          throw fail(400, 'INVALID_BROADCAST_BUTTON_TARGET', 'Ajoutez un texte au bouton avant de choisir sa destination.');
-        }
-        if (buttonLabel && ['SellerAds', 'SellerKyc'].includes(buttonTarget) && !sellerAudiences.includes(audience)) {
-          throw fail(400, 'INVALID_BROADCAST_BUTTON_TARGET', 'Cette destination est réservée aux notifications envoyées aux vendeurs.');
-        }
-        popup = {
-          imageKey,
-          ...(buttonLabel ? { buttonLabel, buttonTarget } : {}),
-        };
+        popup = normalizeAdminNotificationPopupInput(body.popup, audience, fail);
       }
       const broadcastData = popup ? { popup } : {};
       const jobId = enqueuePushBroadcast(

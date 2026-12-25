@@ -197,6 +197,32 @@ test('broadcast popup metadata is stored for each recipient and sent in the push
   assert.match(pool.calls.find(({ sql }) => sql.includes('SELECT DISTINCT pt.token')).sql, /us\.settings->>'promotions'/);
 });
 
+test('external action links stay in popup data for the app to open after a tap', async () => {
+  const pool = broadcastPool({ tokens: ['ExpoPushToken[device_token_1]'] });
+  let pushMessage;
+  await sendPushBroadcast(pool, {
+    audience: 'all',
+    title: 'Nouvelle offre',
+    body: 'Consultez le site.',
+    data: {
+      popup: {
+        imageKey: 'icon_megaphone',
+        buttonLabel: 'Voir l’offre',
+        buttonTarget: 'ExternalUrl',
+        buttonUrl: 'https://myteko.africa/offres',
+      },
+    },
+  }, async (_tokens, message) => {
+    pushMessage = message;
+    return { accepted: 1, errors: [] };
+  });
+
+  const storedData = JSON.parse(pool.calls.find(({ sql }) => sql.includes('INSERT INTO teko_notifications')).params[4]);
+  assert.equal(storedData.popup.buttonTarget, 'ExternalUrl');
+  assert.equal(storedData.popup.buttonUrl, 'https://myteko.africa/offres');
+  assert.equal(pushMessage.data.popup.buttonUrl, 'https://myteko.africa/offres');
+});
+
 test('an invalid broadcast audience fails instead of silently targeting everyone', async () => {
   await assert.rejects(
     sendPushBroadcast({ async query() { throw new Error('No query should run.'); } }, {

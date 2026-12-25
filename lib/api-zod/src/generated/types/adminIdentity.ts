@@ -12,4 +12,6 @@ export interface AdminIdentity {
   email: string;
   role: string;
   adminRole: string;
+  /** @nullable */
+  adminPermissions: string[] | null;
 }

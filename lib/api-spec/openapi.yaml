@@ -2193,13 +2193,17 @@ components:
       required: [enabled, siteKey]
     AdminRole:
       type: string
-      enum: [super_admin, operations, finance, kyc_reviewer, auditor]
+      enum: [super_admin, operations, finance, kyc_reviewer, auditor, custom]
     CreateAdminAccountInput:
       type: object
       additionalProperties: false
       properties:
         email: { type: string, format: email, maxLength: 254 }
         adminRole: { $ref: "#/components/schemas/AdminRole" }
+        adminPermissions:
+          type: array
+          items: { type: string }
+          minItems: 1
         note: { type: string, minLength: 5, maxLength: 500 }
       required: [email, adminRole, note]
     UpdateAdminAccountRoleInput:
@@ -2207,6 +2211,10 @@ components:
       additionalProperties: false
       properties:
         adminRole: { $ref: "#/components/schemas/AdminRole" }
+        adminPermissions:
+          type: array
+          items: { type: string }
+          minItems: 1
         active: { type: boolean }
         note: { type: string, minLength: 5, maxLength: 500 }
       required: [adminRole, active, note]
@@ -2218,7 +2226,8 @@ components:
         email: { type: string, format: email }
         role: { type: string }
         adminRole: { type: string }
-      required: [id, name, email, role, adminRole]
+        adminPermissions: { type: [array, "null"], items: { type: string } }
+      required: [id, name, email, role, adminRole, adminPermissions]
     AdminAccount:
       type: object
       properties:
@@ -2226,9 +2235,10 @@ components:
         name: { type: string }
         email: { type: string, format: email }
         adminRole: { $ref: "#/components/schemas/AdminRole" }
+        adminPermissions: { type: [array, "null"], items: { type: string } }
         active: { type: boolean }
         createdAt: { type: string, format: date-time }
-      required: [userId, name, email, adminRole, active, createdAt]
+      required: [userId, name, email, adminRole, adminPermissions, active, createdAt]
     AdminAccountPage:
       allOf:
         - $ref: "#/components/schemas/AdminPageInfo"
@@ -2714,7 +2724,10 @@ components:
           properties:
             imageKey: { type: string, enum: [community, seller, marketplace, icon_bell, icon_megaphone, icon_gift] }
             buttonLabel: { type: ["string", "null"], minLength: 2, maxLength: 40 }
-            buttonTarget: { type: ["string", "null"], enum: [Notifications, SellerAds, SellerKyc, null] }
+            buttonTarget:
+              type: ["string", "null"]
+              enum: [Notifications, Market, Support, Contact, ClientHome, ClientOrders, ClientProfile, Cart, Favorites, ClientTransactions, LoyaltyWheel, Vendeur, SellerShop, SellerProducts, SellerAds, SellerKyc, SellerCodes, SellerWallet, SellerTransactions, SellerAnalytics, Certification, SellerReviews, ExternalUrl, null]
+            buttonUrl: { type: ["string", "null"], format: uri, maxLength: 2048 }
           required: [imageKey]
       required: [audience, title, body]
     AdminNotificationAudience:

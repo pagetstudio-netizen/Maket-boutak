@@ -9,6 +9,7 @@ import {
   View,
 } from 'react-native';
 import { Pressable } from '../TekoPressable';
+import { getAdminPopupDestination } from '../notificationNavigation.mjs';
 
 const VISUALS = {
   community: { source: require('../../assets/notification-campaign/community.jpg'), kind: 'art' },
@@ -19,10 +20,9 @@ const VISUALS = {
   icon_gift: { source: require('../../assets/notification-campaign/icon-gift.png'), kind: 'icon' },
 };
 
-const ALLOWED_TARGETS = new Set(['Notifications', 'SellerAds', 'SellerKyc']);
-
 export default function AdminNotificationPopup({
   userId,
+  userRole,
   ready,
   triggerKey,
   onClaim,
@@ -83,18 +83,23 @@ export default function AdminNotificationPopup({
   }, []);
 
   const visual = active?.popup?.imageKey ? VISUALS[active.popup.imageKey] : null;
-  const buttonTarget = ALLOWED_TARGETS.has(active?.popup?.buttonTarget)
+  const buttonTarget = typeof active?.popup?.buttonTarget === 'string'
     ? active.popup.buttonTarget
     : null;
   const buttonLabel = typeof active?.popup?.buttonLabel === 'string'
     ? active.popup.buttonLabel.trim()
     : '';
-  const showButton = Boolean(buttonTarget && buttonLabel);
+  const buttonDestination = getAdminPopupDestination(
+    buttonTarget,
+    active?.popup?.buttonUrl,
+    { role: userRole },
+  );
+  const showButton = Boolean(buttonDestination && buttonLabel);
 
   const handleButtonPress = useCallback(() => {
-    if (showButton) onNavigate(buttonTarget);
+    if (showButton) onNavigate(buttonDestination);
     dismiss();
-  }, [buttonTarget, dismiss, onNavigate, showButton]);
+  }, [buttonDestination, dismiss, onNavigate, showButton]);
 
   return (
     <Modal
@@ -154,6 +159,8 @@ export default function AdminNotificationPopup({
                 style={({ pressed }) => [styles.actionButton, pressed && styles.actionButtonPressed]}
                 onPress={handleButtonPress}
                 accessibilityRole="button"
+                accessibilityLabel={buttonLabel}
+                testID="button-admin-notification-action"
               >
                 <Text style={styles.actionButtonText}>{buttonLabel}</Text>
               </Pressable>

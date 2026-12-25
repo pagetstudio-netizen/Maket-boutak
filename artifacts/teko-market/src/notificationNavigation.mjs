@@ -1,3 +1,58 @@
+export function isValidAdminPopupUrl(value) {
+  if (typeof value !== 'string' || value.length < 9 || value.length > 2048) return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:'
+      && Boolean(url.hostname)
+      && !url.username
+      && !url.password;
+  } catch {
+    return false;
+  }
+}
+
+const ADMIN_POPUP_ROUTES = {
+  Notifications: { routeName: 'Notifications' },
+  Market: { routeName: 'Client', params: { screen: 'Market' } },
+  Support: { routeName: 'Support' },
+  Contact: { routeName: 'Contact' },
+  ClientHome: { routeName: 'Client', params: { screen: 'Accueil' }, role: 'Client' },
+  ClientOrders: { routeName: 'Client', params: { screen: 'Commandes' }, role: 'Client' },
+  ClientProfile: { routeName: 'Client', params: { screen: 'Profil' }, role: 'Client' },
+  Cart: { routeName: 'Cart', role: 'Client' },
+  Favorites: { routeName: 'Favoris', role: 'Client' },
+  ClientTransactions: { routeName: 'ClientTransactions', role: 'Client' },
+  LoyaltyWheel: { routeName: 'LoyaltyWheel', role: 'Client' },
+  Vendeur: { routeName: 'Vendeur', role: 'Vendeur' },
+  SellerShop: { routeName: 'SellerShop', role: 'Vendeur' },
+  SellerProducts: { routeName: 'SellerProducts', role: 'Vendeur' },
+  SellerAds: { routeName: 'SellerAds', role: 'Vendeur' },
+  SellerKyc: { routeName: 'SellerKyc', role: 'Vendeur' },
+  SellerCodes: { routeName: 'SellerCodes', role: 'Vendeur' },
+  SellerWallet: { routeName: 'SellerWallet', role: 'Vendeur' },
+  SellerTransactions: { routeName: 'SellerTransactions', role: 'Vendeur' },
+  SellerAnalytics: { routeName: 'SellerAnalytics', role: 'Vendeur' },
+  Certification: { routeName: 'Certification', role: 'Vendeur' },
+  SellerReviews: { routeName: 'SellerReviews', role: 'Vendeur' },
+};
+
+export function getAdminPopupDestination(target, buttonUrl, user) {
+  if (target === 'ExternalUrl') {
+    return isValidAdminPopupUrl(buttonUrl)
+      ? { type: 'external', url: buttonUrl.trim() }
+      : null;
+  }
+  const key = String(target || '');
+  if (!Object.hasOwn(ADMIN_POPUP_ROUTES, key)) return null;
+  const destination = ADMIN_POPUP_ROUTES[key];
+  if (!destination || (destination.role && destination.role !== user?.role)) return null;
+  return {
+    type: 'route',
+    routeName: destination.routeName,
+    ...(destination.params ? { params: destination.params } : {}),
+  };
+}
+
 export function getNotificationDestination(data = {}, user = null) {
   const type = String(data?.type || '');
   const requestedRoute = String(data?.route || '');

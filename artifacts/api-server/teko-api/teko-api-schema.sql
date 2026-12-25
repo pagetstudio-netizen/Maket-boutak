@@ -699,10 +699,12 @@ CREATE INDEX IF NOT EXISTS teko_admin_ip_blocks_created_idx
 CREATE TABLE IF NOT EXISTS teko_admin_accounts (
   user_id text PRIMARY KEY REFERENCES teko_users(id) ON DELETE CASCADE,
   admin_role text NOT NULL CHECK (admin_role IN ('super_admin', 'operations', 'finance', 'kyc_reviewer', 'auditor')),
+  custom_permissions jsonb,
   active boolean NOT NULL DEFAULT true,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
+ALTER TABLE teko_admin_accounts ADD COLUMN IF NOT EXISTS custom_permissions jsonb;
 CREATE INDEX IF NOT EXISTS teko_admin_accounts_active_role_idx
   ON teko_admin_accounts (admin_role, active);
 

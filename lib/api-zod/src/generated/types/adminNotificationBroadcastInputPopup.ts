@@ -18,4 +18,9 @@ export type AdminNotificationBroadcastInputPopup = {
   buttonLabel?: string | null;
   /** @nullable */
   buttonTarget?: AdminNotificationBroadcastInputPopupButtonTarget;
+  /**
+     * @maxLength 2048
+     * @nullable
+     */
+  buttonUrl?: string | null;
 };

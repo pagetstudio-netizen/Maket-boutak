@@ -73,7 +73,7 @@ function HistoryRow({ event }: { event: AdminVisualIdentityHistoryEvent }) {
   </article>;
 }
 
-export default function VisualIdentityPage() {
+export default function VisualIdentityPage({ canManage = true }: { canManage?: boolean }) {
   const queryClient = useQueryClient();
   const queryKey = getGetAdminVisualIdentityQueryKey();
   const identityQuery = useGetAdminVisualIdentity({ query: { queryKey, refetchOnMount: 'always' } });
@@ -107,6 +107,7 @@ export default function VisualIdentityPage() {
 
   const refresh = () => queryClient.invalidateQueries({ queryKey });
   const runUpdate = (data: AdminVisualIdentityInput, success: string) => {
+    if (!canManage) return;
     setError('');
     setMessage('');
     updateIdentity.mutate({ data }, {
@@ -164,7 +165,7 @@ export default function VisualIdentityPage() {
     setLocalPreview(URL.createObjectURL(selected));
   };
   const uploadFile = () => {
-    if (!file || !fileVariant) return;
+    if (!canManage || !file || !fileVariant) return;
     setError('');
     setMessage('');
     uploadPreview.mutate({ id: fileVariant, data: file }, {
@@ -205,9 +206,9 @@ export default function VisualIdentityPage() {
         <div className="vi-current"><span>Active côté serveur</span><strong>{iconLabel(config.currentIconId)}</strong><small>Depuis le {formatDate(config.activationDate)}</small></div>
       </div>
       <div className="vi-switches">
-        <label className="vi-switch-row"><span><strong>Gestion globale des icônes</strong><small>Autoriser les actions de changement sur les builds pris en charge.</small></span><input type="checkbox" role="switch" aria-label="Gestion globale des icônes" checked={config.enabled} onChange={(event) => toggleSetting('enabled', event.target.checked)} disabled={busy} data-testid="toggle-visual-identity-enabled" /></label>
-        <label className="vi-switch-row"><span><strong>Android</strong><small>{config.platformAndroid ? 'Plateforme incluse dans les opérations.' : 'Plateforme exclue des opérations.'}</small></span><input type="checkbox" role="switch" aria-label="Activation Android" checked={config.platformAndroid} onChange={(event) => toggleSetting('platformAndroid', event.target.checked)} disabled={busy || !config.enabled} data-testid="toggle-visual-identity-android" /></label>
-        <label className="vi-switch-row"><span><strong>iOS</strong><small>{config.platformIos ? 'Plateforme incluse dans les opérations.' : 'Plateforme exclue des opérations.'}</small></span><input type="checkbox" role="switch" aria-label="Activation iOS" checked={config.platformIos} onChange={(event) => toggleSetting('platformIos', event.target.checked)} disabled={busy || !config.enabled} data-testid="toggle-visual-identity-ios" /></label>
+        <label className="vi-switch-row"><span><strong>Gestion globale des icônes</strong><small>Autoriser les actions de changement sur les builds pris en charge.</small></span><input type="checkbox" role="switch" aria-label="Gestion globale des icônes" checked={config.enabled} onChange={(event) => toggleSetting('enabled', event.target.checked)} disabled={!canManage || busy} data-testid="toggle-visual-identity-enabled" /></label>
+        <label className="vi-switch-row"><span><strong>Android</strong><small>{config.platformAndroid ? 'Plateforme incluse dans les opérations.' : 'Plateforme exclue des opérations.'}</small></span><input type="checkbox" role="switch" aria-label="Activation Android" checked={config.platformAndroid} onChange={(event) => toggleSetting('platformAndroid', event.target.checked)} disabled={!canManage || busy || !config.enabled} data-testid="toggle-visual-identity-android" /></label>
+        <label className="vi-switch-row"><span><strong>iOS</strong><small>{config.platformIos ? 'Plateforme incluse dans les opérations.' : 'Plateforme exclue des opérations.'}</small></span><input type="checkbox" role="switch" aria-label="Activation iOS" checked={config.platformIos} onChange={(event) => toggleSetting('platformIos', event.target.checked)} disabled={!canManage || busy || !config.enabled} data-testid="toggle-visual-identity-ios" /></label>
       </div>
       <div className="vi-ios-note"><ShieldCheck size={15} /><span>iOS peut appliquer ses propres restrictions ou afficher une confirmation système. Le changement n’est pas silencieux ni garanti sur tous les appareils.</span></div>
     </section>
@@ -227,7 +228,7 @@ export default function VisualIdentityPage() {
 
     <div className="vi-main-grid">
       <section className="surface vi-variants" aria-labelledby="vi-variants-title">
-        <div className="vi-section-head"><div><span className="eyebrow">Sélection native</span><h2 id="vi-variants-title">Variantes d’icône</h2><p>Disponibilité selon les builds réellement déclarés.</p></div><button className="btn btn-small" onClick={restoreDefault} disabled={busy}><RotateCcw size={13} /> Restaurer la verte</button></div>
+        <div className="vi-section-head"><div><span className="eyebrow">Sélection native</span><h2 id="vi-variants-title">Variantes d’icône</h2><p>Disponibilité selon les builds réellement déclarés.</p></div>{canManage && <button className="btn btn-small" onClick={restoreDefault} disabled={busy}><RotateCcw size={13} /> Restaurer la verte</button>}</div>
         <div className="vi-variant-list">
           {ICONS.map((item) => {
             const icon = iconById.get(item.id);
@@ -245,10 +246,10 @@ export default function VisualIdentityPage() {
           {!icons.length && <div className="vi-inline-empty"><ImagePlus size={18} /><span>Aucune variante détaillée n’a été retournée par le service.</span></div>}
         </div>
         <div className="vi-build-note"><AlertCircle size={15} /><p><strong>Prérequis natifs.</strong> Un aperçu image téléversé sert à la revue seulement. Pour changer l’icône sur les appareils, une variante doit être intégrée dans le build mobile correspondant et déclarée native-ready. Les compteurs de compatibilité décrivent les installations rapportées.</p></div>
-        <div className="vi-apply-actions">
+        {canManage && <div className="vi-apply-actions">
           <button className="btn btn-primary" onClick={applyIcon} disabled={busy || !config.enabled || !nativeAvailability(activeIcon, config)} data-testid="button-apply-icon"><Check size={14} />{updateIdentity.isPending ? 'Envoi…' : `Appliquer ${activeIcon?.label ?? 'la variante'}`}</button>
           <div className="vi-schedule"><label htmlFor="vi-schedule-date">Planifier à l’heure locale</label><input id="vi-schedule-date" className="field" type="datetime-local" value={scheduleAt} onChange={(event) => setScheduleAt(event.target.value)} disabled={busy || !config.enabled} data-testid="input-icon-schedule-date" /><button className="btn" onClick={scheduleIcon} disabled={busy || !config.enabled || !nativeAvailability(activeIcon, config)} data-testid="button-schedule-icon"><Clock3 size={13} /> Planifier</button></div>
-        </div>
+        </div>}
         {config.enabled && !nativeAvailability(activeIcon, config) && <p className="vi-prerequisite">Action bloquée : aucun build natif compatible n’est déclaré sur une plateforme activée. Faites intégrer puis publier la variante dans un build mobile, et actualisez cette page.</p>}
       </section>
 
@@ -260,17 +261,20 @@ export default function VisualIdentityPage() {
         <div className="vi-preview-meta"><strong>{previewIcon?.label ?? iconLabel(selectedIcon)}</strong><span>{file && localPreview ? 'Fichier local · non téléversé' : previewIcon?.previewAssetId ? 'Aperçu téléversé' : 'Aucun fichier de prévisualisation'}</span><small>{previewIcon?.mimeType ?? (file?.type || '—')} · {previewIcon?.byteSize ? `${formatNumber(previewIcon.byteSize)} octets` : file ? `${formatNumber(file.size)} octets` : '—'}</small></div>
         <NativeBadge ready={Boolean(previewIcon && ((config.platformAndroid && previewIcon.nativeReadyAndroid) || (config.platformIos && previewIcon.nativeReadyIos)))} />
         <p className="vi-preview-disclaimer">L’aperçu téléversé est indépendant de l’icône native incluse dans l’application installée.</p>
-        <label className="form-label" htmlFor="vi-upload-variant">Variante de l’aperçu</label>
-        <select id="vi-upload-variant" className="field" value={fileVariant} onChange={(event) => { setFileVariant(event.target.value as AdminVisualIdentityInputIconId | ''); setFile(null); setLocalPreview(''); }} disabled={busy} data-testid="select-preview-variant"><option value="">Choisir une variante</option>{ICONS.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select>
-        <label className="btn vi-file-button" htmlFor="vi-preview-file"><Upload size={13} />{file ? 'Remplacer le fichier' : 'Choisir un aperçu'}<input id="vi-preview-file" type="file" accept="image/png" onChange={(event) => chooseFile(event.target.files?.[0])} disabled={busy || !fileVariant} data-testid="input-icon-preview-file" /></label>
-        <small className="vi-file-caption">{file ? file.name : 'PNG 1024 × 1024 recommandé · choisissez un fichier administrateur'}</small>
-        <button type="button" className="btn btn-primary vi-upload-button" onClick={uploadFile} disabled={!file || !fileVariant || busy} data-testid="button-upload-icon-preview"><Upload size={13} />{uploadPreview.isPending ? 'Téléversement…' : 'Téléverser l’aperçu'}</button>
+        {canManage && <>
+          <label className="form-label" htmlFor="vi-upload-variant">Variante de l’aperçu</label>
+          <select id="vi-upload-variant" className="field" value={fileVariant} onChange={(event) => { setFileVariant(event.target.value as AdminVisualIdentityInputIconId | ''); setFile(null); setLocalPreview(''); }} disabled={busy} data-testid="select-preview-variant"><option value="">Choisir une variante</option>{ICONS.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select>
+          <label className="btn vi-file-button" htmlFor="vi-preview-file"><Upload size={13} />{file ? 'Remplacer le fichier' : 'Choisir un aperçu'}<input id="vi-preview-file" type="file" accept="image/png" onChange={(event) => chooseFile(event.target.files?.[0])} disabled={busy || !fileVariant} data-testid="input-icon-preview-file" /></label>
+          <small className="vi-file-caption">{file ? file.name : 'PNG 1024 × 1024 recommandé · choisissez un fichier administrateur'}</small>
+          <button type="button" className="btn btn-primary vi-upload-button" onClick={uploadFile} disabled={!file || !fileVariant || busy} data-testid="button-upload-icon-preview"><Upload size={13} />{uploadPreview.isPending ? 'Téléversement…' : 'Téléverser l’aperçu'}</button>
+        </>}
       </aside>
     </div>
 
     <section className="surface vi-theme-panel" aria-labelledby="vi-theme-title">
       <div className="vi-section-head"><div><span className="eyebrow">Contenu distant</span><h2 id="vi-theme-title"><Palette size={17} /> Couleurs et messages</h2><p>Ces valeurs sont des paramètres distants ; elles ne remplacent pas les ressources embarquées dans l’application.</p></div>{isDirty && <span className="vi-unsaved">Modifications non enregistrées</span>}</div>
-      <form onSubmit={saveTheme}>
+      <form onSubmit={(event) => { if (!canManage) { event.preventDefault(); return; } saveTheme(event); }}>
+        <fieldset disabled={!canManage || busy} style={{ border: 0, padding: 0, margin: 0, minWidth: 0, display: 'contents' }}>
         <div className="vi-theme-layout">
           <div className="vi-colors">
             <label className="vi-switch-row"><span><strong>Appliquer la configuration visuelle distante</strong><small>La palette est chargée au prochain lancement de l’application.</small></span><input type="checkbox" role="switch" aria-label="Activer les paramètres visuels distants" checked={themeDraft.enabled} onChange={(event) => setThemeField('enabled', event.target.checked)} data-testid="toggle-remote-theme" /></label>
@@ -287,6 +291,7 @@ export default function VisualIdentityPage() {
           </div>
         </div>
       <div className="vi-theme-actions"><span>{isDirty ? 'Modifications locales en attente' : `Dernière mise à jour · ${formatDate(config.updatedAt)}`}</span><button type="submit" className="btn btn-primary" disabled={busy || !isDirty} data-testid="button-save-visual-theme"><Save size={13} />{updateIdentity.isPending ? 'Enregistrement…' : 'Enregistrer les modifications'}</button></div>
+        </fieldset>
       </form>
     </section>
 

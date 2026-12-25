@@ -15,4 +15,5 @@ export const AdminRole = {
   finance: 'finance',
   kyc_reviewer: 'kyc_reviewer',
   auditor: 'auditor',
+  custom: 'custom',
 } as const;

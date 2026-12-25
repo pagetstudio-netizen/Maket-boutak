@@ -1,7 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { getNotificationDestination } from '../src/notificationNavigation.mjs';
+import {
+  getAdminPopupDestination,
+  getNotificationDestination,
+  isValidAdminPopupUrl,
+} from '../src/notificationNavigation.mjs';
 
 test('push notifications route to the seller destination that matches their event', () => {
   assert.deepEqual(getNotificationDestination(
@@ -61,6 +65,34 @@ test('push notifications route to the seller destination that matches their even
     { role: 'Client' },
   ), { routeName: 'SellerProfile', params: { id: 'shop-1' } });
   assert.deepEqual(getNotificationDestination({}, { role: 'Client' }), { routeName: 'Notifications' });
+});
+
+test('administrator popup actions navigate only to registered pages allowed for the account role', () => {
+  assert.deepEqual(getAdminPopupDestination('Market', null, { role: 'Vendeur' }), {
+    type: 'route',
+    routeName: 'Client',
+    params: { screen: 'Market' },
+  });
+  assert.deepEqual(getAdminPopupDestination('ClientOrders', null, { role: 'Client' }), {
+    type: 'route',
+    routeName: 'Client',
+    params: { screen: 'Commandes' },
+  });
+  assert.deepEqual(getAdminPopupDestination('SellerKyc', null, { role: 'Client' }), null);
+  assert.deepEqual(getAdminPopupDestination('NotRegistered', null, { role: 'Client' }), null);
+  assert.deepEqual(getAdminPopupDestination('toString', null, { role: 'Client' }), null);
+});
+
+test('administrator popup external links must use HTTPS and open through the OS link handler', async () => {
+  assert.deepEqual(getAdminPopupDestination(
+    'ExternalUrl',
+    'https://wa.me/22890000000',
+    { role: 'Client' },
+  ), { type: 'external', url: 'https://wa.me/22890000000' });
+  assert.equal(getAdminPopupDestination('ExternalUrl', 'http://example.com', { role: 'Client' }), null);
+  assert.equal(isValidAdminPopupUrl('https://user:pass@example.com'), false);
+  const app = await readFile(new URL('../App.js', import.meta.url), 'utf8');
+  assert.match(app, /Linking\.openURL\(destination\.url\)/);
 });
 
 test('sellers can hide or restore reviews and review visibility is enforced by the API', async () => {

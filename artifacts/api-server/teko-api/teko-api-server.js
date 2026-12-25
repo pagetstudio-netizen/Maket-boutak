@@ -28,14 +28,26 @@ const {
 const {
   adminListOptions,
   createAdminNotification,
+  getAdminRequestRoute,
   hasAdminAuditRecord,
   pagedResponse,
   runWithAdminAuditContext,
   setAdminAuditActor,
+  setAdminRequestRoute,
   writeAdminAudit,
 } = require('./teko-admin-utils');
 const { createAdminRouteHandler } = require('./teko-admin-routes');
 const { mapAdminProxyRoute } = require('./teko-admin-proxy-paths');
+const {
+  clearAdminSessionCookie,
+  readAdminSessionCookie,
+  serializeAdminSessionCookie,
+} = require('./teko-admin-session-cookie');
+const {
+  customAdminPermissionForRoute,
+  hasCustomAdminPermission,
+  normalizeCustomAdminPermissions,
+} = require('./teko-admin-permissions');
 const { nextTekoReference } = require('./teko-reference-codes');
 const { assessRefundPayoutEligibility, refundStatusFromProvider } = require('./teko-refund-state');
 const { listSellerCodes } = require('./teko-seller-codes');
@@ -204,7 +216,7 @@ const {
 
 const PORT = Number(process.env.PORT || process.env.TEKO_API_PORT || process.env.TRACKING_API_PORT || 3000);
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
-const ADMIN_SESSION_TTL_MS = 8 * 60 * 60 * 1000;
+const ADMIN_SESSION_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_BODY_BYTES = 1_000_000;
 const MAX_KYC_BODY_BYTES = 14 * 1024 * 1024;
 const ORDER_STATUSES = ['Commande reçue', 'En préparation', 'En livraison', 'Livrée'];
@@ -535,12 +547,16 @@ function publicCurrentLocation(row) {
 }
 
 function publicAdminUser(row) {
+  const permissions = row.admin_custom_permissions ?? row.custom_permissions;
+  const hasCustomPolicy = permissions !== null && permissions !== undefined;
+  const customPermissions = Array.isArray(permissions) ? permissions : (hasCustomPolicy ? [] : null);
   return {
     id: row.id,
     name: row.full_name,
     email: row.email,
     role: row.role,
-    adminRole: row.admin_role,
+    adminRole: hasCustomPolicy ? 'custom' : row.admin_role,
+    adminPermissions: customPermissions,
   };
 }
 
@@ -623,12 +639,16 @@ async function persistAdminSession(client, userId) {
 
 async function authenticatedUser(req) {
   const authorization = String(req.headers.authorization || '');
-  const token = authorization.startsWith('Bearer ') ? authorization.slice(7).trim() : '';
+  const bearerToken = authorization.startsWith('Bearer ') ? authorization.slice(7).trim() : '';
+  const token = /^[A-Za-z0-9_-]{32,128}$/.test(bearerToken)
+    ? bearerToken
+    : readAdminSessionCookie(req.headers.cookie);
   if (!token || token.length < 32 || token.length > 128) return null;
   const result = await pool.query(
     `SELECT * FROM (
        SELECT u.*, s.token_hash, 'user'::text AS session_scope,
-               NULL::text AS admin_role, s.expires_at AS session_expires_at,
+               NULL::text AS admin_role, NULL::jsonb AS admin_custom_permissions,
+               s.expires_at AS session_expires_at,
                s.device_id AS session_device_id
          FROM teko_sessions s
          JOIN teko_users u ON u.id = s.user_id
@@ -637,7 +657,8 @@ async function authenticatedUser(req) {
           AND u.disabled_at IS NULL
        UNION ALL
        SELECT u.*, s.token_hash, 'admin'::text AS session_scope,
-               a.admin_role, s.expires_at AS session_expires_at,
+               a.admin_role, a.custom_permissions AS admin_custom_permissions,
+               s.expires_at AS session_expires_at,
                NULL::text AS session_device_id
          FROM teko_admin_sessions s
          JOIN teko_admin_accounts a ON a.user_id = s.user_id AND a.active = true
@@ -748,6 +769,17 @@ function ensureAdmin(user, permission = 'admin.read') {
   if (user.role !== 'Admin' || user.session_scope !== 'admin' || !user.admin_role) {
     throw fail(403, 'ADMIN_REQUIRED', 'TEKO administrator access is required.');
   }
+  if (user.admin_custom_permissions !== null && user.admin_custom_permissions !== undefined) {
+    if (!Array.isArray(user.admin_custom_permissions)) {
+      throw fail(403, 'ADMIN_PERMISSION_REQUIRED', 'Your administrator role cannot perform this action.');
+    }
+    const routeContext = getAdminRequestRoute();
+    const routePermission = customAdminPermissionForRoute(routeContext.path, routeContext.method, permission);
+    if (!routePermission || !hasCustomAdminPermission(user.admin_custom_permissions, routePermission)) {
+      throw fail(403, 'ADMIN_PERMISSION_REQUIRED', 'Your administrator role cannot perform this action.');
+    }
+    return user;
+  }
   const permissions = ADMIN_ROLE_PERMISSIONS[user.admin_role] || [];
   if (!permissions.includes('*') && !permissions.includes(permission)) {
     throw fail(403, 'ADMIN_PERMISSION_REQUIRED', 'Your administrator role cannot perform this action.');
@@ -757,6 +789,9 @@ function ensureAdmin(user, permission = 'admin.read') {
 
 function hasAdminPermission(user, permission) {
   if (!user || user.role !== 'Admin' || user.session_scope !== 'admin' || !user.admin_role) return false;
+  if (user.admin_custom_permissions !== null && user.admin_custom_permissions !== undefined) {
+    return hasCustomAdminPermission(user.admin_custom_permissions, permission);
+  }
   const permissions = ADMIN_ROLE_PERMISSIONS[user.admin_role] || [];
   return permissions.includes('*') || permissions.includes(permission);
 }
@@ -2647,6 +2682,7 @@ async function handleRequest(req, res) {
   if (route.startsWith(`${adminProxyPrefix}/`)) {
     route = mapAdminProxyRoute(route);
   }
+  setAdminRequestRoute(route);
 
   if (req.method === 'GET' && route === '/health') {
     try {
@@ -3122,7 +3158,7 @@ async function handleRequest(req, res) {
       throw fail(400, 'INVALID_CREDENTIALS_FORMAT', 'Enter a valid email address and password.');
     }
     const result = await pool.query(
-      `SELECT u.*, a.admin_role
+      `SELECT u.*, a.admin_role, a.custom_permissions AS admin_custom_permissions
          FROM teko_admin_accounts a
          JOIN teko_users u ON u.id = a.user_id
         WHERE lower(u.email) = $1
@@ -3147,8 +3183,14 @@ async function handleRequest(req, res) {
     try {
       await client.query('BEGIN');
       const session = await persistAdminSession(client, account.id);
-      setAdminAuditActor({ ...account, session_scope: 'admin' });
-      await writeAdminAudit(client, account.id, 'admin_session_created', 'admin_account', account.id, { adminRole: account.admin_role });
+      setAdminAuditActor({
+        ...account,
+        admin_role: account.admin_custom_permissions != null ? 'custom' : account.admin_role,
+        session_scope: 'admin',
+      });
+      await writeAdminAudit(client, account.id, 'admin_session_created', 'admin_account', account.id, {
+        adminRole: account.admin_custom_permissions != null ? 'custom' : account.admin_role,
+      });
       await client.query('COMMIT');
       await recordSecurityEvent(pool, req, {
         eventType: 'admin.login.success',
@@ -3158,6 +3200,10 @@ async function handleRequest(req, res) {
         data: { adminRole: account.admin_role },
         directTelegram: true,
       });
+      if (viaPanelProxy) {
+        const sessionCookie = serializeAdminSessionCookie(session.token, session.expiresAt);
+        if (sessionCookie) res.setHeader('Set-Cookie', sessionCookie);
+      }
       return sendJson(res, 200, { user: publicAdminUser(account), ...session });
     } catch (error) {
       await client.query('ROLLBACK').catch(() => {});
@@ -3444,6 +3490,12 @@ async function handleRequest(req, res) {
     && route !== '/v1/admin/auth/login'
     && user?.session_scope !== 'admin'
   ) {
+    if (
+      url.pathname.startsWith(`${adminProxyPrefix}/`)
+      && route === '/v1/admin/auth/me'
+    ) {
+      res.setHeader('Set-Cookie', clearAdminSessionCookie());
+    }
     return sendJson(res, 404, { error: 'NOT_FOUND' });
   }
   if (!user && route.startsWith('/v1/')) {
@@ -3652,13 +3704,15 @@ async function handleRequest(req, res) {
 
   if (req.method === 'POST' && route === '/v1/admin/auth/logout') {
     ensureAdmin(user);
-    const token = String(req.headers.authorization || '').slice(7).trim();
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
-      await client.query('DELETE FROM teko_admin_sessions WHERE token_hash = $1', [hashToken(token)]);
+      await client.query('DELETE FROM teko_admin_sessions WHERE token_hash = $1', [user.token_hash]);
       await writeAdminAudit(client, user.id, 'admin_session_revoked', 'admin_account', user.id, { adminRole: user.admin_role });
       await client.query('COMMIT');
+      if (url.pathname.startsWith(`${adminProxyPrefix}/`)) {
+        res.setHeader('Set-Cookie', clearAdminSessionCookie());
+      }
       return sendJson(res, 200, { ok: true });
     } catch (error) {
       await client.query('ROLLBACK').catch(() => {});

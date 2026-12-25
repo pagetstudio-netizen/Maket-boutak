@@ -11,6 +11,8 @@ export interface CreateAdminAccountInput {
   /** @maxLength 254 */
   email: string;
   adminRole: AdminRole;
+  /** @minItems 1 */
+  adminPermissions?: string[];
   /**
      * @minLength 5
      * @maxLength 500

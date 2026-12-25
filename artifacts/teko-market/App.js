@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, Platform, View, Text, Image, Animated } from 'react-native';
+import { Alert, AppState, Linking, Platform, View, Text, Image, Animated } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { StatusBar } from 'expo-status-bar';
 import { Asset } from 'expo-asset';
@@ -378,12 +378,18 @@ function AppNavigation({ onboardingCompleted, onOnboardingCompleted }) {
     });
     void clearLastRemotePushResponse().catch(() => {});
   }, []);
-  const navigateFromAdminPopup = useCallback((target) => {
-    if (!navigationRef.isReady()) return;
-    if (target === 'Notifications') navigationRef.navigate('Notifications');
-    else if (target === 'SellerAds' && user?.role === 'Vendeur') navigationRef.navigate('SellerAds');
-    else if (target === 'SellerKyc' && user?.role === 'Vendeur') navigationRef.navigate('SellerKyc');
-  }, [user?.role]);
+  const navigateFromAdminPopup = useCallback((destination) => {
+    if (!destination) return;
+    if (destination.type === 'external') {
+      void Linking.openURL(destination.url).catch(() => {
+        Alert.alert('Lien indisponible', 'Ce lien ne peut pas être ouvert sur cet appareil.');
+      });
+      return;
+    }
+    if (navigationRef.isReady()) {
+      navigationRef.navigate(destination.routeName, destination.params);
+    }
+  }, []);
   useEffect(() => {
     const subscription = addRemotePushResponseListener(handlePushResponse);
     void getLastRemotePushResponse().then(handlePushResponse).catch(() => {});
@@ -499,6 +505,7 @@ function AppNavigation({ onboardingCompleted, onOnboardingCompleted }) {
       </NetworkBoundary>
       <AdminNotificationPopup
         userId={user?.id}
+        userRole={user?.role}
         ready={Boolean(user?.id && locationFlowResolved && readySessionKey === sessionKey)}
         triggerKey={notifs[0]?.id || ''}
         onClaim={claimNextNotificationPopup}
