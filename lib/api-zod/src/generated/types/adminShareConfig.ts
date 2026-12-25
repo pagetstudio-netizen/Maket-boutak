@@ -14,6 +14,7 @@ export interface AdminShareConfig {
   googlePlayUrl: string;
   /** @maxLength 2048 */
   appleAppStoreUrl: string;
+  iosAppStoreDeployed: boolean;
   /** @maxLength 255 */
   androidPackageName: string;
   /** @maxLength 95 */

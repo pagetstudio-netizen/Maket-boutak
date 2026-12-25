@@ -5,12 +5,12 @@
  * TEKO workspace API and secure administrator proxy
  * OpenAPI spec version: 0.2.0
  */
-import type { AdminNotificationBroadcastResponseAudience } from './adminNotificationBroadcastResponseAudience';
+import type { AdminNotificationAudience } from './adminNotificationAudience';
 import type { AdminNotificationBroadcastResponseStatus } from './adminNotificationBroadcastResponseStatus';
 
 export interface AdminNotificationBroadcastResponse {
   ok: boolean;
   status: AdminNotificationBroadcastResponseStatus;
-  audience: AdminNotificationBroadcastResponseAudience;
+  audience: AdminNotificationAudience;
   jobId: string;
 }

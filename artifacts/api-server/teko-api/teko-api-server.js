@@ -60,7 +60,7 @@ const {
   getPublicTurnstileConfig,
   verifyTurnstile,
 } = require('./teko-turnstile');
-const { markNotificationRead } = require('./teko-notifications');
+const { claimNextNotificationPopup, markNotificationRead } = require('./teko-notifications');
 const {
   grantLoyaltySpinForOrder,
   pickWeightedSegment,
@@ -7937,6 +7937,15 @@ async function handleRequest(req, res) {
       [user.id],
     );
     return sendJson(res, 200, { notifications: result.rows });
+  }
+  if (route === '/v1/notifications/popups/claim' && req.method === 'POST') {
+    ensureAuth(user);
+    const body = await readJson(req);
+    const excludedIds = Array.isArray(body.excludedIds)
+      ? body.excludedIds.filter((id) => typeof id === 'string').slice(0, 50)
+      : [];
+    const notification = await claimNextNotificationPopup(pool, user.id, excludedIds);
+    return sendJson(res, 200, { notification });
   }
   if (route === '/v1/me/push-token' && (req.method === 'POST' || req.method === 'DELETE')) {
     ensureAuth(user);

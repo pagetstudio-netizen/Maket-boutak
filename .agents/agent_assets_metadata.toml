@@ -364,3 +364,17 @@ mtime_ms = 1798153271086
 storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:8edd7473-4578-48e7-8bd6-2f26d2a6bffd/e7491e9b-8ac2-400f-80bd-bf001d3b6eb0/3f895166-95d8-430f-8ca9-6c70c61a4975"
 storage_version_token = "1798153296499395"
 content_type = "image/png"
+
+[[outputs]]
+id = "bhbr5uKT6SKHzfgYT4RyW"
+uri = "file://attached_assets/app-update-current-modal-preview.png"
+type = "image"
+title = "Aperçu du modal facultatif de mise à jour"
+description = "Maquette basée sur le composant actuel : icône de mise à jour, texte par défaut, bouton « Mettre à jour » et option « Plus tard ». Le fond de l’application est schématique; aucune modification du code n’a été faite."
+logical_id = "b3547db3-215e-4ead-91ab-17de153f3a95"
+content_hash = "sha256:d825c8fbb147dac966f543b413f339bcd9331b519538ebf7e82a0468f071b69c"
+size = 480881
+mtime_ms = 1798154363990
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:8edd7473-4578-48e7-8bd6-2f26d2a6bffd/b3547db3-215e-4ead-91ab-17de153f3a95/3354c883-8a46-45a0-a940-feeff60b2cad"
+storage_version_token = "1798154402395617"
+content_type = "image/png"

@@ -1,80 +1,91 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Image, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { Ionicons } from '@expo/vector-icons';
 import { Pressable } from '../TekoPressable';
 import { colors } from '../theme';
 
 export default function OfflineScreen({ onRetry, retrying = false }) {
   return (
-    <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
-      <StatusBar style="dark" />
-      <View style={styles.content}>
-        <View style={styles.iconBadge}>
-          <Ionicons name="cloud-offline-outline" size={42} color={colors.forest} />
+    <View style={styles.screen}>
+      <StatusBar style="light" />
+      <Image
+        source={require('../../assets/offline-shopkeeper.jpg')}
+        style={StyleSheet.absoluteFill}
+        resizeMode="cover"
+        accessible={false}
+        accessibilityElementsHidden
+      />
+      <Image
+        source={require('../../assets/offline-gradient.png')}
+        style={StyleSheet.absoluteFill}
+        resizeMode="stretch"
+        accessible={false}
+        accessibilityElementsHidden
+      />
+      <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+        <View style={styles.content}>
+          <Text style={styles.title}>Aucune connexion internet</Text>
+          <Text style={styles.message}>
+            Si vous pensez qu'il s'agit d'une erreur, veuillez vérifier votre connexion et réessayer.
+          </Text>
+          <Pressable
+            style={[styles.retryButton, retrying && styles.retryButtonDisabled]}
+            onPress={onRetry}
+            disabled={retrying}
+            accessibilityRole="button"
+            accessibilityLabel="Réessayer la connexion Internet"
+            accessibilityState={{ disabled: retrying }}
+          >
+            {retrying && <ActivityIndicator size="small" color={colors.white} />}
+            <Text style={styles.retryText}>Réessayer</Text>
+          </Pressable>
         </View>
-        <Text style={styles.eyebrow}>TEKO MARKET</Text>
-        <Text style={styles.title}>Aucun réseau détecté</Text>
-        <Text style={styles.message}>
-          Ton téléphone ne semble pas connecté au Wi-Fi ou aux données mobiles. Réactive le réseau ou réessaie. La page reviendra automatiquement dès que la connexion sera rétablie.
-        </Text>
-        <Pressable
-          style={[styles.retryButton, retrying && styles.retryButtonDisabled]}
-          onPress={onRetry}
-          disabled={retrying}
-          accessibilityRole="button"
-          accessibilityLabel="Réessayer la connexion Internet"
-          accessibilityState={{ disabled: retrying }}
-        >
-          <Ionicons name="refresh-outline" size={18} color={colors.white} />
-          <Text style={styles.retryText}>{retrying ? 'Vérification…' : 'Réessayer'}</Text>
-        </Pressable>
-      </View>
-    </SafeAreaView>
+      </SafeAreaView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, justifyContent: 'center', backgroundColor: '#F7F9FB' },
-  content: { alignItems: 'center', paddingHorizontal: 28, paddingVertical: 32 },
-  iconBadge: {
-    width: 88,
-    height: 88,
-    alignItems: 'center',
+  screen: { flex: 1, overflow: 'hidden', backgroundColor: colors.black },
+  safeArea: { flex: 1 },
+  content: {
+    flex: 1,
+    width: '100%',
+    maxWidth: 560,
+    alignSelf: 'center',
     justifyContent: 'center',
-    borderRadius: 28,
-    backgroundColor: colors.softGreen,
+    alignItems: 'center',
+    paddingHorizontal: 24,
   },
-  eyebrow: { marginTop: 22, color: colors.muted, fontSize: 10, fontWeight: '900', letterSpacing: 1.8 },
   title: {
-    maxWidth: 350,
-    marginTop: 12,
-    color: colors.forest,
-    fontSize: 25,
-    lineHeight: 32,
-    fontWeight: '900',
+    maxWidth: 390,
+    color: colors.white,
+    fontSize: 23,
+    lineHeight: 30,
+    fontWeight: '800',
     textAlign: 'center',
   },
   message: {
-    maxWidth: 330,
-    marginTop: 11,
-    color: colors.muted,
-    fontSize: 14,
-    lineHeight: 21,
+    maxWidth: 390,
+    marginTop: 14,
+    color: colors.white,
+    fontSize: 16,
+    lineHeight: 24,
     textAlign: 'center',
   },
   retryButton: {
-    minHeight: 48,
+    width: '100%',
+    minHeight: 56,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 9,
-    marginTop: 25,
-    paddingHorizontal: 24,
-    borderRadius: 16,
-    backgroundColor: colors.forest,
+    marginTop: 28,
+    paddingHorizontal: 20,
+    borderRadius: 8,
+    backgroundColor: colors.offlineAction,
   },
   retryButtonDisabled: { opacity: 0.7 },
-  retryText: { color: colors.white, fontSize: 14, fontWeight: '800' },
+  retryText: { color: colors.white, fontSize: 16, fontWeight: '700' },
 });

@@ -15,6 +15,11 @@ export interface AdminAppUpdatePlatformStats {
   blockedUsers: number;
   recommendedUsers: number;
   currentUsers: number;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  outdatedUsers: number | null;
   /** @nullable */
   lastCheckedAt: Date | null;
 }

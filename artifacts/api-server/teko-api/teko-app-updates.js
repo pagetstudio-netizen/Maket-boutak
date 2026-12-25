@@ -132,6 +132,22 @@ function isBelowTarget(version, build, targetVersion, targetBuild) {
   return Number(build) < Number(targetBuild) || compareNumericVersion(version, targetVersion) < 0;
 }
 
+function isBelowTargetSql(versionColumn, buildColumn, targetVersionParameter, targetBuildParameter) {
+  const installedVersionParts = [1, 2, 3, 4]
+    .map((part) => `COALESCE(NULLIF(split_part(${versionColumn}, '.', ${part}), ''), '0')::numeric`)
+    .join(', ');
+  const targetVersionParts = [1, 2, 3, 4]
+    .map((part) => `COALESCE(NULLIF(split_part(${targetVersionParameter}, '.', ${part}), ''), '0')::numeric`)
+    .join(', ');
+  return `CASE
+    WHEN ${versionColumn} ~ '^[0-9]{1,4}([.][0-9]{1,4}){1,3}$'
+     AND ${buildColumn} ~ '^[0-9]{1,12}$'
+    THEN (${installedVersionParts}) < (${targetVersionParts})
+      OR ${buildColumn}::numeric < ${targetBuildParameter}::numeric
+    ELSE FALSE
+  END`;
+}
+
 function decideUpdate(platformPolicy, installed = {}) {
   const mode = MODES.has(platformPolicy?.mode) ? platformPolicy.mode : 'disabled';
   const result = {
@@ -212,6 +228,7 @@ async function getStoreUrls(pool) {
   return {
     android: safeHttpsUrl(sharing.googlePlayUrl),
     ios: safeHttpsUrl(sharing.appleAppStoreUrl),
+    iosAppStoreDeployed: sharing.iosAppStoreDeployed === true,
   };
 }
 
@@ -248,6 +265,7 @@ function policyWithLinks(config, storeUrls, bannerUrls, installed, platform) {
     ...decision,
     platform,
     storeUrl: storeUrls[platform] || '',
+    iosAppStoreDeployed: platform === 'ios' && storeUrls.iosAppStoreDeployed === true,
     bannerUrl,
     enforcement: 'client-reported-version',
   };
@@ -328,6 +346,8 @@ async function getAppUpdateStats(pool, period = '30d') {
   const days = daysByPeriod[period] || null;
   const params = days ? [days] : [];
   const cutoff = days ? 'WHERE occurred_at >= now() - ($1::int * interval \'1 day\')' : '';
+  const outdatedCutoff = days ? 'AND occurred_at >= now() - ($1::int * interval \'1 day\')' : '';
+  const updateConfig = await loadAppUpdateConfig(pool);
   const latest = await pool.query(
     `WITH latest AS (
        SELECT DISTINCT ON (installation_id, platform, user_id)
@@ -368,6 +388,45 @@ async function getAppUpdateStats(pool, period = '30d') {
       LIMIT 30`,
     params,
   );
+  const outdatedTargets = ['android', 'ios']
+    .filter((platform) => updateConfig[platform].currentVersion && updateConfig[platform].currentBuild);
+  let outdatedByPlatform = {};
+  if (outdatedTargets.length) {
+    const outdatedParams = days ? [days] : [];
+    let nextParam = outdatedParams.length + 1;
+    const outdatedClauses = outdatedTargets.map((platform) => {
+      const versionParameter = `$${nextParam++}`;
+      const buildParameter = `$${nextParam++}`;
+      outdatedParams.push(updateConfig[platform].currentVersion, updateConfig[platform].currentBuild);
+      return `(latest.platform = '${platform}' AND ${isBelowTargetSql(
+        'latest.app_version',
+        'latest.app_build',
+        versionParameter,
+        buildParameter,
+      )})`;
+    });
+    const outdated = await pool.query(
+      `WITH latest AS (
+         SELECT DISTINCT ON (user_id, platform)
+                user_id, platform, app_version, app_build, occurred_at
+           FROM teko_app_update_events
+          WHERE user_id IS NOT NULL
+            ${outdatedCutoff}
+          ORDER BY user_id, platform, occurred_at DESC
+       )
+       SELECT platform, count(DISTINCT user_id)::int AS outdated_users
+         FROM latest
+        WHERE (${outdatedClauses.join(' OR ')})
+        GROUP BY platform`,
+      outdatedParams,
+    );
+    outdatedByPlatform = Object.fromEntries(
+      outdated.rows.map((row) => [row.platform, Number(row.outdated_users)]),
+    );
+  }
+  const hasOutdatedTarget = (platform) => Boolean(
+    updateConfig[platform].currentVersion && updateConfig[platform].currentBuild,
+  );
   const byPlatform = Object.fromEntries(latest.rows.map((row) => [row.platform, {
     installations: Number(row.installations),
     blocked: Number(row.blocked),
@@ -377,13 +436,14 @@ async function getAppUpdateStats(pool, period = '30d') {
     blockedUsers: Number(row.blocked_users),
     recommendedUsers: Number(row.recommended_users),
     currentUsers: Number(row.current_users),
+    outdatedUsers: hasOutdatedTarget(row.platform) ? outdatedByPlatform[row.platform] || 0 : null,
     lastCheckedAt: row.last_checked_at,
   }]));
   return {
     period,
     platforms: {
-      android: byPlatform.android || { installations: 0, blocked: 0, recommended: 0, current: 0, users: 0, blockedUsers: 0, recommendedUsers: 0, currentUsers: 0, lastCheckedAt: null },
-      ios: byPlatform.ios || { installations: 0, blocked: 0, recommended: 0, current: 0, users: 0, blockedUsers: 0, recommendedUsers: 0, currentUsers: 0, lastCheckedAt: null },
+      android: byPlatform.android || { installations: 0, blocked: 0, recommended: 0, current: 0, users: 0, blockedUsers: 0, recommendedUsers: 0, currentUsers: 0, outdatedUsers: hasOutdatedTarget('android') ? outdatedByPlatform.android || 0 : null, lastCheckedAt: null },
+      ios: byPlatform.ios || { installations: 0, blocked: 0, recommended: 0, current: 0, users: 0, blockedUsers: 0, recommendedUsers: 0, currentUsers: 0, outdatedUsers: hasOutdatedTarget('ios') ? outdatedByPlatform.ios || 0 : null, lastCheckedAt: null },
     },
     versions: versions.rows.map((row) => ({
       platform: row.platform,
@@ -405,6 +465,8 @@ module.exports = {
   getAppUpdateStats,
   getPublicUpdatePolicy,
   getStoreUrls,
+  isBelowTarget,
+  isBelowTargetSql,
   invalidateAppUpdateConfigCache,
   identityFromRequest,
   loadAppUpdateConfig,

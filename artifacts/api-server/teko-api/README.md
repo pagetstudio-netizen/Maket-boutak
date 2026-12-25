@@ -17,7 +17,7 @@ Set these values in the Plesk Node.js application environment:
 - `RESPONSABLE_EMAIL` and `RESPONSABLE_PASSWORD`: server-only credentials allowed to sign in through the private panel route. Add them to the Plesk Node.js environment without putting them in files.
 - `CF_TURNSTILE_SITE_KEY` and `CF_TURNSTILE_SECRET_KEY`: Cloudflare Turnstile keys used by the private administrator login and referral-wallet balance adjustments. Set both in the Plesk Node.js environment. The site key is returned to the panel; the secret stays on the API server. If both are absent, Turnstile remains disabled; if only one is set, the affected flow fails closed with a configuration error.
 - `TEKO_BACKGROUND_JOBS_ENABLED`: leave unset or set to `1` on the main API process. Set to `0` on an additional panel-only Node.js process to prevent duplicate cleanup and Telegram dispatch workers.
-- `EXPO_ACCESS_TOKEN`: optional Expo Push service access token for server-side reminder delivery.
+- `EXPO_ACCESS_TOKEN`: optional Expo Push service access token for server-side push and reminder delivery when Expo Push Security is enabled.
 - `TELEGRAM_BOT_TOKEN`: Telegram bot token; secret, kept only in Plesk.
 - `TELEGRAM_ADMIN_CHAT_ID`: the configured administrator group's chat ID.
 - `TELEGRAM_WEBHOOK_SECRET`: random webhook secret; secret, kept only in Plesk.
@@ -27,6 +27,14 @@ Do not set Replit's reserved `DATABASE_URL`; TEKO uses the distinct `SUPABASE_DA
 The API requires Node.js 22.13 or newer and HTTPS at the Plesk reverse proxy.
 The Expo project must also have valid APNs/FCM credentials configured in EAS before native devices can receive remote push notifications.
 API responses enable HSTS and remove the application `X-Powered-By` header. Passenger and nginx can still add their own `X-Powered-By` or `Server` fingerprints after the Node response; remove those at the Plesk/reverse-proxy layer, since application code cannot reliably override headers injected upstream.
+
+### Native push delivery
+
+Administrator broadcasts are stored as in-app notifications and then sent to registered Expo push tokens by the Plesk API process. “Mise en file d’attente” means the API accepted the work; the administrator console must then poll the broadcast status to show eligible accounts, registered devices, Expo-accepted tickets, and rejected tickets. Expo accepting a ticket is not proof that APNs/FCM delivered it to the phone.
+
+Each recipient must grant the TEKO notification permission and open/sign in to the native app at least once so TEKO can register that device’s Expo push token. If permission was previously denied, enable it in TEKO’s notification settings and the phone’s system settings, then reopen the app.
+
+Configure valid Android FCM and iOS APNs credentials for the existing Expo project in Expo/EAS credentials. These provider credentials are separate from `EXPO_TOKEN`; Replit Secrets are not copied to Plesk. `EXPO_ACCESS_TOKEN` is only needed on Plesk if Expo Push Security is enabled for the project. `TEKO_BACKGROUND_JOBS_ENABLED=0` disables the scheduled cleanup and Telegram loops on a panel-only process; it does not disable administrator push broadcasts.
 
 ### Domain setup
 

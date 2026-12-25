@@ -145,6 +145,10 @@ button { cursor: pointer; }
 .setup-check-ready { color:#148045; border-color:#14804533; background:#e5f5ec80; }
 .setup-check-ready > span { color:white; background:#148045; }
 .sharing-form { margin-top:4px; }
+.share-deployment-field { min-width:0; }
+.share-deployment-toggle { display:flex; align-items:flex-start; gap:9px; margin-top:9px; font-size:12px; line-height:1.5; font-weight:600; }
+.share-deployment-toggle input { width:16px; height:16px; flex:none; margin:1px 0 0; accent-color:hsl(var(--primary)); }
+.share-deployment-field small { display:block; margin-top:6px; color:hsl(var(--muted-foreground)); font-size:10px; line-height:1.5; font-weight:400; }
 .sharing-toggle { display:flex; align-items:flex-start; gap:10px; padding:13px; border:1px solid hsl(var(--border)); border-radius:9px; background:hsl(var(--muted)/.3); }
 .sharing-toggle input { margin-top:3px; accent-color:hsl(var(--primary)); }
 .sharing-toggle span { display:grid; gap:4px; }

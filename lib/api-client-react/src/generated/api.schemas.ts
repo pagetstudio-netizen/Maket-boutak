@@ -810,19 +810,59 @@ export interface AdminNotification {
   createdAt: string;
 }
 
-export type AdminNotificationBroadcastInputAudience = typeof AdminNotificationBroadcastInputAudience[keyof typeof AdminNotificationBroadcastInputAudience];
+export type AdminNotificationBroadcastInputPopupImageKey = typeof AdminNotificationBroadcastInputPopupImageKey[keyof typeof AdminNotificationBroadcastInputPopupImageKey];
 
 
-export const AdminNotificationBroadcastInputAudience = {
+export const AdminNotificationBroadcastInputPopupImageKey = {
+  community: 'community',
+  seller: 'seller',
+  marketplace: 'marketplace',
+  icon_bell: 'icon_bell',
+  icon_megaphone: 'icon_megaphone',
+  icon_gift: 'icon_gift',
+} as const;
+
+/**
+ * @nullable
+ */
+export type AdminNotificationBroadcastInputPopupButtonTarget = typeof AdminNotificationBroadcastInputPopupButtonTarget[keyof typeof AdminNotificationBroadcastInputPopupButtonTarget] | null;
+
+
+export const AdminNotificationBroadcastInputPopupButtonTarget = {
+  Notifications: 'Notifications',
+  SellerAds: 'SellerAds',
+  SellerKyc: 'SellerKyc',
+} as const;
+
+export type AdminNotificationBroadcastInputPopup = {
+  imageKey: AdminNotificationBroadcastInputPopupImageKey;
+  /**
+     * @minLength 2
+     * @maxLength 40
+     * @nullable
+     */
+  buttonLabel?: string | null;
+  /** @nullable */
+  buttonTarget?: AdminNotificationBroadcastInputPopupButtonTarget;
+};
+
+export type AdminNotificationAudience = typeof AdminNotificationAudience[keyof typeof AdminNotificationAudience];
+
+
+export const AdminNotificationAudience = {
   all: 'all',
   Client: 'Client',
   Vendeur: 'Vendeur',
   kyc_unverified: 'kyc_unverified',
   kyc_verified: 'kyc_verified',
+  ads_none: 'ads_none',
+  app_outdated: 'app_outdated',
+  app_outdated_android: 'app_outdated_android',
+  app_outdated_ios: 'app_outdated_ios',
 } as const;
 
 export interface AdminNotificationBroadcastInput {
-  audience: AdminNotificationBroadcastInputAudience;
+  audience: AdminNotificationAudience;
   /**
      * @minLength 3
      * @maxLength 100
@@ -833,6 +873,68 @@ export interface AdminNotificationBroadcastInput {
      * @maxLength 400
      */
   body: string;
+  popup?: AdminNotificationBroadcastInputPopup;
+}
+
+export interface AdminNotificationAudienceCountResponse {
+  audience: AdminNotificationAudience;
+  /** @minimum 0 */
+  recipients: number;
+  /** @minimum 0 */
+  pushAccounts: number;
+  /** @minimum 0 */
+  pushDevices: number;
+}
+
+export interface AdminNotificationPushError {
+  /** @maxLength 100 */
+  code: string;
+  /** @minimum 0 */
+  count: number;
+}
+
+export type AdminNotificationBroadcastStatusResponseStatus = typeof AdminNotificationBroadcastStatusResponseStatus[keyof typeof AdminNotificationBroadcastStatusResponseStatus];
+
+
+export const AdminNotificationBroadcastStatusResponseStatus = {
+  queued: 'queued',
+  completed: 'completed',
+  failed: 'failed',
+} as const;
+
+export interface AdminNotificationBroadcastStatusResponse {
+  jobId: string;
+  audience: AdminNotificationAudience;
+  status: AdminNotificationBroadcastStatusResponseStatus;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  recipients: number | null;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  targetedTokens: number | null;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  accepted: number | null;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  failed: number | null;
+  pushErrors: AdminNotificationPushError[];
+  /**
+     * @maxLength 100
+     * @nullable
+     */
+  errorCode: string | null;
+  queuedAt: string;
+  /** @nullable */
+  completedAt: string | null;
 }
 
 export type AdminNotificationBroadcastResponseStatus = typeof AdminNotificationBroadcastResponseStatus[keyof typeof AdminNotificationBroadcastResponseStatus];
@@ -842,21 +944,10 @@ export const AdminNotificationBroadcastResponseStatus = {
   queued: 'queued',
 } as const;
 
-export type AdminNotificationBroadcastResponseAudience = typeof AdminNotificationBroadcastResponseAudience[keyof typeof AdminNotificationBroadcastResponseAudience];
-
-
-export const AdminNotificationBroadcastResponseAudience = {
-  all: 'all',
-  Client: 'Client',
-  Vendeur: 'Vendeur',
-  kyc_unverified: 'kyc_unverified',
-  kyc_verified: 'kyc_verified',
-} as const;
-
 export interface AdminNotificationBroadcastResponse {
   ok: boolean;
   status: AdminNotificationBroadcastResponseStatus;
-  audience: AdminNotificationBroadcastResponseAudience;
+  audience: AdminNotificationAudience;
   jobId: string;
 }
 
@@ -1044,6 +1135,7 @@ export interface AdminShareConfig {
   googlePlayUrl: string;
   /** @maxLength 2048 */
   appleAppStoreUrl: string;
+  iosAppStoreDeployed: boolean;
   /** @maxLength 255 */
   androidPackageName: string;
   /** @maxLength 95 */
@@ -1068,6 +1160,7 @@ export type AdminShareConfigResponseAssociations = {
   ios: boolean;
   googlePlay: boolean;
   appStore: boolean;
+  appStoreDeployed: boolean;
 };
 
 export interface AdminShareConfigResponse {
@@ -1724,6 +1817,11 @@ export interface AdminAppUpdatePlatformStats {
   blockedUsers: number;
   recommendedUsers: number;
   currentUsers: number;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  outdatedUsers: number | null;
   /** @nullable */
   lastCheckedAt: string | null;
 }
@@ -2831,6 +2929,11 @@ export type ListAdminNotificationsParams = {
    * @maximum 100
    */
   pageSize?: PageSizeParameter;
+};
+
+export type GetAdminNotificationAudienceCountParams = {
+  audience: AdminNotificationAudience;
+  popup?: boolean;
 };
 
 export type ListAdminAccountsParams = {

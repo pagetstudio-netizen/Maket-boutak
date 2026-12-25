@@ -176,6 +176,60 @@ paths:
         "503":
           $ref: "#/components/responses/ApiError"
 
+  /admin-proxy/notifications/broadcast/{id}:
+    get:
+      operationId: getAdminNotificationBroadcastStatus
+      tags: [admin]
+      summary: Read the processing and Expo push results for an administrator broadcast
+      parameters:
+        - $ref: "#/components/parameters/EntityId"
+      responses:
+        "200":
+          description: Persistent broadcast processing status and push ticket summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminNotificationBroadcastStatusResponse"
+        "403":
+          $ref: "#/components/responses/ApiError"
+        "404":
+          $ref: "#/components/responses/ApiError"
+
+  /admin-proxy/notifications/audience-count:
+    get:
+      operationId: getAdminNotificationAudienceCount
+      tags: [admin]
+      summary: Count active accounts eligible for an administrator notification
+      parameters:
+        - name: audience
+          in: query
+          required: true
+          schema:
+            $ref: "#/components/schemas/AdminNotificationAudience"
+        - name: popup
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: true
+      responses:
+        "200":
+          description: Current recipient count for the selected audience
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminNotificationAudienceCountResponse"
+        "400":
+          $ref: "#/components/responses/ApiError"
+        "401":
+          $ref: "#/components/responses/ApiError"
+        "403":
+          $ref: "#/components/responses/ApiError"
+        "409":
+          $ref: "#/components/responses/ApiError"
+        "503":
+          $ref: "#/components/responses/ApiError"
+
   /admin-proxy/notifications/{id}/read:
     post:
       operationId: markAdminNotificationRead
@@ -2651,17 +2705,62 @@ components:
       type: object
       additionalProperties: false
       properties:
-        audience: { type: string, enum: [all, Client, Vendeur, kyc_unverified, kyc_verified] }
+        audience: { $ref: "#/components/schemas/AdminNotificationAudience" }
         title: { type: string, minLength: 3, maxLength: 100 }
         body: { type: string, minLength: 3, maxLength: 400 }
+        popup:
+          type: object
+          additionalProperties: false
+          properties:
+            imageKey: { type: string, enum: [community, seller, marketplace, icon_bell, icon_megaphone, icon_gift] }
+            buttonLabel: { type: ["string", "null"], minLength: 2, maxLength: 40 }
+            buttonTarget: { type: ["string", "null"], enum: [Notifications, SellerAds, SellerKyc, null] }
+          required: [imageKey]
       required: [audience, title, body]
+    AdminNotificationAudience:
+      type: string
+      enum: [all, Client, Vendeur, kyc_unverified, kyc_verified, ads_none, app_outdated, app_outdated_android, app_outdated_ios]
+    AdminNotificationAudienceCountResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        audience: { $ref: "#/components/schemas/AdminNotificationAudience" }
+        recipients: { type: integer, minimum: 0 }
+        pushAccounts: { type: integer, minimum: 0 }
+        pushDevices: { type: integer, minimum: 0 }
+      required: [audience, recipients, pushAccounts, pushDevices]
+    AdminNotificationPushError:
+      type: object
+      additionalProperties: false
+      properties:
+        code: { type: string, maxLength: 100 }
+        count: { type: integer, minimum: 0 }
+      required: [code, count]
+    AdminNotificationBroadcastStatusResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        jobId: { type: string, format: uuid }
+        audience: { $ref: "#/components/schemas/AdminNotificationAudience" }
+        status: { type: string, enum: [queued, completed, failed] }
+        recipients: { type: ["integer", "null"], minimum: 0 }
+        targetedTokens: { type: ["integer", "null"], minimum: 0 }
+        accepted: { type: ["integer", "null"], minimum: 0 }
+        failed: { type: ["integer", "null"], minimum: 0 }
+        pushErrors:
+          type: array
+          items: { $ref: "#/components/schemas/AdminNotificationPushError" }
+        errorCode: { type: ["string", "null"], maxLength: 100 }
+        queuedAt: { type: string, format: date-time }
+        completedAt: { type: ["string", "null"], format: date-time }
+      required: [jobId, audience, status, recipients, targetedTokens, accepted, failed, pushErrors, errorCode, queuedAt, completedAt]
     AdminNotificationBroadcastResponse:
       type: object
       additionalProperties: false
       properties:
         ok: { type: boolean }
         status: { type: string, enum: [queued] }
-        audience: { type: string, enum: [all, Client, Vendeur, kyc_unverified, kyc_verified] }
+        audience: { $ref: "#/components/schemas/AdminNotificationAudience" }
         jobId: { type: string, format: uuid }
       required: [ok, status, audience, jobId]
     AdminSeriesPoint:
@@ -2911,12 +3010,13 @@ components:
         shareDomain: { type: string, maxLength: 253 }
         googlePlayUrl: { type: string, maxLength: 2048 }
         appleAppStoreUrl: { type: string, maxLength: 2048 }
+        iosAppStoreDeployed: { type: boolean }
         androidPackageName: { type: string, maxLength: 255 }
         androidSha256CertFingerprint: { type: string, maxLength: 95 }
         iosTeamId: { type: string, maxLength: 10 }
         iosBundleId: { type: string, maxLength: 255 }
         defaultDestination: { type: string, maxLength: 2048 }
-      required: [enabled, shareDomain, googlePlayUrl, appleAppStoreUrl, androidPackageName, androidSha256CertFingerprint, iosTeamId, iosBundleId, defaultDestination]
+      required: [enabled, shareDomain, googlePlayUrl, appleAppStoreUrl, iosAppStoreDeployed, androidPackageName, androidSha256CertFingerprint, iosTeamId, iosBundleId, defaultDestination]
     AdminShareConfigInput:
       type: object
       additionalProperties: false
@@ -2937,7 +3037,8 @@ components:
             ios: { type: boolean }
             googlePlay: { type: boolean }
             appStore: { type: boolean }
-          required: [domainMatchesApp, androidAppIdMatches, iosAppIdMatches, android, ios, googlePlay, appStore]
+            appStoreDeployed: { type: boolean }
+          required: [domainMatchesApp, androidAppIdMatches, iosAppIdMatches, android, ios, googlePlay, appStore, appStoreDeployed]
         ready:
           type: boolean
           description: True when the official share domain and Android/iOS app identifiers are ready to activate web shop sharing. Store links and signing details are optional until native store integration is needed.
@@ -3471,8 +3572,9 @@ components:
         blockedUsers: { type: integer }
         recommendedUsers: { type: integer }
         currentUsers: { type: integer }
+        outdatedUsers: { type: ["integer", "null"], minimum: 0 }
         lastCheckedAt: { type: ["string", "null"], format: date-time }
-      required: [installations, blocked, recommended, current, users, blockedUsers, recommendedUsers, currentUsers, lastCheckedAt]
+      required: [installations, blocked, recommended, current, users, blockedUsers, recommendedUsers, currentUsers, outdatedUsers, lastCheckedAt]
     AdminAppUpdateVersionStats:
       type: object
       properties:

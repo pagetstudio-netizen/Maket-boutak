@@ -5,7 +5,9 @@ const assert = require('node:assert/strict');
 const {
   decideUpdate,
   getAppUpdateStats,
+  getPublicUpdatePolicy,
   identityFromRequest,
+  invalidateAppUpdateConfigCache,
   normalizeAppUpdateConfig,
   recordAppUpdateStatus,
 } = require('../teko-app-updates');
@@ -44,6 +46,72 @@ test('recommended mode proposes a newer build without blocking or requiring a mi
   });
   assert.equal(decideUpdate(config.ios, { appVersion: '1.9.0', appBuild: '199' }).status, 'recommended');
   assert.equal(decideUpdate(config.ios, { appVersion: '2.0.0', appBuild: '200' }).status, 'current');
+});
+
+test('public iOS update policy includes the administrator deployment flag and App Store link', async () => {
+  invalidateAppUpdateConfigCache();
+  const pool = {
+    async query(sql, params) {
+      if (params?.[0] === 'app_update_policy') {
+        return {
+          rows: [{
+            setting_value: {
+              ios: {
+                mode: 'required',
+                currentVersion: '1.2.0',
+                currentBuild: '120',
+                minimumVersion: '1.1.0',
+                minimumBuild: '110',
+              },
+            },
+          }],
+        };
+      }
+      assert.match(sql, /setting_key IN \('share_config', 'app_update_policy'\)/);
+      return {
+        rows: [{
+          setting_key: 'share_config',
+          setting_value: {
+            appleAppStoreUrl: 'https://apps.apple.com/app/teko/id123456789',
+            iosAppStoreDeployed: true,
+          },
+        }],
+      };
+    },
+  };
+
+  const policy = await getPublicUpdatePolicy(pool, 'ios', { appVersion: '1.0.0', appBuild: '100' });
+  assert.equal(policy.status, 'required');
+  assert.equal(policy.iosAppStoreDeployed, true);
+  assert.equal(policy.storeUrl, 'https://apps.apple.com/app/teko/id123456789');
+});
+
+test('iOS update policy defaults to not deployed when no administrator declaration exists', async () => {
+  invalidateAppUpdateConfigCache();
+  const pool = {
+    async query(sql, params) {
+      if (params?.[0] === 'app_update_policy') {
+        return {
+          rows: [{
+            setting_value: {
+              ios: {
+                mode: 'required',
+                currentVersion: '1.2.0',
+                currentBuild: '120',
+                minimumVersion: '1.1.0',
+                minimumBuild: '110',
+              },
+            },
+          }],
+        };
+      }
+      return { rows: [{ setting_key: 'share_config', setting_value: { appleAppStoreUrl: 'https://apps.apple.com/app/teko/id123456789' } }] };
+    },
+  };
+
+  const policy = await getPublicUpdatePolicy(pool, 'ios', { appVersion: '1.0.0', appBuild: '100' });
+  assert.equal(policy.iosAppStoreDeployed, false);
+  assert.equal(policy.storeUrl, 'https://apps.apple.com/app/teko/id123456789');
 });
 
 test('update policy rejects invalid ranges and non-numeric build values', () => {
@@ -93,20 +161,39 @@ test('request identity requires a known platform and a long installation ID', ()
 
 test('update event counts distinguish connected accounts and preserve only the latest state', async () => {
   const calls = [];
+  invalidateAppUpdateConfigCache();
   const pool = {
     async query(sql, params) {
       calls.push({ sql, params });
-      if (calls.length === 1) {
+      if (params?.[0] === 'app_update_policy') {
+        return {
+          rows: [{
+            setting_value: {
+              android: {
+                mode: 'recommended',
+                currentVersion: '1.2.0',
+                currentBuild: '120',
+              },
+            },
+          }],
+        };
+      }
+      if (sql.includes('AS outdated_users')) {
+        return { rows: [{ platform: 'android', outdated_users: 1 }] };
+      }
+      if (sql.includes('AS blocked_users')) {
         return { rows: [{ platform: 'android', installations: 2, blocked: 1, recommended: 0, current: 1, users: 2, blocked_users: 1, recommended_users: 0, current_users: 1, last_checked_at: '2026-12-16T00:00:00Z' }] };
       }
       return { rows: [{ platform: 'android', app_version: '1.2.0', app_build: '120', state: 'current', installations: 1, users: 1 }] };
     },
   };
   const result = await getAppUpdateStats(pool, '30d');
-  assert.match(calls[0].sql, /DISTINCT ON \(installation_id, platform, user_id\)/);
-  assert.match(calls[0].sql, /count\(DISTINCT user_id\).*blocked_users/s);
+  const summaryQuery = calls.find(({ sql }) => sql.includes('AS blocked_users'));
+  assert.match(summaryQuery.sql, /DISTINCT ON \(installation_id, platform, user_id\)/);
+  assert.match(summaryQuery.sql, /count\(DISTINCT user_id\).*blocked_users/s);
   assert.equal(result.platforms.android.installations, 2);
   assert.equal(result.platforms.android.blockedUsers, 1);
+  assert.equal(result.platforms.android.outdatedUsers, 1);
   assert.equal(result.versions[0].users, 1);
 });
 

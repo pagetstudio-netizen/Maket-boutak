@@ -338,9 +338,15 @@ export function SellerShop({ navigation, route }) {
     if (settingsBusy || shopIsRestricted || (!shopIsPublic && !hasVerifiedKyc)) return;
     setSettingsBusy(true);
     setSettingsError('');
-    const updated = await updateShop({ visibility: shopIsPublic ? 'private' : 'public' });
+    let failureMessage = '';
+    const updated = await updateShop(
+      { visibility: shopIsPublic ? 'private' : 'public' },
+      { onError: (message) => { failureMessage = message; } },
+    );
     setSettingsBusy(false);
-    if (!updated) setSettingsError('La visibilité de la boutique n’a pas pu être modifiée.');
+    if (!updated) {
+      setSettingsError(failureMessage || 'La visibilité de la boutique n’a pas pu être modifiée. Actualisez la page puis réessayez.');
+    }
   };
   const confirmShopDeletion = async () => {
     if (!shop || settingsBusy) return;

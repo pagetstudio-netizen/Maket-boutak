@@ -12,6 +12,7 @@ import { getShopProducts } from './sellerShops.mjs';
 import { canPublishSellerProduct, canPublishSellerShop } from './sellerKyc.mjs';
 import { getSellerWalletSummary } from './sellerLedger.mjs';
 import { getCustomerRefundStatusMessage } from './customerPaymentHistory.mjs';
+import { getShopVisibilityFailureMessage } from './shopVisibilityErrors.mjs';
 import { calculateSellerWithdrawalAmounts, prepareWithdrawalAccount, validateSellerWithdrawal } from './sellerWithdrawal.mjs';
 import { addRemotePushReceivedListener, getExpoPushToken, presentDevicePushNotification } from './remotePushNotifications';
 import {
@@ -455,6 +456,41 @@ export function CartProvider({ children }) {
       return false;
     }
   }, []);
+  const claimNextNotificationPopup = useCallback(async (excludedIds = []) => {
+    if (!user?.id || settings.notifications === false || settings.promotions === false) return null;
+    try {
+      const response = await tekoApi('/v1/notifications/popups/claim', {
+        method: 'POST',
+        body: { excludedIds: Array.isArray(excludedIds) ? excludedIds.slice(0, 50) : [] },
+      });
+      const notification = response?.notification;
+      if (!notification?.id || !notification.popup) return null;
+      const createdAt = notification.createdAt || new Date().toISOString();
+      const mapped = mapBackendNotifications([{
+        id: notification.id,
+        category: 'announcement',
+        title: notification.title,
+        body: notification.body,
+        data: { popup: notification.popup },
+        read_at: createdAt,
+        created_at: createdAt,
+      }])[0];
+      setNotifs((current) => {
+        const existing = current.some((item) => String(item.id) === String(notification.id));
+        const next = existing
+          ? current.map((item) => String(item.id) === String(notification.id)
+            ? { ...item, read: true, data: { ...(item.data || {}), popup: notification.popup } }
+            : item)
+          : [mapped, ...current];
+        return next.sort((left, right) => (
+          new Date(right.createdAt || right.created_at || 0) - new Date(left.createdAt || left.created_at || 0)
+        ));
+      });
+      return notification;
+    } catch {
+      return null;
+    }
+  }, [settings.notifications, settings.promotions, user?.id]);
   useEffect(() => {
     if (!user?.id) return undefined;
     const subscription = addRemotePushReceivedListener(() => {
@@ -1068,24 +1104,28 @@ export function CartProvider({ children }) {
     }
     return draft;
   };
-  const updateShop = async (patch) => {
+  const updateShop = async (patch, options = {}) => {
     if (!sv.shop) return false;
     if (patch?.status === 'published' && !canPublishSellerShop(sv.shop, hasVerifiedKyc)) {
+      const message = 'La boutique ne peut pas être publique avant l’approbation réelle du KYC.';
       showActionFeedback(
         'Vérification requise',
-        'La boutique ne peut pas être publique avant l’approbation réelle du KYC.',
+        message,
         'shield-checkmark-outline',
         'warning',
       );
+      options?.onError?.(message);
       return false;
     }
     if (patch?.visibility === 'public' && !hasVerifiedKyc) {
+      const message = 'Votre identité doit être approuvée par TEKO avant de rendre la boutique publique.';
       showActionFeedback(
         'Vérification requise',
-        'Votre identité doit être approuvée par TEKO avant de rendre la boutique publique.',
+        message,
         'storefront-outline',
         'warning',
       );
+      options?.onError?.(message);
       return false;
     }
     let updatedShop;
@@ -1105,8 +1145,12 @@ export function CartProvider({ children }) {
         const shops = currentShops.map((item) => item.id === updatedShop.id ? updatedShop : item);
         return { ...current, shop: updatedShop, shops };
       });
-    } catch {
-      showActionFeedback('Boutique non modifiée', 'Impossible d’enregistrer ces informations. Réessayez.', 'alert-circle-outline', 'error');
+    } catch (error) {
+      const message = patch?.visibility
+        ? getShopVisibilityFailureMessage(error)
+        : 'Impossible d’enregistrer ces informations. Réessayez.';
+      showActionFeedback('Boutique non modifiée', message, 'alert-circle-outline', 'error');
+      options?.onError?.(message);
       return false;
     }
     if (patch?.visibility === 'private') {
@@ -2139,7 +2183,7 @@ export function CartProvider({ children }) {
       return false;
     }
   };
-  const value = { items, favs, followedShops, orders, productReviews, referralTransactions, referralProgramConfig, refreshReferralProgramConfig, loyaltyWheel, refreshLoyaltyWheel, spinLoyaltyWheel, orderReports, submitOrderReport, confirmReceipt, addProductReview, user, sessionChecked, catalog, refreshCatalog, recentlyViewedIds, recordProductView, apiStatus, paymentConfig, paymentConfigLoading, paymentConfigError, refreshPaymentConfig, sellerAdsPricing, sellerAdsPricingLoading, sellerAdsPricingError, refreshSellerAdsPricing, platformControls, refreshPlatformControls, platformControlsError, add, setQty, remove, toggleFav, toggleFollowShop, total, count, login, loginGoogle, pendingGoogleRegistration, setPendingGoogleRegistration, register, resetPass, changePassword, logout, updateProfile, updateCurrentLocation, markSellerShopSetupStarted, markSellerShopSetupCompleted, getSellerKyc, refreshSellerShops, submitSellerKyc, uploadSellerKycImage, uploadSellerProductImage, generateSellerProductContent, getSellerCertificationSubscriptions, prepareSellerCertificationSubscription, getSellerReviews, setSellerReviewVisibility, enableCertificationPushReminders, registerPushDevice, registeredPushToken, checkReferralCode, ensureReferralCode, updateReferralCode, convertReferralCoins, requestReferralWithdrawal, settings, updateSettings, placeOrder, updateOrder, transitionSellerOrder, cancelSellerOrder, sv, hasVerifiedKyc, sellerProductPagination, loadMoreSellerProducts, getSellerProductDetails, notifs, notify, refreshNotifications, markNotificationRead, showActionFeedback, showActionModal, saveShop, updateShop, deleteShop, publishShop, unpublishShop, selectShop, saveWithdrawalAccount, addProduct, updateProduct, deleteProduct, promote, stopAd, refreshSellerCodes, addCode, updateCode, removeCode };
+  const value = { items, favs, followedShops, orders, productReviews, referralTransactions, referralProgramConfig, refreshReferralProgramConfig, loyaltyWheel, refreshLoyaltyWheel, spinLoyaltyWheel, orderReports, submitOrderReport, confirmReceipt, addProductReview, user, sessionChecked, catalog, refreshCatalog, recentlyViewedIds, recordProductView, apiStatus, paymentConfig, paymentConfigLoading, paymentConfigError, refreshPaymentConfig, sellerAdsPricing, sellerAdsPricingLoading, sellerAdsPricingError, refreshSellerAdsPricing, platformControls, refreshPlatformControls, platformControlsError, add, setQty, remove, toggleFav, toggleFollowShop, total, count, login, loginGoogle, pendingGoogleRegistration, setPendingGoogleRegistration, register, resetPass, changePassword, logout, updateProfile, updateCurrentLocation, markSellerShopSetupStarted, markSellerShopSetupCompleted, getSellerKyc, refreshSellerShops, submitSellerKyc, uploadSellerKycImage, uploadSellerProductImage, generateSellerProductContent, getSellerCertificationSubscriptions, prepareSellerCertificationSubscription, getSellerReviews, setSellerReviewVisibility, enableCertificationPushReminders, registerPushDevice, registeredPushToken, checkReferralCode, ensureReferralCode, updateReferralCode, convertReferralCoins, requestReferralWithdrawal, settings, updateSettings, placeOrder, updateOrder, transitionSellerOrder, cancelSellerOrder, sv, hasVerifiedKyc, sellerProductPagination, loadMoreSellerProducts, getSellerProductDetails, notifs, notify, refreshNotifications, claimNextNotificationPopup, markNotificationRead, showActionFeedback, showActionModal, saveShop, updateShop, deleteShop, publishShop, unpublishShop, selectShop, saveWithdrawalAccount, addProduct, updateProduct, deleteProduct, promote, stopAd, refreshSellerCodes, addCode, updateCode, removeCode };
   return (
     <Ctx.Provider value={value}>
       <View style={{ flex: 1 }}>

@@ -4,9 +4,11 @@ const {
   sendExpoPushMessages,
   sendPushToUsers,
   sendPushBroadcast,
+  countPushBroadcastAudience,
   enqueuePushBroadcast,
   startPushBroadcast,
 } = require('../teko-api-push');
+const { invalidateAppUpdateConfigCache } = require('../teko-app-updates');
 
 test('targeted push fan-out deduplicates users and respects the notification preference', async () => {
   let captured;
@@ -28,12 +30,26 @@ test('targeted push fan-out deduplicates users and respects the notification pre
   assert.match(captured.sql, /settings->>'notifications'/);
 });
 
-function broadcastPool({ tokens = [], users = [{ id: 'client-1' }, { id: 'seller-1' }], queryError } = {}) {
+function broadcastPool({
+  tokens = [],
+  users = [{ id: 'client-1' }, { id: 'seller-1' }],
+  queryError,
+  updatePolicy = {},
+  audienceCount = users.length,
+  pushAccounts = 0,
+  pushDevices = 0,
+} = {}) {
   const calls = [];
   return {
     calls,
     async query(sql, params = []) {
       calls.push({ sql, params });
+      if (params[0] === 'app_update_policy') {
+        return { rows: [{ setting_value: updatePolicy }] };
+      }
+      if (sql.includes('AS recipients') && sql.includes('eligible_users')) {
+        return { rows: [{ recipients: audienceCount, push_accounts: pushAccounts, push_devices: pushDevices }] };
+      }
       if (sql.includes('SELECT u.id')) {
         const cursor = params[0];
         return { rows: users.filter((user) => cursor === null || user.id > cursor).slice(0, params[1]) };
@@ -74,9 +90,10 @@ test('broadcast records in-app messages and reports when no devices have push to
 
 test('broadcast audience filters distinguish all users, clients, and sellers', async () => {
   const cases = [
-    ['all', 'AND true'],
+    ['all', "u.role IN ('Client', 'Vendeur')"],
     ['Client', "u.role = 'Client'"],
     ['Vendeur', "u.role = 'Vendeur'"],
+    ['ads_none', 'NOT EXISTS (SELECT 1 FROM teko_ads a WHERE a.owner_id = u.id)'],
   ];
   for (const [audience, expectedClause] of cases) {
     const pool = broadcastPool();
@@ -87,6 +104,112 @@ test('broadcast audience filters distinguish all users, clients, and sellers', a
     }, async () => ({ accepted: 0, errors: [] }));
     assert.ok(pool.calls.find(({ sql }) => sql.includes('SELECT u.id')).sql.includes(expectedClause), `${audience} should use its expected audience filter`);
   }
+});
+
+test('outdated-app audiences use the latest linked account version and current platform target', async () => {
+  const pool = broadcastPool({
+    updatePolicy: {
+      android: { mode: 'recommended', currentVersion: '2.4.0', currentBuild: '240' },
+      ios: { mode: 'recommended', currentVersion: '2.3.0', currentBuild: '230' },
+    },
+  });
+
+  await sendPushBroadcast(pool, {
+    audience: 'app_outdated_android',
+    title: 'Nouvelle version',
+    body: 'Mettez TEKO à jour.',
+  }, async () => ({ accepted: 0, errors: [] }));
+
+  const userQuery = pool.calls.find(({ sql }) => sql.includes('SELECT u.id'));
+  assert.match(userQuery.sql, /DISTINCT ON \(e\.user_id, e\.platform\)/);
+  assert.match(userQuery.sql, /latest\.platform = 'android'/);
+  assert.match(userQuery.sql, /latest\.app_version/);
+  assert.deepEqual(userQuery.params, ['', 250, '2.4.0', '240']);
+});
+
+test('combined outdated-app audience includes each configured platform once', async () => {
+  const pool = broadcastPool({
+    updatePolicy: {
+      android: { mode: 'recommended', currentVersion: '2.4.0', currentBuild: '240' },
+      ios: { mode: 'recommended', currentVersion: '2.3.0', currentBuild: '230' },
+    },
+  });
+
+  await sendPushBroadcast(pool, {
+    audience: 'app_outdated',
+    title: 'Nouvelle version',
+    body: 'Mettez TEKO à jour.',
+  }, async () => ({ accepted: 0, errors: [] }));
+
+  const userQuery = pool.calls.find(({ sql }) => sql.includes('SELECT u.id'));
+  assert.match(userQuery.sql, /latest\.platform = 'android'/);
+  assert.match(userQuery.sql, /latest\.platform = 'ios'/);
+  assert.deepEqual(userQuery.params, ['', 250, '2.4.0', '240', '2.3.0', '230']);
+});
+
+test('audience preview counts eligible accounts and returns a safe error without update targets', async () => {
+  const pool = broadcastPool({
+    audienceCount: 17,
+    pushAccounts: 6,
+    pushDevices: 9,
+    updatePolicy: {
+      android: { mode: 'recommended', currentVersion: '2.4.0', currentBuild: '240' },
+    },
+  });
+  const result = await countPushBroadcastAudience(pool, { audience: 'app_outdated_android', popup: true });
+  assert.deepEqual(result, { audience: 'app_outdated_android', recipients: 17, pushAccounts: 6, pushDevices: 9 });
+  const countQuery = pool.calls.find(({ sql }) => sql.includes('AS push_devices'));
+  assert.match(countQuery.sql, /settings->>'promotions'/);
+  assert.match(countQuery.sql, /teko_push_tokens/);
+  assert.match(countQuery.sql, /push_tokens\.enabled = true/);
+  assert.match(countQuery.sql, /settings->>'notifications'/);
+  assert.deepEqual(countQuery.params, ['2.4.0', '240']);
+
+  invalidateAppUpdateConfigCache();
+  await assert.rejects(
+    countPushBroadcastAudience(broadcastPool(), { audience: 'app_outdated_ios' }),
+    (error) => error.code === 'APP_UPDATE_TARGET_NOT_CONFIGURED' && error.status === 409,
+  );
+});
+
+test('broadcast popup metadata is stored for each recipient and sent in the push payload', async () => {
+  const pool = broadcastPool({ tokens: ['ExpoPushToken[device_token_1]'] });
+  let pushMessage;
+  await sendPushBroadcast(pool, {
+    audience: 'Vendeur',
+    title: 'Annonce TEKO',
+    body: 'Découvrez les nouveautés.',
+    data: {
+      popup: { imageKey: 'icon_bell', buttonLabel: 'Voir les alertes', buttonTarget: 'Notifications' },
+    },
+  }, async (_tokens, message) => {
+    pushMessage = message;
+    return { accepted: 1, errors: [] };
+  });
+
+  const storedData = JSON.parse(pool.calls.find(({ sql }) => sql.includes('INSERT INTO teko_notifications')).params[4]);
+  assert.equal(storedData.popup.enabled, true);
+  assert.equal(storedData.popup.imageKey, 'icon_bell');
+  assert.equal(storedData.popup.viewCount, 0);
+  assert.equal(storedData.popup.buttonTarget, 'Notifications');
+  assert.equal(pushMessage.data.popup.imageKey, 'icon_bell');
+  assert.match(pool.calls.find(({ sql }) => sql.includes('SELECT u.id')).sql, /settings->>'promotions'/);
+  assert.match(pool.calls.find(({ sql }) => sql.includes('SELECT DISTINCT pt.token')).sql, /us\.settings->>'promotions'/);
+});
+
+test('an invalid broadcast audience fails instead of silently targeting everyone', async () => {
+  await assert.rejects(
+    sendPushBroadcast({ async query() { throw new Error('No query should run.'); } }, {
+      audience: 'invalid',
+      title: 'Bonjour',
+      body: 'Information TEKO',
+    }),
+    (error) => {
+      assert.equal(error.status, 400);
+      assert.equal(error.code, 'INVALID_BROADCAST_AUDIENCE');
+      return true;
+    },
+  );
 });
 
 test('broadcast reports Expo transport failures without turning a saved in-app message into a failed request', async () => {

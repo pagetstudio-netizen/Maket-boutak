@@ -58,7 +58,12 @@ const {
   readLoyaltyWheelConfig,
 } = require('./teko-loyalty-wheel');
 const { getDefaultSellerAdsConfig, normalizeSellerAdsConfig, readSellerAdsConfig } = require('./teko-seller-ads');
-const { enqueuePushBroadcast, startPushBroadcast, cancelPushBroadcast } = require('./teko-api-push');
+const {
+  countPushBroadcastAudience,
+  enqueuePushBroadcast,
+  startPushBroadcast,
+  cancelPushBroadcast,
+} = require('./teko-api-push');
 const { validateAccountEmail } = require('./teko-account-email');
 const { purgeAccountDeletionFileQueue, queueAccountFilesForDeletion } = require('./teko-account-deletion');
 
@@ -1576,6 +1581,7 @@ function createAdminRouteHandler({
         ios: Boolean(config.iosBundleId && config.iosTeamId),
         googlePlay: Boolean(config.googlePlayUrl),
         appStore: Boolean(config.appleAppStoreUrl),
+        appStoreDeployed: config.iosAppStoreDeployed === true,
       };
       return sendJson(res, 200, {
         config,
@@ -1603,6 +1609,7 @@ function createAdminRouteHandler({
         ios: Boolean(config.iosBundleId && config.iosTeamId),
         googlePlay: Boolean(config.googlePlayUrl),
         appStore: Boolean(config.appleAppStoreUrl),
+        appStoreDeployed: config.iosAppStoreDeployed === true,
       };
       const client = await pool.connect();
       try {
@@ -1624,6 +1631,7 @@ function createAdminRouteHandler({
           associations,
           googlePlayConfigured: Boolean(config.googlePlayUrl),
           appStoreConfigured: Boolean(config.appleAppStoreUrl),
+          iosAppStoreDeployed: config.iosAppStoreDeployed === true,
         });
         await client.query('COMMIT');
         invalidateShareConfigCache();
@@ -2955,24 +2963,70 @@ function createAdminRouteHandler({
       }
     }
 
+    if (req.method === 'GET' && route === '/v1/admin/notifications/audience-count') {
+      ensureAdmin(user, 'users.write');
+      const audience = String(url.searchParams.get('audience') || '');
+      const popup = url.searchParams.get('popup') !== 'false';
+      return sendJson(res, 200, await countPushBroadcastAudience(pool, { audience, popup }));
+    }
+
     if (req.method === 'POST' && route === '/v1/admin/notifications/broadcast') {
       ensureAdmin(user, 'users.write');
       const body = await readJson(req);
       const title = String(body.title || '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
       const message = String(body.body || '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
-      const allowedAudiences = ['all', 'Client', 'Vendeur', 'kyc_unverified', 'kyc_verified'];
-      const audience = allowedAudiences.includes(String(body.audience || 'all'))
-        ? String(body.audience || 'all')
-        : 'all';
+      const allowedAudiences = [
+        'all', 'Client', 'Vendeur', 'kyc_unverified', 'kyc_verified', 'ads_none',
+        'app_outdated', 'app_outdated_android', 'app_outdated_ios',
+      ];
+      const audience = String(body.audience || 'all');
+      if (!allowedAudiences.includes(audience)) {
+        throw fail(400, 'INVALID_BROADCAST_AUDIENCE', 'Choisissez un public valide pour cette notification.');
+      }
       if (title.length < 3 || title.length > 100) {
         throw fail(400, 'INVALID_BROADCAST_TITLE', 'Le titre doit contenir entre 3 et 100 caractères.');
       }
       if (message.length < 3 || message.length > 400) {
         throw fail(400, 'INVALID_BROADCAST_BODY', 'Le message doit contenir entre 3 et 400 caractères.');
       }
+      let popup = null;
+      if (body.popup !== undefined) {
+        const popupInput = body.popup;
+        if (!popupInput || typeof popupInput !== 'object' || Array.isArray(popupInput)) {
+          throw fail(400, 'INVALID_BROADCAST_POPUP', 'Choisissez un visuel valide pour la notification pop-up.');
+        }
+        const imageKey = String(popupInput.imageKey || '');
+        const allowedImages = ['community', 'seller', 'marketplace', 'icon_bell', 'icon_megaphone', 'icon_gift'];
+        if (!allowedImages.includes(imageKey)) {
+          throw fail(400, 'INVALID_BROADCAST_POPUP_IMAGE', 'Choisissez un visuel valide pour la notification pop-up.');
+        }
+        const buttonLabel = typeof popupInput.buttonLabel === 'string'
+          ? popupInput.buttonLabel.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim()
+          : '';
+        const buttonTarget = popupInput.buttonTarget == null ? '' : String(popupInput.buttonTarget);
+        const allowedButtonTargets = ['Notifications', 'SellerAds', 'SellerKyc'];
+        const sellerAudiences = ['Vendeur', 'kyc_unverified', 'kyc_verified', 'ads_none'];
+        if (buttonLabel.length > 40 || (buttonLabel.length > 0 && buttonLabel.length < 2)) {
+          throw fail(400, 'INVALID_BROADCAST_BUTTON_LABEL', 'Le texte du bouton doit contenir entre 2 et 40 caractères.');
+        }
+        if (buttonLabel && !allowedButtonTargets.includes(buttonTarget)) {
+          throw fail(400, 'INVALID_BROADCAST_BUTTON_TARGET', 'Choisissez une destination valide pour le bouton.');
+        }
+        if (!buttonLabel && buttonTarget) {
+          throw fail(400, 'INVALID_BROADCAST_BUTTON_TARGET', 'Ajoutez un texte au bouton avant de choisir sa destination.');
+        }
+        if (buttonLabel && ['SellerAds', 'SellerKyc'].includes(buttonTarget) && !sellerAudiences.includes(audience)) {
+          throw fail(400, 'INVALID_BROADCAST_BUTTON_TARGET', 'Cette destination est réservée aux notifications envoyées aux vendeurs.');
+        }
+        popup = {
+          imageKey,
+          ...(buttonLabel ? { buttonLabel, buttonTarget } : {}),
+        };
+      }
+      const broadcastData = popup ? { popup } : {};
       const jobId = enqueuePushBroadcast(
         pool,
-        { audience, title, body: message },
+        { audience, title, body: message, data: broadcastData },
         async ({ jobId: completedJobId, result, error }) => {
           const client = await pool.connect();
           try {
@@ -2984,8 +3038,8 @@ function createAdminRouteHandler({
               'notification',
               completedJobId,
               error
-                ? { audience, title, status: 'failed', errorCode: error.code || 'PUSH_BROADCAST_FAILED' }
-                : { audience, title, status: 'completed', ...result },
+                ? { audience, title, popup: Boolean(popup), status: 'failed', errorCode: error.code || 'PUSH_BROADCAST_FAILED' }
+                : { audience, title, popup: Boolean(popup), status: 'completed', ...result },
             );
             await client.query('COMMIT');
           } catch (auditError) {
@@ -3002,6 +3056,7 @@ function createAdminRouteHandler({
         await writeAdminAudit(client, user.id, 'admin_push_broadcast', 'notification', jobId, {
           audience,
           title,
+          popup: popup ? { imageKey: popup.imageKey, buttonTarget: popup.buttonTarget || null } : null,
           status: 'queued',
         });
         await client.query('COMMIT');
@@ -3014,6 +3069,49 @@ function createAdminRouteHandler({
       }
       startPushBroadcast(jobId);
       return sendJson(res, 202, { ok: true, status: 'queued', audience, jobId });
+    }
+
+    const broadcastStatusMatch = route.match(/^\/v1\/admin\/notifications\/broadcast\/([0-9a-f-]{36})$/i);
+    if (req.method === 'GET' && broadcastStatusMatch) {
+      ensureAdmin(user, 'users.write');
+      const jobId = broadcastStatusMatch[1];
+      const auditRows = await pool.query(
+        `SELECT event_type, data, created_at
+           FROM teko_audit_events
+          WHERE actor_user_id = $1
+            AND entity_type = 'notification'
+            AND entity_id = $2
+            AND event_type IN ('admin_push_broadcast', 'admin_push_broadcast_completed')
+          ORDER BY created_at ASC`,
+        [user.id, jobId],
+      );
+      const queuedEvent = auditRows.rows.find((row) => row.event_type === 'admin_push_broadcast');
+      if (!queuedEvent) throw fail(404, 'PUSH_BROADCAST_NOT_FOUND', 'Cette diffusion est introuvable.');
+      const completedEvent = auditRows.rows.find((row) => row.event_type === 'admin_push_broadcast_completed');
+      const queuedData = queuedEvent.data && typeof queuedEvent.data === 'object' ? queuedEvent.data : {};
+      const completedData = completedEvent?.data && typeof completedEvent.data === 'object' ? completedEvent.data : {};
+      const isComplete = Boolean(completedEvent);
+      const optionalCount = (value) => Number.isFinite(Number(value)) ? Math.max(0, Number(value)) : null;
+      const pushErrors = Array.isArray(completedData.pushErrors)
+        ? completedData.pushErrors
+          .filter((item) => item && typeof item.code === 'string')
+          .map((item) => ({ code: item.code.slice(0, 100), count: optionalCount(item.count) || 0 }))
+        : [];
+      return sendJson(res, 200, {
+        jobId,
+        audience: queuedData.audience,
+        status: isComplete ? (completedData.status === 'failed' ? 'failed' : 'completed') : 'queued',
+        recipients: isComplete ? optionalCount(completedData.recipients) : null,
+        targetedTokens: isComplete ? optionalCount(completedData.targetedTokens) : null,
+        accepted: isComplete ? optionalCount(completedData.accepted) : null,
+        failed: isComplete ? optionalCount(completedData.failed) : null,
+        pushErrors,
+        errorCode: isComplete && typeof completedData.errorCode === 'string'
+          ? completedData.errorCode.slice(0, 100)
+          : null,
+        queuedAt: queuedEvent.created_at,
+        completedAt: completedEvent?.created_at || null,
+      });
     }
 
     if (req.method === 'GET' && route === '/v1/admin/notifications') {

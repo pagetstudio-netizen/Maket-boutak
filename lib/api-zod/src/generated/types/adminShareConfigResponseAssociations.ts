@@ -14,4 +14,5 @@ export type AdminShareConfigResponseAssociations = {
   ios: boolean;
   googlePlay: boolean;
   appStore: boolean;
+  appStoreDeployed: boolean;
 };

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AppState,
   ActivityIndicator,
+  BackHandler,
   Image,
   Modal,
   Platform,
@@ -11,6 +12,7 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Pressable } from '../TekoPressable';
 import { accent, colors } from '../theme';
@@ -19,9 +21,13 @@ import {
   consumePrimedAppUpdatePolicy,
   openUpdateStore,
 } from '../appUpdateManager.mjs';
+import { resolveUpdateStoreTarget } from '../updateStoreTarget.mjs';
 
 const ALLOWED_STATES = new Set(['disabled', 'current', 'recommended', 'required']);
 const UPDATE_SERVICE_UNAVAILABLE = 'Impossible de contacter le service TEKO pour vérifier la version. Réessaie dans un instant.';
+const IOS_STORE_DEPLOYING = 'La mise à jour sur l’App Store est en cours de déploiement. Merci de réessayer bientôt.';
+const ANDROID_STORE_UNAVAILABLE = 'Le lien de mise à jour n’est pas encore disponible. Merci de réessayer bientôt.';
+const STORE_OPEN_FAILED = 'Impossible d’ouvrir le store. Réessayez dans un instant.';
 
 function decisionKey(policy) {
   return `${policy?.platform || ''}:${policy?.currentVersion || ''}:${policy?.currentBuild || ''}`;
@@ -132,14 +138,50 @@ export default function AppUpdateGate({ children }) {
     return () => subscription.remove();
   }, [check]);
 
+  useEffect(() => {
+    if (phase !== 'required' || Platform.OS !== 'android') return undefined;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => true);
+    return () => subscription.remove();
+  }, [phase]);
+
   const openStore = async () => {
+    if (retrying) return;
     setStoreError('');
+    setRetrying(true);
     try {
-      await openUpdateStore(policy?.storeUrl);
-    } catch {
-      setStoreError(policy?.storeUrl
-        ? 'Impossible d’ouvrir le store. Réessayez dans un instant.'
-        : 'Le lien de téléchargement n’est pas configuré. Contactez le support TEKO.');
+      const latest = await checkAppUpdatePolicy({ record: false });
+      if (!ALLOWED_STATES.has(latest.status)) throw new Error('UPDATE_POLICY_INVALID');
+      setPolicy(latest);
+      if (latest.status !== 'required') {
+        currentPhase.current = 'ready';
+        setPhase('ready');
+        setRecommendedVisible(
+          latest.status === 'recommended'
+          && dismissedRecommendation.current !== decisionKey(latest),
+        );
+        return;
+      }
+      currentPhase.current = 'required';
+      setPhase('required');
+      setRecommendedVisible(false);
+      const target = resolveUpdateStoreTarget(latest, Platform.OS);
+      if (target.status !== 'ready') {
+        setStoreError(target.status === 'ios-not-deployed' || target.status === 'ios-link-missing'
+          ? IOS_STORE_DEPLOYING
+          : ANDROID_STORE_UNAVAILABLE);
+        return;
+      }
+      try {
+        await openUpdateStore(target.url);
+      } catch {
+        setStoreError(STORE_OPEN_FAILED);
+      }
+    } catch (error) {
+      setStoreError(error?.code === 'API_NOT_CONFIGURED'
+        ? 'Le service de mise à jour n’est pas configuré.'
+        : UPDATE_SERVICE_UNAVAILABLE);
+    } finally {
+      setRetrying(false);
     }
   };
 
@@ -197,6 +239,50 @@ export default function AppUpdateGate({ children }) {
     );
   }
 
+  if (phase === 'required') {
+    return (
+      <View style={styles.requiredScreen}>
+        <StatusBar style="light" />
+        <Image
+          source={require('../../assets/offline-shopkeeper.jpg')}
+          style={StyleSheet.absoluteFill}
+          resizeMode="cover"
+          accessible={false}
+          accessibilityElementsHidden
+        />
+        <Image
+          source={require('../../assets/offline-gradient.png')}
+          style={StyleSheet.absoluteFill}
+          resizeMode="stretch"
+          accessible={false}
+          accessibilityElementsHidden
+        />
+        <View style={[
+          styles.requiredContent,
+          { paddingTop: Math.max(insets.top, 24), paddingBottom: Math.max(insets.bottom, 24) },
+        ]}>
+          <Text style={styles.requiredTitle}>Mise à jour obligatoire</Text>
+          <Text style={styles.requiredMessage}>
+            Une nouvelle version de l'application est disponible. Veuillez mettre à jour pour continuer.
+          </Text>
+          <Pressable
+            style={[styles.requiredButton, retrying && styles.requiredButtonDisabled]}
+            onPress={openStore}
+            disabled={retrying}
+            accessibilityRole="button"
+            accessibilityLabel="Mettre à jour l’application"
+            accessibilityState={{ disabled: retrying }}
+            testID="button-update-required"
+          >
+            {retrying && <ActivityIndicator size="small" color={colors.white} />}
+            <Text style={styles.requiredButtonText}>Mettre à jour</Text>
+          </Pressable>
+          {storeError ? <Text style={styles.requiredError} accessibilityRole="alert">{storeError}</Text> : null}
+        </View>
+      </View>
+    );
+  }
+
   return <View style={[styles.screen, { paddingTop: Math.max(insets.top, 24), paddingBottom: Math.max(insets.bottom, 24) }]}>
     <ScrollView contentContainerStyle={styles.content} bounces={false}>
       <View style={styles.brandMark}>
@@ -234,6 +320,58 @@ const styles = StyleSheet.create({
   splashProgressTrack: { height: 5, overflow: 'hidden', borderRadius: 3, backgroundColor: '#E7E9E7' },
   splashProgressFill: { width: '92%', height: '100%', borderRadius: 3, backgroundColor: colors.green },
   screen: { flex: 1, backgroundColor: colors.canvas, justifyContent: 'center' },
+  requiredScreen: { flex: 1, overflow: 'hidden', backgroundColor: colors.black },
+  requiredContent: {
+    flex: 1,
+    width: '100%',
+    maxWidth: 560,
+    alignSelf: 'center',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 24,
+  },
+  requiredTitle: {
+    maxWidth: 390,
+    color: colors.white,
+    fontSize: 23,
+    lineHeight: 30,
+    fontWeight: '800',
+    textAlign: 'center',
+  },
+  requiredMessage: {
+    maxWidth: 390,
+    marginTop: 14,
+    color: colors.white,
+    fontSize: 16,
+    lineHeight: 24,
+    textAlign: 'center',
+  },
+  requiredButton: {
+    width: '100%',
+    minHeight: 56,
+    marginTop: 28,
+    paddingHorizontal: 20,
+    borderRadius: 8,
+    backgroundColor: colors.offlineAction,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 9,
+  },
+  requiredButtonDisabled: { opacity: 0.72 },
+  requiredButtonText: { color: colors.white, fontSize: 16, fontWeight: '700' },
+  requiredError: {
+    width: '100%',
+    marginTop: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 8,
+    backgroundColor: 'rgba(0,0,0,0.34)',
+    color: colors.white,
+    fontSize: 13,
+    lineHeight: 19,
+    textAlign: 'center',
+  },
   content: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 28, paddingVertical: 28 },
   brandMark: { width: 74, height: 74, borderRadius: 22, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center', marginBottom: 26, borderWidth: 1, borderColor: colors.line },
   logo: { width: 56, height: 56 },

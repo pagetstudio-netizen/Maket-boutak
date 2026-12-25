@@ -25,6 +25,10 @@ import {
   ListAdminAuditEventsResponse,
   ListAdminNotificationsQueryParams,
   ListAdminNotificationsResponse,
+  GetAdminNotificationAudienceCountQueryParams,
+  GetAdminNotificationAudienceCountResponse,
+  GetAdminNotificationBroadcastStatusParams,
+  GetAdminNotificationBroadcastStatusResponse,
   BroadcastAdminNotificationBody,
   BroadcastAdminNotificationResponse,
   ListAdminAccountsQueryParams,
@@ -196,6 +200,8 @@ const queryAllowlist = new Set([
   "status",
   "paymentStatus",
   "readStatus",
+  "audience",
+  "popup",
   "type",
   "severity",
   "state",
@@ -578,6 +584,37 @@ router.post(
         upstreamPath: "/v1/admin/notifications/broadcast",
         bodySchema: BroadcastAdminNotificationBody,
         responseSchema: BroadcastAdminNotificationResponse,
+      }).catch(next);
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+router.get(
+  "/admin-proxy/notifications/broadcast/:id",
+  (req, res, next) => {
+    try {
+      const { id } = GetAdminNotificationBroadcastStatusParams.parse(req.params);
+      void proxyRequest(req, res, {
+        method: "GET",
+        upstreamPath: `/v1/admin/notifications/broadcast/${validatedId(id)}`,
+        responseSchema: GetAdminNotificationBroadcastStatusResponse,
+      }).catch(next);
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+router.get(
+  "/admin-proxy/notifications/audience-count",
+  (req, res, next) => {
+    try {
+      const query = queryString(req.query, GetAdminNotificationAudienceCountQueryParams);
+      void proxyRequest(req, res, {
+        method: "GET",
+        upstreamPath: "/v1/admin/notifications/audience-count",
+        query,
+        responseSchema: GetAdminNotificationAudienceCountResponse,
       }).catch(next);
     } catch (error) {
       next(error);

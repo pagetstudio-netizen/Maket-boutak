@@ -43,5 +43,6 @@ test('admin share config is activatable before store and signing setup', async (
   assert.equal(response.body.associations.googlePlay, false);
   assert.equal(response.body.associations.android, false);
   assert.equal(response.body.associations.appStore, false);
+  assert.equal(response.body.associations.appStoreDeployed, false);
   assert.equal(response.body.associations.ios, false);
 });

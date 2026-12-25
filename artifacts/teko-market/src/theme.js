@@ -4,6 +4,7 @@ export const colors = {
   white: '#FFFFFF',
   warmWhite: '#F7F3E8',
   surface: '#F4F5F7',
+  offlineAction: '#157A2C',
   muted: '#718078',
   canvas: '#F7F9FB',
   line: '#E6E2D7',

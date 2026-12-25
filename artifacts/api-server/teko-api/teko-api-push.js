@@ -1,4 +1,5 @@
 const { randomUUID } = require('node:crypto');
+const { isBelowTargetSql, loadAppUpdateConfig } = require('./teko-app-updates');
 
 const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
 const EXPO_BATCH_SIZE = 100;
@@ -225,7 +226,15 @@ async function sendPushToUsers(pool, userIds, message) {
   return delivery;
 }
 
-const ALLOWED_BROADCAST_AUDIENCES = new Set(['all', 'Client', 'Vendeur', 'kyc_unverified', 'kyc_verified']);
+const APP_UPDATE_AUDIENCES = {
+  app_outdated_android: ['android'],
+  app_outdated_ios: ['ios'],
+  app_outdated: ['android', 'ios'],
+};
+const ALLOWED_BROADCAST_AUDIENCES = new Set([
+  'all', 'Client', 'Vendeur', 'kyc_unverified', 'kyc_verified', 'ads_none',
+  ...Object.keys(APP_UPDATE_AUDIENCES),
+]);
 
 function buildAudienceWhereClause(audience) {
   switch (audience) {
@@ -237,22 +246,192 @@ function buildAudienceWhereClause(audience) {
       return "u.role = 'Vendeur' AND (COALESCE(u.profile->>'kycStatus', '') = 'approved' OR EXISTS (SELECT 1 FROM teko_seller_kyc_submissions k WHERE k.owner_id = u.id AND k.status = 'approved'))";
     case 'kyc_unverified':
       return "u.role = 'Vendeur' AND COALESCE(u.profile->>'kycStatus', '') <> 'approved' AND NOT EXISTS (SELECT 1 FROM teko_seller_kyc_submissions k WHERE k.owner_id = u.id AND k.status = 'approved')";
+    case 'ads_none':
+      return "u.role = 'Vendeur' AND NOT EXISTS (SELECT 1 FROM teko_ads a WHERE a.owner_id = u.id)";
     case 'all':
+      return "u.role IN ('Client', 'Vendeur')";
     default:
-      return 'true';
+      throw Object.assign(new Error('Unsupported notification audience.'), {
+        status: 400,
+        code: 'INVALID_BROADCAST_AUDIENCE',
+      });
+  }
+}
+
+function appUpdateTrackingError() {
+  return Object.assign(
+    new Error('Le suivi des versions doit être installé pour cibler les anciennes versions de TEKO.'),
+    {
+      status: 503,
+      code: 'APP_UPDATE_MIGRATION_REQUIRED',
+      safeMessage: 'Le suivi des versions doit être installé sur l’API TEKO pour cibler ces comptes.',
+    },
+  );
+}
+
+async function resolveAudienceFilter(pool, audience, firstParameter = 3) {
+  if (!Object.hasOwn(APP_UPDATE_AUDIENCES, audience)) {
+    return { where: buildAudienceWhereClause(audience), params: [] };
+  }
+
+  let config;
+  try {
+    config = await loadAppUpdateConfig(pool);
+  } catch (error) {
+    if (isPushSchemaError(error)) throw appUpdateTrackingError();
+    throw error;
+  }
+
+  const targets = APP_UPDATE_AUDIENCES[audience]
+    .filter((platform) => config[platform].currentVersion && config[platform].currentBuild);
+  if (!targets.length) {
+    throw Object.assign(
+      new Error('Configurez une version et un build courants avant de cibler les anciennes versions.'),
+      {
+        status: 409,
+        code: 'APP_UPDATE_TARGET_NOT_CONFIGURED',
+        safeMessage: 'Configurez la version et le build courants dans les règles de mise à jour avant de choisir cette cible.',
+      },
+    );
+  }
+
+  let nextParameter = firstParameter;
+  const params = [];
+  const platformClauses = targets.map((platform) => {
+    const versionParameter = `$${nextParameter++}`;
+    const buildParameter = `$${nextParameter++}`;
+    params.push(config[platform].currentVersion, config[platform].currentBuild);
+    return `(latest.platform = '${platform}' AND ${isBelowTargetSql(
+      'latest.app_version',
+      'latest.app_build',
+      versionParameter,
+      buildParameter,
+    )})`;
+  });
+
+  return {
+    where: `EXISTS (
+      SELECT 1
+        FROM (
+          SELECT DISTINCT ON (e.user_id, e.platform)
+                 e.user_id, e.platform, e.app_version, e.app_build
+            FROM teko_app_update_events e
+           WHERE e.user_id IS NOT NULL
+           ORDER BY e.user_id, e.platform, e.occurred_at DESC
+        ) latest
+       WHERE latest.user_id = u.id
+         AND (${platformClauses.join(' OR ')})
+    )`,
+    params,
+  };
+}
+
+async function countPushBroadcastAudience(pool, { audience = 'all', popup = true } = {}) {
+  if (!ALLOWED_BROADCAST_AUDIENCES.has(audience)) {
+    throw Object.assign(new Error('Unsupported notification audience.'), {
+      status: 400,
+      code: 'INVALID_BROADCAST_AUDIENCE',
+    });
+  }
+
+  const filter = await resolveAudienceFilter(pool, audience, 1);
+  const popupPreferenceFilter = popup
+    ? `AND COALESCE(
+         (SELECT (settings->>'notifications')::boolean
+            FROM teko_user_settings
+           WHERE user_id = u.id),
+         true
+       ) = true
+       AND COALESCE(
+         (SELECT (settings->>'promotions')::boolean
+            FROM teko_user_settings
+           WHERE user_id = u.id),
+         true
+       ) = true`
+    : '';
+  try {
+    const result = await pool.query(
+      `WITH eligible_users AS (
+         SELECT u.id
+           FROM teko_users u
+          WHERE u.status = 'active'
+            AND ${filter.where}
+            ${popupPreferenceFilter}
+       )
+       SELECT count(DISTINCT eligible_users.id)::int AS recipients,
+              count(DISTINCT push_tokens.user_id)::int AS push_accounts,
+              count(DISTINCT push_tokens.token)::int AS push_devices
+         FROM eligible_users
+         LEFT JOIN teko_push_tokens push_tokens
+           ON push_tokens.user_id = eligible_users.id
+          AND push_tokens.enabled = true
+          AND COALESCE(
+            (SELECT (settings->>'notifications')::boolean
+               FROM teko_user_settings
+              WHERE user_id = eligible_users.id),
+            true
+          ) = true
+          ${popup ? `AND COALESCE(
+            (SELECT (settings->>'promotions')::boolean
+               FROM teko_user_settings
+              WHERE user_id = eligible_users.id),
+            true
+          ) = true` : ''}`,
+      filter.params,
+    );
+    return {
+      audience,
+      recipients: Number(result.rows[0]?.recipients || 0),
+      pushAccounts: Number(result.rows[0]?.push_accounts || 0),
+      pushDevices: Number(result.rows[0]?.push_devices || 0),
+    };
+  } catch (error) {
+    if (isPushSchemaError(error) && Object.hasOwn(APP_UPDATE_AUDIENCES, audience)) {
+      throw appUpdateTrackingError();
+    }
+    if (isPushSchemaError(error)) throw pushStorageError();
+    throw error;
   }
 }
 
 async function sendPushBroadcast(pool, { audience = 'all', title, body, data = {} }, pushSender = sendExpoPushMessages) {
-  const normalizedAudience = ALLOWED_BROADCAST_AUDIENCES.has(audience) ? audience : 'all';
-  const audienceWhere = buildAudienceWhereClause(normalizedAudience);
+  if (!ALLOWED_BROADCAST_AUDIENCES.has(audience)) {
+    throw Object.assign(new Error('Unsupported notification audience.'), {
+      status: 400,
+      code: 'INVALID_BROADCAST_AUDIENCE',
+    });
+  }
+  const normalizedAudience = audience;
+  const audienceFilter = await resolveAudienceFilter(pool, normalizedAudience, 3);
+  const audienceWhere = audienceFilter.where;
   const recipientRole = normalizedAudience === 'Client'
     ? 'Client'
-    : ['Vendeur', 'kyc_verified', 'kyc_unverified'].includes(normalizedAudience)
+    : ['Vendeur', 'kyc_verified', 'kyc_unverified', 'ads_none'].includes(normalizedAudience)
       ? 'Vendeur'
       : undefined;
+  const popup = data.popup && typeof data.popup === 'object' && !Array.isArray(data.popup)
+    ? { ...data.popup, enabled: true, viewCount: 0 }
+    : null;
+  const popupPreferenceFilter = popup
+    ? `AND COALESCE(
+         (SELECT (settings->>'notifications')::boolean
+            FROM teko_user_settings
+           WHERE user_id = u.id),
+         true
+       ) = true
+       AND COALESCE(
+         (SELECT (settings->>'promotions')::boolean
+            FROM teko_user_settings
+           WHERE user_id = u.id),
+         true
+       ) = true`
+    : '';
+  const popupTokenPreferenceFilter = popup
+    ? "AND COALESCE((us.settings->>'promotions')::boolean, true) = true"
+    : '';
   const notificationData = {
     ...data,
+    ...(popup ? { popup } : {}),
     type: 'admin_broadcast',
     audience: normalizedAudience,
     ...(recipientRole ? { recipientRole } : {}),
@@ -269,12 +448,16 @@ async function sendPushBroadcast(pool, { audience = 'all', title, body, data = {
            FROM teko_users u
           WHERE u.status = 'active'
             AND ${audienceWhere}
+            ${popupPreferenceFilter}
             AND u.id > $1
           ORDER BY u.id
           LIMIT $2`,
-        [userCursor, BROADCAST_USER_PAGE_SIZE],
+        [userCursor, BROADCAST_USER_PAGE_SIZE, ...audienceFilter.params],
       );
     } catch (error) {
+      if (isPushSchemaError(error) && Object.hasOwn(APP_UPDATE_AUDIENCES, normalizedAudience)) {
+        throw appUpdateTrackingError();
+      }
       if (isPushSchemaError(error)) throw pushStorageError();
       throw error;
     }
@@ -321,13 +504,15 @@ async function sendPushBroadcast(pool, { audience = 'all', title, body, data = {
             AND u.status = 'active'
             AND ${audienceWhere}
             AND COALESCE((us.settings->>'notifications')::boolean, true) = true
+             ${popupTokenPreferenceFilter}
             AND pt.token > $1
           ORDER BY pt.token
           LIMIT $2`,
-        [tokenCursor, BROADCAST_TOKEN_PAGE_SIZE],
+        [tokenCursor, BROADCAST_TOKEN_PAGE_SIZE, ...audienceFilter.params],
       );
     } catch (error) {
       if (isPushSchemaError(error)) {
+        if (Object.hasOwn(APP_UPDATE_AUDIENCES, normalizedAudience)) throw appUpdateTrackingError();
         addPushErrorCount('PUSH_DEVICE_REGISTRATION_NOT_READY', 0);
         break;
       }
@@ -460,6 +645,7 @@ module.exports = {
   sendPushToUser,
   sendPushToUsers,
   sendPushBroadcast,
+  countPushBroadcastAudience,
   enqueuePushBroadcast,
   startPushBroadcast,
   cancelPushBroadcast,

@@ -5,6 +5,7 @@ const DEFAULT_SHARE_CONFIG = Object.freeze({
   shareDomain: 'share.myteko.africa',
   googlePlayUrl: '',
   appleAppStoreUrl: '',
+  iosAppStoreDeployed: false,
   androidPackageName: 'tg.teko.app',
   androidSha256CertFingerprint: '',
   iosTeamId: '',
@@ -90,6 +91,7 @@ function validateShareConfig(input = {}) {
       'INVALID_APP_STORE_URL',
       'Apple App Store',
     ),
+    iosAppStoreDeployed: input.iosAppStoreDeployed === true,
     androidPackageName: String(input.androidPackageName ?? DEFAULT_SHARE_CONFIG.androidPackageName).trim(),
     androidSha256CertFingerprint: normalizeFingerprint(input.androidSha256CertFingerprint),
     iosTeamId: String(input.iosTeamId || '').trim().toUpperCase(),
@@ -101,6 +103,9 @@ function validateShareConfig(input = {}) {
       'default destination',
     ),
   };
+  if (config.iosAppStoreDeployed && !config.appleAppStoreUrl) {
+    throw shareError(400, 'IOS_APP_STORE_DEPLOYMENT_REQUIRES_URL', 'Configure the Apple App Store URL before marking the iOS app as deployed.');
+  }
   if (!/^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/.test(config.androidPackageName)) {
     throw shareError(400, 'INVALID_ANDROID_PACKAGE', 'Enter a valid Android package identifier.');
   }

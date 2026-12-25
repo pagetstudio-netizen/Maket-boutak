@@ -58,8 +58,10 @@ import type {
   AdminLoyaltyWheelConfigResponse,
   AdminNegotiationModerationLogsResponse,
   AdminNegotiationsListResponse,
+  AdminNotificationAudienceCountResponse,
   AdminNotificationBroadcastInput,
   AdminNotificationBroadcastResponse,
+  AdminNotificationBroadcastStatusResponse,
   AdminNotificationPage,
   AdminOrderPage,
   AdminPanelAccess,
@@ -124,6 +126,7 @@ import type {
   GetAdminAppUpdateStatsParams,
   GetAdminDashboardParams,
   GetAdminFinanceParams,
+  GetAdminNotificationAudienceCountParams,
   GetAdminShareStatsParams,
   GetAdminUserReferralsParams,
   HealthStatus,
@@ -1043,6 +1046,215 @@ export const useBroadcastAdminNotification = <TError = ErrorType<ApiErrorRespons
       > => {
       return useMutation(getBroadcastAdminNotificationMutationOptions(options), queryClient);
     }
+
+export const getGetAdminNotificationBroadcastStatusUrl = (id: string,) => {
+
+
+
+
+  return `/api/admin-proxy/notifications/broadcast/${id}`
+}
+
+/**
+ * @summary Read the processing and Expo push results for an administrator broadcast
+ */
+export const getAdminNotificationBroadcastStatus = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<AdminNotificationBroadcastStatusResponse> => {
+
+  return customFetch<AdminNotificationBroadcastStatusResponse>(getGetAdminNotificationBroadcastStatusUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminNotificationBroadcastStatusQueryKey = (id: string,) => {
+    return [
+    `/api/admin-proxy/notifications/broadcast/${id}`
+    ] as const;
+    }
+
+
+export const getGetAdminNotificationBroadcastStatusQueryOptions = <TData = Awaited<ReturnType<typeof getAdminNotificationBroadcastStatus>>, TError = ErrorType<ApiErrorResponse>>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminNotificationBroadcastStatus>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminNotificationBroadcastStatusQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminNotificationBroadcastStatus>>> = ({ signal }) => getAdminNotificationBroadcastStatus(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminNotificationBroadcastStatus>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAdminNotificationBroadcastStatusQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminNotificationBroadcastStatus>>>
+export type GetAdminNotificationBroadcastStatusQueryError = ErrorType<ApiErrorResponse>
+
+
+/** @summary Read the processing and Expo push results for an administrator broadcast */
+export function useGetAdminNotificationBroadcastStatus<TData = Awaited<ReturnType<typeof getAdminNotificationBroadcastStatus>>, TError = ErrorType<ApiErrorResponse>>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminNotificationBroadcastStatus>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminNotificationBroadcastStatus>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminNotificationBroadcastStatus>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Read the processing and Expo push results for an administrator broadcast */
+export function useGetAdminNotificationBroadcastStatus<TData = Awaited<ReturnType<typeof getAdminNotificationBroadcastStatus>>, TError = ErrorType<ApiErrorResponse>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminNotificationBroadcastStatus>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminNotificationBroadcastStatus>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminNotificationBroadcastStatus>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Read the processing and Expo push results for an administrator broadcast */
+export function useGetAdminNotificationBroadcastStatus<TData = Awaited<ReturnType<typeof getAdminNotificationBroadcastStatus>>, TError = ErrorType<ApiErrorResponse>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminNotificationBroadcastStatus>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Read the processing and Expo push results for an administrator broadcast */
+export function useGetAdminNotificationBroadcastStatus<TData = Awaited<ReturnType<typeof getAdminNotificationBroadcastStatus>>, TError = ErrorType<ApiErrorResponse>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminNotificationBroadcastStatus>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetAdminNotificationBroadcastStatusQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetAdminNotificationAudienceCountUrl = (params: GetAdminNotificationAudienceCountParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin-proxy/notifications/audience-count?${stringifiedParams}` : `/api/admin-proxy/notifications/audience-count`
+}
+
+/**
+ * @summary Count active accounts eligible for an administrator notification
+ */
+export const getAdminNotificationAudienceCount = async (params: GetAdminNotificationAudienceCountParams, options?: Parameters<typeof customFetch>[1]): Promise<AdminNotificationAudienceCountResponse> => {
+
+  return customFetch<AdminNotificationAudienceCountResponse>(getGetAdminNotificationAudienceCountUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminNotificationAudienceCountQueryKey = (params?: GetAdminNotificationAudienceCountParams,) => {
+    return [
+    `/api/admin-proxy/notifications/audience-count`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetAdminNotificationAudienceCountQueryOptions = <TData = Awaited<ReturnType<typeof getAdminNotificationAudienceCount>>, TError = ErrorType<ApiErrorResponse>>(params: GetAdminNotificationAudienceCountParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminNotificationAudienceCount>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminNotificationAudienceCountQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminNotificationAudienceCount>>> = ({ signal }) => getAdminNotificationAudienceCount(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminNotificationAudienceCount>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAdminNotificationAudienceCountQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminNotificationAudienceCount>>>
+export type GetAdminNotificationAudienceCountQueryError = ErrorType<ApiErrorResponse>
+
+
+/** @summary Count active accounts eligible for an administrator notification */
+export function useGetAdminNotificationAudienceCount<TData = Awaited<ReturnType<typeof getAdminNotificationAudienceCount>>, TError = ErrorType<ApiErrorResponse>>(
+ params: GetAdminNotificationAudienceCountParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminNotificationAudienceCount>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminNotificationAudienceCount>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminNotificationAudienceCount>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Count active accounts eligible for an administrator notification */
+export function useGetAdminNotificationAudienceCount<TData = Awaited<ReturnType<typeof getAdminNotificationAudienceCount>>, TError = ErrorType<ApiErrorResponse>>(
+ params: GetAdminNotificationAudienceCountParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminNotificationAudienceCount>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminNotificationAudienceCount>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminNotificationAudienceCount>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Count active accounts eligible for an administrator notification */
+export function useGetAdminNotificationAudienceCount<TData = Awaited<ReturnType<typeof getAdminNotificationAudienceCount>>, TError = ErrorType<ApiErrorResponse>>(
+ params: GetAdminNotificationAudienceCountParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminNotificationAudienceCount>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Count active accounts eligible for an administrator notification */
+export function useGetAdminNotificationAudienceCount<TData = Awaited<ReturnType<typeof getAdminNotificationAudienceCount>>, TError = ErrorType<ApiErrorResponse>>(
+ params: GetAdminNotificationAudienceCountParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminNotificationAudienceCount>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetAdminNotificationAudienceCountQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getMarkAdminNotificationReadUrl = (id: string,) => {
 

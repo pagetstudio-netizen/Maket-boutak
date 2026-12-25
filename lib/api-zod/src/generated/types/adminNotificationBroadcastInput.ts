@@ -5,10 +5,11 @@
  * TEKO workspace API and secure administrator proxy
  * OpenAPI spec version: 0.2.0
  */
-import type { AdminNotificationBroadcastInputAudience } from './adminNotificationBroadcastInputAudience';
+import type { AdminNotificationAudience } from './adminNotificationAudience';
+import type { AdminNotificationBroadcastInputPopup } from './adminNotificationBroadcastInputPopup';
 
 export interface AdminNotificationBroadcastInput {
-  audience: AdminNotificationBroadcastInputAudience;
+  audience: AdminNotificationAudience;
   /**
      * @minLength 3
      * @maxLength 100
@@ -19,4 +20,5 @@ export interface AdminNotificationBroadcastInput {
      * @maxLength 400
      */
   body: string;
+  popup?: AdminNotificationBroadcastInputPopup;
 }

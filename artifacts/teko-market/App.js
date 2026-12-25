@@ -15,6 +15,7 @@ import { colors } from './src/theme';
 import { BackButton } from './src/components/BackButton';
 import NetworkBoundary from './src/components/NetworkBoundary';
 import AppUpdateGate from './src/components/AppUpdateGate';
+import AdminNotificationPopup from './src/components/AdminNotificationPopup';
 import { primeAppUpdatePolicy } from './src/appUpdateManager.mjs';
 import { getAuthStartRoute } from './src/authStartRoute.mjs';
 import { ClientTabScrollProvider } from './src/clientTabScroll';
@@ -266,7 +267,14 @@ const splashStyles = {
   progressFill: { height: '100%', borderRadius: 3, backgroundColor: colors.green },
 };
 function AppNavigation({ onboardingCompleted, onOnboardingCompleted }) {
-  const { user, updateSettings, registerPushDevice, updateCurrentLocation } = useCart();
+  const {
+    user,
+    updateSettings,
+    registerPushDevice,
+    updateCurrentLocation,
+    claimNextNotificationPopup,
+    notifs,
+  } = useCart();
   const initialRouteName = getAuthStartRoute(user);
   const sessionKey = user?.id ? `user-${user.id}` : 'anonymous';
   const locationGateRef = useRef(null);
@@ -370,6 +378,12 @@ function AppNavigation({ onboardingCompleted, onOnboardingCompleted }) {
     });
     void clearLastRemotePushResponse().catch(() => {});
   }, []);
+  const navigateFromAdminPopup = useCallback((target) => {
+    if (!navigationRef.isReady()) return;
+    if (target === 'Notifications') navigationRef.navigate('Notifications');
+    else if (target === 'SellerAds' && user?.role === 'Vendeur') navigationRef.navigate('SellerAds');
+    else if (target === 'SellerKyc' && user?.role === 'Vendeur') navigationRef.navigate('SellerKyc');
+  }, [user?.role]);
   useEffect(() => {
     const subscription = addRemotePushResponseListener(handlePushResponse);
     void getLastRemotePushResponse().then(handlePushResponse).catch(() => {});
@@ -483,6 +497,13 @@ function AppNavigation({ onboardingCompleted, onOnboardingCompleted }) {
           </Stack.Navigator>
         </NavigationContainer>
       </NetworkBoundary>
+      <AdminNotificationPopup
+        userId={user?.id}
+        ready={Boolean(user?.id && locationFlowResolved && readySessionKey === sessionKey)}
+        triggerKey={notifs[0]?.id || ''}
+        onClaim={claimNextNotificationPopup}
+        onNavigate={navigateFromAdminPopup}
+      />
       <LocationPermissionGate
         ref={locationGateRef}
         enabled={locationFlowEnabled}

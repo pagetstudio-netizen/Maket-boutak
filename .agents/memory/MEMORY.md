@@ -9,3 +9,4 @@
 - [Politique de localisation TEKO](teko-location-policy.md) — exiger l’autorisation au premier plan, conserver uniquement la dernière position et limiter sa lecture au rôle sécurité.
 - [Heures des alertes TEKO](teko-security-alert-time.md) — afficher l’heure de l’événement en heure du Togo (UTC+00:00), et non l’heure d’envoi du bot.
 - [Publication autonome des boutiques](teko-shop-self-publication.md) — après validation KYC, le vendeur peut rendre sa boutique publique sans approbation préalable de TEKO.
+- [Fréquence des pop-ups TEKO](teko-notification-popups.md) — afficher chaque notification administrateur au maximum deux fois par personne, sans réinitialiser le compteur à la reconnexion.

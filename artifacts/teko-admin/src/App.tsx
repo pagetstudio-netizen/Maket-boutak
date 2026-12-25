@@ -21,6 +21,7 @@ import CloudflareTurnstile from './components/CloudflareTurnstile';
 import SellerAdsManagementPage from './components/SellerAdsManagementPage';
 import RefundsPage from './components/RefundsPage';
 import AdminUserDetailsPage from './components/AdminUserDetailsPage';
+import NotificationComposer from './components/NotificationComposer';
 import {
   useAdminLogin, useGetAdminSession, useAdminLogout, useGetAdminDashboard, useGetAdminTurnstileConfig,
   useUpdateAdminDashboardCommissionSettings, useResetAdminDashboardStatistics,
@@ -31,7 +32,6 @@ import {
   useListAdminReports, useSetAdminReportStatus, useListAdminKyc, useReviewAdminKyc,
   useGetAdminKycFile, useListAdminCertifications, useConfirmAdminCertificationPayment,
   useListAdminAuditEvents, useListAdminNotifications, useMarkAdminNotificationRead,
-  useBroadcastAdminNotification,
   useListAdminAccounts, useCreateAdminAccount, useUpdateAdminAccountRole, useListAdminRefunds,
   useListAdminSecurityEvents, useListAdminIpBlocks, useCreateAdminIpBlock, useUnblockAdminIp,
   useListAdminSecurityDevices, useListAdminSecurityDeviceEvents, useListAdminSecurityRisks,
@@ -707,7 +707,7 @@ function Console() {
           {location === '/finance' && finance.data && <FinanceTotals totals={finance.data.totals} />}
            {location === '/admins' && <CreateAdminAccountForm />}
                 {location === '/seller-ads' ? <SellerAdsManagementPage canManage={canManagePage(adminRole, '/seller-ads')} /> : location === '/referral-wallets' ? <ReferralWalletsPage /> : location === '/payments' ? <PaymentSettingsPage canManage={canManagePage(adminRole, '/payments')} /> : location === '/payment-providers' ? <PaymentProvidersPage canManage={canManagePage(adminRole, '/payment-providers')} /> : location === '/promotions' ? <PromotionsPage canManage={canManagePage(adminRole, '/promotions')} /> : location === '/visual-identity' ? <VisualIdentityPage /> : location === '/platform-controls' ? <PlatformControlsPage canManage={canManagePage(adminRole, '/platform-controls')} /> : location === '/support-settings' ? <SupportContactSettingsPage canManage={canManagePage(adminRole, '/support-settings')} /> : location === '/referral-settings' ? <ReferralSettingsPage canManage={canManagePage(adminRole, '/referral-settings')} /> : location === '/versions' ? <AppUpdatesSettingsPage /> : location === '/sharing' ? <ShareSettingsPage /> : location === '/security' ? <SecurityCenter search={pageSearch} page={page} setPage={setPage} canManage={canManagePage(adminRole, '/security')} /> : <>
-           {location === '/notifications' && canManagePage(adminRole, '/users') && <AdminPushBroadcastPanel />}
+           {location === '/notifications' && canManagePage(adminRole, '/users') && <NotificationComposer />}
            <div className="toolbar">
              <div className="search-field"><Search size={14} /><input className="field" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={location === '/users' ? 'Nom, e-mail, téléphone ou identifiant' : location === '/kyc' ? 'Nom, e-mail ou téléphone' : 'Rechercher dans les résultats…'} aria-label="Rechercher" data-testid={`input-search-${location.slice(1)}`} /></div>
              {statusFilters[location] && <select className="select" aria-label="Filtrer par statut" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option value="all">Tous les statuts</option>{statusFilters[location].map((option) => <option value={option.value} key={option.value}>{option.label}</option>)}</select>}
@@ -746,6 +746,7 @@ const emptyShareConfig: AdminShareConfig = {
   shareDomain: 'share.myteko.africa',
   googlePlayUrl: '',
   appleAppStoreUrl: '',
+  iosAppStoreDeployed: false,
   androidPackageName: 'tg.teko.app',
   androidSha256CertFingerprint: '',
   iosTeamId: '',
@@ -772,7 +773,11 @@ function ShareSettingsPage() {
   }, [config.data?.config]);
 
   const updateField = (field: keyof AdminShareConfig, value: string | boolean) => {
-    setForm((current) => ({ ...current, [field]: value }));
+    setForm((current) => ({
+      ...current,
+      [field]: value,
+      ...(field === 'appleAppStoreUrl' && !String(value).trim() ? { iosAppStoreDeployed: false } : {}),
+    }));
     setNotice('');
   };
   const submit = (event: FormEvent<HTMLFormElement>) => {
@@ -806,6 +811,7 @@ function ShareSettingsPage() {
     ['Lien Google Play prêt (facultatif)', status?.googlePlay],
     ['Signature Android prête (facultatif)', status?.android],
     ['Lien App Store prêt (facultatif)', status?.appStore],
+    ['Version iOS déclarée publiée', status?.appStoreDeployed],
     ['Équipe Apple prête (facultatif)', status?.ios],
   ] as const;
 
@@ -833,6 +839,20 @@ function ShareSettingsPage() {
           </label>
           <label className="form-label">Lien Apple App Store
             <input className="field" type="url" value={form.appleAppStoreUrl} onChange={(event) => updateField('appleAppStoreUrl', event.target.value)} maxLength={2048} placeholder="https://apps.apple.com/…" data-testid="input-share-app-store" />
+          </label>
+          <label className="form-label span-2 share-deployment-field">
+            Déploiement iOS
+            <span className="share-deployment-toggle">
+              <input
+                type="checkbox"
+                checked={form.iosAppStoreDeployed}
+                disabled={!form.appleAppStoreUrl.trim()}
+                onChange={(event) => updateField('iosAppStoreDeployed', event.target.checked)}
+                data-testid="checkbox-ios-app-store-deployed"
+              />
+              La version est publiée et disponible sur l’App Store
+            </span>
+            <small>Active cette option seulement après la publication. Tant qu’elle est désactivée, l’application iOS restera bloquée et indiquera que le déploiement est en cours.</small>
           </label>
           <label className="form-label">Identifiant Android
             <input className="field" value={form.androidPackageName} onChange={(event) => updateField('androidPackageName', event.target.value)} required maxLength={255} data-testid="input-share-android-package" />
@@ -1139,7 +1159,7 @@ function AppUpdatesSettingsPage() {
       </div>
     </form>
     <section className="surface section-card update-stats">
-      <div className="section-title"><div><h2>Versions observées</h2><p>Comptes connectés et installations ayant contacté l’API. La rétention des événements est limitée à 90 jours.</p></div>
+      <div className="section-title"><div><h2>Versions observées</h2><p>Comptes connectés et installations ayant contacté l’API. « À mettre à jour » compare à la version et au build courants, pas seulement au seuil minimum. La rétention est de 90 jours.</p></div>
         <div className="action-row">
           <select className="select" value={period} onChange={(event) => setPeriod(event.target.value as typeof period)} aria-label="Période des versions observées" data-testid="select-update-stats-period">
             <option value="7d">7 derniers jours</option><option value="30d">30 derniers jours</option><option value="90d">90 derniers jours</option><option value="all">Tout l’historique conservé</option>
@@ -1155,7 +1175,12 @@ function AppUpdatesSettingsPage() {
             return <article className="surface metric" key={platform}>
               <span className="metric-label">{platform === 'android' ? 'Android' : 'iOS'}</span>
               <strong className="metric-value">{formatCount(item?.installations)}</strong>
-              <span className="metric-foot">{formatCount(item?.blocked)} installations bloquées · {formatCount(item?.blockedUsers)} comptes bloqués · {formatCount(item?.currentUsers)} comptes à jour · dernière vérification {date(item?.lastCheckedAt)}</span>
+              <span className="metric-foot">
+                {item?.outdatedUsers == null
+                  ? 'Configurez une version et un build courants pour compter les comptes en retard.'
+                  : `${formatCount(item.outdatedUsers)} comptes sous la version courante`}
+                {' · '}{formatCount(item?.blockedUsers)} comptes bloqués · {formatCount(item?.currentUsers)} comptes conformes à la règle active · dernière vérification {date(item?.lastCheckedAt)}
+              </span>
             </article>;
           })}
         </div>
@@ -1202,103 +1227,6 @@ function downloadFinanceCsv(payments: unknown[]) {
   link.download = `teko-finance-${new Date().toISOString().slice(0, 10)}.csv`;
   link.click();
   URL.revokeObjectURL(url);
-}
-
-function AdminPushBroadcastPanel() {
-  const [audience, setAudience] = useState<'all' | 'Client' | 'Vendeur' | 'kyc_unverified' | 'kyc_verified'>('all');
-  const [title, setTitle] = useState('');
-  const [body, setBody] = useState('');
-  const [result, setResult] = useState('');
-  const [error, setError] = useState('');
-  const broadcast = useBroadcastAdminNotification();
-  const busy = broadcast.isPending;
-
-  const submit = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setError('');
-    setResult('');
-    const cleanTitle = title.trim();
-    const cleanBody = body.trim();
-    if (cleanTitle.length < 3) {
-      setError('Saisissez un titre d’au moins 3 caractères.');
-      return;
-    }
-    if (cleanBody.length < 3) {
-      setError('Saisissez un message d’au moins 3 caractères.');
-      return;
-    }
-    try {
-      const payload = await broadcast.mutateAsync({ data: { audience, title: cleanTitle, body: cleanBody } });
-      setTitle('');
-      setBody('');
-      setResult('Diffusion mise en file d’attente. Les alertes et notifications push seront traitées en arrière-plan.');
-    } catch (err) {
-      setError(friendlyError(err));
-    }
-  };
-
-  return (
-    <section className="surface section-card" style={{ marginBottom: 16 }}>
-      <div className="section-title">
-        <div>
-          <h2>Diffuser une notification push</h2>
-          <p>Ajoute une alerte dans l’application et tente un push sur les appareils TEKO enregistrés et autorisés.</p>
-        </div>
-      </div>
-      <form onSubmit={submit} style={{ display: 'grid', gap: 12 }}>
-        <div className="push-broadcast-fields">
-          <select
-            className="select"
-            aria-label="Destinataires"
-            data-testid="select-push-audience"
-            value={audience}
-            onChange={(event) => setAudience(event.target.value as 'all' | 'Client' | 'Vendeur' | 'kyc_unverified' | 'kyc_verified')}
-            disabled={busy}
-          >
-            <option value="all">Tous les utilisateurs (Clients & Vendeurs)</option>
-            <option value="Client">Clients uniquement</option>
-            <option value="Vendeur">Vendeurs uniquement</option>
-            <option value="kyc_unverified">Vendeurs sans vérification KYC</option>
-            <option value="kyc_verified">Vendeurs avec KYC validé</option>
-          </select>
-          <input
-            className="field"
-            type="text"
-            aria-label="Titre de la notification"
-            data-testid="input-push-title"
-            value={title}
-            onChange={(event) => setTitle(event.target.value)}
-            placeholder="Titre (ex. 🎉 Promo Flash Teko Market)"
-            minLength={3}
-            maxLength={100}
-            required
-            disabled={busy}
-          />
-        </div>
-        <textarea
-          className="field"
-          aria-label="Message de la notification"
-          data-testid="input-push-body"
-          rows={3}
-          value={body}
-          onChange={(event) => setBody(event.target.value)}
-          placeholder="Message envoyé sur les téléphones des utilisateurs…"
-          minLength={3}
-          maxLength={400}
-          required
-          disabled={busy}
-          style={{ height: 'auto', padding: '10px 12px', resize: 'vertical' }}
-        />
-        {error && <p data-testid="text-push-error" role="alert" style={{ color: '#b42318', margin: 0, fontSize: 13 }}>{error}</p>}
-        {result && <p data-testid="text-push-result" role="status" style={{ color: '#067647', margin: 0, fontSize: 13 }}>{result}</p>}
-        <div className="action-row">
-          <button className="btn btn-primary" type="submit" disabled={busy} data-testid="button-send-push">
-            <Bell size={14} /> {busy ? 'Envoi en cours…' : 'Envoyer la notification push'}
-          </button>
-        </div>
-      </form>
-    </section>
-  );
 }
 
 function AdminNotificationsList({ items, busy, onMarkRead }: { items: AdminNotification[]; busy: boolean; onMarkRead: (id: string) => void }) {

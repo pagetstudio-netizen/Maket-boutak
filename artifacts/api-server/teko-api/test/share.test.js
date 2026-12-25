@@ -17,10 +17,12 @@ test('share configuration accepts store links and normalizes Android fingerprint
     enabled: true,
     googlePlayUrl: 'https://play.google.com/store/apps/details?id=tg.teko.app',
     appleAppStoreUrl: 'https://apps.apple.com/app/teko/id123456789',
+    iosAppStoreDeployed: true,
     androidSha256CertFingerprint: 'ab'.repeat(32),
     iosTeamId: 'ABCDEFGHIJ',
   });
   assert.equal(config.androidSha256CertFingerprint, 'AB:'.repeat(31) + 'AB');
+  assert.equal(config.iosAppStoreDeployed, true);
   assert.equal(config.shareDomain, 'share.myteko.africa');
 });
 
@@ -43,8 +45,16 @@ test('share configuration rejects invalid store links but allows enabling withou
   assert.equal(config.enabled, true);
   assert.equal(config.googlePlayUrl, '');
   assert.equal(config.appleAppStoreUrl, '');
+  assert.equal(config.iosAppStoreDeployed, false);
   assert.equal(config.androidSha256CertFingerprint, '');
   assert.equal(config.iosTeamId, '');
+});
+
+test('iOS cannot be marked as deployed without a configured App Store URL', () => {
+  assert.throws(
+    () => validateShareConfig({ ...DEFAULT_SHARE_CONFIG, iosAppStoreDeployed: true }),
+    { code: 'IOS_APP_STORE_DEPLOYMENT_REQUIRES_URL' },
+  );
 });
 
 test('Android App Links and iOS Universal Links use configured app identities', () => {

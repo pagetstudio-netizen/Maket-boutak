@@ -151,19 +151,99 @@ export const broadcastAdminNotificationBodyTitleMax = 100;
 export const broadcastAdminNotificationBodyBodyMin = 3;
 export const broadcastAdminNotificationBodyBodyMax = 400;
 
+export const broadcastAdminNotificationBodyPopupButtonLabelMin = 2;
+export const broadcastAdminNotificationBodyPopupButtonLabelMax = 40;
+
 
 
 export const BroadcastAdminNotificationBody = zod.object({
-  "audience": zod.enum(['all', 'Client', 'Vendeur', 'kyc_unverified', 'kyc_verified']),
+  "audience": zod.enum(['all', 'Client', 'Vendeur', 'kyc_unverified', 'kyc_verified', 'ads_none', 'app_outdated', 'app_outdated_android', 'app_outdated_ios']),
   "title": zod.string().min(broadcastAdminNotificationBodyTitleMin).max(broadcastAdminNotificationBodyTitleMax),
-  "body": zod.string().min(broadcastAdminNotificationBodyBodyMin).max(broadcastAdminNotificationBodyBodyMax)
+  "body": zod.string().min(broadcastAdminNotificationBodyBodyMin).max(broadcastAdminNotificationBodyBodyMax),
+  "popup": zod.object({
+  "imageKey": zod.enum(['community', 'seller', 'marketplace', 'icon_bell', 'icon_megaphone', 'icon_gift']),
+  "buttonLabel": zod.string().min(broadcastAdminNotificationBodyPopupButtonLabelMin).max(broadcastAdminNotificationBodyPopupButtonLabelMax).nullish(),
+  "buttonTarget": zod.union([zod.literal('Notifications'),zod.literal('SellerAds'),zod.literal('SellerKyc'),zod.literal(null)]).nullish()
+}).optional()
 })
 
 export const BroadcastAdminNotificationResponse = zod.object({
   "ok": zod.boolean(),
   "status": zod.enum(['queued']),
-  "audience": zod.enum(['all', 'Client', 'Vendeur', 'kyc_unverified', 'kyc_verified']),
+  "audience": zod.enum(['all', 'Client', 'Vendeur', 'kyc_unverified', 'kyc_verified', 'ads_none', 'app_outdated', 'app_outdated_android', 'app_outdated_ios']),
   "jobId": zod.uuid()
+})
+
+
+/**
+ * @summary Read the processing and Expo push results for an administrator broadcast
+ */
+export const getAdminNotificationBroadcastStatusPathIdMin = 1;
+export const getAdminNotificationBroadcastStatusPathIdMax = 100;
+
+
+
+export const GetAdminNotificationBroadcastStatusParams = zod.object({
+  "id": zod.coerce.string().min(getAdminNotificationBroadcastStatusPathIdMin).max(getAdminNotificationBroadcastStatusPathIdMax)
+})
+
+export const getAdminNotificationBroadcastStatusResponseRecipientsMin = 0;
+
+export const getAdminNotificationBroadcastStatusResponseTargetedTokensMin = 0;
+
+export const getAdminNotificationBroadcastStatusResponseAcceptedMin = 0;
+
+export const getAdminNotificationBroadcastStatusResponseFailedMin = 0;
+
+export const getAdminNotificationBroadcastStatusResponsePushErrorsItemCodeMax = 100;
+
+export const getAdminNotificationBroadcastStatusResponsePushErrorsItemCountMin = 0;
+
+export const getAdminNotificationBroadcastStatusResponseErrorCodeMax = 100;
+
+
+
+export const GetAdminNotificationBroadcastStatusResponse = zod.object({
+  "jobId": zod.uuid(),
+  "audience": zod.enum(['all', 'Client', 'Vendeur', 'kyc_unverified', 'kyc_verified', 'ads_none', 'app_outdated', 'app_outdated_android', 'app_outdated_ios']),
+  "status": zod.enum(['queued', 'completed', 'failed']),
+  "recipients": zod.int().min(getAdminNotificationBroadcastStatusResponseRecipientsMin).nullable(),
+  "targetedTokens": zod.int().min(getAdminNotificationBroadcastStatusResponseTargetedTokensMin).nullable(),
+  "accepted": zod.int().min(getAdminNotificationBroadcastStatusResponseAcceptedMin).nullable(),
+  "failed": zod.int().min(getAdminNotificationBroadcastStatusResponseFailedMin).nullable(),
+  "pushErrors": zod.array(zod.object({
+  "code": zod.string().max(getAdminNotificationBroadcastStatusResponsePushErrorsItemCodeMax),
+  "count": zod.int().min(getAdminNotificationBroadcastStatusResponsePushErrorsItemCountMin)
+})),
+  "errorCode": zod.string().max(getAdminNotificationBroadcastStatusResponseErrorCodeMax).nullable(),
+  "queuedAt": zod.coerce.date(),
+  "completedAt": zod.coerce.date().nullable()
+})
+
+
+/**
+ * @summary Count active accounts eligible for an administrator notification
+ */
+export const getAdminNotificationAudienceCountQueryPopupDefault = true;
+
+export const GetAdminNotificationAudienceCountQueryParams = zod.object({
+  "audience": zod.enum(['all', 'Client', 'Vendeur', 'kyc_unverified', 'kyc_verified', 'ads_none', 'app_outdated', 'app_outdated_android', 'app_outdated_ios']),
+  "popup": zod.coerce.boolean().default(getAdminNotificationAudienceCountQueryPopupDefault)
+})
+
+export const getAdminNotificationAudienceCountResponseRecipientsMin = 0;
+
+export const getAdminNotificationAudienceCountResponsePushAccountsMin = 0;
+
+export const getAdminNotificationAudienceCountResponsePushDevicesMin = 0;
+
+
+
+export const GetAdminNotificationAudienceCountResponse = zod.object({
+  "audience": zod.enum(['all', 'Client', 'Vendeur', 'kyc_unverified', 'kyc_verified', 'ads_none', 'app_outdated', 'app_outdated_android', 'app_outdated_ios']),
+  "recipients": zod.int().min(getAdminNotificationAudienceCountResponseRecipientsMin),
+  "pushAccounts": zod.int().min(getAdminNotificationAudienceCountResponsePushAccountsMin),
+  "pushDevices": zod.int().min(getAdminNotificationAudienceCountResponsePushDevicesMin)
 })
 
 
@@ -1776,6 +1856,7 @@ export const GetAdminShareConfigResponse = zod.object({
   "shareDomain": zod.string().max(getAdminShareConfigResponseConfigShareDomainMax),
   "googlePlayUrl": zod.string().max(getAdminShareConfigResponseConfigGooglePlayUrlMax),
   "appleAppStoreUrl": zod.string().max(getAdminShareConfigResponseConfigAppleAppStoreUrlMax),
+  "iosAppStoreDeployed": zod.boolean(),
   "androidPackageName": zod.string().max(getAdminShareConfigResponseConfigAndroidPackageNameMax),
   "androidSha256CertFingerprint": zod.string().max(getAdminShareConfigResponseConfigAndroidSha256CertFingerprintMax),
   "iosTeamId": zod.string().max(getAdminShareConfigResponseConfigIosTeamIdMax),
@@ -1789,7 +1870,8 @@ export const GetAdminShareConfigResponse = zod.object({
   "android": zod.boolean(),
   "ios": zod.boolean(),
   "googlePlay": zod.boolean(),
-  "appStore": zod.boolean()
+  "appStore": zod.boolean(),
+  "appStoreDeployed": zod.boolean()
 }),
   "ready": zod.boolean().describe('True when the official share domain and Android/iOS app identifiers are ready to activate web shop sharing. Store links and signing details are optional until native store integration is needed.')
 })
@@ -1822,6 +1904,7 @@ export const UpdateAdminShareConfigBody = zod.object({
   "shareDomain": zod.string().max(updateAdminShareConfigBodyConfigShareDomainMax),
   "googlePlayUrl": zod.string().max(updateAdminShareConfigBodyConfigGooglePlayUrlMax),
   "appleAppStoreUrl": zod.string().max(updateAdminShareConfigBodyConfigAppleAppStoreUrlMax),
+  "iosAppStoreDeployed": zod.boolean(),
   "androidPackageName": zod.string().max(updateAdminShareConfigBodyConfigAndroidPackageNameMax),
   "androidSha256CertFingerprint": zod.string().max(updateAdminShareConfigBodyConfigAndroidSha256CertFingerprintMax),
   "iosTeamId": zod.string().max(updateAdminShareConfigBodyConfigIosTeamIdMax),
@@ -1854,6 +1937,7 @@ export const UpdateAdminShareConfigResponse = zod.object({
   "shareDomain": zod.string().max(updateAdminShareConfigResponseConfigShareDomainMax),
   "googlePlayUrl": zod.string().max(updateAdminShareConfigResponseConfigGooglePlayUrlMax),
   "appleAppStoreUrl": zod.string().max(updateAdminShareConfigResponseConfigAppleAppStoreUrlMax),
+  "iosAppStoreDeployed": zod.boolean(),
   "androidPackageName": zod.string().max(updateAdminShareConfigResponseConfigAndroidPackageNameMax),
   "androidSha256CertFingerprint": zod.string().max(updateAdminShareConfigResponseConfigAndroidSha256CertFingerprintMax),
   "iosTeamId": zod.string().max(updateAdminShareConfigResponseConfigIosTeamIdMax),
@@ -1867,7 +1951,8 @@ export const UpdateAdminShareConfigResponse = zod.object({
   "android": zod.boolean(),
   "ios": zod.boolean(),
   "googlePlay": zod.boolean(),
-  "appStore": zod.boolean()
+  "appStore": zod.boolean(),
+  "appStoreDeployed": zod.boolean()
 }),
   "ready": zod.boolean().describe('True when the official share domain and Android/iOS app identifiers are ready to activate web shop sharing. Store links and signing details are optional until native store integration is needed.')
 })
@@ -3114,6 +3199,12 @@ export const GetAdminAppUpdateStatsQueryParams = zod.object({
   "period": zod.enum(['7d', '30d', '90d', 'all']).default(getAdminAppUpdateStatsQueryPeriodDefault)
 })
 
+export const getAdminAppUpdateStatsResponsePlatformsAndroidOutdatedUsersMin = 0;
+
+export const getAdminAppUpdateStatsResponsePlatformsIosOutdatedUsersMin = 0;
+
+
+
 export const GetAdminAppUpdateStatsResponse = zod.object({
   "period": zod.enum(['7d', '30d', '90d', 'all']),
   "platforms": zod.object({
@@ -3126,6 +3217,7 @@ export const GetAdminAppUpdateStatsResponse = zod.object({
   "blockedUsers": zod.int(),
   "recommendedUsers": zod.int(),
   "currentUsers": zod.int(),
+  "outdatedUsers": zod.int().min(getAdminAppUpdateStatsResponsePlatformsAndroidOutdatedUsersMin).nullable(),
   "lastCheckedAt": zod.coerce.date().nullable()
 }),
   "ios": zod.object({
@@ -3137,6 +3229,7 @@ export const GetAdminAppUpdateStatsResponse = zod.object({
   "blockedUsers": zod.int(),
   "recommendedUsers": zod.int(),
   "currentUsers": zod.int(),
+  "outdatedUsers": zod.int().min(getAdminAppUpdateStatsResponsePlatformsIosOutdatedUsersMin).nullable(),
   "lastCheckedAt": zod.coerce.date().nullable()
 })
 }),
