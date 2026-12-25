@@ -600,6 +600,7 @@ export function SellerCert({ navigation }) {
       detail: hasVerifiedKyc ? 'Approbation confirmée' : 'Approbation TEKO requise',
     },
   ];
+  const completedRequirementCount = requirements.filter((item) => item.complete).length;
   const canPrepare = Boolean(sv.shop && shopProducts.length >= 3 && hasVerifiedKyc && !subscriptionState.pending);
   const prepareSubscription = async () => {
     if (!canPrepare || preparingSubscription) return;
@@ -662,16 +663,40 @@ export function SellerCert({ navigation }) {
             </View>
             <Text style={{ color: colors.forest, fontWeight: '900' }}>5 000 / mois</Text>
           </View>
-          <Text style={s.lab}>Conditions requises</Text>
-          {requirements.map((item) => (
-            <View key={item.route} style={s.card}>
-              <Ionicons name={item.complete ? 'checkmark-circle' : 'ellipse-outline'} size={23} color={item.complete ? '#188B62' : colors.muted} />
-              <View style={{ flex: 1, gap: 3 }}>
-                <Text style={{ color: colors.forest, fontWeight: '700' }}>{item.label}</Text>
-                <Text style={{ color: colors.muted, fontSize: 11 }}>{item.detail}</Text>
+          <View style={s.certStepsHeading}>
+            <Text style={s.lab}>Conditions requises</Text>
+            <Text style={s.certStepsCount}>{completedRequirementCount}/{requirements.length} étapes terminées</Text>
+          </View>
+          <View style={s.certProgressTrack} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: requirements.length, now: completedRequirementCount }}>
+            <View style={[s.certProgressFill, { width: `${(completedRequirementCount / requirements.length) * 100}%` }]} />
+          </View>
+          {requirements.map((item, index) => (
+            <View key={item.route} style={[s.certStepCard, item.complete && s.certStepCardComplete]}>
+              <View style={[s.certStepNumber, item.complete && s.certStepNumberComplete]}>
+                {item.complete
+                  ? <Ionicons name="checkmark" size={16} color={colors.white} />
+                  : <Text style={s.certStepNumberText}>{index + 1}</Text>}
+              </View>
+              <View style={s.certStepContent}>
+                <View style={s.certStepTop}>
+                  <Text style={s.certStepLabel}>Étape {index + 1}</Text>
+                  <View style={[s.certStepStatus, item.complete ? s.certStepStatusComplete : s.certStepStatusPending]}>
+                    <Text style={[s.certStepStatusText, item.complete && s.certStepStatusTextComplete]}>
+                      {item.complete ? 'Terminée' : 'À compléter'}
+                    </Text>
+                  </View>
+                </View>
+                <Text style={s.certStepTitle}>{item.label}</Text>
+                <Text style={s.certStepDetail}>{item.detail}</Text>
                 {!item.complete && (
-                  <Pressable onPress={() => navigation.navigate(item.route)} accessibilityRole="button">
+                  <Pressable
+                    onPress={() => navigation.navigate(item.route)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${item.action}, étape ${index + 1}`}
+                    style={s.certStepAction}
+                  >
                     <Text style={s.certRequirementLink}>{item.action}</Text>
+                    <Ionicons name="arrow-forward" size={14} color={colors.forest} />
                   </Pressable>
                 )}
               </View>
@@ -853,6 +878,26 @@ const s = StyleSheet.create({
   adsHero: { borderBottomWidth: 4, borderBottomColor: '#B9622C' },
   certHero: { borderBottomWidth: 4, borderBottomColor: '#477A86' },
   certRequirementLink: { color: colors.forest, fontSize: 12, fontWeight: '800', textDecorationLine: 'underline', paddingTop: 3 },
+  certStepsHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 2 },
+  certStepsCount: { color: colors.muted, fontSize: 11, fontWeight: '700' },
+  certProgressTrack: { height: 5, overflow: 'hidden', borderRadius: 99, backgroundColor: colors.surface },
+  certProgressFill: { height: '100%', borderRadius: 99, backgroundColor: colors.offlineAction },
+  certStepCard: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, padding: 14, borderRadius: 18, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white },
+  certStepCardComplete: { borderColor: colors.softGreen, backgroundColor: colors.softGreen },
+  certStepNumber: { width: 30, height: 30, flexShrink: 0, alignItems: 'center', justifyContent: 'center', borderRadius: 15, backgroundColor: colors.surface },
+  certStepNumberComplete: { backgroundColor: colors.offlineAction },
+  certStepNumberText: { color: colors.forest, fontSize: 13, fontWeight: '900' },
+  certStepContent: { flex: 1, gap: 5 },
+  certStepTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  certStepLabel: { color: colors.muted, fontSize: 11, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.5 },
+  certStepStatus: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 99 },
+  certStepStatusComplete: { backgroundColor: colors.white },
+  certStepStatusPending: { backgroundColor: colors.surface },
+  certStepStatusText: { color: colors.muted, fontSize: 10, fontWeight: '800' },
+  certStepStatusTextComplete: { color: colors.offlineAction },
+  certStepTitle: { color: colors.forest, fontSize: 13, lineHeight: 18, fontWeight: '800' },
+  certStepDetail: { color: colors.muted, fontSize: 11, lineHeight: 16 },
+  certStepAction: { alignSelf: 'flex-start', minHeight: 32, flexDirection: 'row', alignItems: 'center', gap: 6, paddingTop: 2 },
 });
 
 const k = StyleSheet.create({

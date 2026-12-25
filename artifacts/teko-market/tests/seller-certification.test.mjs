@@ -28,6 +28,15 @@ test('certification subscriptions create pending records but never activate befo
   assert.match(schema, /status IN \('pending_payment', 'active', 'expired', 'cancelled'\)/);
 });
 
+test('seller certification requirements are presented as numbered steps with completed states', async () => {
+  const screens = await readFile(new URL('../src/screens/SellerScreens.js', import.meta.url), 'utf8');
+  assert.match(screens, /Étape \{index \+ 1\}/);
+  assert.match(screens, /item\.complete \? 'Terminée' : 'À compléter'/);
+  assert.match(screens, /\{completedRequirementCount\}\/\{requirements\.length\} étapes terminées/);
+  assert.match(screens, /accessibilityRole="progressbar"/);
+  assert.match(screens, /item\.complete && s\.certStepCardComplete/);
+});
+
 test('a confirmed payment starts one month and records the active certification', async () => {
   const queries = [];
   const pending = {
@@ -161,7 +170,7 @@ test('certification reminders use server push and revoke the badge at expiry', a
   assert.match(server, /route === '\/v1\/me\/push-token'/);
   assert.match(server, /route === '\/v1\/seller\/certification-subscriptions'/);
   assert.match(readme, /npm run certification:reminders/);
-  assert.match(migration, /MIGRATION_VERSION = 28/);
+  assert.match(migration, /MIGRATION_VERSION = 29/);
 });
 
 test('reminder job persists an in-app notification when no push device is registered', async () => {
