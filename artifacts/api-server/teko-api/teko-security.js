@@ -116,6 +116,12 @@ function getClientContext(req) {
   };
 }
 
+function isTogoRequest(req) {
+  const peerIp = normalizeIp(req.socket?.remoteAddress);
+  if (!peerIp || !trustedProxyAddresses().has(peerIp)) return false;
+  return String(req.headers['cf-ipcountry'] || '').trim().toUpperCase() === 'TG';
+}
+
 async function recordSecurityEvent(pool, req, {
   eventType,
   severity = 'info',
@@ -258,6 +264,7 @@ module.exports = {
   findActiveIpBlock,
   deliverSecurityAlert,
   getClientContext,
+  isTogoRequest,
   normalizeIp,
   redactAdminPath,
   recordSecurityEvent,

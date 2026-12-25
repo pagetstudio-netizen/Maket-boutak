@@ -160,6 +160,7 @@ const {
   deliverSecurityAlert,
   findActiveIpBlock,
   getClientContext,
+  isTogoRequest,
   recordSecurityEvent,
 } = require('./teko-security');
 const { assertRateLimit } = require('./teko-rate-limit');
@@ -371,6 +372,14 @@ function sendHtml(res, status, html, { cacheControl = 'no-store', headOnly = fal
   res.end(headOnly ? undefined : html);
 }
 
+function sendGenericAdminNotFound(res) {
+  sendHtml(
+    res,
+    404,
+    '<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><title>TEKO</title></head><body><p>Une erreur est survenue.</p></body></html>',
+  );
+}
+
 function adminAssetContentType(filePath) {
   const extension = path.extname(filePath).toLowerCase();
   return ({
@@ -393,6 +402,7 @@ async function serveAdminPanelAsset(req, res, pathname, panel) {
   if (
     !['GET', 'HEAD'].includes(String(req.method || '').toUpperCase())
     || !matchesConfiguredAdminRequest(req, panel, { requirePanelPath: true })
+    || !isTogoRequest(req)
   ) {
     sendJson(res, 404, { error: 'NOT_FOUND' });
     return true;
@@ -419,16 +429,22 @@ async function serveAdminPanelAsset(req, res, pathname, panel) {
 }
 
 async function serveAdminPanelPage(req, res, url, panel) {
-  if (
-    !['GET', 'HEAD'].includes(String(req.method || '').toUpperCase())
-    || url.pathname.startsWith('/api/')
-    || url.pathname.startsWith('/v1/')
-    || url.pathname === '/health'
-    || url.pathname === TELEGRAM_WEBHOOK_PATH
-    || !matchesConfiguredAdminRequest(req, panel)
-    || !isAdminPanelPagePath(url.pathname, panel)
-  ) {
+  const isPanelPageRequest = (
+    ['GET', 'HEAD'].includes(String(req.method || '').toUpperCase())
+    && !url.pathname.startsWith('/api/')
+    && !url.pathname.startsWith('/v1/')
+    && url.pathname !== '/health'
+    && url.pathname !== TELEGRAM_WEBHOOK_PATH
+    && matchesConfiguredAdminRequest(req, panel)
+    && isAdminPanelPagePath(url.pathname, panel)
+  );
+  if (!isPanelPageRequest) {
     return false;
+  }
+
+  if (!isTogoRequest(req)) {
+    sendGenericAdminNotFound(res);
+    return true;
   }
 
   try {
@@ -2575,6 +2591,12 @@ async function handleRequest(req, res) {
         message: 'Vous ne pouvez pas vous connecter pour le moment. Pour toute question, contactez le support.',
       });
     }
+  }
+
+  const adminSurfaceRequest = route.startsWith('/v1/admin/')
+    || route.startsWith(`${adminProxyPrefix}/`);
+  if (adminSurfaceRequest && !isTogoRequest(req)) {
+    return sendJson(res, 404, { error: 'NOT_FOUND' });
   }
 
   const isApiRequest = route.startsWith('/v1/') || route.startsWith(`${adminProxyPrefix}/`);

@@ -10,6 +10,7 @@ Set these values in the Plesk Node.js application environment:
 - `CORS_ALLOWED_ORIGINS`: comma-separated exact browser app origins, including the current Replit preview origin while testing. Native mobile requests do not need a browser origin; the admin console uses the same-origin proxy.
 - `GOOGLE_OAUTH_CLIENT_IDS`: optional comma-separated Google iOS and Android client IDs. The TEKO IDs are built in by default; override only when replacing those OAuth clients.
 - `PORT`: provided by Plesk, if applicable.
+- `TRUSTED_PROXY_IPS`: optional comma-separated IPs of the reverse-proxy peers that connect to Node.js. Only add proxy addresses you control; trusted forwarding headers include the client IP and country.
 - `SUPABASE_DB_CA_CERT`: optional PEM contents. If unset, the API uses `certs/supabase-root-ca-2021.crt`.
 - `MEDIA_STORAGE_DIR`: optional absolute path for public product images. It must resolve inside the API document root's `media` directory; the default is `public/media`.
 - `MEDIA_PUBLIC_BASE_URL`: optional HTTPS origin used in product image URLs; defaults to `https://api.pagetstudio-back.top`.
@@ -39,6 +40,8 @@ Configure valid Android FCM and iOS APNs credentials for the existing Expo proje
 ### Domain setup
 
 The production API origin is `https://api.pagetstudio-back.top`. The administration console is served by the same Plesk Node.js application at `https://back.pagetstudio-back.top`, but only beneath the existing private path configured in `RESPONSABLE_PANEL_URL`.
+
+The administrator panel and its `/v1/admin/` API routes are restricted to requests with Cloudflare's trusted `CF-IPCountry: TG` country header. The gate fails closed if the country is missing or untrusted and returns a generic not-found/error response; marketplace client and seller routes remain available. Keep the Plesk origin behind the configured proxy, ensure Cloudflare overwrites `CF-IPCountry`, and add only the actual proxy peer addresses to `TRUSTED_PROXY_IPS`. A missing or spoofable country header can respectively lock the administrator out or defeat the geographic restriction.
 
 In Plesk, point both DNS names to the existing API application, map both hosts to the same application root and `public` document root, and issue a valid HTTPS certificate covering both names. Set `MEDIA_PUBLIC_BASE_URL` to `https://api.pagetstudio-back.top`. Update `TELEGRAM_WEBHOOK_URL` and any existing provider callback URL only if they currently use the former API hostname.
 
