@@ -156,6 +156,8 @@ test('account removes duplicate profile and legal links while Settings keeps the
 });
 
 test('seller tools keep routes registered but remove the two requested menu entries', () => {
+  assert.match(sellerSharedSource, /\['ribbon-outline', 'Certification', 'Certification'\]/);
+  assert.match(appSource, /<Stack\.Screen name="Certification"/);
   for (const screen of ['SellerPersonalInfo', 'SellerLocations', 'SellerStorage', 'SellerShopDetails']) {
     assert.match(appSource, new RegExp(`<Stack\\.Screen name="${screen}"`));
   }

@@ -17,6 +17,7 @@ const expectedLinks = [
   ['person-add-outline', 'Inviter des amis', 'ReferralWallet'],
   ['megaphone-outline', 'TEKO Ads', 'SellerAds'],
   ['star-outline', 'Avis clients', 'SellerReviews'],
+  ['ribbon-outline', 'Certification', 'Certification'],
   ['shield-checkmark-outline', 'Vérification d’identité', 'SellerKyc'],
   ['headset-outline', 'Centre d’aide vendeur', 'Support'],
   ['settings-outline', 'Paramètres', 'Settings'],
