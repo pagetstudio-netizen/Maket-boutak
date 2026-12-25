@@ -15,7 +15,7 @@ test('client and seller share the same settings layout and real destinations', (
   assert.match(settings, /COMPTE ET SÉCURITÉ/);
   assert.match(settings, /PRÉFÉRENCES/);
   assert.match(settings, /ASSISTANCE ET MENTIONS LÉGALES/);
-  assert.match(settings, /title="Informations personnelles"/);
+  assert.match(settings, /title="Information personnelle"/);
   assert.match(settings, /title="Modification de mot de passe"/);
   assert.match(settings, /title="Notifications push"/);
   assert.match(settings, /onValueChange=\{togglePushNotifications\}/);

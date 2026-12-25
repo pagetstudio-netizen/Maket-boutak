@@ -257,7 +257,7 @@ export function SettingsScreen({ navigation }) {
           {user && <>
             <SettingsNavigationRow
               icon="person-circle-outline"
-              title="Informations personnelles"
+              title="Information personnelle"
               onPress={() => navigation.navigate(personalRoute)}
             />
             <View style={s.settingsDivider} />
@@ -277,7 +277,7 @@ export function SettingsScreen({ navigation }) {
           </>}
           {!user && <SettingsNavigationRow
             icon="person-circle-outline"
-            title="Informations personnelles"
+            title="Information personnelle"
             onPress={() => navigation.navigate('Login')}
           />}
         </View>
