@@ -123,8 +123,8 @@ export default function ContactScreen() {
             <View style={styles.contactCard}>
               <ContactAction
                 icon="call-outline"
-                label="Phone"
-                accessibilityLabel={`Phone ${contact.phoneNumber}`}
+                label="Téléphone"
+                accessibilityLabel={`Appeler le service client au ${contact.phoneNumber}`}
                 onPress={() => open(phoneLink(contact.phoneNumber), 'Appel prêt', 'call-outline')}
               />
               {!!contact.hours && <Text style={styles.hoursText}>{contact.hours}</Text>}

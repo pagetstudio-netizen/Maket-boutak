@@ -27,9 +27,12 @@ test('client and seller share the same settings layout and real destinations', (
   assert.match(settings, /title="Service client"/);
   assert.match(settings, /title="Politique de remboursement"[\s\S]*?openLegalPage\('refund'\)/);
   assert.match(settings, /title="Conditions d’utilisation"/);
-  assert.match(settings, /title="À propos"/);
+  assert.match(settings, /title="À propos"[\s\S]*?navigation\.navigate\('LegalInfo', \{ type: 'about' \}\)/);
   assert.match(settingsSource, /paddingTop: 0/);
   assert.match(settings, /settingsVersion[\s\S]*Version \{appVersion\}/);
+  assert.match(settings, /const appVersion = getCurrentAppVersion\(\)/);
+  assert.match(settingsSource, /const getCurrentAppVersion = \(\) => Constants\.expoConfig\?\.version \|\| Application\.nativeApplicationVersion \|\| null/);
+  assert.match(settingsSource, /isAbout && !!appVersion[\s\S]*?Version de l’application[\s\S]*?Version \{appVersion\}/);
   assert.doesNotMatch(settings, /Gérer ma boutique|Comptes de retrait|Inviter un ami|Offres promotionnelles|Langue/);
   assert.doesNotMatch(settingsSource, /Autoriser les notifications sur cet appareil|requestDeviceNotifications|getLocalNotificationPermission/);
   assert.match(settingsSource, /role === 'Vendeur' \? 'SellerPersonalInfo' : 'ProfileEdit'/);

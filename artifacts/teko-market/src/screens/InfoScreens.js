@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { View, Text, TextInput, FlatList, ScrollView, Switch, StyleSheet, Platform, Linking, RefreshControl, Image } from 'react-native';
 import Constants from 'expo-constants';
+import Application from 'expo-application';
 import { Pressable } from '../TekoPressable';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
@@ -32,6 +33,7 @@ const LEGAL_PAGE_URLS = {
 };
 
 const openLegalPage = (page) => Linking.openURL(LEGAL_PAGE_URLS[page]);
+const getCurrentAppVersion = () => Constants.expoConfig?.version || Application.nativeApplicationVersion || null;
 
 export function FavoritesScreen({ navigation }) {
   const { favs } = useCart();
@@ -228,7 +230,7 @@ export function SettingsScreen({ navigation }) {
     icon: 'shield-checkmark-outline',
     tone: 'info',
   });
-  const appVersion = Constants.expoConfig?.version || '1.0.0';
+  const appVersion = getCurrentAppVersion();
   const signOut = () => confirmAction({
     title: 'Se déconnecter ?',
     message: 'Vous pourrez vous reconnecter à votre compte quand vous le souhaitez.',
@@ -321,7 +323,7 @@ export function SettingsScreen({ navigation }) {
           <SettingsNavigationRow
             icon="information-circle-outline"
             title="À propos"
-            onPress={() => openLegalPage('about')}
+            onPress={() => navigation.navigate('LegalInfo', { type: 'about' })}
           />
         </View>
         {user && <Pressable
@@ -334,7 +336,7 @@ export function SettingsScreen({ navigation }) {
           <Ionicons name="log-out-outline" size={20} color={settingsPalette.danger} />
           <Text style={s.settingsLogoutText}>Se déconnecter</Text>
         </Pressable>}
-        <Text style={s.settingsVersion}>Version {appVersion}</Text>
+        {!!appVersion && <Text style={s.settingsVersion}>Version {appVersion}</Text>}
       </ScrollView>
     </View>
   );
@@ -532,6 +534,8 @@ const privacySections = [
 export function LegalInfoScreen({ route, navigation }) {
   const isTerms = route.params?.type === 'terms';
   const isPrivacy = route.params?.type === 'privacy';
+  const isAbout = !isTerms && !isPrivacy;
+  const appVersion = getCurrentAppVersion();
   const sections = isTerms ? termsSections : isPrivacy ? privacySections : aboutSections;
   return <ScrollView style={{ flex: 1, backgroundColor: colors.canvas }} contentContainerStyle={s.legalPage}>
     <View style={s.legalIntro}>
@@ -544,6 +548,10 @@ export function LegalInfoScreen({ route, navigation }) {
       <Text style={s.legalSectionTitle}>{section.title}</Text>
       <Text style={s.legalBody}>{section.body}</Text>
     </View>)}
+    {isAbout && !!appVersion && <View style={s.legalCard} testID="about-app-version">
+      <Text style={s.legalSectionTitle}>Version de l’application</Text>
+      <Text style={s.legalBody}>Version {appVersion}</Text>
+    </View>}
     <Btn light t="Contacter l’assistance" icon="help-circle-outline" onPress={() => navigation.navigate('Support')} />
   </ScrollView>;
 }
