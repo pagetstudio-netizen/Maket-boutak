@@ -131,7 +131,7 @@ test('Market filters products and retains its sponsored-shop carousels', () => {
   assert.match(sharedUi, /displayShop\?\.cert === true/);
   assert.match(sharedUi, /MaterialIcons name="verified"/);
   assert.match(marketScreen, /Produits à découvrir/);
-  assert.match(marketScreen, /stickyHeaderIndices=\{\[0\]\}/);
+  assert.match(marketScreen, /stickyHeaderIndices=\{Platform\.OS === 'web' \? undefined : \[0\]\}/);
   assert.match(marketScreen, /<View style=\{s\.sticky\} key="controls">[\s\S]*?Rechercher[\s\S]*?<ScrollView horizontal[\s\S]*?categoryRow/);
   assert.match(marketScreen, /productGrid: \{ flexDirection: 'row', flexWrap: 'wrap'/);
   assert.match(marketScreen, /width: \(width - 44\) \/ 2/);

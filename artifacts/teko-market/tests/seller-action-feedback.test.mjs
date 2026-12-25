@@ -62,7 +62,7 @@ test('copy and share actions ignore repeated taps and cancelled browser shares d
   assert.match(profileSource, /shareInProgress\.current/);
   assert.match(profileSource, /error\?\.name !== 'AbortError'/);
   assert.match(sellerManagementSource, /shareInProgress\.current/);
-  assert.match(sellerFinanceSource, /shareInProgress\.current/);
+  assert.match(sellerFinanceSource, /copyInProgress\.current/);
   assert.doesNotMatch(sellerFinanceSource, /shareFeedback/);
 });
 

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Image,
+  Platform,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -145,7 +146,7 @@ export default function MarketScreen({ navigation, route }) {
   return (
     <SafeAreaView edges={['top']} style={s.root}>
       <ScrollView
-        stickyHeaderIndices={[0]}
+        stickyHeaderIndices={Platform.OS === 'web' ? undefined : [0]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         onScroll={onScroll}

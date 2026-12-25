@@ -16,6 +16,7 @@ test('mobile API failures are reported without sending action bodies or session 
   assert.match(reportFunction, /\/v1\/client-errors/);
   assert.match(reportFunction, /failedPath|safePath/);
   assert.match(reportFunction, /technicalMessage/);
+  assert.match(reportFunction, /safePath === '\/v1\/auth\/me' && safeMethod === 'GET' && Number\(error\?\.status\) === 401/);
   assert.doesNotMatch(reportFunction, /fetchOptions\.body|Authorization|password|paymentPin|otp/i);
   assert.match(apiClient, /Number\(error\?\.status\) >= 500/);
   assert.match(apiClient, /response\.headers\?\.get\?\.\('Retry-After'\)/);

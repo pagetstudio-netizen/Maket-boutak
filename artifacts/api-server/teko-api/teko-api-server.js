@@ -88,6 +88,7 @@ const {
   computeOfferExpiry,
   isOfferActionable,
   isOfferUsableForCheckout,
+  normalizeOfferOriginalPrice,
   validateMessageBody,
   validateProposedPrice,
   validateReportPayload,
@@ -6881,7 +6882,8 @@ async function handleRequest(req, res) {
       if (!conv || !canAccessConversation(conv, user.id)) {
         throw fail(404, 'CONVERSATION_NOT_FOUND', 'Discussion introuvable.');
       }
-      const proposedPrice = validateProposedPrice(body.proposedPrice ?? body.price, conv.product_price);
+      const originalPrice = normalizeOfferOriginalPrice(conv.product_price);
+      const proposedPrice = validateProposedPrice(body.proposedPrice ?? body.price, originalPrice);
       const proposerRole = conv.seller_id === user.id ? 'seller' : 'buyer';
       const rawNote = String(body.note || '').trim().slice(0, 300);
       if (rawNote) {
@@ -6938,7 +6940,7 @@ async function handleRequest(req, res) {
            (id, conversation_id, product_id, buyer_id, seller_id, proposer_id, proposer_role, original_price, proposed_price, status, expires_at)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'pending', $10)
          RETURNING id, product_id, buyer_id, seller_id, proposer_id, proposer_role, original_price, proposed_price, status, expires_at, responded_at, order_id, created_at`,
-        [offerId, conversationId, conv.product_id, conv.buyer_id, conv.seller_id, user.id, proposerRole, conv.product_price, proposedPrice, expiresAt],
+         [offerId, conversationId, conv.product_id, conv.buyer_id, conv.seller_id, user.id, proposerRole, originalPrice, proposedPrice, expiresAt],
       );
       const messageBody = String(body.note || '').trim().slice(0, 300)
         || (proposerRole === 'seller'

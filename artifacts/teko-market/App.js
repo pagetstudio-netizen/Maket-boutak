@@ -41,7 +41,7 @@ import CategoryScreen from './src/screens/CategoryScreen';
 import ProductScreen from './src/screens/ProductScreen';
 import SellerProfileScreen from './src/screens/SellerProfileScreen';
 import { SellerKyc, SellerShop, SellerProducts, SellerProductForm, SellerAds, SellerCodes, SellerCert, SellerReviews } from './src/screens/SellerScreens';
-import { SellerTools, SellerTransactions, SellerWallet } from './src/screens/SellerFinanceScreens';
+import { SellerTools, SellerTransactions, SellerWallet, SellerOrderDetailScreen } from './src/screens/SellerFinanceScreens';
 import SellerAnalyticsScreen from './src/screens/SellerAnalyticsScreen';
 import { SellerWithdrawalAccount } from './src/screens/SellerWithdrawalScreens';
 import { ClientTransactionsScreen } from './src/screens/ClientTransactionsScreen';
@@ -430,7 +430,7 @@ function AppNavigation({ onboardingCompleted, onOnboardingCompleted }) {
             setReadySessionKey(sessionKey);
             void recoverPendingImagePicker();
           }}
-          linking={user?.id ? linking : undefined}
+          linking={linking}
         >
           <StatusBar style="auto" />
           <Stack.Navigator
@@ -495,6 +495,7 @@ function AppNavigation({ onboardingCompleted, onOnboardingCompleted }) {
           <Stack.Screen name="SellerCodes" component={SellerCodes} options={T('Codes de réduction')} />
           <Stack.Screen name="SellerReviews" component={SellerReviews} options={T('Avis clients')} />
           <Stack.Screen name="SellerTransactions" component={SellerTransactions} options={NH} />
+          <Stack.Screen name="SellerOrderDetail" component={SellerOrderDetailScreen} options={NH} />
           <Stack.Screen name="SellerWallet" component={SellerWallet} options={NH} />
           <Stack.Screen name="SellerWithdrawalAccount" component={SellerWithdrawalAccount} options={NH} />
           <Stack.Screen name="SellerAnalytics" component={SellerAnalyticsScreen} options={NH} />

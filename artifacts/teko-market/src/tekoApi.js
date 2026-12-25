@@ -56,7 +56,12 @@ export async function clearApiSessionToken() {
 
 async function reportClientApiError(path, method, error) {
   const safePath = String(path || '').split(/[?#]/, 1)[0];
-  if (!API_BASE_URL || safePath === '/v1/client-errors') return;
+  const safeMethod = String(method || 'GET').toUpperCase();
+  if (
+    !API_BASE_URL
+    || safePath === '/v1/client-errors'
+    || (safePath === '/v1/auth/me' && safeMethod === 'GET' && Number(error?.status) === 401)
+  ) return;
   if (Number(error?.status) >= 500 || error?.code === 'INVALID_CREDENTIALS') return;
 
   const device = await getDeviceRegistrationPayload().catch(() => null);
@@ -69,7 +74,7 @@ async function reportClientApiError(path, method, error) {
       headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...deviceHeaders },
       body: JSON.stringify({
         failedPath: safePath,
-        failedMethod: String(method || 'GET').toUpperCase(),
+        failedMethod: safeMethod,
         status: Number(error?.status) || 0,
         errorCode: String(error?.code || 'NETWORK_ERROR'),
         errorName: String(error?.name || 'Error'),

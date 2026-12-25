@@ -262,17 +262,14 @@ export default function HomeScreen({ navigation }) {
           onOpenShop={(id) => navigation.navigate('SellerProfile', { id })}
         />
         {recentlyViewedProducts.length > 0 && (
-          <>
-            <H t="Consultés récemment" />
-            <FlatList
-              horizontal
-              data={recentlyViewedProducts}
-              keyExtractor={(p) => `recent-${p.id}`}
-              showsHorizontalScrollIndicator={false}
-              ItemSeparatorComponent={() => <View style={{ width: 12 }} />}
-              renderItem={({ item }) => <PCard p={item} w={160} />}
-            />
-          </>
+          <FlatList
+            horizontal
+            data={recentlyViewedProducts}
+            keyExtractor={(p) => `recent-${p.id}`}
+            showsHorizontalScrollIndicator={false}
+            ItemSeparatorComponent={() => <View style={{ width: 12 }} />}
+            renderItem={({ item }) => <PCard p={item} w={160} />}
+          />
         )}
         {followedProducts.length > 0 && (
           <>

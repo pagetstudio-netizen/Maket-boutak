@@ -1,16 +1,17 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
-  Platform,
+  Linking,
   Modal,
-  Share,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
+import * as Clipboard from 'expo-clipboard';
 import { Pressable } from '../TekoPressable';
 import { Ionicons } from '@expo/vector-icons';
+import { useFocusEffect } from '@react-navigation/native';
 import { colors } from '../theme';
 import { fcfa } from '../demo';
 import { useCart } from '../cart';
@@ -23,6 +24,7 @@ import { getOrderReference, getPaymentReference, getTransactionReference } from 
 import { getCustomerRefundStatusMessage } from '../customerPaymentHistory.mjs';
 import { BackButton } from '../components/BackButton';
 import { goBackOrNavigate } from '../navigation.mjs';
+import SellerOrderDetailView from './SellerOrderDetailView';
 
 const statusFilters = ['Tout', 'En cours', 'Livrées', 'Annulées'];
 
@@ -35,13 +37,19 @@ export function getSellerOrders(orders = [], productIds = null) {
   return orders.flatMap((order) => {
     const items = (Array.isArray(order.items) ? order.items : [])
       .filter((item) => item?.p?.seller === 'me'
-        && (!allowedProductIds || allowedProductIds.has(String(item.p?.id))));
+        && (!allowedProductIds || allowedProductIds.has(String(item.p?.id))))
+      .map((item) => ({
+        ...item,
+        unitPrice: item.unitPrice == null
+          ? Number(item.p?.price) || 0
+          : Number(item.unitPrice) || 0,
+      }));
     if (!items.length) return [];
     return [{
       ...order,
       sellerItems: items,
       sellerAmount: items.reduce(
-        (sum, item) => sum + (Number(item.p?.price) || 0) * (Number(item.q) || 1),
+        (sum, item) => sum + item.unitPrice * (Number(item.q) || 1),
         0,
       ),
     }];
@@ -237,91 +245,16 @@ function DetailSheet({ visible, title, icon = 'receipt-outline', onClose, childr
   );
 }
 
-function orderReminderMessage(order, shopName) {
-  const details = order.sellerItems
-    .map((item) => `• ${item.p?.name || 'Produit'}${item.p?.selectedVariant?.label ? ` (${item.p.selectedVariant.label})` : ''} × ${Number(item.q) || 1} — ${fcfa((Number(item.p?.price) || 0) * (Number(item.q) || 1))}`)
-    .join('\n');
-  return [
-    `Bonjour, un message au sujet de votre commande TEKO ${getOrderReference(order)}.`,
-    shopName ? `Boutique : ${shopName}` : null,
-    `Date : ${displayDate(order)}`,
-    'Articles :',
-    details,
-    `Montant des produits : ${fcfa(order.sellerAmount)}`,
-    `État de la commande : ${order.status || 'Enregistrée'}`,
-    'Merci de vérifier les détails de votre commande.',
-  ].filter(Boolean).join('\n');
-}
-
-function OrderRow({ order, onRemind }) {
-  const tone = orderTone(order.status);
-  const paymentMessage = sellerPaymentMessage(order);
-  const toneStyle = tone === 'delivered' ? s.badgeDelivered
-    : tone === 'cancelled' ? s.badgeCancelled : s.badgePending;
-  return (
-    <View style={s.orderCard}>
-      <View style={s.orderHead}>
-        <View style={{ flex: 1 }}>
-          <Text style={s.eyebrow}>COMMANDE</Text>
-          <Text style={s.orderId}>{getOrderReference(order)}</Text>
-        </View>
-        <View style={[s.badge, toneStyle]}>
-          <Text style={s.badgeText}>{order.status || 'Enregistrée'}</Text>
-        </View>
-      </View>
-      <Text style={s.orderDate}>{displayDate(order)}</Text>
-      {order.sellerItems.map((item, index) => (
-        <View key={`${order.id}-${item.p?.id || index}-${item.p?.selectedVariant?.key || index}`} style={s.itemRow}>
-          <View style={s.itemCopy}>
-            <Text numberOfLines={1} style={s.itemName}>{item.p?.name || 'Produit'}</Text>
-            {!!item.p?.selectedVariant?.label && <Text style={s.itemVariant}>{item.p.selectedVariant.label}</Text>}
-          </View>
-          <Text style={s.itemQty}>× {Number(item.q) || 1}</Text>
-          <Text style={s.itemAmount}>{fcfa((Number(item.p?.price) || 0) * (Number(item.q) || 1))}</Text>
-        </View>
-      ))}
-      <View style={s.orderTotal}>
-        <Text style={s.orderTotalLabel}>Montant des produits</Text>
-        <Text style={s.orderTotalValue}>{fcfa(order.sellerAmount)}</Text>
-      </View>
-      {paymentMessage && (
-        <View style={s.paymentReceivedNotice}>
-          <Ionicons name="shield-checkmark-outline" size={17} color={colors.forest} />
-          <Text style={s.paymentReceivedText}>{paymentMessage}</Text>
-        </View>
-      )}
-      {onRemind && (
-        <View style={s.shareGroup}>
-          <Pressable
-            style={s.remindButton}
-            onPress={onRemind}
-            accessibilityRole="button"
-            accessibilityLabel={`Relancer le client pour la commande ${getOrderReference(order)} via WhatsApp ou une autre application`}
-          >
-            <Ionicons name="share-social-outline" size={17} color={colors.forest} />
-            <Text style={s.remindText}>Préparer la relance</Text>
-          </Pressable>
-          <Text style={s.shareHint}>Choisissez WhatsApp ou une autre app, puis le contact.</Text>
-        </View>
-      )}
-    </View>
-  );
-}
-
 export function SellerTransactions({ navigation }) {
-  const { orders, sv, showActionFeedback, transitionSellerOrder, cancelSellerOrder } = useCart();
+  const { orders, refreshOrders } = useCart();
   const [filter, setFilter] = useState('Tout');
   const [query, setQuery] = useState('');
-  const [selectedOrder, setSelectedOrder] = useState(null);
-  const [cancelOrder, setCancelOrder] = useState(null);
-  const [cancelReason, setCancelReason] = useState('');
-  const [cancelError, setCancelError] = useState('');
-  const shareInProgress = useRef(false);
-  const lastShareStartedAt = useRef(0);
-  const shopCount = Math.max(sv.shops?.length || 0, 1);
-  const shopProducts = getShopProducts(sv.products, sv.shop?.id, shopCount);
-  const productIds = useMemo(() => new Set(shopProducts.map((product) => String(product.id))), [shopProducts]);
-  const sellerOrders = useMemo(() => getSellerOrders(orders, productIds), [orders, productIds]);
+  const sellerOrders = useMemo(() => getSellerOrders(orders), [orders]);
+  useFocusEffect(useCallback(() => {
+    void refreshOrders();
+    const poll = setInterval(() => { void refreshOrders(); }, 30_000);
+    return () => clearInterval(poll);
+  }, [refreshOrders]));
   const filtered = sellerOrders.filter((order) => {
     const tone = orderTone(order.status);
     const matchesFilter = filter === 'Tout'
@@ -338,38 +271,6 @@ export function SellerTransactions({ navigation }) {
        ));
     return matchesFilter && matchesQuery;
   });
-  const shareOrderReminder = async (order) => {
-    if (shareInProgress.current || Date.now() - lastShareStartedAt.current < 1000) return;
-    shareInProgress.current = true;
-    lastShareStartedAt.current = Date.now();
-    const title = `Commande TEKO ${getOrderReference(order)}`;
-    const message = orderReminderMessage(order, sv.shop?.name);
-    try {
-      if (Platform.OS === 'web') {
-        if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
-          await navigator.share({ title, text: message });
-          showActionFeedback('Relance prête', `Le message de la commande ${getOrderReference(order)} a été partagé.`, 'share-social-outline');
-        } else if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-          await navigator.clipboard.writeText(message);
-          showActionFeedback('Message copié', `La relance de la commande ${getOrderReference(order)} est prête à être envoyée.`, 'copy-outline');
-        } else if (typeof window !== 'undefined') {
-          window.open(`https://wa.me/?text=${encodeURIComponent(message)}`, '_blank', 'noopener,noreferrer');
-          showActionFeedback('WhatsApp ouvert', `La relance de la commande ${getOrderReference(order)} est prête.`, 'logo-whatsapp');
-        } else {
-          throw new Error('Le partage est indisponible sur cet appareil.');
-        }
-      } else {
-        const result = await Share.share({ title, message });
-        if (result.action === Share.sharedAction) showActionFeedback('Relance partagée', `Le message de la commande ${getOrderReference(order)} a été partagé.`, 'share-social-outline');
-      }
-    } catch (error) {
-      if (error?.name === 'AbortError') return;
-      showActionFeedback('Partage indisponible', 'Le menu de partage n’a pas pu être ouvert. Réessayez.', 'alert-circle-outline', 'error');
-    } finally {
-      shareInProgress.current = false;
-    }
-  };
-
   return (
     <SellerPage navigation={navigation} active="transactions" safeAreaEdges={['top', 'bottom']}>
       <View style={s.ordersToolbar}>
@@ -415,146 +316,201 @@ export function SellerTransactions({ navigation }) {
             tone={orderTone(order.status)}
             amount={order.sellerAmount}
             reference={getOrderReference(order)}
-            onDetails={() => setSelectedOrder(order)}
+            onDetails={() => navigation.navigate('SellerOrderDetail', { orderId: order.id })}
           />
         ))
         : <EmptyState
           title={query ? 'Aucun résultat trouvé' : 'Aucune commande vendeur'}
           detail={query ? 'Vérifiez la référence ou le nom du produit et réessayez.' : 'Les commandes associées à vos produits apparaîtront ici.'}
         />}
-      <DetailSheet
-        visible={Boolean(selectedOrder)}
-        title="Détails de la commande"
-        icon="receipt-outline"
-        onClose={() => setSelectedOrder(null)}
-      >
-        {selectedOrder && (
-          <>
-            <DetailLine label="Référence" value={getOrderReference(selectedOrder)} />
-            <DetailLine label="Référence de transaction" value={getTransactionReference(selectedOrder)} />
-            <DetailLine label="Référence de paiement" value={getPaymentReference(selectedOrder)} />
-            <DetailLine label="Date" value={displayDate(selectedOrder)} />
-            <DetailLine label="État de la commande" value={selectedOrder.status || 'Enregistrée'} />
-            <DetailLine label="Paiement" value={paymentLabel(selectedOrder)} />
-            {selectedOrder.cancellationReason && <DetailLine label="Motif d’annulation" value={selectedOrder.cancellationReason} />}
-            <Text style={s.detailSectionTitle}>Articles</Text>
-            {selectedOrder.sellerItems.map((item, index) => (
-              <View key={`${selectedOrder.id}-detail-${item.p?.id || index}-${item.p?.selectedVariant?.key || index}`} style={s.detailItem}>
-                <View style={s.detailItemCopy}>
-                  <Text style={s.detailItemName}>{item.p?.name || 'Produit'}</Text>
-                  {!!item.p?.selectedVariant?.label && <Text style={s.itemVariant}>{item.p.selectedVariant.label}</Text>}
-                </View>
-                <Text style={s.detailItemQty}>× {Number(item.q) || 1}</Text>
-                <Text style={s.detailItemPrice}>{fcfa((Number(item.p?.price) || 0) * (Number(item.q) || 1))}</Text>
-              </View>
-            ))}
-            <DetailLine label="Montant des produits" value={fcfa(selectedOrder.sellerAmount)} prominent />
-            {sellerPaymentMessage(selectedOrder) && (
-              <View style={s.paymentReceivedNotice}>
-                <Ionicons name="shield-checkmark-outline" size={17} color={colors.forest} />
-                <Text style={s.paymentReceivedText}>{sellerPaymentMessage(selectedOrder)}</Text>
-              </View>
-            )}
-            {getSellerOrderActionLabel(selectedOrder.status) && (
-              <Pressable
-                style={s.orderProgressAction}
-                onPress={() => {
-                  void transitionSellerOrder(selectedOrder.id).then((result) => {
-                    if (result) setSelectedOrder(null);
-                  });
-                }}
-                accessibilityRole="button"
-                accessibilityLabel={getSellerOrderActionLabel(selectedOrder.status)}
-              >
-                <Ionicons name="arrow-forward-circle-outline" size={18} color={colors.white} />
-                <Text style={s.sheetActionText}>{getSellerOrderActionLabel(selectedOrder.status)}</Text>
-              </Pressable>
-            )}
-            {canSellerCancelOrder(selectedOrder.status) && (
-              <Pressable
-                style={s.orderCancelAction}
-                onPress={() => {
-                  setCancelOrder(selectedOrder);
-                  setCancelReason('');
-                  setCancelError('');
-                  setSelectedOrder(null);
-                }}
-                accessibilityRole="button"
-                accessibilityLabel={`Annuler la commande ${getOrderReference(selectedOrder)}`}
-              >
-                <Ionicons name="close-circle-outline" size={18} color="#A13D3D" />
-                <Text style={s.orderCancelActionText}>Annuler la commande</Text>
-              </Pressable>
-            )}
-            {orderTone(selectedOrder.status) !== 'cancelled' && (
-              <Pressable
-                style={s.sheetAction}
-                onPress={() => { const order = selectedOrder; setSelectedOrder(null); shareOrderReminder(order); }}
-                accessibilityRole="button"
-              >
-                <Ionicons name="share-social-outline" size={18} color={colors.white} />
-                <Text style={s.sheetActionText}>Préparer une relance</Text>
-              </Pressable>
-            )}
-          </>
-        )}
-      </DetailSheet>
-      <Modal visible={Boolean(cancelOrder)} transparent animationType="slide" onRequestClose={() => setCancelOrder(null)}>
-        <View style={s.cancelOverlay}>
-          <Pressable
-            style={StyleSheet.absoluteFillObject}
-            onPress={() => setCancelOrder(null)}
-            accessibilityRole="button"
-            accessibilityLabel="Fermer l’annulation"
-          />
-          <View style={s.cancelSheet}>
-            <View style={s.sheetHandle} />
-            <View style={s.cancelHeader}>
-              <View style={s.cancelIcon}><Ionicons name="close-circle-outline" size={22} color="#A13D3D" /></View>
-              <View style={{ flex: 1 }}>
-                <Text style={s.cancelTitle}>Annuler la commande</Text>
-                <Text style={s.cancelSubtitle}>Commande {getOrderReference(cancelOrder)}</Text>
-              </View>
-            </View>
-            <Text style={s.cancelPrompt}>Indiquez le motif. Le client le verra dans le suivi de sa commande.</Text>
-            <TextInput
-              value={cancelReason}
-              onChangeText={(value) => { setCancelReason(value.slice(0, 500)); setCancelError(''); }}
-              placeholder="Motif obligatoire"
-              placeholderTextColor={colors.muted}
-              multiline
-              maxLength={500}
-              style={s.cancelInput}
-              accessibilityLabel="Motif obligatoire de l’annulation"
-            />
-            <Text style={s.cancelHelper}>Après l’annulation, TEKO vérifiera le paiement encaissé et traitera le remboursement via la route de retrait configurée.</Text>
-            {!!cancelError && <Text style={s.cancelError}>{cancelError}</Text>}
-            <Pressable
-              style={s.cancelConfirmAction}
-              onPress={() => {
-                if (!cancelReason.trim()) {
-                  setCancelError('Saisissez le motif avant de confirmer l’annulation.');
-                  return;
-                }
-                void cancelSellerOrder(cancelOrder.id, cancelReason).then((saved) => {
-                  if (!saved) return;
-                  setCancelOrder(null);
-                  setCancelReason('');
-                  setCancelError('');
-                });
-              }}
-              accessibilityRole="button"
-            >
-              <Ionicons name="close-circle-outline" size={18} color={colors.white} />
-              <Text style={s.cancelConfirmText}>Confirmer l’annulation</Text>
-            </Pressable>
-            <Pressable onPress={() => setCancelOrder(null)} style={s.sheetCloseButton} accessibilityRole="button">
-              <Text style={s.sheetCloseText}>Garder la commande</Text>
-            </Pressable>
-          </View>
-        </View>
-      </Modal>
     </SellerPage>
+  );
+}
+
+function SellerOrderCancelModal({
+  visible,
+  order,
+  reason,
+  error,
+  onChangeReason,
+  onConfirm,
+  onClose,
+}) {
+  return (
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      <View style={s.cancelOverlay}>
+        <Pressable
+          style={StyleSheet.absoluteFillObject}
+          onPress={onClose}
+          accessibilityRole="button"
+          accessibilityLabel="Fermer l’annulation"
+        />
+        <View style={s.cancelSheet}>
+          <View style={s.sheetHandle} />
+          <View style={s.cancelHeader}>
+            <View style={s.cancelIcon}><Ionicons name="close-circle-outline" size={22} color="#A13D3D" /></View>
+            <View style={{ flex: 1 }}>
+              <Text style={s.cancelTitle}>Annuler la commande</Text>
+              <Text style={s.cancelSubtitle}>Commande {getOrderReference(order)}</Text>
+            </View>
+          </View>
+          <Text style={s.cancelPrompt}>Indiquez le motif. Le client le verra dans le suivi de sa commande.</Text>
+          <TextInput
+            value={reason}
+            onChangeText={onChangeReason}
+            placeholder="Motif obligatoire"
+            placeholderTextColor={colors.muted}
+            multiline
+            maxLength={500}
+            style={s.cancelInput}
+            accessibilityLabel="Motif obligatoire de l’annulation"
+          />
+          <Text style={s.cancelHelper}>Après l’annulation, TEKO vérifiera le paiement encaissé et traitera le remboursement via la route de retrait configurée.</Text>
+          {!!error && <Text style={s.cancelError}>{error}</Text>}
+          <Pressable
+            style={s.cancelConfirmAction}
+            onPress={onConfirm}
+            accessibilityRole="button"
+          >
+            <Ionicons name="close-circle-outline" size={18} color={colors.white} />
+            <Text style={s.cancelConfirmText}>Confirmer l’annulation</Text>
+          </Pressable>
+          <Pressable onPress={onClose} style={s.sheetCloseButton} accessibilityRole="button">
+            <Text style={s.sheetCloseText}>Garder la commande</Text>
+          </Pressable>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+function redactContactFromAddress(value) {
+  return String(value || '')
+    .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, '')
+    .replace(/(?:\+?\d[\d\s().-]{6,}\d)/g, '')
+    .replace(/\b(?:whats?app|téléphone|telephone|tél\.?|tel\.?)\b/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function orderReferenceOrEmpty(order, getter, prefix) {
+  const reference = getter(order);
+  return reference.startsWith(prefix) ? reference : '';
+}
+
+export function SellerOrderDetailScreen({ route, navigation }) {
+  const {
+    orders,
+    showActionFeedback,
+    transitionSellerOrder,
+    cancelSellerOrder,
+  } = useCart();
+  const [cancelVisible, setCancelVisible] = useState(false);
+  const [cancelReason, setCancelReason] = useState('');
+  const [cancelError, setCancelError] = useState('');
+  const copyInProgress = useRef(false);
+  const sellerOrders = useMemo(() => getSellerOrders(orders), [orders]);
+  const requestedOrderId = String(route?.params?.orderId || '');
+  const order = sellerOrders.find((item) => String(item.id) === requestedOrderId) || null;
+  const orderForView = order ? {
+    ...order,
+    orderReference: orderReferenceOrEmpty(order, getOrderReference, 'TEKO-CMD-'),
+    transactionReference: orderReferenceOrEmpty(order, getTransactionReference, 'TEKO-TXN-'),
+    paymentReference: orderReferenceOrEmpty(order, getPaymentReference, 'TEKO-PAY-'),
+  } : null;
+  const deliveryCoordinates = order?.deliveryCoordinates;
+  const hasMapTarget = Boolean(
+    (deliveryCoordinates?.latitude != null
+      && deliveryCoordinates?.longitude != null
+      && Number.isFinite(Number(deliveryCoordinates.latitude))
+      && Number.isFinite(Number(deliveryCoordinates.longitude)))
+    || redactContactFromAddress(order?.address),
+  );
+  const advanceLabel = order ? getSellerOrderActionLabel(order.status) : null;
+  const canCancel = order ? canSellerCancelOrder(order.status) : false;
+
+  const copyOrderDetail = async (value) => {
+    if (copyInProgress.current) return;
+    copyInProgress.current = true;
+    try {
+      await Clipboard.setStringAsync(String(value));
+      showActionFeedback('Copié', 'Les informations ont été copiées dans le presse-papiers.', 'copy-outline');
+    } catch {
+      showActionFeedback('Copie impossible', 'Impossible de copier ces informations. Réessayez.', 'alert-circle-outline', 'error');
+    } finally {
+      copyInProgress.current = false;
+    }
+  };
+
+  const openDeliveryMap = () => {
+    if (!order) return;
+    const coordinates = order.deliveryCoordinates;
+    const hasCoordinates = Number.isFinite(Number(coordinates?.latitude))
+      && Number.isFinite(Number(coordinates?.longitude));
+    const query = hasCoordinates
+      ? `${Number(coordinates.latitude)},${Number(coordinates.longitude)}`
+      : redactContactFromAddress(order.address);
+    if (!query) return;
+    void Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`)
+      .catch(() => showActionFeedback('Carte indisponible', 'Impossible d’ouvrir la carte sur cet appareil.', 'map-outline', 'warning'));
+  };
+
+  const advanceOrder = () => {
+    if (!order || !advanceLabel) return;
+    void transitionSellerOrder(order.id).then((saved) => {
+      if (saved) goBackOrNavigate(navigation, 'SellerTransactions');
+    });
+  };
+
+  const confirmCancellation = () => {
+    if (!order) return;
+    if (!cancelReason.trim()) {
+      setCancelError('Saisissez le motif avant de confirmer l’annulation.');
+      return;
+    }
+    void cancelSellerOrder(order.id, cancelReason).then((saved) => {
+      if (!saved) return;
+      setCancelVisible(false);
+      setCancelReason('');
+      setCancelError('');
+      goBackOrNavigate(navigation, 'SellerTransactions');
+    });
+  };
+
+  return (
+    <>
+      <SellerOrderDetailView
+        navigation={navigation}
+        order={orderForView}
+        onBack={() => goBackOrNavigate(navigation, 'SellerTransactions')}
+        onCopy={copyOrderDetail}
+        onOpenMap={hasMapTarget ? openDeliveryMap : undefined}
+        onAdvance={advanceLabel ? advanceOrder : undefined}
+        advanceLabel={advanceLabel}
+        onCancel={canCancel ? () => {
+          setCancelReason('');
+          setCancelError('');
+          setCancelVisible(true);
+        } : undefined}
+        paymentStatusLabel={order ? paymentLabel(order) : ''}
+        paymentStatusKind={order && isVerifiedPayment(order) ? 'good' : 'warm'}
+        paymentMethodLabel={order ? paymentMethodName(order) : ''}
+        refundStatusLabel={order?.refundStatus ? getCustomerRefundStatusMessage(order) : ''}
+        paymentMessage={order ? sellerPaymentMessage(order) : ''}
+      />
+      <SellerOrderCancelModal
+        visible={cancelVisible}
+        order={order}
+        reason={cancelReason}
+        error={cancelError}
+        onChangeReason={(value) => {
+          setCancelReason(value.slice(0, 500));
+          setCancelError('');
+        }}
+        onConfirm={confirmCancellation}
+        onClose={() => setCancelVisible(false)}
+      />
+    </>
   );
 }
 

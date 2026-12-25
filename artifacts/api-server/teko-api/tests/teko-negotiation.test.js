@@ -2,22 +2,39 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 
 const {
   canAccessConversation,
   computeOfferExpiry,
   isOfferActionable,
   isOfferUsableForCheckout,
+  normalizeOfferOriginalPrice,
   validateMessageBody,
   validateProposedPrice,
   validateReportPayload,
 } = require('../teko-negotiation');
+const apiSource = fs.readFileSync(require.resolve('../teko-api-server.js'), 'utf8');
 
 test('validateProposedPrice enforces positive integer lower than original price', () => {
   assert.equal(validateProposedPrice(15000, 18000), 15000);
   assert.throws(() => validateProposedPrice(0, 18000), /supérieur à 0/);
   assert.throws(() => validateProposedPrice(18000, 18000), /inférieur au prix initial/);
   assert.throws(() => validateProposedPrice(20000, 18000), /inférieur au prix initial/);
+});
+
+test('numeric decimal product prices are normalized before saving integer offer prices', () => {
+  assert.equal(normalizeOfferOriginalPrice('3150.00'), 3150);
+  assert.equal(normalizeOfferOriginalPrice('3150.50'), 3151);
+  assert.equal(validateProposedPrice(3000, '3150.00'), 3000);
+  assert.throws(() => normalizeOfferOriginalPrice('0.00'), /prix du produit est invalide/);
+  assert.throws(() => normalizeOfferOriginalPrice('not-a-price'), /prix du produit est invalide/);
+});
+
+test('offer insert binds the normalized original price instead of PostgreSQL numeric text', () => {
+  assert.match(apiSource, /const originalPrice = normalizeOfferOriginalPrice\(conv\.product_price\)/);
+  assert.match(apiSource, /proposerRole, originalPrice, proposedPrice, expiresAt/);
+  assert.doesNotMatch(apiSource, /proposerRole, conv\.product_price, proposedPrice/);
 });
 
 test('canAccessConversation restricts access strictly to buyer and seller', () => {

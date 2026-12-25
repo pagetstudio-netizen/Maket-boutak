@@ -163,7 +163,7 @@ The latest additive migration is version 29. Migration 29 adds nullable custom p
 
 ## Shop sharing and mobile deep links
 
-The existing Expo app uses the Android package and iOS bundle ID `tg.teko.app`. It is configured to open verified HTTPS links on `share.myteko.africa/boutique/<shop-id>` directly on the public shop screen. The same Node API serves the lightweight public page, `/.well-known/assetlinks.json`, and `/.well-known/apple-app-site-association`; it returns only shops with `status = 'published'` and `visibility = 'public'`.
+The existing Expo app uses the Android package and iOS bundle ID `tg.teko.app`. It is configured to open verified HTTPS links on `share.myteko.africa/boutique/<shop-id>` directly on the existing public `SellerProfile` screen, including for visitors who are not signed in. The same Node API serves the browser fallback page, its TEKO Market icon, `/.well-known/assetlinks.json`, and `/.well-known/apple-app-site-association`; it returns only shops with `status = 'published'` and `visibility = 'public'`.
 
 Before enabling sharing:
 
@@ -248,7 +248,7 @@ Provider routes default to manual and are selected by finance administrators per
 - `GET /health`
 - `GET /v1/catalog`
 - `GET /v1/share/config`; `GET /v1/share/shops/:id`; `POST /v1/share/events`
-- On the configured share host: `GET /boutique/:id`, `GET /installer/android/:id`, `GET /installer/ios/:id`, and the Android/iOS association documents
+- On the configured share host: `GET /boutique/:id`, `GET /teko-market-icon.png`, `GET /installer/android/:id`, `GET /installer/ios/:id`, and the Android/iOS association documents
 - `POST /v1/auth/register`
 - `POST /v1/auth/login`
 - `POST /v1/auth/logout`

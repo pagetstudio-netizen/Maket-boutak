@@ -69,6 +69,14 @@ test('Home caps product cards at 30 and only links when products are hidden', ()
   assert.doesNotMatch(home, /newArrivals = .*slice\(0, 8\)/);
 });
 
+test('Home keeps recently viewed products but removes their section heading', () => {
+  const home = readFileSync(new URL('../src/screens/HomeScreen.js', import.meta.url), 'utf8');
+
+  assert.match(home, /recentlyViewedProducts\.length > 0 && \([\s\S]*?<FlatList[\s\S]*?data=\{recentlyViewedProducts\}/);
+  assert.doesNotMatch(home, /Consultés récemment|Consulter récemment/);
+  assert.match(home, /<H t="Produits populaires"/);
+});
+
 test('Home gives Market category photos separate tiles and preserves the old icon fallback', () => {
   const home = readFileSync(new URL('../src/screens/HomeScreen.js', import.meta.url), 'utf8');
   const discovery = readFileSync(new URL('../src/marketDiscoveryCategories.js', import.meta.url), 'utf8');

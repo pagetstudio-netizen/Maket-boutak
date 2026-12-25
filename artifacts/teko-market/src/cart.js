@@ -50,6 +50,20 @@ const mapBackendNotifications = (items) => (Array.isArray(items) ? items : []).m
   createdAt: item.created_at || item.createdAt,
   source: 'server',
 }));
+const normalizeOrdersForAccount = (orders, accountId) => (
+  Array.isArray(orders)
+    ? orders.map((order) => ({
+      ...order,
+      items: (Array.isArray(order.items) ? order.items : []).map((item) => ({
+        ...item,
+        p: {
+          ...(item.p || {}),
+          seller: String(item.p?.sellerId || '') === accountId ? 'me' : item.p?.seller,
+        },
+      })),
+    }))
+    : []
+);
 const hideExpiredCertification = (shop, now = Date.now()) => {
   const expiresAt = Date.parse(shop?.certificationExpiresAt);
   return shop?.cert && Number.isFinite(expiresAt) && expiresAt <= now
@@ -78,11 +92,14 @@ export function CartProvider({ children }) {
   const [favs, setFavs] = useState([]);
   const [followedShops, setFollowedShops] = useState([]);
   const [orders, setOrders] = useState([]);
+  const ordersRefreshInFlightRef = useRef(null);
   const [productReviews, setProductReviews] = useState([]);
   const [referralTransactions, setReferralTransactions] = useState([]);
   const [loyaltyWheel, setLoyaltyWheel] = useState(DEFAULT_LOYALTY_WHEEL_STATE);
   const [orderReports, setOrderReports] = useState([]);
   const [user, setUser] = useState(null);
+  const userIdRef = useRef('');
+  userIdRef.current = String(user?.id || '');
   const [pendingGoogleRegistration, setPendingGoogleRegistration] = useState(null);
   const [sessionChecked, setSessionChecked] = useState(false);
   const [apiStatus, setApiStatus] = useState('checking');
@@ -247,6 +264,7 @@ export function CartProvider({ children }) {
   const hydrateFromBackend = (data) => {
     const shops = Array.isArray(data.shops) ? data.shops.map((shop) => hideExpiredCertification(shop)) : [];
     const accountId = String(data.user?.id || '');
+    userIdRef.current = accountId;
     const referralTransactions = Array.isArray(data.referralTransactions)
       ? data.referralTransactions
         .filter((transaction) => transaction && typeof transaction === 'object' && !Array.isArray(transaction))
@@ -256,16 +274,7 @@ export function CartProvider({ children }) {
       nextCursor: data.productsPagination?.nextCursor || null,
       hasMore: Boolean(data.productsPagination?.hasMore),
     });
-    const orders = Array.isArray(data.orders) ? data.orders.map((order) => ({
-      ...order,
-      items: (Array.isArray(order.items) ? order.items : []).map((item) => ({
-        ...item,
-        p: {
-          ...(item.p || {}),
-          seller: String(item.p?.sellerId || '') === accountId ? 'me' : item.p?.seller,
-        },
-      })),
-    })) : [];
+    const orders = normalizeOrdersForAccount(data.orders, accountId);
     const notifications = mapBackendNotifications(data.notifications);
     setUser(toAppUser(data.user));
     setItems(Array.isArray(data.cart) ? data.cart : []);
@@ -322,6 +331,28 @@ export function CartProvider({ children }) {
       }
     }
   };
+  const refreshOrders = useCallback(() => {
+    const accountId = String(user?.id || '');
+    if (!accountId) return Promise.resolve(false);
+    const activeRefresh = ordersRefreshInFlightRef.current;
+    if (activeRefresh?.accountId === accountId) return activeRefresh.promise;
+
+    const refresh = { accountId, promise: null };
+    refresh.promise = (async () => {
+      try {
+        const response = await tekoApi('/v1/orders');
+        if (!Array.isArray(response.orders) || userIdRef.current !== accountId) return false;
+        setOrders(normalizeOrdersForAccount(response.orders, accountId));
+        return true;
+      } catch {
+        return false;
+      } finally {
+        if (ordersRefreshInFlightRef.current === refresh) ordersRefreshInFlightRef.current = null;
+      }
+    })();
+    ordersRefreshInFlightRef.current = refresh;
+    return refresh.promise;
+  }, [user?.id]);
   const showActionToast = (toast) => {
     const dialog = { kind: 'result', ...toast };
     if (isRepeatedActionResult(dialog)) return;
@@ -1982,6 +2013,8 @@ export function CartProvider({ children }) {
       await tekoApi('/v1/auth/logout', { method: 'POST' });
     } catch {}
     await clearApiSessionToken();
+    userIdRef.current = '';
+    ordersRefreshInFlightRef.current = null;
     setRegisteredPushToken(null);
     setUser(null);
     setPendingGoogleRegistration(null);
@@ -2197,6 +2230,7 @@ export function CartProvider({ children }) {
     items, favs, followedShops, orders, productReviews, referralTransactions, referralProgramConfig, refreshReferralProgramConfig,
     loyaltyWheel, refreshLoyaltyWheel, spinLoyaltyWheel, orderReports, submitOrderReport, confirmReceipt, addProductReview,
     user, sessionChecked, catalog, refreshCatalog, recentlyViewedIds, recordProductView, apiStatus, paymentConfig,
+    refreshOrders,
     paymentConfigLoading, paymentConfigError, refreshPaymentConfig, sellerAdsPricing, sellerAdsPricingLoading,
     sellerAdsPricingError, refreshSellerAdsPricing, platformControls, refreshPlatformControls, platformControlsError,
     add, setQty, remove, toggleFav, toggleFollowShop, total, count, login, loginGoogle, pendingGoogleRegistration,

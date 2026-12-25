@@ -212,3 +212,13 @@ test('withdrawal account page returns to the seller dashboard', async () => {
   assert.doesNotMatch(accountPage, /ESPACE VENDEUR|Enregistrez un numéro à votre nom|Vous pourrez le modifier à tout moment|Les informations restent dans cette session de démonstration/);
   assert.match(screens, /accountTitleRow: \{ flexDirection: 'row', alignItems: 'center', gap: 6 \}/);
 });
+
+test('seller settings link directly to withdrawal account management', async () => {
+  const [settings, app] = await Promise.all([
+    readFile(new URL('../src/screens/InfoScreens.js', import.meta.url), 'utf8'),
+    readFile(new URL('../App.js', import.meta.url), 'utf8'),
+  ]);
+
+  assert.match(settings, /user\?\.role === 'Vendeur' && <>[\s\S]*?Comptes de retrait[\s\S]*?navigation\.navigate\('SellerWithdrawalAccount'\)/);
+  assert.match(app, /name="SellerWithdrawalAccount" component=\{SellerWithdrawalAccount\}/);
+});

@@ -203,8 +203,7 @@ export default function NegotiationChatScreen({ navigation, route }) {
   const openOfferModal = () => {
     setOfferError('');
     setOfferNoteInput('');
-    const base = conversation?.product?.price || 0;
-    setOfferPriceInput(base > 100 ? String(Math.round(base * 0.9)) : '');
+    setOfferPriceInput('');
     setOfferModalVisible(true);
   };
 
@@ -584,7 +583,7 @@ export default function NegotiationChatScreen({ navigation, route }) {
               value={offerPriceInput}
               onChangeText={(value) => { setOfferPriceInput(value); setOfferError(''); }}
               keyboardType="numeric"
-              placeholder="Ex : 15000"
+              placeholder="Saisissez le montant souhaité"
               style={s.modalInput}
             />
             <Text style={s.fieldLabel}>Message facultatif</Text>

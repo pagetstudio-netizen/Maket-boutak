@@ -4,6 +4,9 @@ import test from 'node:test';
 
 const financeSource = readFileSync(new URL('../src/screens/SellerFinanceScreens.js', import.meta.url), 'utf8');
 const appSource = readFileSync(new URL('../App.js', import.meta.url), 'utf8');
+const orderDetailSource = readFileSync(new URL('../src/screens/SellerOrderDetailView.js', import.meta.url), 'utf8');
+const apiSource = readFileSync(new URL('../../api-server/teko-api/teko-api-server.js', import.meta.url), 'utf8');
+const cartSource = readFileSync(new URL('../src/cart.js', import.meta.url), 'utf8');
 
 test('seller order and transaction histories share the reference search header', () => {
   assert.equal((financeSource.match(/<HistoryHeader/g) || []).length, 2);
@@ -58,17 +61,56 @@ test('seller order history keeps only the search, useful filters, and order deta
   assert.doesNotMatch(financeSource, /Voir mon solde|historyDownload|Ouvrir le téléchargement du rapport/);
 });
 
-test('order and payment details use a slide-up bottom sheet', () => {
+test('seller order details open a full page with delivery and copy actions', () => {
+  assert.match(financeSource, /navigation\.navigate\('SellerOrderDetail', \{ orderId: order\.id \}\)/);
+  assert.match(appSource, /name="SellerOrderDetail" component=\{SellerOrderDetailScreen\} options=\{NH\}/);
+  assert.match(orderDetailSource, /Préparer la commande/);
+  assert.match(orderDetailSource, /référence de commande/i);
+  assert.match(orderDetailSource, /Adresse transmise pour cette commande/);
+  assert.match(orderDetailSource, /Voir sur la carte/);
+  assert.match(orderDetailSource, /sellerItems/);
+  assert.match(orderDetailSource, /unitPrice/);
+  assert.match(orderDetailSource, /onCopy/);
+  assert.match(orderDetailSource, /coordonnée masquée/);
+  assert.match(financeSource, /Clipboard\.setStringAsync/);
+  assert.match(financeSource, /sellerAmount: items\.reduce/);
+  assert.doesNotMatch(financeSource, /paymentPhone/);
+  assert.doesNotMatch(orderDetailSource, /paymentPhone/);
+  assert.doesNotMatch(financeSource, /title="Détails de la commande"/);
+});
+
+test('seller order data includes delivery details but withholds buyer payment phone', () => {
+  assert.match(apiSource, /address: row\.delivery_address/);
+  assert.match(apiSource, /deliveryCoordinates: row\.delivery_latitude == null \|\| row\.delivery_longitude == null/);
+  assert.match(apiSource, /asOrder\(row, user\.role === 'Admin' \|\| row\.buyer_id === user\.id\)/);
+  assert.match(apiSource, /if \(includePaymentPhone\) result\.paymentPhone/);
+});
+
+test('seller order tab refreshes orders while focused and does not hide other shop orders', () => {
+  const transactionsSource = financeSource
+    .split('export function SellerTransactions({ navigation }) {')[1]
+    .split('\n}\n\nfunction SellerOrderCancelModal')[0];
+  assert.match(cartSource, /const refreshOrders = useCallback/);
+  assert.match(cartSource, /tekoApi\('\/v1\/orders'\)/);
+  assert.match(cartSource, /refreshOrders,/);
+  assert.match(transactionsSource, /useFocusEffect\(useCallback/);
+  assert.match(transactionsSource, /setInterval\(\(\) => \{ void refreshOrders\(\); \}, 30_000\)/);
+  assert.match(transactionsSource, /getSellerOrders\(orders\)/);
+  assert.doesNotMatch(transactionsSource, /productIds/);
+  assert.match(financeSource, /const sellerOrders = useMemo\(\(\) => getSellerOrders\(orders\), \[orders\]\);/);
+});
+
+test('only transaction details use a slide-up bottom sheet', () => {
   assert.match(financeSource, /function DetailSheet/);
   assert.match(financeSource, /transparent animationType="slide"/);
-  assert.match(financeSource, /title="Détails de la commande"/);
   assert.match(financeSource, /Détails de la transaction/);
   assert.doesNotMatch(financeSource, /Détails du retrait/);
+  assert.doesNotMatch(financeSource, /Préparer une relance|shareOrderReminder|orderReminderMessage/);
 });
 
 test('seller payment details continue to distinguish verified, pending, and unverified funds', () => {
   assert.match(financeSource, /paymentHistoryStatus/);
-  assert.match(financeSource, /paymentLabel\(selectedOrder\)/);
+  assert.match(financeSource, /paymentLabel\(order\)/);
   assert.match(financeSource, /paymentLabel\(selectedTransaction\)/);
   assert.match(financeSource, /sellerNetAmount\(selectedTransaction\)/);
 });

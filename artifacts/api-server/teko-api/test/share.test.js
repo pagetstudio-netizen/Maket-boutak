@@ -128,15 +128,71 @@ test('share page includes accessible shop details, store routes, and re-open gui
     name: 'Boutique & <TEKO>',
     description: 'Produits de qualité',
     city: 'Lomé',
-    logoUrl: '',
+    logoUrl: 'https://cdn.example.test/shop-logo.png?rev=2&size=large',
     imageUrl: '',
     certified: true,
   }, config);
   assert.match(html, /Boutique &amp; &lt;TEKO&gt;/);
+  assert.match(html, /src="\/teko-market-icon\.png" alt="Icône de TEKO Market"/);
+  assert.match(html, /src="https:\/\/cdn\.example\.test\/shop-logo\.png\?rev=2&amp;size=large" alt="Logo de Boutique &amp; &lt;TEKO&gt;"/);
   assert.match(html, /teko:\/\/boutique\/shop-123\?source=share/);
+  assert.match(html, /Boutique certifiée/);
+  assert.match(html, /Lomé/);
   assert.match(html, /installer\/android\/shop-123/);
   assert.match(html, /installer\/ios\/shop-123/);
   assert.match(html, /ouvrez de nouveau le lien/);
+});
+
+test('share page shows a branded initial when the shop has no logo', () => {
+  const html = renderSharePage({
+    id: 'shop-123',
+    name: 'Atelier Kossi',
+    description: 'Une sélection du quartier.',
+    city: '',
+    logoUrl: '',
+    imageUrl: '',
+    certified: false,
+  }, DEFAULT_SHARE_CONFIG);
+  assert.match(html, /src="\/teko-market-icon\.png"/);
+  assert.match(html, /shop-logo-fallback[^>]*>A<\/div>/);
+  assert.doesNotMatch(html, /Boutique certifiée/);
+  assert.doesNotMatch(html, /installer\/(?:android|ios)\//);
+});
+
+test('share host serves the packaged TEKO Market app icon', async () => {
+  invalidateShareConfigCache();
+  const configured = validateShareConfig({ ...DEFAULT_SHARE_CONFIG, enabled: true });
+  const pool = {
+    async query(sql) {
+      assert.match(sql, /teko_runtime_settings/);
+      return { rowCount: 1, rows: [{ setting_value: configured }] };
+    },
+  };
+  const response = {
+    headers: {},
+    statusCode: 0,
+    body: null,
+    writeHead(status, headers) {
+      this.statusCode = status;
+      this.headers = headers;
+    },
+    end(body) {
+      this.body = body;
+    },
+  };
+  const handled = await handleShareHttpRequest(
+    pool,
+    { method: 'GET', headers: {} },
+    response,
+    new URL('https://share.myteko.africa/teko-market-icon.png'),
+    'share.myteko.africa',
+  );
+  assert.equal(handled, true);
+  assert.equal(response.statusCode, 200);
+  assert.equal(response.headers['Content-Type'], 'image/png');
+  assert.equal(response.headers['X-Content-Type-Options'], 'nosniff');
+  assert.equal(Buffer.isBuffer(response.body), true);
+  assert.deepEqual(response.body.subarray(0, 8), Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
 });
 
 test('share hostname serves only published public shops and increments landing clicks', async () => {

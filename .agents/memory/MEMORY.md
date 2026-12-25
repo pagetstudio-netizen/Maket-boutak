@@ -13,4 +13,6 @@
 - [Géolocalisation du panneau admin](teko-admin-geolocation.md) — autoriser le panneau et ses API uniquement depuis le Togo via un en-tête proxy fiable; ne pas bloquer l’application client/vendeur.
 - [Droits personnalisés du panneau admin](teko-admin-custom-permissions.md) — attribuer des droits de lecture et de gestion par section, avec application côté API et accès aux admins réservé aux super-administrateurs.
 - [Coordonnées privées des boutiques](teko-shop-private-contacts.md) — les coordonnées et réseaux sociaux des boutiques restent visibles uniquement aux administrateurs autorisés.
+- [Contacts privés des commandes](teko-seller-order-contact-privacy.md) — afficher l’adresse et la position de livraison au vendeur, jamais les coordonnées de contact de l’acheteur.
+- [Prix des négociations TEKO](teko-negotiation-price-storage.md) — normaliser les prix numériques de produit en XOF entier avant de les enregistrer dans une offre.
 - [Déduplication de l’accueil](teko-home-deduplication.md) — ne pas réafficher un même produit ou une même boutique dans plusieurs sections de l’accueil.

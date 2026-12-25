@@ -300,6 +300,17 @@ export function SettingsScreen({ navigation }) {
           />
         </View>
 
+        {user?.role === 'Vendeur' && <>
+          <Text style={s.settingsSection}>PAIEMENTS ET RETRAITS</Text>
+          <View style={s.settingsGroup}>
+            <SettingsNavigationRow
+              icon="wallet-outline"
+              title="Comptes de retrait"
+              onPress={() => navigation.navigate('SellerWithdrawalAccount')}
+            />
+          </View>
+        </>}
+
         <Text style={s.settingsSection}>ASSISTANCE ET MENTIONS LÉGALES</Text>
         <View style={s.settingsGroup}>
           <SettingsNavigationRow

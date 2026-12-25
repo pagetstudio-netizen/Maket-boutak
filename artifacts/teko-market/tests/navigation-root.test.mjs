@@ -14,7 +14,8 @@ test('React Navigation is the only root navigator and owns deep-link handling', 
   assert.equal(appConfig.expo.plugins.includes('expo-router'), false);
   assert.equal(appConfig.expo.web.output, 'single');
   assert.equal((appSource.match(/<NavigationContainer\b/g) || []).length, 1);
-  assert.match(appSource, /<NavigationContainer[\s\S]*?linking=\{user\?\.id \? linking : undefined\}/);
+  assert.match(appSource, /<NavigationContainer[\s\S]*?linking=\{linking\}/);
+  assert.doesNotMatch(appSource, /linking=\{user\?\.id \? linking : undefined\}/);
   assert.doesNotMatch(appSource, /<NavigationContainer\s+independent/);
   assert.match(appSource, /https:\/\/share\.myteko\.africa/);
   assert.match(appSource, /SellerProfile:\s*'boutique\/:id'/);

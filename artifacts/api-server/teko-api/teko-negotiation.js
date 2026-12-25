@@ -27,14 +27,20 @@ function validateMessageBody(input) {
   return body;
 }
 
+function normalizeOfferOriginalPrice(originalPrice) {
+  const base = Number(originalPrice);
+  const normalized = Math.round(base);
+  if (!Number.isFinite(base) || base < 1 || !Number.isSafeInteger(normalized) || normalized < 1) {
+    throw negotiationError(400, 'INVALID_PRODUCT_PRICE', 'Le prix du produit est invalide.');
+  }
+  return normalized;
+}
+
 function validateProposedPrice(proposedPrice, originalPrice) {
   const price = Number(proposedPrice);
-  const base = Number(originalPrice);
+  const base = normalizeOfferOriginalPrice(originalPrice);
   if (!Number.isSafeInteger(price) || price < 1) {
     throw negotiationError(400, 'INVALID_OFFER_PRICE', 'Saisissez un prix entier supérieur à 0 F CFA.');
-  }
-  if (!Number.isFinite(base) || base < 1) {
-    throw negotiationError(400, 'INVALID_PRODUCT_PRICE', 'Le prix du produit est invalide.');
   }
   if (price >= base) {
     throw negotiationError(400, 'OFFER_NOT_LOWER', `Le prix proposé doit être inférieur au prix initial (${base.toLocaleString('fr-FR')} F CFA).`);
@@ -87,6 +93,7 @@ module.exports = {
   isOfferActionable,
   isOfferUsableForCheckout,
   negotiationError,
+  normalizeOfferOriginalPrice,
   validateMessageBody,
   validateProposedPrice,
   validateReportPayload,

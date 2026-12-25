@@ -20,11 +20,11 @@ test('checkout creates a received order and leaves payment pending for manual ve
 });
 
 test('seller can accept, progress, or cancel an order with a required reason', () => {
-  assert.match(seller, /transitionSellerOrder\(selectedOrder\.id\)/);
-  assert.match(seller, /getSellerOrderActionLabel\(selectedOrder\.status\)/);
+  assert.match(seller, /transitionSellerOrder\(order\.id\)/);
+  assert.match(seller, /getSellerOrderActionLabel\(order\.status\)/);
   assert.match(seller, /Annuler la commande/);
   assert.match(seller, /Motif obligatoire/);
-  assert.match(seller, /cancelSellerOrder\(cancelOrder\.id, cancelReason\)/);
+  assert.match(seller, /cancelSellerOrder\(order\.id, cancelReason\)/);
 });
 
 test('buyer sees cancellation reasons and payout progress; receipt requires delivery and verified payment', () => {
