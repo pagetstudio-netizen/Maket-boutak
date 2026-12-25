@@ -106,7 +106,6 @@ test('referral rewards and conversion copy use the centrally managed API configu
   assert.match(walletSource, /referralProgramConfig\.rewardCoins/);
   assert.match(walletSource, /referralProgramConfig\.conversionCoins/);
   assert.match(walletSource, /referralProgramConfig\.conversionXof/);
-  assert.match(profileSource, /referralProgramConfig\.rewardCoins/);
   const supportSource = readFileSync(new URL('../src/screens/SupportScreen.js', import.meta.url), 'utf8');
   assert.match(supportSource, /referralProgramConfig\.conversionCoins/);
   assert.match(supportSource, /referralProgramConfig\.conversionXof/);
@@ -119,7 +118,6 @@ test('invite shortcuts open the wallet directly without an intermediate invite p
   assert.match(sellerMenuSource, /Inviter des amis', 'ReferralWallet'/);
   assert.match(sellerMenuSource, /navigation\?\.navigate\('ReferralWallet'\)/);
   assert.match(sellerToolsSource, /\['Inviter des amis', 'person-add-outline', 'ReferralWallet'\]/);
-  assert.match(profileSource, /navigation\.navigate\('ReferralWallet'\).*?settingsInvite/);
   assert.match(profileSource, /t="Inviter des amis" onPress=\{go\('ReferralWallet'\)\}/);
   assert.equal(APP_DOWNLOAD_LINK, 'https://myteko.africa/app/teko.html');
   assert.doesNotMatch(homeSource, /goRoot\('Invite'\)/);

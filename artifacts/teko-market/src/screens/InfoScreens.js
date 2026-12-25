@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { View, Text, TextInput, FlatList, ScrollView, Switch, StyleSheet, Platform, Linking, RefreshControl, Image } from 'react-native';
+import Constants from 'expo-constants';
 import { Pressable } from '../TekoPressable';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { colors } from '../theme';
+import { colors, remoteVisual, settingsPalette } from '../theme';
 import { products, fcfa } from '../demo';
 import { useCart } from '../cart';
 import { EmptyStateIllustration, PCard, Row, Btn, confirmAction } from '../ui';
@@ -16,7 +17,6 @@ import { requestLocalNotificationPermission } from '../localNotifications';
 import { isNotificationVisibleToUser } from '../notificationEvents.mjs';
 import { formatNotificationTimestamp } from '../notificationPresentation.mjs';
 import { getNotificationDestination } from '../notificationNavigation.mjs';
-import { remoteVisual } from '../theme';
 import { subscribeVisualUpdates } from '../appVisualIdentity.mjs';
 
 const clientAvatarImage = require('../../assets/client-avatar.png');
@@ -160,16 +160,16 @@ export function NotificationsScreen({ navigation }) {
 }
 
 export function SettingsScreen({ navigation }) {
-  const { settings, updateSettings, registerPushDevice, user, logout, referralProgramConfig } = useCart();
+  const { settings, updateSettings, registerPushDevice, user, logout } = useCart();
   const [permissionMessage, setPermissionMessage] = useState('');
   const [permissionNeedsSettings, setPermissionNeedsSettings] = useState(false);
   const [requestingPermission, setRequestingPermission] = useState(false);
 
-  const toggleNotificationPreference = async (key, enabled) => {
+  const togglePushNotifications = async (enabled) => {
     setPermissionMessage('');
     setPermissionNeedsSettings(false);
     if (!enabled) {
-      await updateSettings({ [key]: false });
+      await updateSettings({ notifications: false });
       return;
     }
 
@@ -177,8 +177,7 @@ export function SettingsScreen({ navigation }) {
     try {
       const permission = await requestLocalNotificationPermission();
       if (!permission.granted) {
-        if (key === 'notifications') updateSettings({ notifications: false });
-        else updateSettings({ promotions: false });
+        updateSettings({ notifications: false });
         setPermissionNeedsSettings(!permission.canAskAgain && !permission.unavailable);
         setPermissionMessage(
           permission.unavailable
@@ -190,9 +189,7 @@ export function SettingsScreen({ navigation }) {
         return;
       }
 
-      const saved = await updateSettings(key === 'promotions'
-        ? { notifications: true, promotions: true }
-        : { notifications: true });
+      const saved = await updateSettings({ notifications: true });
       if (saved === false) return;
       if (Platform.OS === 'web') return;
       if (!(await registerPushDevice())) {
@@ -220,7 +217,10 @@ export function SettingsScreen({ navigation }) {
 
   const personalRoute = user?.role === 'Vendeur' ? 'SellerPersonalInfo' : 'ProfileEdit';
   const homeRoute = user?.role === 'Vendeur' ? 'Vendeur' : 'Client';
-  const supportParams = user?.role === 'Vendeur' ? { topic: 'Vendeurs' } : undefined;
+  const openSupport = () => user?.role === 'Vendeur'
+    ? navigation.navigate('Support', { topic: 'Vendeurs' })
+    : navigation.navigate('Contact');
+  const appVersion = Constants.expoConfig?.version || '1.0.0';
   const signOut = () => confirmAction({
     title: 'Se déconnecter ?',
     message: 'Vous pourrez vous reconnecter à votre compte quand vous le souhaitez.',
@@ -236,31 +236,41 @@ export function SettingsScreen({ navigation }) {
     <View style={s.settingsRoot}>
       <SafeAreaView edges={['top']} style={s.settingsHeaderSafe}>
         <View style={s.settingsHeader}>
-          <BackButton onPress={() => goBackOrNavigate(navigation, homeRoute)} style={s.settingsBack} color={colors.white} />
+          <BackButton onPress={() => goBackOrNavigate(navigation, homeRoute)} style={s.settingsBack} color={colors.black} inset={false} />
           <Text style={s.settingsHeaderTitle}>Paramètres</Text>
           <View style={s.settingsBack} />
         </View>
       </SafeAreaView>
       <ScrollView style={s.settingsScroll} contentContainerStyle={s.settingsContent} showsVerticalScrollIndicator={false}>
-        <Text style={s.settingsSection}>Préférences</Text>
+        <Text style={s.settingsSection}>COMPTE ET SÉCURITÉ</Text>
         <View style={s.settingsGroup}>
-          <View style={s.settingsRow}>
-            <View style={s.settingsIcon}><Ionicons name="notifications-outline" size={20} color={colors.forest} /></View>
-            <View style={s.settingsCopy}><Text style={s.settingsTitle}>Notifications</Text><Text style={s.settingsHelp}>Suivi et informations importantes</Text></View>
-            <Switch value={settings.notifications} disabled={requestingPermission} onValueChange={(value) => toggleNotificationPreference('notifications', value)} trackColor={{ true: colors.forest }} thumbColor={settings.notifications ? colors.green : '#ccc'} accessibilityLabel="Activer les notifications" />
-          </View>
-          <View style={s.settingsDivider} />
-          <View style={s.settingsRow}>
-            <View style={s.settingsIcon}><Ionicons name="pricetag-outline" size={20} color={colors.forest} /></View>
-            <View style={s.settingsCopy}><Text style={s.settingsTitle}>Offres promotionnelles</Text><Text style={s.settingsHelp}>Recevoir les nouvelles offres TEKO</Text></View>
-            <Switch value={settings.promotions} disabled={requestingPermission} onValueChange={(value) => toggleNotificationPreference('promotions', value)} trackColor={{ true: colors.forest }} thumbColor={settings.promotions ? colors.green : '#ccc'} accessibilityLabel="Activer les offres promotionnelles" />
-          </View>
-          <View style={s.settingsDivider} />
-          <View style={s.settingsRow}>
-            <View style={s.settingsIcon}><Ionicons name="language-outline" size={20} color={colors.forest} /></View>
-            <View style={s.settingsCopy}><Text style={s.settingsTitle}>Langue</Text><Text style={s.settingsHelp}>Langue de l’application</Text></View>
-            <Text style={s.settingsValue}>Français</Text>
-          </View>
+          {user && <>
+            <SettingsNavigationRow
+              icon="person-circle-outline"
+              title="Informations personnelles"
+              onPress={() => navigation.navigate(personalRoute)}
+            />
+            <View style={s.settingsDivider} />
+            <SettingsNavigationRow
+              icon="lock-closed-outline"
+              title="Modification de mot de passe"
+              onPress={() => navigation.navigate('ChangePassword')}
+            />
+            <View style={s.settingsDivider} />
+            <SettingsToggleRow
+              icon="shield-checkmark-outline"
+              title="Vérification en deux étapes"
+              subtitle="Bientôt disponible"
+              value={false}
+              disabled
+              accessibilityLabel="Vérification en deux étapes, bientôt disponible"
+            />
+          </>}
+          {!user && <SettingsNavigationRow
+            icon="person-circle-outline"
+            title="Informations personnelles"
+            onPress={() => navigation.navigate('Login')}
+          />}
         </View>
         {!!permissionMessage && <View style={s.permissionNotice}>
           <Text accessibilityLiveRegion="polite" style={s.permissionMessage}>{permissionMessage}</Text>
@@ -269,88 +279,94 @@ export function SettingsScreen({ navigation }) {
           </Pressable>}
         </View>}
 
-        <Text style={s.settingsSection}>Compte et assistance</Text>
-        <View style={s.settingsActions}>
-          {user && <SettingsActionRow
-            icon="person-circle-outline"
-            title={user.role === 'Vendeur' ? 'Informations personnelles' : 'Modifier mes informations'}
-            subtitle="Nom, téléphone et profil"
-            onPress={() => navigation.navigate(personalRoute)}
-          />}
-          {user?.role === 'Vendeur' && <SettingsActionRow
-            icon="storefront-outline"
-            title="Gérer ma boutique"
-            subtitle="Profil, produits et paramètres de la boutique"
-            onPress={() => navigation.navigate('SellerShop')}
-          />}
-          {user?.role === 'Vendeur' && <SettingsActionRow
-            icon="wallet-outline"
-            title="Comptes de retrait"
-            subtitle="Voir, modifier ou ajouter jusqu’à 2 comptes"
-            onPress={() => navigation.navigate('SellerWithdrawalAccount')}
-          />}
-          <Pressable onPress={() => navigation.navigate('ReferralWallet')} style={s.settingsInvite} accessibilityRole="button">
-            <View style={s.inviteHeader}>
-              <View style={s.inviteIcon}><Ionicons name="share-social" size={20} color={colors.white} /></View>
-              <Text style={s.inviteTitle}>Inviter un ami</Text>
-              <Ionicons name="chevron-forward" size={20} color={colors.forest} />
-            </View>
-            <Text style={s.inviteDescription}>Recevez {referralProgramConfig.rewardCoins} Teko coins après le premier achat payé et reçu de votre ami.</Text>
-          </Pressable>
-          <SettingsActionRow
-            icon="headset-outline"
-            title={user?.role === 'Vendeur' ? 'Centre d’aide vendeur' : 'Phone'}
-            onPress={() => user?.role === 'Vendeur'
-              ? navigation.navigate('Support', supportParams)
-              : navigation.navigate('Contact')}
+        <Text style={s.settingsSection}>PRÉFÉRENCES</Text>
+        <View style={s.settingsGroup}>
+          <SettingsToggleRow
+            icon="notifications-outline"
+            title="Notifications push"
+            value={Boolean(settings.notifications)}
+            disabled={requestingPermission}
+            onValueChange={togglePushNotifications}
+            accessibilityLabel="Activer ou désactiver les notifications push"
           />
-          {user && <SettingsActionRow
-            icon="lock-closed-outline"
-            title="Modifier mon mot de passe"
-            onPress={() => navigation.navigate('ChangePassword')}
-          />}
-          <SettingsActionRow
+        </View>
+
+        <Text style={s.settingsSection}>ASSISTANCE ET MENTIONS LÉGALES</Text>
+        <View style={s.settingsGroup}>
+          <SettingsNavigationRow
+            icon="headset-outline"
+            title="Service client"
+            onPress={openSupport}
+          />
+          <View style={s.settingsDivider} />
+          <SettingsNavigationRow
+            icon="cash-outline"
+            title="Demande de remboursement"
+            onPress={() => navigation.navigate('Support', { topic: 'Paiement' })}
+          />
+          <View style={s.settingsDivider} />
+          <SettingsNavigationRow
             icon="document-text-outline"
             title="Conditions d’utilisation"
             onPress={() => openLegalPage('terms')}
           />
-          <SettingsActionRow
-            icon="cash-outline"
-            title="Politique de remboursement"
-            onPress={() => openLegalPage('refund')}
-          />
-          <SettingsActionRow
+          <View style={s.settingsDivider} />
+          <SettingsNavigationRow
             icon="information-circle-outline"
-            title="À propos de TEKO"
+            title="À propos"
             onPress={() => openLegalPage('about')}
           />
-          {user && <SettingsActionRow
-            icon="log-out-outline"
-            title={`Déconnexion (${user.phone || user.email || user.name || 'mon compte'})`}
-            danger
-            onPress={signOut}
-          />}
         </View>
+        {user && <Pressable
+          onPress={signOut}
+          style={s.settingsLogout}
+          accessibilityRole="button"
+          accessibilityLabel="Se déconnecter"
+          testID="button-settings-logout"
+        >
+          <Ionicons name="log-out-outline" size={20} color={settingsPalette.danger} />
+          <Text style={s.settingsLogoutText}>Se déconnecter</Text>
+        </Pressable>}
+        <Text style={s.settingsVersion}>Version {appVersion}</Text>
       </ScrollView>
     </View>
   );
 }
 
-function SettingsActionRow({ icon, title, subtitle, onPress, danger = false }) {
+function SettingsNavigationRow({ icon, title, onPress }) {
   return (
-    <Pressable onPress={onPress} style={s.settingsAction} accessibilityRole="button">
-      <View style={[s.settingsActionIcon, danger && s.settingsDangerIcon]}>
-        <Ionicons name={icon} size={20} color={danger ? '#B42318' : colors.forest} />
-      </View>
+    <Pressable onPress={onPress} style={s.settingsRow} accessibilityRole="button" accessibilityLabel={title}>
+      <Ionicons name={icon} size={24} color={colors.black} style={s.settingsRowIcon} />
       <View style={s.settingsCopy}>
-        <Text style={[s.settingsTitle, danger && s.settingsDangerText]}>{title}</Text>
-        {!!subtitle && <Text style={s.settingsHelp}>{subtitle}</Text>}
+        <Text style={s.settingsTitle}>{title}</Text>
       </View>
-      <Ionicons name="chevron-forward" size={20} color={danger ? '#B42318' : colors.forest} />
+      <Ionicons name="chevron-forward" size={21} color={settingsPalette.section} />
     </Pressable>
   );
 }
 
+function SettingsToggleRow({ icon, title, subtitle, value, onValueChange, disabled = false, accessibilityLabel }) {
+  return (
+    <View style={s.settingsRow}>
+      <Ionicons name={icon} size={24} color={colors.black} style={s.settingsRowIcon} />
+      <View style={s.settingsCopy}>
+        <Text style={s.settingsTitle}>{title}</Text>
+        {!!subtitle && <Text style={s.settingsHelp}>{subtitle}</Text>}
+      </View>
+      <Switch
+        value={value}
+        disabled={disabled}
+        onValueChange={onValueChange}
+        trackColor={{ false: settingsPalette.disabled, true: settingsPalette.accent }}
+        thumbColor={colors.white}
+        ios_backgroundColor={settingsPalette.disabled}
+        accessibilityLabel={accessibilityLabel || title}
+        accessibilityState={{ disabled, checked: value }}
+        testID={title === 'Notifications push' ? 'switch-push-notifications' : 'switch-two-step-verification'}
+      />
+    </View>
+  );
+}
 export function ChangePasswordScreen({ navigation }) {
   const { user, changePassword } = useCart();
   const [currentPassword, setCurrentPassword] = useState('');
@@ -533,32 +549,57 @@ const s = StyleSheet.create({
   av: { width: 62, height: 62, borderRadius: 31, overflow: 'hidden', backgroundColor: colors.green, alignItems: 'center', justifyContent: 'center' },
   avImage: { width: '100%', height: '100%' },
   section: { color: colors.forest, fontSize: 15, fontWeight: '900', marginTop: 8, marginBottom: 10 },
-  settingsRoot: { flex: 1, backgroundColor: colors.canvas },
-  settingsHeaderSafe: { backgroundColor: colors.forest, borderBottomLeftRadius: 24, borderBottomRightRadius: 24, overflow: 'hidden' },
-  settingsHeader: { minHeight: 62, backgroundColor: colors.forest, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  settingsBack: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
-  settingsHeaderTitle: { flex: 1, color: colors.white, fontSize: 17, fontWeight: '900', textAlign: 'center' },
-  settingsScroll: { flex: 1, backgroundColor: colors.canvas },
-  settingsContent: { paddingHorizontal: 14, paddingTop: 10, paddingBottom: 30 },
-  settingsSection: { color: colors.forest, fontSize: 14, fontWeight: '900', marginTop: 10, marginBottom: 8, marginLeft: 2 },
-  settingsGroup: { backgroundColor: colors.white, borderRadius: 17, borderWidth: 1, borderColor: colors.line, paddingHorizontal: 12, marginBottom: 8 },
-  settingsRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 66 },
-  settingsIcon: { width: 38, height: 38, borderRadius: 13, backgroundColor: colors.softGreen, alignItems: 'center', justifyContent: 'center' },
+  settingsRoot: { flex: 1, backgroundColor: settingsPalette.canvas },
+  settingsHeaderSafe: {
+    backgroundColor: colors.white,
+    borderBottomWidth: 1,
+    borderBottomColor: settingsPalette.divider,
+    paddingTop: Platform.OS === 'web' ? 67 : 0,
+  },
+  settingsHeader: { height: 56, backgroundColor: colors.white, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center' },
+  settingsBack: { width: 40, height: 42, alignItems: 'center', justifyContent: 'center' },
+  settingsHeaderTitle: { flex: 1, color: colors.black, fontSize: 17, fontWeight: '700', textAlign: 'center' },
+  settingsScroll: { flex: 1, backgroundColor: settingsPalette.canvas },
+  settingsContent: { paddingHorizontal: 17, paddingTop: 9, paddingBottom: Platform.OS === 'web' ? 64 : 32 },
+  settingsSection: { color: settingsPalette.section, fontSize: 12, fontWeight: '700', letterSpacing: 0.35, marginTop: 20, marginBottom: 9, marginLeft: 12 },
+  settingsGroup: {
+    backgroundColor: colors.white,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: settingsPalette.cardBorder,
+    paddingHorizontal: 15,
+    marginBottom: 2,
+    shadowColor: colors.black,
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 1,
+  },
+  settingsRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 64 },
+  settingsRowIcon: { width: 28, textAlign: 'center' },
   settingsCopy: { flex: 1, gap: 3 },
-  settingsTitle: { color: colors.forest, fontSize: 13, fontWeight: '800' },
-  settingsHelp: { color: colors.muted, fontSize: 11, lineHeight: 15 },
-  settingsValue: { color: colors.forest, fontSize: 12, fontWeight: '800' },
-  settingsDivider: { height: 1, backgroundColor: colors.line, marginLeft: 48 },
-  settingsActions: { gap: 8 },
-  settingsAction: { minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 11, backgroundColor: colors.white, borderRadius: 15, borderWidth: 1, borderColor: colors.line, paddingHorizontal: 12, paddingVertical: 9 },
-  settingsActionIcon: { width: 38, height: 38, borderRadius: 13, backgroundColor: colors.softGreen, alignItems: 'center', justifyContent: 'center' },
-  settingsDangerIcon: { backgroundColor: '#FBEAE7' },
-  settingsDangerText: { color: '#B42318' },
-  settingsInvite: { backgroundColor: colors.white, borderRadius: 15, borderWidth: 1, borderColor: colors.line, paddingHorizontal: 13, paddingVertical: 12 },
-  inviteHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  inviteIcon: { width: 38, height: 38, borderRadius: 13, backgroundColor: colors.forest, alignItems: 'center', justifyContent: 'center' },
-  inviteTitle: { flex: 1, color: colors.forest, fontSize: 14, fontWeight: '900' },
-  inviteDescription: { color: colors.forest, fontSize: 12, lineHeight: 18, marginTop: 8 },
+  settingsTitle: { color: colors.black, fontSize: 15, fontWeight: '500' },
+  settingsHelp: { color: settingsPalette.section, fontSize: 11, lineHeight: 15 },
+  settingsDivider: { height: 1, backgroundColor: settingsPalette.divider, marginLeft: 39 },
+  settingsLogout: {
+    minHeight: 58,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 9,
+    backgroundColor: colors.white,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: settingsPalette.cardBorder,
+    marginTop: 28,
+    shadowColor: colors.black,
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 1,
+  },
+  settingsLogoutText: { color: settingsPalette.danger, fontSize: 15, fontWeight: '700' },
+  settingsVersion: { color: settingsPalette.section, fontSize: 12, textAlign: 'center', marginTop: 15, marginBottom: 4 },
   passwordRoot: { flex: 1, backgroundColor: colors.white },
   passwordHeaderSafe: { backgroundColor: colors.forest, borderBottomLeftRadius: 24, borderBottomRightRadius: 24, overflow: 'hidden' },
   passwordScroll: { flex: 1, backgroundColor: colors.white },

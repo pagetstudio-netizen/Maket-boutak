@@ -40,9 +40,10 @@ export default function SupportScreen({ navigation, route }) {
   const [topic, setTopic] = useState('Tout'); const [q, setQ] = useState(''); const [open, setOpen] = useState(null);
   const [sellerHelp, setSellerHelp] = useState(false);
   useEffect(() => {
-    const isSellerHelp = route?.params?.topic === 'Vendeurs';
-    setSellerHelp(isSellerHelp);
-    setTopic(isSellerHelp ? 'Vendeurs' : 'Tout');
+    const requestedTopic = route?.params?.topic;
+    const selectedTopic = topics.some(([value]) => value === requestedTopic) ? requestedTopic : 'Tout';
+    setSellerHelp(selectedTopic === 'Vendeurs');
+    setTopic(selectedTopic);
   }, [route?.params?.topic]);
   const dynamicFaq = faq.map(([category, question, answer]) => {
     const personalize = (text) => text

@@ -140,15 +140,15 @@ test('account removes the loyalty shortcut and prioritizes discussions', () => {
 
 test('account removes duplicate profile and legal links while Settings keeps them', () => {
   const profile = profileScreenSource.match(/export function ProfileScreen\([\s\S]*?\n}\n/)?.[0] || '';
-  const settings = profileScreenSource.match(/export function SettingsScreen\([\s\S]*?(?=\nfunction SettingsActionRow)/)?.[0] || '';
+  const settings = profileScreenSource.match(/export function SettingsScreen\([\s\S]*?(?=\nfunction SettingsNavigationRow)/)?.[0] || '';
 
   assert.ok(profile, 'ProfileScreen should be present');
   assert.ok(settings, 'SettingsScreen should be present');
   assert.doesNotMatch(profile, /Modifier mon profil/);
   assert.doesNotMatch(profile, /Conditions d'utilisation|Politique de remboursement|À propos de TEKO/);
   assert.match(settings, /title="Conditions d’utilisation"[\s\S]*?openLegalPage\('terms'\)/);
-  assert.match(settings, /title="Politique de remboursement"[\s\S]*?openLegalPage\('refund'\)/);
-  assert.match(settings, /title="À propos de TEKO"[\s\S]*?openLegalPage\('about'\)/);
+  assert.match(settings, /title="Demande de remboursement"[\s\S]*?navigation\.navigate\('Support', \{ topic: 'Paiement' \}\)/);
+  assert.match(settings, /title="À propos"[\s\S]*?openLegalPage\('about'\)/);
   assert.match(profileScreenSource, /refund: 'https:\/\/myteko\.africa\/politique-remboursement\.html'/);
   assert.match(profileScreenSource, /about: 'https:\/\/myteko\.africa\/a-propos\.html'/);
   assert.match(profileScreenSource, /terms: 'https:\/\/myteko\.africa\/conditions-utilisation\.html'/);

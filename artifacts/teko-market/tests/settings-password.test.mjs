@@ -2,22 +2,37 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-const [settingsSource, appSource, cartSource] = await Promise.all([
+const [settingsSource, appSource, cartSource, supportSource] = await Promise.all([
   readFile(new URL('../src/screens/InfoScreens.js', import.meta.url), 'utf8'),
   readFile(new URL('../App.js', import.meta.url), 'utf8'),
   readFile(new URL('../src/cart.js', import.meta.url), 'utf8'),
+  readFile(new URL('../src/screens/SupportScreen.js', import.meta.url), 'utf8'),
 ]);
 
-test('settings keeps real TEKO options and uses role-specific profile paths', () => {
-  assert.match(settingsSource, /settingsTitle}>Notifications/);
-  assert.match(settingsSource, /settingsTitle}>Offres promotionnelles/);
-  assert.match(settingsSource, /onValueChange=\{\(value\) => toggleNotificationPreference\('promotions', value\)\}/);
+test('client and seller share the same settings layout and real destinations', () => {
+  const settings = settingsSource.match(/export function SettingsScreen\([\s\S]*?(?=\nfunction SettingsNavigationRow)/)?.[0] || '';
+  assert.ok(settings, 'SettingsScreen should be present');
+  assert.match(settings, /COMPTE ET SÉCURITÉ/);
+  assert.match(settings, /PRÉFÉRENCES/);
+  assert.match(settings, /ASSISTANCE ET MENTIONS LÉGALES/);
+  assert.match(settings, /title="Informations personnelles"/);
+  assert.match(settings, /title="Modification de mot de passe"/);
+  assert.match(settings, /title="Notifications push"/);
+  assert.match(settings, /onValueChange=\{togglePushNotifications\}/);
+  assert.match(settingsSource, /const togglePushNotifications = async \(enabled\)/);
+  assert.match(settingsSource, /updateSettings\(\{ notifications: false \}\)/);
+  assert.match(settingsSource, /updateSettings\(\{ notifications: true \}\)/);
+  assert.match(settings, /disabled\s+accessibilityLabel="Vérification en deux étapes, bientôt disponible"/);
+  assert.match(settings, /title="Service client"/);
+  assert.match(settings, /title="Demande de remboursement"/);
+  assert.match(settings, /title="Conditions d’utilisation"/);
+  assert.match(settings, /title="À propos"/);
+  assert.match(settings, /settingsVersion[\s\S]*Version \{appVersion\}/);
+  assert.doesNotMatch(settings, /Gérer ma boutique|Comptes de retrait|Inviter un ami|Offres promotionnelles|Langue/);
   assert.doesNotMatch(settingsSource, /Autoriser les notifications sur cet appareil|requestDeviceNotifications|getLocalNotificationPermission/);
-  assert.match(settingsSource, /navigation\.navigate\('ReferralWallet'\)/);
   assert.match(settingsSource, /role === 'Vendeur' \? 'SellerPersonalInfo' : 'ProfileEdit'/);
-  assert.match(settingsSource, /user\?\.role === 'Vendeur' && <SettingsActionRow[\s\S]*?title="Comptes de retrait"[\s\S]*?jusqu’à 2/i);
-  assert.match(settingsSource, /navigation\.navigate\('Support', supportParams\)/);
-  assert.match(settingsSource, /title="Modifier mon mot de passe"/);
+  assert.match(settings, /user\?\.role === 'Vendeur'[\s\S]*?navigation\.navigate\('Support', \{ topic: 'Vendeurs' \}\)/);
+  assert.match(supportSource, /const selectedTopic = topics\.some\(\(\[value\]\) => value === requestedTopic\) \? requestedTopic : 'Tout'/);
   assert.doesNotMatch(settingsSource, /Mon compte est vérifié|Premium/);
 });
 

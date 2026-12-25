@@ -11,6 +11,15 @@ export const colors = {
   forest: '#19352B',
   softGreen: '#EAF4D9',
 };
+export const settingsPalette = {
+  canvas: '#F5F6F8',
+  accent: '#157A2C',
+  divider: '#E9EBEE',
+  cardBorder: '#ECEEF1',
+  section: '#737B85',
+  disabled: '#C8CDD2',
+  danger: '#B42318',
+};
 const defaultColors = { ...colors };
 export const remoteVisual = {
   homeTagline: '',

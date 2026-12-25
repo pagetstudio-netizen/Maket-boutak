@@ -57,6 +57,6 @@ test('registration omits the device notice while keeping account legal access in
   assert.match(app, /name="LegalInfo" component=\{LegalInfoScreen\}/);
   assert.match(info, /export function LegalInfoScreen/);
   assert.match(info, /title="Conditions d’utilisation"/);
-  assert.match(info, /title="Politique de remboursement"/);
-  assert.match(info, /title="À propos de TEKO"/);
+  assert.match(info, /title="Demande de remboursement"/);
+  assert.match(info, /title="À propos"/);
 });
