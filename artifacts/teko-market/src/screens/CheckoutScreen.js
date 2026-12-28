@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Image, Keyboard, View, Text, TextInput, ScrollView, Modal, StyleSheet, Linking, Platform } from 'react-native';
+import { Image, Keyboard, KeyboardAvoidingView, View, Text, TextInput, ScrollView, Modal, StyleSheet, Linking, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Pressable } from '../TekoPressable';
 import { Ionicons } from '@expo/vector-icons';
+import { BackButton } from '../components/BackButton';
 import { useFocusEffect } from '@react-navigation/native';
 import * as Location from 'expo-location';
 import { colors, settingsPalette } from '../theme';
@@ -52,6 +53,7 @@ export default function CheckoutScreen({ navigation, route }) {
   const orderRequestRef = useRef({ fingerprint: '', clientRequestId: '' });
   const [confirmVisible, setConfirmVisible] = useState(false);
   const [locationModalVisible, setLocationModalVisible] = useState(false);
+  const [operatorModalVisible, setOperatorModalVisible] = useState(false);
   const locationReady = Boolean(addr.trim());
   const digitalItems = items.filter(({ p }) => p.productType === 'digital');
   const deliveryItems = items.filter(({ p }) => p.productType !== 'digital');
@@ -113,6 +115,7 @@ export default function CheckoutScreen({ navigation, route }) {
     paymentConfig?.protectionFeePercent ?? 0,
   );
   const payableTotal = amountBeforeProtection + protectionFee;
+  const selectedPaymentOption = paymentOptions.find((option) => option.key === pay) || null;
   const selectedPaymentOperator = activeOperators.find((operator) => operator.id === pay);
   const getPaymentLimitMessage = (code) => {
     const minimum = selectedPaymentOperator?.minPaymentXof;
@@ -188,9 +191,7 @@ export default function CheckoutScreen({ navigation, route }) {
     return (
       <View style={s.checkoutPage}>
         <View style={[s.checkoutHeader, { paddingTop: topInset + 8 }]}>
-          <Pressable onPress={() => navigation.goBack()} style={s.checkoutBack} accessibilityRole="button" accessibilityLabel="Retour au panier">
-            <Ionicons name="arrow-back" size={21} color={colors.forest} />
-          </Pressable>
+          <BackButton onPress={() => navigation.goBack()} style={s.checkoutBack} color={colors.forest} inset={false} accessibilityLabel="Retour au panier" />
           <Text style={s.checkoutHeaderTitle}>Paiement</Text>
           <View style={s.checkoutHeaderStep} />
         </View>
@@ -383,16 +384,19 @@ export default function CheckoutScreen({ navigation, route }) {
   return (
     <View style={s.checkoutPage}>
       <View style={[s.checkoutHeader, { paddingTop: topInset + 8 }]}>
-        <Pressable onPress={() => navigation.goBack()} style={s.checkoutBack} accessibilityRole="button" accessibilityLabel="Retour">
-          <Ionicons name="arrow-back" size={21} color={colors.forest} />
-        </Pressable>
+        <BackButton onPress={() => navigation.goBack()} style={s.checkoutBack} color={colors.forest} inset={false} />
         <Text style={s.checkoutHeaderTitle}>Paiement</Text>
         <Text style={s.checkoutHeaderStep}>Étape 3 sur 3</Text>
       </View>
+      <KeyboardAvoidingView
+        style={s.checkoutBody}
+        behavior={Platform.OS === 'ios' ? 'padding' : Platform.OS === 'android' ? 'height' : undefined}
+        keyboardVerticalOffset={0}
+      >
       <ScrollView
         style={s.checkoutScroll}
         contentContainerStyle={[s.checkoutContent, { paddingBottom: bottomInset + 104 }]}
-        keyboardShouldPersistTaps="handled"
+        keyboardShouldPersistTaps="always"
         keyboardDismissMode="on-drag"
         showsVerticalScrollIndicator={false}
       >
@@ -518,33 +522,22 @@ export default function CheckoutScreen({ navigation, route }) {
               disabled={paymentConfigLoading || !availableCountries.length}
             />
           )}
-          {paymentOptions.map((option) => {
-            const selected = pay === option.key;
-            return (
-              <Pressable
-                key={option.key}
-                style={[s.operatorOption, selected && s.operatorOptionSelected, (paymentConfigLoading || !paymentOptions.length) && s.operatorOptionDisabled]}
-                onPress={() => setPay(option.key)}
-                disabled={paymentConfigLoading}
-                accessibilityRole="radio"
-                accessibilityState={{ selected, disabled: paymentConfigLoading }}
-                testID={`payment-option-${option.key}`}
-              >
-                <Ionicons
-                  name={selected ? 'radio-button-on' : 'radio-button-off'}
-                  size={20}
-                  color={selected ? settingsPalette.accent : colors.muted}
-                />
-                <View style={s.operatorCopy}>
-                  <Text style={s.operatorName}>{option.name}</Text>
-                  {!!option.subtitle && <Text style={s.operatorSubtitle}>{option.subtitle}</Text>}
-                </View>
-                {option.logo
-                  ? <Image source={option.logo} style={s.operatorLogo} resizeMode="contain" />
-                  : <Ionicons name={option.icon || 'card-outline'} size={21} color={colors.forest} />}
-              </Pressable>
-            );
-          })}
+          <Pressable
+            style={[s.operatorSelector, (paymentConfigLoading || !paymentOptions.length) && s.operatorOptionDisabled]}
+            onPress={() => setOperatorModalVisible(true)}
+            disabled={paymentConfigLoading || !paymentOptions.length}
+            accessibilityRole="button"
+            accessibilityLabel={`Moyen de paiement : ${selectedPaymentOption?.name || 'aucun'}. Ouvrir la liste.`}
+          >
+            {selectedPaymentOption?.logo
+              ? <Image source={selectedPaymentOption.logo} style={s.operatorLogo} resizeMode="contain" />
+              : <View style={s.operatorIcon}><Ionicons name={selectedPaymentOption?.icon || 'card-outline'} size={20} color={colors.forest} /></View>}
+            <View style={s.operatorCopy}>
+              <Text style={s.operatorName}>{selectedPaymentOption?.name || (paymentConfigLoading ? 'Chargement…' : 'Choisir un moyen de paiement')}</Text>
+              {!!selectedPaymentOption?.subtitle && <Text style={s.operatorSubtitle}>{selectedPaymentOption.subtitle}</Text>}
+            </View>
+            <Ionicons name="chevron-down" size={20} color={colors.muted} />
+          </Pressable>
           {maintenanceOperators.length > 0 && <Text style={s.paymentMaintenanceText}>
             {maintenanceOperators.map((operator) => `${operator.name} · maintenance`).join('  |  ')}
           </Text>}
@@ -565,7 +558,9 @@ export default function CheckoutScreen({ navigation, route }) {
                 <TextInput
                   style={s.phoneInput}
                   placeholder="90 XX XX XX"
+                  placeholderTextColor="#9AA69F"
                   keyboardType="phone-pad"
+                  textContentType="telephoneNumber"
                   returnKeyType="done"
                   value={num}
                   onChangeText={setNum}
@@ -605,6 +600,64 @@ export default function CheckoutScreen({ navigation, route }) {
         />
         <Text style={s.termsText}>En cliquant, vous acceptez les conditions d’utilisation de TEKO Market.</Text>
       </View>
+      </KeyboardAvoidingView>
+      <Modal
+        visible={operatorModalVisible}
+        transparent
+        animationType="slide"
+        statusBarTranslucent
+        onRequestClose={() => setOperatorModalVisible(false)}
+      >
+        <View style={s.operatorPickerBackdrop}>
+          <Pressable
+            style={StyleSheet.absoluteFillObject}
+            onPress={() => setOperatorModalVisible(false)}
+            accessibilityRole="button"
+            accessibilityLabel="Fermer le choix du moyen de paiement"
+          />
+          <View style={[s.operatorPickerSheet, { paddingBottom: Math.max(24, bottomInset + 16) }]} accessibilityViewIsModal>
+            <View style={s.operatorPickerHandle} />
+            <View style={s.operatorPickerHeader}>
+              <Text style={s.operatorPickerTitle}>Choisir un moyen de paiement</Text>
+              <Pressable onPress={() => setOperatorModalVisible(false)} accessibilityRole="button" accessibilityLabel="Fermer">
+                <Ionicons name="close" size={22} color={colors.forest} />
+              </Pressable>
+            </View>
+            <ScrollView keyboardShouldPersistTaps="always" showsVerticalScrollIndicator={false}>
+              {paymentOptions.map((option) => {
+                const selected = pay === option.key;
+                return (
+                  <Pressable
+                    key={option.key}
+                    style={[s.operatorOption, selected && s.operatorOptionSelected]}
+                    onPress={() => {
+                      setPay(option.key);
+                      setOperatorModalVisible(false);
+                      setErr('');
+                    }}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected }}
+                    testID={`payment-option-${option.key}`}
+                  >
+                    {option.logo
+                      ? <Image source={option.logo} style={s.operatorLogo} resizeMode="contain" />
+                      : <View style={s.operatorIcon}><Ionicons name={option.icon || 'card-outline'} size={20} color={colors.forest} /></View>}
+                    <View style={s.operatorCopy}>
+                      <Text style={s.operatorName}>{option.name}</Text>
+                      {!!option.subtitle && <Text style={s.operatorSubtitle}>{option.subtitle}</Text>}
+                    </View>
+                    <Ionicons
+                      name={selected ? 'radio-button-on' : 'radio-button-off'}
+                      size={20}
+                      color={selected ? settingsPalette.accent : colors.muted}
+                    />
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
       <Modal
         visible={locationModalVisible}
         transparent
@@ -772,6 +825,7 @@ const s = StyleSheet.create({
   checkoutBack: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
   checkoutHeaderTitle: { flex: 1, color: colors.forest, fontSize: 17, fontWeight: '800', textAlign: 'center' },
   checkoutHeaderStep: { width: 96, color: colors.muted, fontSize: 12, textAlign: 'right' },
+  checkoutBody: { flex: 1 },
   checkoutScroll: { flex: 1 },
   checkoutContent: { paddingHorizontal: 14, paddingTop: 12, gap: 11 },
   summaryCard: { gap: 9, padding: 15, borderRadius: 16, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
@@ -810,7 +864,9 @@ const s = StyleSheet.create({
   paymentUnavailable: { padding: 11, borderRadius: 11, backgroundColor: '#FFF8E8' },
   paymentUnavailableText: { color: '#775915', fontSize: 11, lineHeight: 16 },
   paymentCard: { gap: 9, padding: 14, borderRadius: 16, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
-  operatorOption: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 10, borderRadius: 11, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white },
+  operatorSelector: { minHeight: 58, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 10, borderRadius: 12, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white },
+  operatorIcon: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: 11, backgroundColor: colors.softGreen },
+  operatorOption: { minHeight: 58, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 10, marginBottom: 8, borderRadius: 12, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white },
   operatorOptionSelected: { borderColor: settingsPalette.accent, backgroundColor: colors.softGreen },
   operatorOptionDisabled: { opacity: 0.65 },
   operatorCopy: { flex: 1, minWidth: 0, gap: 2 },
@@ -841,6 +897,11 @@ const s = StyleSheet.create({
     borderTopColor: colors.line,
   },
   termsText: { color: colors.muted, fontSize: 9, lineHeight: 13, textAlign: 'center' },
+  operatorPickerBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(12,20,36,0.52)' },
+  operatorPickerSheet: { width: '100%', maxWidth: 540, maxHeight: '62%', alignSelf: 'center', gap: 12, paddingHorizontal: 18, paddingTop: 12, borderTopLeftRadius: 25, borderTopRightRadius: 25, backgroundColor: colors.white, elevation: 16 },
+  operatorPickerHandle: { alignSelf: 'center', width: 42, height: 4, borderRadius: 4, backgroundColor: '#D8DCE1' },
+  operatorPickerHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingBottom: 3 },
+  operatorPickerTitle: { color: colors.forest, fontSize: 16, fontWeight: '900' },
   f: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.surface, borderRadius: 14, height: 52, paddingHorizontal: 14 },
   orderPreviewVariant: { color: colors.muted, fontSize: 10 },
   locateButton: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: colors.softGreen, borderRadius: 14, paddingHorizontal: 12 },

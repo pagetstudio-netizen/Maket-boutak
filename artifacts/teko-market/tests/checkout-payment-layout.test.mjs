@@ -12,6 +12,8 @@ const [checkout, result, app] = await Promise.all([
 test('checkout uses the custom three-step header and a fixed payment action', () => {
   assert.match(app, /Stack\.Screen name="Checkout" component=\{CheckoutScreen\} options=\{NH\}/);
   assert.match(checkout, /<Text style=\{s\.checkoutHeaderTitle\}>Paiement<\/Text>/);
+  assert.match(checkout, /import \{ BackButton \} from '\.\.\/components\/BackButton'/);
+  assert.doesNotMatch(checkout, /name="arrow-back"/);
   assert.match(checkout, /Étape 3 sur 3/);
   assert.match(checkout, /Payer \$\{fcfa\(payableTotal\)\}/);
   assert.match(checkout, /setConfirmVisible\(true\)/);
@@ -37,13 +39,25 @@ test('delivery location pin uses a high-contrast green', () => {
 test('checkout lists only configured payment methods and keeps existing purchase checks', () => {
   assert.match(checkout, /activeOperators\.map\(\(operator\)/);
   assert.match(checkout, /accessibilityRole="radio"/);
-  assert.match(checkout, /onPress=\{\(\) => setPay\(option\.key\)\}/);
+  assert.match(checkout, /visible=\{operatorModalVisible\}[\s\S]*animationType="slide"/);
+  assert.match(checkout, /onPress=\{\(\) => \{\s*setPay\(option\.key\);[\s\S]*setOperatorModalVisible\(false\)/);
   assert.match(checkout, /paymentPhone: pay === 'cash' \? '' : num\.trim\(\)/);
   assert.match(checkout, /if \(!locationReady\) return setErr/);
   assert.match(checkout, /PAYMENT_AMOUNT_BELOW_MINIMUM/);
 });
 
+test('phone entry can respond to touch and the keyboard lifts the checkout controls', () => {
+  assert.match(checkout, /<KeyboardAvoidingView[\s\S]*behavior=\{Platform\.OS === 'ios' \? 'padding' : Platform\.OS === 'android' \? 'height' : undefined\}/);
+  assert.match(checkout, /keyboardShouldPersistTaps="always"/);
+  assert.match(checkout, /testID="payment-phone-input"/);
+  assert.doesNotMatch(checkout, /testID="payment-phone-input"[^>]*disabled/);
+});
+
 test('pending and successful screens show separate, accurate payment states', () => {
+  assert.match(result, /const topInset = insets\.top;/);
+  assert.match(result, /const bottomInset = insets\.bottom;/);
+  assert.doesNotMatch(result, /Math\.max\(insets\.(?:top, 67|bottom, 34)\)/);
+  assert.match(result, /paddingTop: topInset \+ 16, paddingBottom: bottomInset \+ 16/);
   assert.match(result, /Paiement en cours…/);
   assert.match(result, /Ne fermez pas cette page\./);
   assert.match(result, /Paiement réussi !/);

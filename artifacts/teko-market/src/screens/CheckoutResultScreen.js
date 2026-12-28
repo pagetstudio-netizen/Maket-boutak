@@ -64,8 +64,8 @@ export default function CheckoutResultScreen({
   showActionFeedback,
 }) {
   const insets = useSafeAreaInsets();
-  const topInset = Platform.OS === 'web' ? Math.max(insets.top, 67) : insets.top;
-  const bottomInset = Platform.OS === 'web' ? Math.max(insets.bottom, 34) : insets.bottom;
+  const topInset = insets.top;
+  const bottomInset = insets.bottom;
   const [receiptBusy, setReceiptBusy] = useState(false);
   const providerId = String(done.providerId || done.paymentProviderId || '').toLowerCase();
   const automaticPayment = ['gomboplus', 'feexpay'].includes(providerId);
@@ -205,7 +205,7 @@ export default function CheckoutResultScreen({
     return (
       <ScrollView
         style={s.resultPage}
-        contentContainerStyle={[s.processingContent, { paddingTop: topInset + 28, paddingBottom: bottomInset + 22 }]}
+        contentContainerStyle={[s.processingContent, { paddingTop: topInset + 16, paddingBottom: bottomInset + 16 }]}
         showsVerticalScrollIndicator={false}
       >
         <View style={s.processingHero}>
@@ -290,7 +290,7 @@ export default function CheckoutResultScreen({
   return (
     <ScrollView
       style={s.resultPage}
-      contentContainerStyle={[s.successContent, { paddingTop: topInset + 20, paddingBottom: bottomInset + 20 }]}
+      contentContainerStyle={[s.successContent, { paddingTop: topInset + 16, paddingBottom: bottomInset + 16 }]}
       showsVerticalScrollIndicator={false}
     >
       <View style={s.successHero}>
@@ -416,7 +416,7 @@ export default function CheckoutResultScreen({
 const s = StyleSheet.create({
   resultPage: { flex: 1, backgroundColor: colors.canvas },
   primaryAction: { backgroundColor: settingsPalette.accent },
-  processingContent: { flexGrow: 1, gap: 16, paddingHorizontal: 17, paddingBottom: 24, justifyContent: 'center' },
+  processingContent: { flexGrow: 1, gap: 16, paddingHorizontal: 17, paddingBottom: 16, justifyContent: 'center' },
   processingHero: { alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingBottom: 8 },
   processingOrb: { width: 82, height: 82, borderRadius: 41, alignItems: 'center', justifyContent: 'center', backgroundColor: '#E4F4E9', borderWidth: 8, borderColor: '#F1F8F3' },
   processingOrbError: { backgroundColor: '#FBE9E7', borderColor: '#FFF3F1' },
@@ -446,7 +446,7 @@ const s = StyleSheet.create({
   secureBadgeText: { color: settingsPalette.accent, fontSize: 10, fontWeight: '700' },
   continueLink: { minHeight: 42, alignItems: 'center', justifyContent: 'center' },
   continueLinkText: { color: colors.forest, fontSize: 13, fontWeight: '800' },
-  successContent: { flexGrow: 1, gap: 14, paddingHorizontal: 17, paddingBottom: 24 },
+  successContent: { flexGrow: 1, gap: 14, paddingHorizontal: 17, paddingBottom: 16 },
   successHero: { alignItems: 'center', gap: 9, paddingHorizontal: 20, paddingBottom: 4 },
   successMarkOuter: { width: 78, height: 78, borderRadius: 39, alignItems: 'center', justifyContent: 'center', backgroundColor: '#E4F4E9' },
   successTitle: { color: colors.forest, fontSize: 22, lineHeight: 28, fontWeight: '900', textAlign: 'center' },
