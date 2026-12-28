@@ -57,13 +57,14 @@ test('seller orders distinguish pending manual payment from verified payment', (
 
 test('buyer negotiation chat warns against paying directly or outside TEKO', () => {
   const cardsStart = negotiationChatSource.indexOf('<View style={s.paymentSafetyCards}>');
-  const buyerGuardStart = negotiationChatSource.lastIndexOf('{isBuyer && (', cardsStart);
+  const buyerGuardStart = negotiationChatSource.lastIndexOf('{showPaymentSafetyCards && (', cardsStart);
   const buyerGuardEnd = negotiationChatSource.indexOf(')}', cardsStart);
   const guardedCards = negotiationChatSource.slice(buyerGuardStart, buyerGuardEnd);
 
   assert.ok(cardsStart >= 0, 'payment safety cards should be present');
-  assert.ok(buyerGuardStart >= 0 && buyerGuardStart < cardsStart, 'safety cards should be restricted to the buyer');
+  assert.ok(buyerGuardStart >= 0 && buyerGuardStart < cardsStart, 'safety cards should be restricted to eligible buyer conversations');
   assert.ok(buyerGuardEnd > cardsStart, 'buyer-only card block should close after the notices');
+  assert.match(negotiationChatSource, /const showPaymentSafetyCards = isBuyer && !loading && !loadError && messages\.length === 0/);
   assert.match(guardedCards, /Ne payez pas sur un numéro personnel/);
   assert.match(guardedCards, /Paiement uniquement via TEKO/);
   assert.match(guardedCards, /ne sont ni suivis ni couverts par TEKO/);

@@ -154,6 +154,7 @@ export default function NegotiationChatScreen({ navigation, route }) {
   const headerSubtitle = isBuyer
     ? (conversation?.shop?.verified ? 'Vendeur Vérifié' : 'Boutique TEKO')
     : 'Client acheteur';
+  const showPaymentSafetyCards = isBuyer && !loading && !loadError && messages.length === 0;
 
   const openSellerProfile = () => {
     setMenuVisible(false);
@@ -444,7 +445,7 @@ export default function NegotiationChatScreen({ navigation, route }) {
         </Pressable>
       )}
 
-      {isBuyer && (
+      {showPaymentSafetyCards && (
         <View style={s.paymentSafetyCards}>
           <View style={s.paymentSafetyCard}>
             <View style={s.paymentSafetyIcon}>
