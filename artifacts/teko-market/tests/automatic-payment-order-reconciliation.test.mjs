@@ -2,9 +2,10 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
-const [cart, checkout, clientOrders, sellerOrders] = await Promise.all([
+const [cart, checkout, result, clientOrders, sellerOrders] = await Promise.all([
   readFile(new URL('../src/cart.js', import.meta.url), 'utf8'),
   readFile(new URL('../src/screens/CheckoutScreen.js', import.meta.url), 'utf8'),
+  readFile(new URL('../src/screens/CheckoutResultScreen.js', import.meta.url), 'utf8'),
   readFile(new URL('../src/screens/OrdersScreen.js', import.meta.url), 'utf8'),
   readFile(new URL('../src/screens/SellerFinanceScreens.js', import.meta.url), 'utf8'),
 ]);
@@ -21,13 +22,14 @@ test('unconfirmed automatic payments stay out of seller order screens and tracki
   assert.match(clientOrders, /Le paiement a échoué : le vendeur n’a pas reçu cette commande/);
   assert.match(clientOrders, /Le paiement est en vérification\. Le vendeur recevra la commande après confirmation/);
   assert.match(checkout, /order\.deliveryRequired && order\.address && paymentConfirmed/);
-  assert.match(checkout, /Le vendeur ne recevra la commande qu’après confirmation du paiement/);
+  assert.match(result, /Le vendeur ne recevra la commande qu’après confirmation du paiement/);
 });
 
 test('checkout identifies failed and pending payments instead of showing order success', () => {
-  assert.match(checkout, /PAIEMENT NON CONFIRMÉ/);
-  assert.match(checkout, /PAIEMENT EN VÉRIFICATION/);
-  assert.match(checkout, /paymentFailed \? 'Paiement échoué' : paymentPending \? 'Paiement en attente'/);
+  assert.match(result, /'Paiement non confirmé'/);
+  assert.match(result, /'Paiement en cours…'/);
+  assert.match(result, /paymentFailed[\s\S]{0,40}\? 'Paiement non confirmé'/);
+  assert.match(result, /paymentPending = automaticPayment && !\['paid', 'failed', 'refunded'\]\.includes\(paymentStatus\)/);
 });
 
 test('post-submit feedback does not describe a failed or pending automatic payment as a completed order', () => {

@@ -20,13 +20,13 @@ test('order and transaction screens use API-issued references, not database IDs'
 });
 
 test('formatted references are used in customer and seller order and payment screens', async () => {
-  const [orders, transactions, seller, sellerOrderDetail, tracking, checkout, sellerDashboard, sellerAnalytics] = await Promise.all([
+  const [orders, transactions, seller, sellerOrderDetail, tracking, checkoutResult, sellerDashboard, sellerAnalytics] = await Promise.all([
     readFile(new URL('../src/screens/OrdersScreen.js', import.meta.url), 'utf8'),
     readFile(new URL('../src/screens/ClientTransactionsScreen.js', import.meta.url), 'utf8'),
     readFile(new URL('../src/screens/SellerFinanceScreens.js', import.meta.url), 'utf8'),
     readFile(new URL('../src/screens/SellerOrderDetailView.js', import.meta.url), 'utf8'),
     readFile(new URL('../src/screens/TrackingScreen.js', import.meta.url), 'utf8'),
-    readFile(new URL('../src/screens/CheckoutScreen.js', import.meta.url), 'utf8'),
+    readFile(new URL('../src/screens/CheckoutResultScreen.js', import.meta.url), 'utf8'),
     readFile(new URL('../src/screens/SellerScreen.js', import.meta.url), 'utf8'),
     readFile(new URL('../src/screens/SellerAnalyticsScreen.js', import.meta.url), 'utf8'),
   ]);
@@ -38,7 +38,8 @@ test('formatted references are used in customer and seller order and payment scr
   assert.match(sellerOrderDetail, /order\.orderReference/);
   assert.doesNotMatch(sellerOrderDetail, /order\.id/);
   assert.match(tracking, /getOrderReference\(order\)/);
-  assert.match(checkout, /Référence de commande.*getOrderReference\(done\)/);
+  assert.match(checkoutResult, /getOrderReference\(done\)/);
+  assert.match(checkoutResult, /getPaymentReference\(done\)/);
   assert.match(sellerDashboard, /getOrderReference\(order\)/);
   assert.match(sellerAnalytics, /getOrderReference\(order\)/);
 });

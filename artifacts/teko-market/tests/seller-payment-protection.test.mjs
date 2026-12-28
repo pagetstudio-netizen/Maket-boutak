@@ -4,6 +4,7 @@ import test from 'node:test';
 import { calculatePaymentProtectionFee } from '../src/paymentProtection.mjs';
 
 const checkoutSource = readFileSync(new URL('../src/screens/CheckoutScreen.js', import.meta.url), 'utf8');
+const resultSource = readFileSync(new URL('../src/screens/CheckoutResultScreen.js', import.meta.url), 'utf8');
 const cartSource = readFileSync(new URL('../src/cart.js', import.meta.url), 'utf8');
 const ordersSource = readFileSync(new URL('../src/screens/OrdersScreen.js', import.meta.url), 'utf8');
 const sellerOrdersSource = readFileSync(new URL('../src/screens/SellerFinanceScreens.js', import.meta.url), 'utf8');
@@ -16,7 +17,7 @@ test('payment protection fee uses the configured percentage', () => {
   assert.equal(calculatePaymentProtectionFee(0), 0);
   assert.equal(calculatePaymentProtectionFee(-15000), 0);
   assert.equal(calculatePaymentProtectionFee('invalid'), 0);
-  assert.match(checkoutSource, /Frais de protection \(\{paymentConfig\?\.protectionFeePercent/);
+  assert.match(checkoutSource, /Protection du paiement/);
   assert.match(checkoutSource, /calculatePaymentProtectionFee\(\s*amountBeforeProtection,\s*paymentConfig\?\.protectionFeePercent/s);
 });
 
@@ -27,7 +28,8 @@ test('checkout shows products, protection fees and final total before confirmati
   assert.match(cartSource, /tekoApi\('\/v1\/orders'/);
   assert.match(apiSource, /Math\.round\(protectionBase \* paymentSettings\.config\.protectionFeePercent \/ 100\)/);
   assert.match(apiSource, /'Commande reçue', 'pending'/);
-  assert.match(checkoutSource, /Après l’enregistrement, le paiement reste en attente de vérification manuelle par TEKO/);
+  assert.match(resultSource, /TEKO vérifie les règlements manuellement/);
+  assert.match(checkoutSource, /Payer \$\{fcfa\(payableTotal\)\}/);
 });
 
 test('checkout gives a toast using the configured payment minimum and maximum', () => {

@@ -463,7 +463,7 @@ function AppNavigation({ onboardingCompleted, onOnboardingCompleted }) {
           <Stack.Screen name="Product" component={ProductScreen} options={T('Détail du produit')} />
           <Stack.Screen name="SellerProfile" component={SellerProfileScreen} options={T('Boutique')} />
           <Stack.Screen name="Certification" component={SellerCert} options={T('Certification')} />
-          <Stack.Screen name="Checkout" component={CheckoutScreen} options={T('Commande')} />
+          <Stack.Screen name="Checkout" component={CheckoutScreen} options={NH} />
           <Stack.Screen name="Tracking" component={TrackingScreen} options={T('Suivi de livraison')} />
           <Stack.Screen name="Notifications" component={NotificationsScreen} options={T('Notifications')} />
           <Stack.Screen name="ClientTransactions" component={ClientTransactionsScreen} options={NH} />

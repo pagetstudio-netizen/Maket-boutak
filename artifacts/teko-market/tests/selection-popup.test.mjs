@@ -14,12 +14,13 @@ test('shared selection control opens a searchable bottom popup with radio and ch
   assert.match(ui, /Rechercher dans la liste/);
 });
 
-test('payment, shop setup, and seller product forms use the shared selection popup', () => {
+test('checkout uses provider radio rows and shop/product forms use the shared selection popup', () => {
   const checkout = source('screens/CheckoutScreen.js');
   const shop = source('screens/SellerShopScreen.js');
   const product = source('screens/SellerProductScreens.js');
   const profile = source('screens/InfoScreens.js');
-  assert.match(checkout, /<SelectField[\s\S]*?label="Moyen de paiement"/);
+  assert.match(checkout, /accessibilityRole="radio"/);
+  assert.match(checkout, /paymentOptions\.map\(\(option\)/);
   assert.match(shop, /SHOP_THEMES/);
   assert.match(shop, /toggleCategory/);
   assert.match(shop, /label="Nom de la boutique \*"/);
@@ -29,7 +30,7 @@ test('payment, shop setup, and seller product forms use the shared selection pop
   assert.match(product, /label="Couleurs disponibles"/);
 });
 
-test('catalog filters use selection popups while help topics remain horizontally scrollable', () => {
+test('catalog and shop filters use selection controls while help topics remain horizontally scrollable', () => {
   const catalog = source('screens/CategoryScreen.js');
   const support = source('screens/SupportScreen.js');
   const orders = source('screens/OrdersScreen.js');
@@ -43,5 +44,6 @@ test('catalog filters use selection popups while help topics remain horizontally
   assert.doesNotMatch(support, /<SelectField/);
   assert.match(orders, /label="Filtrer les commandes"/);
   assert.match(shopProfile, /label="Catégorie"/);
-  assert.match(transactions, /État de la commande/);
+  assert.match(transactions, /paymentFilters\.map/);
+  assert.match(transactions, /statusFilterSelected/);
 });

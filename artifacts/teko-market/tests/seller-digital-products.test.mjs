@@ -44,9 +44,10 @@ test('digital product type needs a digital-enabled shop and an imported file', a
 });
 
 test('local file URIs stay outside customer-facing product/order data and downloads stay locked', async () => {
-  const [cart, checkout, product, demo, icons] = await Promise.all([
+  const [cart, checkout, checkoutResult, product, demo, icons] = await Promise.all([
     readFile(new URL('../src/cart.js', import.meta.url), 'utf8'),
     readFile(new URL('../src/screens/CheckoutScreen.js', import.meta.url), 'utf8'),
+    readFile(new URL('../src/screens/CheckoutResultScreen.js', import.meta.url), 'utf8'),
     readFile(new URL('../src/screens/ProductScreen.js', import.meta.url), 'utf8'),
     readFile(new URL('../src/demo.js', import.meta.url), 'utf8'),
     readFile(new URL('../src/icons.js', import.meta.url), 'utf8'),
@@ -54,7 +55,7 @@ test('local file URIs stay outside customer-facing product/order data and downlo
   assert.match(cart, /const \{ digitalAsset, \.\.\.productData \} = product/);
   assert.match(cart, /const \{ digitalAsset, \.\.\.productPatch \} = patch/);
   assert.match(checkout, /p\.productType !== 'digital'/);
-  assert.match(checkout, /Le fichier numérique reste indisponible/);
+  assert.match(checkoutResult, /Le fichier numérique reste indisponible/);
   assert.match(product, /Le téléchargement sera disponible après validation réelle du paiement/);
   assert.match(demo, /name: 'Produits digitaux'/);
   assert.match(icons, /'Produits digitaux': require\('\.\.\/assets\/icons\/produits-digitaux\.png'\)/);

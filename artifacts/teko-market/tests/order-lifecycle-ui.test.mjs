@@ -2,9 +2,10 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
-const [cart, checkout, seller, orders, tracking, payments, api] = await Promise.all([
+const [cart, checkout, result, seller, orders, tracking, payments, api] = await Promise.all([
   readFile(new URL('../src/cart.js', import.meta.url), 'utf8'),
   readFile(new URL('../src/screens/CheckoutScreen.js', import.meta.url), 'utf8'),
+  readFile(new URL('../src/screens/CheckoutResultScreen.js', import.meta.url), 'utf8'),
   readFile(new URL('../src/screens/SellerFinanceScreens.js', import.meta.url), 'utf8'),
   readFile(new URL('../src/screens/OrdersScreen.js', import.meta.url), 'utf8'),
   readFile(new URL('../src/screens/TrackingScreen.js', import.meta.url), 'utf8'),
@@ -16,7 +17,7 @@ test('checkout creates a received order and leaves payment pending for manual ve
   assert.match(cart, /tekoApi\('\/v1\/orders'/);
   assert.match(api, /'Commande reçue', 'pending'/);
   assert.match(checkout, /paymentPhone: pay === 'cash' \? '' : num\.trim\(\)/);
-  assert.match(checkout, /TEKO vérifie les règlements manuellement\. Aucun paiement ni remboursement automatique n’est activé pour ce moyen\./);
+  assert.match(result, /TEKO vérifie les règlements manuellement/);
 });
 
 test('seller can accept, progress, or cancel an order with a required reason', () => {

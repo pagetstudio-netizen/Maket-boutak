@@ -52,9 +52,11 @@ test('payment options come from the remote operator configuration', () => {
   assert.doesNotMatch(checkoutSource, /T-Money/);
 });
 
-test('checkout payment operator is chosen through the shared popup list', () => {
-  assert.match(checkoutSource, /label="Moyen de paiement"/);
-  assert.match(checkoutSource, /options=\{paymentOptions\.map\(\(option\) =>/);
-  assert.match(checkoutSource, /image: option\.logo/);
-  assert.match(checkoutSource, /onChange=\{setPay\}/);
+test('checkout shows configured payment methods as selectable radio rows', () => {
+  assert.match(checkoutSource, /<Text style=\{s\.cardTitle\}>Moyen de paiement<\/Text>/);
+  assert.match(checkoutSource, /paymentOptions\.map\(\(option\) =>/);
+  assert.match(checkoutSource, /accessibilityRole="radio"/);
+  assert.match(checkoutSource, /onPress=\{\(\) => setPay\(option\.key\)\}/);
+  assert.match(checkoutSource, /option\.logo/);
+  assert.match(checkoutSource, /activeOperators\.map\(\(operator\)/);
 });
