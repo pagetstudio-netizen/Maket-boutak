@@ -6,7 +6,7 @@ import {
   useGetAdminNotificationBroadcastStatus,
   type AdminNotificationBroadcastInput,
 } from '@workspace/api-client-react';
-import { Bell, Check, ChevronRight, CircleAlert, Megaphone, RefreshCw, Send, ShieldCheck, Sparkles } from 'lucide-react';
+import { Bell, Check, ChevronRight, CircleAlert, Megaphone, MessageSquareText, RefreshCw, Send, ShieldCheck, Smartphone, Sparkles } from 'lucide-react';
 import './notification-composer.css';
 
 import communityImage from '../assets/notification-campaign/community.jpg';
@@ -283,9 +283,9 @@ export default function NotificationComposer() {
       <header className="teko-composer__header">
         <div className="teko-composer__heading-mark"><Megaphone size={19} strokeWidth={1.8} /></div>
         <div>
-          <div className="teko-composer__eyebrow">CENTRE DE DIFFUSION <span>•</span> NOUVEAU FORMAT</div>
-          <h2 id="teko-composer-title">Notification push et pop-up</h2>
-          <p>Chaque annonce est ajoutée aux notifications TEKO et envoyée en push aux téléphones enregistrés. Le push dépend de l’autorisation du téléphone et des clés APNs/FCM du projet Expo.</p>
+          <div className="teko-composer__eyebrow">CENTRE DE DIFFUSION <span>•</span> ADMINISTRATION</div>
+          <h2 id="teko-composer-title">Envoyer une annonce</h2>
+          <p>Chaque envoi comprend automatiquement une notification push et un pop-up dans TEKO. Les deux canaux ne se choisissent pas séparément ici.</p>
         </div>
         <div className="teko-composer__trust"><ShieldCheck size={15} /> Envoi sécurisé</div>
       </header>
@@ -345,8 +345,32 @@ export default function NotificationComposer() {
           </section>
 
           <section className="teko-composer__section">
-            <div className="teko-composer__step"><span>02</span><div><h3>Rédigez votre annonce</h3><p>Le titre et le message apparaissent dans le push et le pop-up.</p></div></div>
-            <label className="teko-composer__label" htmlFor="teko-popup-title">Titre <span>Obligatoire</span></label>
+            <div className="teko-composer__step"><span>02</span><div><h3>Deux canaux, un seul envoi</h3><p>Vous n’avez pas à choisir entre push et pop-up.</p></div></div>
+            <div className="teko-composer__channels" aria-label="Canaux inclus dans chaque envoi" data-testid="notification-delivery-channels">
+              <article className="teko-composer__channel-card">
+                <span className="teko-composer__channel-icon"><Smartphone size={17} /></span>
+                <div className="teko-composer__channel-copy">
+                  <strong>Notification push</strong>
+                  <p>Une alerte sur les téléphones inscrits qui autorisent les notifications. Elle peut arriver même si TEKO est fermé.</p>
+                  <small>Titre et message uniquement</small>
+                </div>
+                <span className="teko-composer__channel-badge">INCLUSE</span>
+              </article>
+              <article className="teko-composer__channel-card">
+                <span className="teko-composer__channel-icon is-popup"><MessageSquareText size={17} /></span>
+                <div className="teko-composer__channel-copy">
+                  <strong>Pop-up dans TEKO</strong>
+                  <p>Une fenêtre dans l’application avec le visuel et le bouton définis ci-dessous.</p>
+                  <small>Affiché au maximum deux fois par personne</small>
+                </div>
+                <span className="teko-composer__channel-badge">INCLUSE</span>
+              </article>
+            </div>
+          </section>
+
+          <section className="teko-composer__section">
+            <div className="teko-composer__step"><span>03</span><div><h3>Rédigez le titre et le message</h3><p>Le même texte est utilisé dans les deux canaux.</p></div></div>
+            <label className="teko-composer__label" htmlFor="teko-popup-title">Titre <span>Push + pop-up</span></label>
             <input
               id="teko-popup-title"
               className="teko-composer__input"
@@ -360,7 +384,7 @@ export default function NotificationComposer() {
               data-testid="input-popup-title"
             />
             <div className="teko-composer__count">{title.length}<span> / 100</span></div>
-            <label className="teko-composer__label teko-composer__label--body" htmlFor="teko-popup-body">Message <span>Obligatoire</span></label>
+            <label className="teko-composer__label teko-composer__label--body" htmlFor="teko-popup-body">Message <span>Push + pop-up</span></label>
             <textarea
               id="teko-popup-body"
               className="teko-composer__input teko-composer__textarea"
@@ -378,7 +402,7 @@ export default function NotificationComposer() {
           </section>
 
           <section className="teko-composer__section">
-            <div className="teko-composer__step"><span>03</span><div><h3>Choisissez un visuel</h3><p>Les illustrations donnent le ton, les icônes vont à l’essentiel.</p></div></div>
+            <div className="teko-composer__step"><span>04</span><div><h3>Visuel du pop-up</h3><p>Le visuel apparaît dans TEKO, pas dans la notification push.</p></div></div>
             <div className="teko-composer__visual-group">
               <div className="teko-composer__group-label">ILLUSTRATIONS <span>3</span></div>
               <div className="teko-composer__visuals">
@@ -402,7 +426,7 @@ export default function NotificationComposer() {
           </section>
 
           <section className="teko-composer__section teko-composer__cta-section">
-            <div className="teko-composer__step"><span>04</span><div><h3>Ajouter un bouton d’action <em>Facultatif</em></h3><p>Orientez les personnes vers une destination autorisée.</p></div></div>
+            <div className="teko-composer__step"><span>05</span><div><h3>Bouton du pop-up <em>Facultatif</em></h3><p>Le bouton apparaît dans le pop-up, pas dans le push.</p></div></div>
             <label className={`teko-composer__toggle${buttonEnabled ? ' is-on' : ''}`}>
               <input type="checkbox" checked={buttonEnabled} onChange={(event) => setButtonEnabled(event.target.checked)} disabled={busy} data-testid="toggle-popup-cta" />
               <span className="teko-composer__toggle-track"><span /></span>
@@ -454,7 +478,7 @@ export default function NotificationComposer() {
                 ? <CircleAlert size={17} />
                 : <Check size={17} />}
             <div>
-              <strong>{broadcastStatus.data?.status === 'queued' || broadcastStatus.isLoading ? 'Diffusion en cours.' : 'Résultat de la diffusion.'}</strong>{' '}
+              <strong>{broadcastStatus.data?.status === 'queued' || broadcastStatus.isLoading ? 'Envoi push + pop-up en cours.' : 'Résultat push + pop-up.'}</strong>{' '}
               {broadcastStatus.data
                 ? broadcastResultMessage(broadcastStatus.data)
                 : broadcastStatus.isError
@@ -493,16 +517,23 @@ export default function NotificationComposer() {
           </div>}
 
           <div className="teko-composer__submit-row">
-            <p><ShieldCheck size={15} /> Le pop-up est affiché au maximum deux fois par personne.</p>
+            <p><ShieldCheck size={15} /> Le pop-up s’affiche au maximum deux fois. Le push dépend des autorisations des téléphones.</p>
             <button className="teko-composer__submit" type="submit" disabled={!canSubmit} data-testid="button-send-popup">
-              {busy ? <><span className="teko-composer__button-pulse" /> Mise en file…</> : <><Send size={15} /> Mettre en file d’attente</>}
+              {busy ? <><span className="teko-composer__button-pulse" /> Mise en file des deux…</> : <><Send size={15} /> Envoyer push + pop-up</>}
               {!busy && <ChevronRight size={16} />}
             </button>
           </div>
         </form>
 
         <aside className="teko-composer__preview-column" aria-label="Aperçu en direct">
-          <div className="teko-composer__preview-heading"><div><span className="teko-composer__preview-kicker">APERÇU EN DIRECT</span><h3>Vu par vos utilisateurs</h3></div><span className="teko-composer__live"><i /> ACTUALISÉ</span></div>
+          <div className="teko-composer__preview-heading"><div><span className="teko-composer__preview-kicker">APERÇU EN DIRECT</span><h3>Les deux rendus</h3></div><span className="teko-composer__live"><i /> ACTUALISÉ</span></div>
+          <div className="teko-composer__push-preview" aria-label="Aperçu de la notification push" data-testid="preview-notification-push">
+            <div className="teko-composer__push-preview-head"><span><Bell size={13} /> TEKO</span><small>À l’instant</small></div>
+            <strong>{title.trim() || <span className="teko-composer__placeholder">Votre titre</span>}</strong>
+            <p>{body.trim() || <span className="teko-composer__placeholder">Votre message</span>}</p>
+            <small className="teko-composer__push-preview-note">Sans visuel ni bouton</small>
+          </div>
+          <div className="teko-composer__popup-preview-label"><MessageSquareText size={13} /> Pop-up dans l’application TEKO</div>
           <div className="teko-composer__phone">
             <div className="teko-composer__phone-top"><span>9:41</span><span className="teko-composer__phone-status"><i /><i /><b /></span></div>
             <div className="teko-composer__phone-app"><span className="teko-composer__app-mark">T</span><strong>TEKO</strong><small>Maintenant</small></div>
@@ -517,7 +548,7 @@ export default function NotificationComposer() {
             <div className="teko-composer__phone-home" />
           </div>
       <div className="teko-composer__preview-audience"><span className="teko-composer__audience-icon"><Bell size={14} /></span><div><small>DESTINATAIRES</small><strong>{audienceLabel(audience)}</strong><small>{audienceCount.data ? `${formatCount(audienceCount.data.recipients)} comptes estimés · ${formatCount(audienceCount.data.pushDevices)} téléphones inscrits` : audienceCount.isLoading ? 'Calcul du nombre…' : 'Nombre indisponible'}</small></div><Sparkles size={15} /></div>
-          <p className="teko-composer__preview-note">Le nombre correspond aux comptes pouvant recevoir le pop-up; la réception du push dépend des appareils et de leurs autorisations.</p>
+          <p className="teko-composer__preview-note">Le pop-up s’affiche dans TEKO. Le push est reçu uniquement par les téléphones inscrits et autorisés.</p>
         </aside>
       </div>
     </section>
