@@ -646,37 +646,36 @@ async function persistAdminSession(client, userId) {
 async function authenticatedUser(req) {
   const authorization = String(req.headers.authorization || '');
   const bearerToken = authorization.startsWith('Bearer ') ? authorization.slice(7).trim() : '';
-  const token = /^[A-Za-z0-9_-]{32,128}$/.test(bearerToken)
-    ? bearerToken
-    : readAdminSessionCookie(req.headers.cookie);
+  const hasBearerToken = /^[A-Za-z0-9_-]{32,128}$/.test(bearerToken);
+  const adminCookieToken = readAdminSessionCookie(req.headers.cookie);
+  const requestPath = String(req.url || '').split('?')[0];
+  const isAdminSession = requestPath === '/v1/admin' || requestPath.startsWith('/v1/admin/')
+    || (!hasBearerToken && Boolean(adminCookieToken));
+  const token = hasBearerToken ? bearerToken : adminCookieToken;
   if (!token || token.length < 32 || token.length > 128) return null;
-  const result = await pool.query(
-    `SELECT * FROM (
-       SELECT u.*, s.token_hash, 'user'::text AS session_scope,
+  const userSessionQuery = `SELECT u.*, s.token_hash, 'user'::text AS session_scope,
                NULL::text AS admin_role, NULL::jsonb AS admin_custom_permissions,
                s.expires_at AS session_expires_at,
                s.device_id AS session_device_id
-         FROM teko_sessions s
-         JOIN teko_users u ON u.id = s.user_id
-        WHERE s.token_hash = $1
-          AND s.expires_at > now()
-          AND u.disabled_at IS NULL
-       UNION ALL
-       SELECT u.*, s.token_hash, 'admin'::text AS session_scope,
+          FROM teko_sessions s
+          JOIN teko_users u ON u.id = s.user_id
+         WHERE s.token_hash = $1
+           AND s.expires_at > now()
+           AND u.disabled_at IS NULL
+         LIMIT 1`;
+  const adminSessionQuery = `SELECT u.*, s.token_hash, 'admin'::text AS session_scope,
                a.admin_role, a.custom_permissions AS admin_custom_permissions,
                s.expires_at AS session_expires_at,
                NULL::text AS session_device_id
-         FROM teko_admin_sessions s
-         JOIN teko_admin_accounts a ON a.user_id = s.user_id AND a.active = true
-         JOIN teko_users u ON u.id = s.user_id
-        WHERE s.token_hash = $1
-          AND s.expires_at > now()
-          AND u.disabled_at IS NULL
-          AND u.role = 'Admin'
-     ) AS sessions
-     LIMIT 1`,
-    [hashToken(token)],
-  );
+          FROM teko_admin_sessions s
+          JOIN teko_admin_accounts a ON a.user_id = s.user_id AND a.active = true
+          JOIN teko_users u ON u.id = s.user_id
+         WHERE s.token_hash = $1
+           AND s.expires_at > now()
+           AND u.disabled_at IS NULL
+           AND u.role = 'Admin'
+         LIMIT 1`;
+  const result = await pool.query(isAdminSession ? adminSessionQuery : userSessionQuery, [hashToken(token)]);
   const user = result.rows[0] || null;
   if (user?.session_scope === 'user') await touchSessionDevice(pool, req, user);
   return user;

@@ -116,6 +116,20 @@ function OrderCard({ order, buyerId, onTrack, onReport, onConfirmReceipt }) {
           <Text style={s.cancellationText}>{getCustomerRefundStatusMessage(order)}</Text>
         </View>
       )}
+      {awaitingAutomaticPayment && (
+        <View style={[s.autoPaymentNotice, paymentStatus === 'failed' && s.autoPaymentFailedNotice]}>
+          <Ionicons
+            name={paymentStatus === 'failed' ? 'alert-circle-outline' : 'time-outline'}
+            size={17}
+            color={paymentStatus === 'failed' ? '#A13D3D' : colors.forest}
+          />
+          <Text style={[s.autoPaymentNoticeText, paymentStatus === 'failed' && s.autoPaymentFailedNoticeText]}>
+            {paymentStatus === 'failed'
+              ? 'Le paiement a échoué : le vendeur n’a pas reçu cette commande.'
+              : 'Le paiement est en vérification. Le vendeur recevra la commande après confirmation. Ne relancez pas le paiement entre-temps.'}
+          </Text>
+        </View>
+      )}
       {tone === 'delivered' && isVerifiedPayment(order) && !hasBuyerConfirmedReceipt(order) && (
         <View style={s.receiptHoldNote}>
           <Ionicons name="shield-checkmark-outline" size={17} color={colors.forest} />
@@ -462,6 +476,10 @@ const s = StyleSheet.create({
   receiptConfirmedText: { color: '#387A4C', fontSize: 11, fontWeight: '800' },
   receiptHoldNote: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, padding: 11, borderRadius: 12, backgroundColor: colors.softGreen },
   receiptHoldText: { flex: 1, color: colors.forest, fontSize: 11, lineHeight: 16, fontWeight: '600' },
+  autoPaymentNotice: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, padding: 11, borderRadius: 12, backgroundColor: colors.softGreen },
+  autoPaymentNoticeText: { flex: 1, color: colors.forest, fontSize: 11, lineHeight: 16, fontWeight: '600' },
+  autoPaymentFailedNotice: { backgroundColor: '#FFF1F1' },
+  autoPaymentFailedNoticeText: { color: '#A13D3D' },
   cancellationNotice: { gap: 5, padding: 12, borderRadius: 12, backgroundColor: '#FFF1F1', borderWidth: 1, borderColor: '#F3D4D4' },
   cancellationTitle: { color: '#A13D3D', fontSize: 12, fontWeight: '900' },
   cancellationText: { color: '#703F3F', fontSize: 11, lineHeight: 16 },

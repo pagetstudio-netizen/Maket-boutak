@@ -18,6 +18,8 @@ test('client order history refetches on focus and after an uncertain checkout er
 test('unconfirmed automatic payments stay out of seller order screens and tracking', () => {
   assert.match(sellerOrders, /if \(\['gomboplus', 'feexpay'\]\.includes\(paymentProvider\)\s*&& !\['paid', 'refunded'\]\.includes\(paymentStatus\)\) return \[\];/);
   assert.match(clientOrders, /!awaitingAutomaticPayment && <Pressable/);
+  assert.match(clientOrders, /Le paiement a échoué : le vendeur n’a pas reçu cette commande/);
+  assert.match(clientOrders, /Le paiement est en vérification\. Le vendeur recevra la commande après confirmation/);
   assert.match(checkout, /order\.deliveryRequired && order\.address && paymentConfirmed/);
   assert.match(checkout, /Le vendeur ne recevra la commande qu’après confirmation du paiement/);
 });
