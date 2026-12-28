@@ -147,6 +147,13 @@ test('Market filters products and retains its sponsored-shop carousels', () => {
   assert.doesNotMatch(marketScreen, /ImageBackground|heroTitle|heroDescription|heroFoot|footerNote|SÉLECTION TEKO/);
 });
 
+test('Market keeps native pull-to-refresh but omits the inert web RefreshControl wrapper', () => {
+  assert.match(
+    marketScreen,
+    /refreshControl=\{\s*Platform\.OS === 'web'\s*\?\s*undefined\s*:\s*<RefreshControl[\s\S]*?onRefresh=\{onRefresh\}/,
+  );
+});
+
 test('the account avatar remains on Home, not catalog search or shop pages', () => {
   assert.match(homeSource, /<AccountAvatarButton user=\{user\} onPress=\{goToAccount\} style=\{s\.avatar\} showEmojiAvatar \/>/);
   assert.doesNotMatch(categoryScreen, /AccountAvatarButton|openAccount/);

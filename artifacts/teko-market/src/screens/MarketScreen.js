@@ -151,7 +151,11 @@ export default function MarketScreen({ navigation, route }) {
         keyboardShouldPersistTaps="handled"
         onScroll={onScroll}
         scrollEventThrottle={16}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.green]} tintColor={colors.green} />}
+        refreshControl={
+          Platform.OS === 'web'
+            ? undefined
+            : <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.green]} tintColor={colors.green} />
+        }
         contentContainerStyle={{ paddingBottom: 122, backgroundColor: '#FFFFFF' }}
       >
         {stickyControls}
