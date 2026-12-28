@@ -543,7 +543,7 @@ export default function App() {
 }
 
 function AppContent() {
-  const { sessionChecked } = useCart();
+  const { sessionChecked, user, restoreSession } = useCart();
   const [ready, setReady] = useState(false);
   const [onboardingCompleted, setOnboardingCompleted] = useState(false);
   const [networkRetryCount, setNetworkRetryCount] = useState(0);
@@ -553,6 +553,9 @@ function AppContent() {
   const handleConnectionAvailable = useCallback(() => {
     setNetworkRetryCount((count) => count + 1);
   }, []);
+  useEffect(() => {
+    if (networkRetryCount > 0 && sessionChecked && !user?.id) void restoreSession();
+  }, [networkRetryCount, sessionChecked, user?.id, restoreSession]);
   return (
     <NetworkBoundary onConnectionAvailable={handleConnectionAvailable}>
       {!ready ? (

@@ -151,6 +151,7 @@ export function CartProvider({ children }) {
   const toastSequence = useRef(0);
   const referralActionLock = useRef(false);
   const loginPromiseRef = useRef(null);
+  const sessionRestoreInFlightRef = useRef(null);
   const sellerAdInFlightRef = useRef(new Set());
   const sellerAdRequestIdsRef = useRef(new Map());
   const referralWithdrawalRequestIdsRef = useRef(new Map());
@@ -338,6 +339,53 @@ export function CartProvider({ children }) {
       }
     }
   };
+  const restoreSession = useCallback(async () => {
+    if (sessionRestoreInFlightRef.current) return sessionRestoreInFlightRef.current;
+
+    const request = (async () => {
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        try {
+          await tekoApi('/v1/auth/me');
+          const device = await getDeviceRegistrationPayload();
+          if (device) {
+            try {
+              await tekoApi('/v1/me/device', { method: 'POST', body: { device } });
+            } catch {
+              console.warn('Device security registration is unavailable.');
+            }
+          }
+          const bootstrap = await tekoApi('/v1/bootstrap');
+          hydrateFromBackend(bootstrap);
+          return true;
+        } catch (error) {
+          if (error.status === 401) {
+            await clearApiSessionToken().catch(() => {});
+            return false;
+          }
+          const status = Number(error?.status);
+          const retryable = !Number.isFinite(status)
+            || status === 0
+            || status === 408
+            || status === 429
+            || status >= 500;
+          if (!retryable || attempt === 2) return false;
+          const retryAfterMs = Number(error?.retryAfterSeconds) * 1000;
+          const delayMs = Number.isFinite(retryAfterMs) && retryAfterMs > 0
+            ? Math.min(retryAfterMs, 5_000)
+            : 500 * (attempt + 1);
+          await new Promise((resolve) => setTimeout(resolve, delayMs));
+        }
+      }
+      return false;
+    })();
+    sessionRestoreInFlightRef.current = request;
+    try {
+      return await request;
+    } finally {
+      if (sessionRestoreInFlightRef.current === request) sessionRestoreInFlightRef.current = null;
+      setSessionChecked(true);
+    }
+  }, []);
   const refreshOrders = useCallback(() => {
     const accountId = String(user?.id || '');
     if (!accountId) return Promise.resolve(false);
@@ -445,28 +493,9 @@ export function CartProvider({ children }) {
         if (active) setApiStatus('unavailable');
       }
     };
-    const loadSession = async () => {
-      try {
-        await tekoApi('/v1/auth/me');
-        const device = await getDeviceRegistrationPayload();
-        if (device) {
-          try {
-            await tekoApi('/v1/me/device', { method: 'POST', body: { device } });
-          } catch {
-            console.warn('Device security registration is unavailable.');
-          }
-        }
-        const bootstrap = await tekoApi('/v1/bootstrap');
-        if (active) hydrateFromBackend(bootstrap);
-      } catch (error) {
-        if (error.status === 401) await clearApiSessionToken().catch(() => {});
-      } finally {
-        if (active) setSessionChecked(true);
-      }
-    };
-    void Promise.all([loadCatalog(), loadSession()]);
+    void Promise.all([loadCatalog(), restoreSession()]);
     return () => { active = false; };
-  }, []);
+  }, [restoreSession]);
   useEffect(() => {
     let timer;
     const candidates = [
@@ -2354,7 +2383,7 @@ export function CartProvider({ children }) {
   const value = {
     items, favs, followedShops, orders, paymentAttempts, productReviews, referralTransactions, referralProgramConfig, refreshReferralProgramConfig,
     loyaltyWheel, refreshLoyaltyWheel, spinLoyaltyWheel, orderReports, submitOrderReport, confirmReceipt, addProductReview,
-    user, sessionChecked, catalog, refreshCatalog, recentlyViewedIds, recordProductView, apiStatus, paymentConfig,
+    user, sessionChecked, restoreSession, catalog, refreshCatalog, recentlyViewedIds, recordProductView, apiStatus, paymentConfig,
     refreshOrders,
     paymentConfigLoading, paymentConfigError, refreshPaymentConfig, sellerAdsPricing, sellerAdsPricingLoading,
     sellerAdsPricingError, refreshSellerAdsPricing, platformControls, refreshPlatformControls, platformControlsError,

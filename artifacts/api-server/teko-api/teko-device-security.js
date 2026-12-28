@@ -286,9 +286,15 @@ async function recordDeviceActivity(client, req, {
 }
 
 async function touchSessionDevice(db, req, user) {
-  if (!user?.session_device_id || user.session_scope !== 'user') return;
+  if (!user?.token_hash || user.session_scope !== 'user') return;
   await db.query(
-    `WITH touched_device AS (
+    `WITH renewed_session AS (
+       UPDATE teko_sessions
+          SET expires_at = now() + interval '30 days'
+        WHERE token_hash = $3
+          AND expires_at <= now() + interval '7 days'
+        RETURNING token_hash
+     ), touched_device AS (
        UPDATE teko_device_installations
           SET last_seen_at = now()
         WHERE id = $1 AND last_seen_at < now() - interval '5 minutes'
@@ -299,8 +305,11 @@ async function touchSessionDevice(db, req, user) {
         WHERE device_id = $1 AND user_id = $2 AND last_seen_at < now() - interval '5 minutes'
         RETURNING device_id
      )
-     SELECT 1`,
-    [user.session_device_id, user.id],
+      SELECT
+        (SELECT count(*) FROM renewed_session) AS sessions_renewed,
+        (SELECT count(*) FROM touched_device) AS devices_touched,
+        (SELECT count(*) FROM touched_link) AS links_touched`,
+    [user.session_device_id || null, user.id, user.token_hash],
   );
 }
 
