@@ -409,8 +409,8 @@ export function CartProvider({ children }) {
   const showActionFeedback = (title, message, icon = 'checkmark-circle-outline', tone = 'success', buttonLabel = 'Super !') => {
     showActionToast({ title, message, icon, tone, buttonLabel });
   };
-  const showActionModal = (title, message, icon = 'information-circle-outline', tone = 'warning', buttonLabel = 'Compris') => {
-    setActionDialog({ kind: 'notice', title, message, icon, tone, buttonLabel });
+  const showActionModal = (title, message, icon = 'information-circle-outline', tone = 'warning', buttonLabel = 'Compris', variant = null) => {
+    setActionDialog({ kind: 'notice', title, message, icon, tone, buttonLabel, variant });
   };
   useEffect(() => {
     const unregister = registerActionFeedbackHandler((dialog) => {
@@ -776,6 +776,18 @@ export function CartProvider({ children }) {
       return { ok: false, code: error.code || 'UPLOAD_FAILED' };
     }
   };
+  const uploadSellerShopBanner = async (uri, shopId, mimeType) => {
+    try {
+      const response = await tekoApiUpload(
+        `/v1/seller/media?shopId=${encodeURIComponent(shopId)}&purpose=shop_banner`,
+        uri,
+        { mimeType, maxBytes: 5 * 1024 * 1024 },
+      );
+      return { ok: true, asset: response.asset };
+    } catch (error) {
+      return { ok: false, code: error.code || 'UPLOAD_FAILED' };
+    }
+  };
   const getSellerCertificationSubscriptions = async (shopId) => {
     if (!shopId) return { subscriptions: [], active: null, pending: null, monthlyFeeXof: 5000, paymentAvailable: false };
     const response = await tekoApi(`/v1/seller/certification-subscriptions?shopId=${encodeURIComponent(shopId)}`);
@@ -1058,38 +1070,71 @@ export function CartProvider({ children }) {
       : sv.shop ? [sv.shop] : [];
     const isNewShop = !shop.id;
     const logoUri = String(shop.logo?.uri || shop.logo?.image || '').trim();
+    const bannerUri = String(shop.banner?.uri || shop.banner?.image || (typeof shop.banner === 'string' ? shop.banner : '')).trim();
     const localLogoNeedsUpload = Boolean(logoUri && !/^https?:\/\//i.test(logoUri));
-    const withoutLocalLogo = () => {
+    const localBannerNeedsUpload = Boolean(bannerUri && !/^https?:\/\//i.test(bannerUri));
+    const withoutLocalMedia = () => {
       const logo = shop.logo && typeof shop.logo === 'object' ? { ...shop.logo } : {};
-      delete logo.uri;
-      delete logo.image;
-      delete logo.mediaAssetId;
-      delete logo.mimeType;
-      return { ...shop, logo };
+      if (localLogoNeedsUpload) {
+        delete logo.uri;
+        delete logo.image;
+        delete logo.mediaAssetId;
+        delete logo.mimeType;
+      }
+      const banner = shop.banner && typeof shop.banner === 'object' ? { ...shop.banner } : shop.banner;
+      if (localBannerNeedsUpload && banner && typeof banner === 'object') {
+        delete banner.uri;
+        delete banner.image;
+        delete banner.mediaAssetId;
+        delete banner.mimeType;
+      }
+      return { ...shop, logo, banner };
     };
-    const withUploadedLogo = (asset) => {
-      const logo = shop.logo && typeof shop.logo === 'object' ? { ...shop.logo } : {};
+    const withUploadedLogo = (source, asset) => {
+      const logo = source.logo && typeof source.logo === 'object' ? { ...source.logo } : {};
       delete logo.image;
       return {
-        ...shop,
+        ...source,
         logo: {
           ...logo,
           uri: asset.url,
           mediaAssetId: asset.id,
-          mimeType: asset.mimeType || shop.logo?.mimeType || 'image/jpeg',
+          mimeType: asset.mimeType || source.logo?.mimeType || 'image/jpeg',
+        },
+      };
+    };
+    const withUploadedBanner = (source, asset) => {
+      const banner = source.banner && typeof source.banner === 'object' ? { ...source.banner } : {};
+      delete banner.image;
+      return {
+        ...source,
+        banner: {
+          ...banner,
+          uri: asset.url,
+          mediaAssetId: asset.id,
+          mimeType: asset.mimeType || source.banner?.mimeType || 'image/jpeg',
         },
       };
     };
     let saved;
     let logoSaved = true;
-    let shopToSave = shop;
+    let bannerSaved = true;
+    let shopToSave = isNewShop ? withoutLocalMedia() : shop;
     if (localLogoNeedsUpload && !isNewShop) {
       const uploadedLogo = await uploadSellerShopLogo(logoUri, shop.id, shop.logo?.mimeType || 'image/jpeg');
       if (!uploadedLogo.ok) {
         showActionFeedback('Logo non envoyé', 'Impossible d’enregistrer le logo sur TEKO. Vérifiez votre connexion puis réessayez.', 'alert-circle-outline', 'error');
         return null;
       }
-      shopToSave = withUploadedLogo(uploadedLogo.asset);
+      shopToSave = withUploadedLogo(shopToSave, uploadedLogo.asset);
+    }
+    if (localBannerNeedsUpload && !isNewShop) {
+      const uploadedBanner = await uploadSellerShopBanner(bannerUri, shop.id, shop.banner?.mimeType || 'image/jpeg');
+      if (!uploadedBanner.ok) {
+        showActionFeedback('Bannière non envoyée', 'Impossible d’enregistrer la bannière sur TEKO. Vérifiez votre connexion puis réessayez.', 'alert-circle-outline', 'error');
+        return null;
+      }
+      shopToSave = withUploadedBanner(shopToSave, uploadedBanner.asset);
     }
     try {
       const response = shop.id
@@ -1102,7 +1147,7 @@ export function CartProvider({ children }) {
           body: {
             name: shop.name,
             city: shop.city,
-            data: localLogoNeedsUpload ? withoutLocalLogo() : shopToSave,
+            data: shopToSave,
           },
         });
       saved = response.shop;
@@ -1110,20 +1155,28 @@ export function CartProvider({ children }) {
       showActionFeedback('Boutique non enregistrée', 'Impossible d’enregistrer votre boutique. Réessayez.', 'alert-circle-outline', 'error');
       return null;
     }
-    if (isNewShop && localLogoNeedsUpload) {
-      const uploadedLogo = await uploadSellerShopLogo(logoUri, saved.id, shop.logo?.mimeType || 'image/jpeg');
-      if (!uploadedLogo.ok) {
-        logoSaved = false;
-      } else {
-        const shopWithUploadedLogo = withUploadedLogo(uploadedLogo.asset);
+    if (isNewShop) {
+      let shopWithUploadedMedia = saved;
+      if (localLogoNeedsUpload) {
+        const uploadedLogo = await uploadSellerShopLogo(logoUri, saved.id, shop.logo?.mimeType || 'image/jpeg');
+        if (uploadedLogo.ok) shopWithUploadedMedia = withUploadedLogo(shopWithUploadedMedia, uploadedLogo.asset);
+        else logoSaved = false;
+      }
+      if (localBannerNeedsUpload) {
+        const uploadedBanner = await uploadSellerShopBanner(bannerUri, saved.id, shop.banner?.mimeType || 'image/jpeg');
+        if (uploadedBanner.ok) shopWithUploadedMedia = withUploadedBanner(shopWithUploadedMedia, uploadedBanner.asset);
+        else bannerSaved = false;
+      }
+      if ((localLogoNeedsUpload && logoSaved) || (localBannerNeedsUpload && bannerSaved)) {
         try {
           const response = await tekoApi(`/v1/shops/${encodeURIComponent(saved.id)}`, {
             method: 'PATCH',
-            body: { name: shopWithUploadedLogo.name, city: shopWithUploadedLogo.city, data: shopWithUploadedLogo },
+            body: { name: shopWithUploadedMedia.name, city: shopWithUploadedMedia.city, data: shopWithUploadedMedia },
           });
           saved = response.shop;
         } catch {
-          logoSaved = false;
+          if (localLogoNeedsUpload) logoSaved = false;
+          if (localBannerNeedsUpload) bannerSaved = false;
         }
       }
     }
@@ -1151,10 +1204,14 @@ export function CartProvider({ children }) {
       };
     });
     if (isNewShop) void markSellerShopSetupCompleted();
-    if (!logoSaved) {
+    if (!logoSaved || !bannerSaved) {
+      const missingMedia = [
+        !logoSaved ? 'le logo' : '',
+        !bannerSaved ? 'la bannière' : '',
+      ].filter(Boolean).join(' et ');
       showActionFeedback(
-        'Boutique enregistrée sans logo',
-        'La boutique est enregistrée, mais son logo n’a pas pu être envoyé. Vous pourrez réessayer depuis la boutique.',
+        'Boutique enregistrée sans image',
+        `La boutique est enregistrée, mais ${missingMedia} n’a pas pu être envoyé. Vous pourrez réessayer depuis la boutique.`,
         'alert-circle-outline',
         'warning',
       );

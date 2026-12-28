@@ -87,6 +87,8 @@ test('public share payload excludes private fields and rejects unsafe image URLs
       description: 'Description publique',
       logo: { uri: 'javascript:alert(1)' },
       banner: 'https://cdn.example.test/banner.jpg',
+      categories: ['Mode', 'Accessoires'],
+      theme: { primaryColor: '#153E90' },
       phone: '+22800000000',
       whatsapp: '+22800000001',
       email: 'private@example.test',
@@ -97,7 +99,10 @@ test('public share payload excludes private fields and rejects unsafe image URLs
     },
   });
   assert.equal(shop.logoUrl, '');
+  assert.equal(shop.bannerUrl, 'https://cdn.example.test/banner.jpg');
   assert.equal(shop.imageUrl, 'https://cdn.example.test/banner.jpg');
+  assert.equal(shop.category, 'Mode · Accessoires');
+  assert.equal(shop.themeColor, '#153E90');
   assert.equal('phone' in shop, false);
   assert.equal('whatsapp' in shop, false);
   assert.equal('email' in shop, false);
@@ -117,7 +122,7 @@ test('public share certification comes from an active server subscription', () =
   assert.equal(shop.certified, true);
 });
 
-test('share page includes accessible shop details, store routes, and re-open guidance', () => {
+test('share page shows the cover, seller theme, certified badge, store actions, and app deep link', () => {
   const config = validateShareConfig({
     ...DEFAULT_SHARE_CONFIG,
     googlePlayUrl: 'https://play.google.com/store/apps/details?id=tg.teko.app',
@@ -128,34 +133,49 @@ test('share page includes accessible shop details, store routes, and re-open gui
     name: 'Boutique & <TEKO>',
     description: 'Produits de qualité',
     city: 'Lomé',
+    category: 'Mode · Accessoires',
     logoUrl: 'https://cdn.example.test/shop-logo.png?rev=2&size=large',
-    imageUrl: '',
+    bannerUrl: 'https://cdn.example.test/shop-cover.jpg',
+    imageUrl: 'https://cdn.example.test/shop-cover.jpg',
+    themeColor: '#153E90',
     certified: true,
   }, config);
   assert.match(html, /Boutique &amp; &lt;TEKO&gt;/);
-  assert.match(html, /src="\/teko-market-icon\.png" alt="Icône de TEKO Market"/);
   assert.match(html, /src="https:\/\/cdn\.example\.test\/shop-logo\.png\?rev=2&amp;size=large" alt="Logo de Boutique &amp; &lt;TEKO&gt;"/);
+  assert.match(html, /src="https:\/\/cdn\.example\.test\/shop-cover\.jpg" alt="" fetchpriority="high"/);
   assert.match(html, /teko:\/\/boutique\/shop-123\?source=share/);
-  assert.match(html, /Boutique certifiée/);
-  assert.match(html, /Lomé/);
+  assert.match(html, /Boutique officielle/);
+  assert.match(html, /Mode · Accessoires/);
+  assert.match(html, /#FAF8F5/);
+  assert.match(html, /--shop-brand-color:#153E90/);
+  assert.match(html, /background:var\(--shop-brand-color,#153E90\)/);
+  assert.match(html, /Ouvrir la boutique dans Teko/);
+  assert.match(html, /Télécharger l’application Teko Market/);
+  assert.match(html, /Propulsé et popularisé par/);
+  assert.match(html, /Teko Market<\/strong>/);
+  assert.doesNotMatch(html, /product-card|<img[^>]+product/i);
   assert.match(html, /installer\/android\/shop-123/);
   assert.match(html, /installer\/ios\/shop-123/);
-  assert.match(html, /ouvrez de nouveau le lien/);
+  assert.match(html, /else if\(android\|\|ios\)\{install\.hidden=true\}/);
 });
 
-test('share page shows a branded initial when the shop has no logo', () => {
+test('share page uses a warm cover fallback and hides the certification badge when absent', () => {
   const html = renderSharePage({
     id: 'shop-123',
     name: 'Atelier Kossi',
     description: 'Une sélection du quartier.',
     city: '',
+    category: 'Artisanat',
     logoUrl: '',
+    bannerUrl: '',
     imageUrl: '',
+    themeColor: '#176E7A',
     certified: false,
   }, DEFAULT_SHARE_CONFIG);
-  assert.match(html, /src="\/teko-market-icon\.png"/);
   assert.match(html, /shop-logo-fallback[^>]*>A<\/div>/);
-  assert.doesNotMatch(html, /Boutique certifiée/);
+  assert.match(html, /linear-gradient\(135deg,#EAD1B5,#D5B28C\)/);
+  assert.match(html, /#176E7A/);
+  assert.doesNotMatch(html, /Boutique officielle/);
   assert.doesNotMatch(html, /installer\/(?:android|ios)\//);
 });
 

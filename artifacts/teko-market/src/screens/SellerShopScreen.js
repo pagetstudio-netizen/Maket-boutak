@@ -21,7 +21,7 @@ import { colors, accent } from '../theme';
 import { useCart } from '../cart';
 import { Btn } from '../ui';
 import { SellerField, SellerPage } from './SellerShared';
-import ShopBanner, { getShopBannerUri } from '../components/ShopBanner';
+import { getShopBannerUri } from '../components/ShopBanner';
 import { categories as productCategories } from '../demo';
 import { DIGITAL_STORE_CATEGORY } from '../digitalProducts.mjs';
 import { clearImagePickerRequest, saveImagePickerRequest } from '../imagePickerRecovery.mjs';
@@ -83,6 +83,7 @@ export function SellerShop({ navigation, route }) {
   const [logoUri, setLogoUri] = useState(shop?.logo?.uri || shop?.logo?.image || '');
   const [logoMimeType, setLogoMimeType] = useState(shop?.logo?.mimeType || 'image/jpeg');
   const [bannerUri, setBannerUri] = useState(getShopBannerUri(shop));
+  const [bannerMimeType, setBannerMimeType] = useState(shop?.banner?.mimeType || 'image/jpeg');
   const [themeId, setThemeId] = useState(shop?.theme?.id || 'teko');
   const [deliveryAreas, setDeliveryAreas] = useState(
     () => normalizeShopDeliveryAreas(shop?.deliveryAreas, shop?.deliveryRates),
@@ -167,22 +168,23 @@ export function SellerShop({ navigation, route }) {
     setDeliveryRates((current) => prepareShopDeliveryRates(deliveryAreas, current));
   };
 
-  const pickShopLogo = async () => {
+  const pickShopImage = async ({ field, aspect, maxBytes, imageLabel }) => {
     setError('');
     try {
       const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (!permission.granted) {
-        setError('Autorisez l’accès à vos photos pour ajouter le logo de votre boutique.');
+        setError(`Autorisez l’accès à vos photos pour ajouter ${imageLabel}.`);
         return '';
       }
       await saveImagePickerRequest({
         screen: route?.name || 'SellerShop',
         params: { ...(route?.params || {}), initialStep: stepIndex },
+        field,
       });
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
         allowsEditing: true,
-        aspect: [1, 1],
+        aspect,
         quality: 0.75,
       });
       await clearImagePickerRequest();
@@ -208,11 +210,12 @@ export function SellerShop({ navigation, route }) {
           fileSize = fileInfo?.size;
         } catch {}
       }
-      if (Number.isFinite(fileSize) && fileSize > 1024 * 1024) {
-        setError('Choisissez un logo de 1 Mo maximum.');
+      if (Number.isFinite(fileSize) && fileSize > maxBytes) {
+        setError(`Choisissez ${imageLabel} de ${Math.round(maxBytes / (1024 * 1024))} Mo maximum.`);
         return '';
       }
-      setLogoMimeType(getShopLogoMimeType(mimeType, imagePath));
+      if (field === 'banner') setBannerMimeType(getShopLogoMimeType(mimeType, imagePath));
+      else setLogoMimeType(getShopLogoMimeType(mimeType, imagePath));
       return asset.uri;
     } catch {
       await clearImagePickerRequest();
@@ -224,6 +227,9 @@ export function SellerShop({ navigation, route }) {
     const recovery = route?.params?.imagePickerRecovery;
     const asset = recovery?.assets?.[0];
     if (!asset?.uri) return;
+    const field = recovery.field === 'banner' ? 'banner' : 'logo';
+    const imageLabel = field === 'banner' ? 'une bannière de 5 Mo maximum' : 'un logo de 1 Mo maximum';
+    const maxBytes = field === 'banner' ? 5 * 1024 * 1024 : 1024 * 1024;
     let active = true;
     void (async () => {
       const mimeType = String(asset.mimeType || '').toLowerCase();
@@ -240,12 +246,17 @@ export function SellerShop({ navigation, route }) {
         (mimeType && !['image/png', 'image/jpeg', 'image/webp'].includes(mimeType))
         || (!mimeType && !/\.(png|jpe?g|webp)(?:$|[?#])/i.test(imagePath))
       ) {
-        setError('Choisissez une image PNG, JPG ou WEBP.');
-      } else if (Number.isFinite(fileSize) && fileSize > 1024 * 1024) {
-        setError('Choisissez un logo de 1 Mo maximum.');
+        setError(`Choisissez ${field === 'banner' ? 'une bannière' : 'une image'} PNG, JPG ou WEBP.`);
+      } else if (Number.isFinite(fileSize) && fileSize > maxBytes) {
+        setError(`Choisissez ${imageLabel}.`);
       } else {
-        setLogoUri(asset.uri);
-        setLogoMimeType(getShopLogoMimeType(mimeType, asset.fileName || asset.uri));
+        if (field === 'banner') {
+          setBannerUri(asset.uri);
+          setBannerMimeType(getShopLogoMimeType(mimeType, asset.fileName || asset.uri));
+        } else {
+          setLogoUri(asset.uri);
+          setLogoMimeType(getShopLogoMimeType(mimeType, asset.fileName || asset.uri));
+        }
         setError('');
       }
       navigation.setParams({ imagePickerRecovery: undefined });
@@ -253,8 +264,12 @@ export function SellerShop({ navigation, route }) {
     return () => { active = false; };
   }, [navigation, route?.params?.imagePickerRecovery]);
   const pickLogo = async () => {
-    const uri = await pickShopLogo();
+    const uri = await pickShopImage({ field: 'logo', aspect: [1, 1], maxBytes: 1024 * 1024, imageLabel: 'le logo' });
     if (uri) setLogoUri(uri);
+  };
+  const pickBanner = async () => {
+    const uri = await pickShopImage({ field: 'banner', aspect: [16, 7], maxBytes: 5 * 1024 * 1024, imageLabel: 'la bannière' });
+    if (uri) setBannerUri(uri);
   };
 
   const moveToStep = (nextStep) => {
@@ -292,7 +307,7 @@ export function SellerShop({ navigation, route }) {
       address: shop?.address || {},
       locations: shop?.locations || [],
       logo: { icon, color: logoColor, ...(logoUri ? { uri: logoUri, mimeType: logoMimeType } : {}) },
-      banner: bannerUri ? { uri: bannerUri } : null,
+      banner: bannerUri ? { uri: bannerUri, mimeType: bannerMimeType } : null,
       theme: {
         id: selectedTheme.id,
         primaryColor: selectedTheme.primaryColor,
@@ -521,6 +536,41 @@ export function SellerShop({ navigation, route }) {
             </View>
             <Text style={s.identityPreviewName} numberOfLines={1}>{name.trim() || 'Nom de votre boutique'}</Text>
             <Text style={s.identityPreviewCaption}>Logo de la boutique</Text>
+          </View>
+
+          <View style={s.bannerUploadSection}>
+            <Text style={s.iconPickerTitle}>Bannière de présentation</Text>
+            <Text style={s.sectionLead}>Ajoutez une photo de couverture pour votre page de partage. Cette image est facultative.</Text>
+            <View style={[s.bannerPreview, { backgroundColor: selectedTheme.backgroundColor }]}>
+              {bannerUri
+                ? <Image source={{ uri: bannerUri }} style={s.bannerPreviewImage} resizeMode="cover" />
+                : <View style={s.bannerPreviewFallback}>
+                  <Ionicons name="image-outline" size={24} color={selectedTheme.primaryColor} />
+                  <Text style={[s.bannerPreviewText, { color: selectedTheme.primaryColor }]}>Aucune bannière sélectionnée</Text>
+                </View>}
+            </View>
+            <View style={s.logoUploadCard}>
+              <View style={s.logoUploadCopy}>
+                <Text style={s.logoUploadTitle}>{bannerUri ? 'Votre bannière est prête' : 'Ajouter une bannière'}</Text>
+                <Text style={s.logoUploadSub}>Format large conseillé · PNG, JPG ou WEBP · 5 Mo maximum</Text>
+              </View>
+              <Pressable
+                style={[s.logoUploadButton, { backgroundColor: selectedTheme.primaryColor }]}
+                onPress={pickBanner}
+                accessibilityRole="button"
+                accessibilityLabel={bannerUri ? 'Remplacer la bannière de la boutique' : 'Ajouter une bannière à la boutique'}
+                testID="button-shop-banner-upload"
+              >
+                <Ionicons name={bannerUri ? 'refresh-outline' : 'cloud-upload-outline'} size={18} color={colors.white} />
+                <Text style={s.uploadButtonText}>{bannerUri ? 'Remplacer' : 'Ajouter'}</Text>
+              </Pressable>
+            </View>
+            {!!bannerUri && (
+              <Pressable style={s.removeLogoButton} onPress={() => setBannerUri('')} accessibilityRole="button" testID="button-shop-banner-remove">
+                <Ionicons name="trash-outline" size={16} color="#A33B3B" />
+                <Text style={s.removeLogoText}>Retirer la bannière</Text>
+              </Pressable>
+            )}
           </View>
 
           <View style={s.logoUploadCard}>
@@ -1010,6 +1060,11 @@ const s = StyleSheet.create({
   identityPreviewImage: { width: '100%', height: '100%', padding: 8 },
   identityPreviewName: { maxWidth: '92%', marginTop: 2, color: colors.forest, fontSize: 15, fontWeight: '900' },
   identityPreviewCaption: { color: colors.muted, fontSize: 10 },
+  bannerUploadSection: { gap: 10, padding: 13, borderRadius: 18, backgroundColor: '#F8F9F8', borderWidth: 1, borderColor: '#E5EAE6' },
+  bannerPreview: { width: '100%', aspectRatio: 16 / 7, overflow: 'hidden', justifyContent: 'center', alignItems: 'center', borderRadius: 14 },
+  bannerPreviewImage: { width: '100%', height: '100%' },
+  bannerPreviewFallback: { alignItems: 'center', gap: 6 },
+  bannerPreviewText: { fontSize: 11, fontWeight: '700' },
   logoUploadCard: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 19, backgroundColor: colors.white, borderWidth: 1, borderColor: '#E6ECE7' },
   logoUploadCopy: { flex: 1, gap: 5 },
   logoUploadTitle: { color: colors.black, fontSize: 14, fontWeight: '900' },

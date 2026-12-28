@@ -193,22 +193,34 @@ function publicImageUrl(value) {
   }
 }
 
+function publicThemeColor(value) {
+  const raw = String(value || '').trim();
+  return /^#[0-9A-Fa-f]{6}$/.test(raw) ? raw : '#153E90';
+}
+
 function publicShopFromRow(row) {
   if (!row) return null;
   const data = row.data && typeof row.data === 'object' ? row.data : {};
   const logoUrl = publicImageUrl(data.logo || data.avatar || data.photo);
-  const imageUrl = publicImageUrl(data.banner || data.cover || data.image) || logoUrl;
+  const bannerUrl = publicImageUrl(data.banner || data.cover || data.image);
+  const imageUrl = bannerUrl || logoUrl;
+  const categories = Array.isArray(data.categories)
+    ? data.categories.filter((item) => typeof item === 'string' && item.trim()).map((item) => item.trim()).slice(0, 3)
+    : [];
   return {
     id: row.id,
     name: String(row.name || '').slice(0, 120),
     status: 'published',
     visibility: 'public',
     description: String(data.description || data.desc || '').trim().slice(0, 500),
+    category: categories.join(' · ') || String(data.category || '').trim().slice(0, 160),
     city: String(row.city || '').trim().slice(0, 120),
     logo: logoUrl,
-    cover: imageUrl,
+    cover: bannerUrl,
     logoUrl,
+    bannerUrl,
     imageUrl,
+    themeColor: publicThemeColor(data.theme?.primaryColor),
     certified: row.active_certification === true,
   };
 }
@@ -371,8 +383,8 @@ function renderSharePage(shop, config) {
   const logo = shop.logoUrl
     ? `<img class="shop-logo" src="${escapeHtml(shop.logoUrl)}" alt="Logo de ${escapeHtml(shop.name)}">`
     : `<div class="shop-logo shop-logo-fallback" aria-hidden="true">${escapeHtml(shop.name.slice(0, 1).toUpperCase() || 'B')}</div>`;
-  const preview = shop.imageUrl
-    ? `<img class="shop-preview" src="${escapeHtml(shop.imageUrl)}" alt="" fetchpriority="high">`
+  const cover = shop.bannerUrl
+    ? `<img class="cover-image" src="${escapeHtml(shop.bannerUrl)}" alt="" fetchpriority="high">`
     : '';
   const imageMeta = shop.imageUrl
     ? `<meta property="og:image" content="${escapeHtml(shop.imageUrl)}">`
@@ -380,6 +392,9 @@ function renderSharePage(shop, config) {
   const shareUrl = `https://${config.shareDomain}/boutique/${id}?source=share`;
   const androidHref = config.googlePlayUrl ? `/installer/android/${id}` : '';
   const iosHref = config.appleAppStoreUrl ? `/installer/ios/${id}` : '';
+  const category = shop.category || shop.city || '';
+  const themeColor = publicThemeColor(shop.themeColor);
+  const installHidden = !androidHref && !iosHref ? ' hidden' : '';
 
   return `<!doctype html>
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -387,27 +402,30 @@ function renderSharePage(shop, config) {
 <meta name="description" content="${escapeHtml(description)}">
 <meta property="og:type" content="website"><meta property="og:title" content="${escapeHtml(title)}">
 <meta property="og:description" content="${escapeHtml(description)}"><meta property="og:url" content="${escapeHtml(shareUrl)}">
- ${imageMeta}<meta name="theme-color" content="#f7f4ed">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+ ${imageMeta}<meta name="theme-color" content="#FAF8F5">
 <style>
-*{box-sizing:border-box}body{margin:0;min-height:100vh;background:#f7f4ed;color:#20291f;font:16px "DM Sans",system-ui,sans-serif}
-.page{width:min(100% - 30px,510px);margin:0 auto;padding:22px 0 38px}.topline{display:flex;align-items:center;justify-content:space-between;padding:0 2px 18px}.brand{display:flex;align-items:center;gap:10px;color:#20291f;font:800 19px "Manrope",sans-serif;letter-spacing:-.7px}.app-icon{display:block;width:38px;height:38px;object-fit:cover;border-radius:12px;box-shadow:0 3px 9px #19251a20}.shared-label{color:#73786d;font-size:11px;font-weight:700;letter-spacing:.11em;text-transform:uppercase}
-.card{overflow:hidden;border:1px solid #e7e2d7;border-radius:23px;background:#fffefa;box-shadow:0 16px 48px #342e1c12}.shop-preview{display:block;width:100%;height:clamp(175px,51vw,250px);object-fit:cover;background:#e9e5d9}.card-body{padding:22px 21px 20px}.eyebrow{display:flex;align-items:center;gap:8px;margin:0 0 14px;color:#77796e;font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase}.eyebrow:before{width:20px;height:1px;background:#0b914d;content:""}.identity{display:flex;align-items:center;gap:15px}.shop-logo{width:70px;height:70px;flex:none;border:1px solid #e9e5db;border-radius:19px;object-fit:cover;background:#f2f0e9}.shop-logo-fallback{display:grid;place-items:center;color:#fffefa;background:#087d43;font:800 31px "Manrope",sans-serif}.name{margin:0;font:800 clamp(24px,6vw,30px)/1.12 "Manrope",sans-serif;letter-spacing:-1.1px;overflow-wrap:anywhere}.city{display:flex;align-items:center;gap:7px;margin:7px 0 0;color:#73786d;font-size:13px}.city:before{width:6px;height:6px;border-radius:50%;background:#e1a044;content:""}.badge{display:inline-flex;align-items:center;gap:7px;margin-top:10px;border:1px solid #cde4d2;border-radius:999px;padding:5px 9px;background:#eff8ef;color:#176b3f;font-size:11px;font-weight:700}.badge:before{width:6px;height:6px;border-radius:50%;background:#18864a;content:""}
-.copy{margin:19px 0 22px;color:#545d51;font-size:15px;line-height:1.7;overflow-wrap:anywhere}.actions{display:grid;gap:10px}.button{display:flex;justify-content:center;align-items:center;gap:10px;min-height:52px;padding:13px 16px;border-radius:14px;text-align:center;text-decoration:none;font-size:15px;font-weight:700;transition:transform .16s ease,background .16s ease}.button:active{transform:scale(.985)}.primary{background:#087d43;color:#fffefa;box-shadow:0 5px 13px #087d4325}.primary:hover{background:#066d3a}.primary:after{content:"↗";font-size:17px}.secondary{border:1px solid #e3e0d6;color:#293629;background:#fffefa}.secondary:hover{background:#f7f5ee}.hint{margin:15px 2px 0;color:#74796e;font-size:12px;line-height:1.65;text-align:center}.foot{display:flex;align-items:center;justify-content:center;gap:8px;margin:23px 0 0;color:#74796e;font-size:12px}.foot img{width:20px;height:20px;border-radius:6px}.foot strong{color:#3a483a;font-weight:700}
-@media(min-width:600px){.page{padding-top:34px}.topline{padding-bottom:20px}.card-body{padding:26px 27px 25px}.identity{gap:17px}.shop-logo{width:76px;height:76px}.actions{grid-template-columns:1fr 1fr}.actions .primary:only-child{grid-column:1/-1}}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:#FAF8F5;color:#171923;font:16px system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+.page{width:min(100% - 36px,430px);min-height:100vh;margin:0 auto;display:flex;flex-direction:column;justify-content:center;padding:25px 0 22px}.shop{width:100%;margin-block:auto;text-align:center}
+.cover{position:relative;width:100%;height:clamp(120px,34vw,160px);overflow:hidden;border-radius:15px;background:linear-gradient(135deg,#EAD1B5,#D5B28C)}.cover-image{display:block;width:100%;height:100%;object-fit:cover}
+.identity{display:flex;flex-direction:column;align-items:center;margin-top:-45px;position:relative}.shop-logo{width:90px;height:90px;flex:none;border:5px solid #fff;border-radius:50%;object-fit:cover;background:#fff;box-shadow:0 5px 16px #20212420}.shop-logo-fallback{display:grid;place-items:center;color:var(--shop-brand-color,#153E90);background:#fff;font:800 32px system-ui,sans-serif}
+.badge{display:inline-flex;align-items:center;gap:6px;margin:14px 0 0;padding:6px 12px;border-radius:999px;background:#EEF2FB;color:#153E90;font-size:12px;font-weight:700}.badge svg{width:14px;height:14px;fill:currentColor}
+.name{margin:14px 0 0;color:#171923;font-size:clamp(24px,6.3vw,30px);line-height:1.16;font-weight:800;letter-spacing:-.7px;overflow-wrap:anywhere}.category{margin:7px 0 0;color:#687080;font-size:14px;line-height:20px}
+.copy{margin:18px auto 23px;max-width:370px;color:#242833;font-size:15px;line-height:1.55;white-space:pre-line;overflow-wrap:anywhere}.actions{display:grid;gap:10px}.button{display:flex;justify-content:center;align-items:center;gap:9px;min-height:52px;padding:12px 16px;border-radius:10px;text-align:center;text-decoration:none;font-size:15px;font-weight:700;transition:transform .16s ease,filter .16s ease}.button:active{transform:scale(.985)}.primary{background:var(--shop-brand-color,#153E90);color:#fff;box-shadow:0 4px 12px #153e9024}.primary:hover{filter:brightness(.92)}.button-icon{width:17px;height:17px;flex:none}.secondary{border:1px solid #D4D6DA;color:#171923;background:#fff}.secondary:hover{background:#F6F6F4}
+.foot{display:flex;align-items:center;justify-content:center;margin-top:20px;padding-top:20px;border-top:1px solid #E5E2DE;color:#707681;font-size:13px;text-align:center}.foot strong{margin-left:4px;color:#153E90;font-weight:700}
+@media(min-width:600px){.page{padding-top:36px;padding-bottom:32px}.cover{height:180px}.identity{margin-top:-48px}.shop-logo{width:96px;height:96px}.copy{font-size:16px}}
 @media(prefers-reduced-motion:reduce){.button{transition:none}}
 </style></head>
-<body><main class="page"><header class="topline"><div class="brand"><img class="app-icon" src="/teko-market-icon.png" alt="Icône de TEKO Market"><span>TEKO Market</span></div><span class="shared-label">Une adresse à découvrir</span></header>
-<article class="card">${preview}<div class="card-body"><p class="eyebrow">Boutique locale</p><div class="identity">${logo}<div><h1 class="name">${escapeHtml(shop.name)}</h1>${shop.city ? `<p class="city">${escapeHtml(shop.city)}</p>` : ''}${shop.certified ? '<span class="badge">Boutique certifiée</span>' : ''}</div></div>
+<body><main class="page"><article class="shop" style="--shop-brand-color:${escapeHtml(themeColor)}">
+<div class="cover">${cover}</div><div class="identity">${logo}
+${shop.certified ? '<span class="badge"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0 9.8 1.2l2.2-.1.9 2 2 1-.2 2.2L16 8l-1.3 1.8.2 2.2-2 1-.9 2-2.2-.1L8 16l-1.8-1.1-2.2.1-.9-2-2-1 .2-2.2L0 8l1.3-1.8-.2-2.2 2-1 .9-2 2.2.1L8 0Zm-1 10.8 5-5-1.1-1.1L7 8.6 5.2 6.8 4 8l3 2.8Z"/></svg>Boutique officielle</span>' : ''}
+<h1 class="name">${escapeHtml(shop.name)}</h1>${category ? `<p class="category">${escapeHtml(category)}</p>` : ''}</div>
 <p class="copy">${escapeHtml(description)}</p><div class="actions">
-<a class="button primary" id="open-app" href="${escapeHtml(openAppUrl)}">Voir la boutique dans TEKO</a>
-<a class="button secondary" id="install-app" href="#" hidden>Installer TEKO</a>
-</div></div></article>
-<p class="hint">Si vous installez TEKO depuis le store, revenez sur cette page et ouvrez de nouveau le lien pour retrouver cette boutique.</p>
-<p class="foot"><img src="/teko-market-icon.png" alt=""><span>Présenté par <strong>TEKO Market</strong></span></p></main>
+<a class="button primary" id="open-app" href="${escapeHtml(openAppUrl)}">Ouvrir la boutique dans Teko<svg class="button-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 3h7v7M21 3l-9 9"/><path d="M19 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h6"/></svg></a>
+<a class="button secondary" id="install-app" href="#"${installHidden}>Télécharger l’application Teko Market</a>
+</div></article>
+<footer class="foot">Propulsé et popularisé par <strong>Teko Market</strong></footer></main>
 <script>
-(function(){var ua=navigator.userAgent||"";var ios=/iPhone|iPad|iPod/i.test(ua)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);var android=/Android/i.test(ua);var install=document.getElementById("install-app");var target=android?${JSON.stringify(androidHref)}:(ios?${JSON.stringify(iosHref)}:"");if(target){install.href=target;install.hidden=false;install.textContent=android?"Télécharger sur Google Play":"Télécharger sur l’App Store";if(android||ios){window.setTimeout(function(){if(!document.hidden)window.location.assign(target)},2400)}}else if(!android&&!ios){install.hidden=${!androidHref && !iosHref};if(!install.hidden){install.href=${JSON.stringify(androidHref || iosHref)};install.textContent="Télécharger TEKO"}}})();
+(function(){var ua=navigator.userAgent||"";var ios=/iPhone|iPad|iPod/i.test(ua)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);var android=/Android/i.test(ua);var install=document.getElementById("install-app");var target=android?${JSON.stringify(androidHref)}:(ios?${JSON.stringify(iosHref)}:"");if(target){install.href=target;install.hidden=false;if(android||ios){window.setTimeout(function(){if(!document.hidden)window.location.assign(target)},2400)}}else if(android||ios){install.hidden=true}else{install.hidden=${!androidHref && !iosHref};if(!install.hidden)install.href=${JSON.stringify(androidHref || iosHref)}}})();
 </script></body></html>`;
 }
 

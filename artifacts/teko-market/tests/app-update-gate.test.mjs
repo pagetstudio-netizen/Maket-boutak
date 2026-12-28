@@ -10,7 +10,7 @@ test('mobile app checks the Plesk version policy and gates its navigation', asyn
   ]);
 
   assert.match(app, /primeAppUpdatePolicy/);
-  assert.match(app, /<AppUpdateGate>\s*<AppNavigation\s+onboardingCompleted=\{onboardingCompleted\}/);
+  assert.match(app, /<NetworkBoundary onConnectionAvailable=\{handleConnectionAvailable\}>[\s\S]*?<AppUpdateGate networkRetryCount=\{networkRetryCount\}>\s*<AppNavigation\s+onboardingCompleted=\{onboardingCompleted\}/);
   assert.match(manager, /\/v1\/app\/update-policy/);
   assert.match(manager, /\/v1\/app\/update-events/);
   assert.match(manager, /Linking\.openURL/);

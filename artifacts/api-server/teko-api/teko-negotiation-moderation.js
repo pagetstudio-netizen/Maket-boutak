@@ -1,7 +1,7 @@
 'use strict';
 
 const BLOCKED_CONTACT_MESSAGE =
-  'Coordonnées non autorisées. Le partage de numéros de téléphone, d\'adresses e-mail et de liens vers des plateformes externes n\'est pas autorisé dans cette conversation. Continuez vos échanges directement sur TEKO MARKET.';
+  'Le partage de contacts (téléphone ou e-mail), de liens et de réseaux sociaux n’est pas autorisé dans cette discussion. Continuez vos échanges sur TEKO Market.';
 
 const ALLOWED_HOST_SUFFIXES = ['myteko.africa'];
 

@@ -170,7 +170,7 @@ test('certification reminders use server push and revoke the badge at expiry', a
   assert.match(server, /route === '\/v1\/me\/push-token'/);
   assert.match(server, /route === '\/v1\/seller\/certification-subscriptions'/);
   assert.match(readme, /npm run certification:reminders/);
-  assert.match(migration, /MIGRATION_VERSION = 29/);
+  assert.match(migration, /MIGRATION_VERSION = 30/);
 });
 
 test('reminder job persists an in-app notification when no push device is registered', async () => {

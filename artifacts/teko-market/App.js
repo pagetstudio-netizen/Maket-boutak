@@ -422,8 +422,7 @@ function AppNavigation({ onboardingCompleted, onOnboardingCompleted }) {
   }, [pendingImageRecovery, readySessionKey, sessionKey, user?.id]);
   return (
     <>
-      <NetworkBoundary>
-        <NavigationContainer
+      <NavigationContainer
           key={sessionKey}
           ref={navigationRef}
           onReady={() => {
@@ -502,8 +501,7 @@ function AppNavigation({ onboardingCompleted, onOnboardingCompleted }) {
           <Stack.Screen name="SellerTools" component={SellerTools} options={T('Menu vendeur')} />
           <Stack.Screen name="Livreur" component={CourierScreen} options={T('Espace livreur')} />
           </Stack.Navigator>
-        </NavigationContainer>
-      </NetworkBoundary>
+      </NavigationContainer>
       <AdminNotificationPopup
         userId={user?.id}
         userRole={user?.role}
@@ -548,26 +546,31 @@ function AppContent() {
   const { sessionChecked } = useCart();
   const [ready, setReady] = useState(false);
   const [onboardingCompleted, setOnboardingCompleted] = useState(false);
+  const [networkRetryCount, setNetworkRetryCount] = useState(0);
   const handleOnboardingCompleted = useCallback(() => {
     setOnboardingCompleted(true);
   }, []);
-  if (!ready) {
-    return (
-      <>
-        <StatusBar style="light" />
-        <Splash
-          sessionChecked={sessionChecked}
-          onDone={() => setReady(true)}
-        />
-      </>
-    );
-  }
+  const handleConnectionAvailable = useCallback(() => {
+    setNetworkRetryCount((count) => count + 1);
+  }, []);
   return (
-    <AppUpdateGate>
-      <AppNavigation
-        onboardingCompleted={onboardingCompleted}
-        onOnboardingCompleted={handleOnboardingCompleted}
-      />
-    </AppUpdateGate>
+    <NetworkBoundary onConnectionAvailable={handleConnectionAvailable}>
+      {!ready ? (
+        <>
+          <StatusBar style="light" />
+          <Splash
+            sessionChecked={sessionChecked}
+            onDone={() => setReady(true)}
+          />
+        </>
+      ) : (
+        <AppUpdateGate networkRetryCount={networkRetryCount}>
+          <AppNavigation
+            onboardingCompleted={onboardingCompleted}
+            onOnboardingCompleted={handleOnboardingCompleted}
+          />
+        </AppUpdateGate>
+      )}
+    </NetworkBoundary>
   );
 }

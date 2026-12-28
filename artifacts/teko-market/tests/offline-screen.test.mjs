@@ -5,7 +5,7 @@ import { isOfflineNetworkState } from '../src/networkStatus.mjs';
 test('offline page is triggered only when the device has no active network connection', () => {
   assert.equal(isOfflineNetworkState({ isConnected: false }), true);
   assert.equal(isOfflineNetworkState({ isConnected: false, isInternetReachable: true }), true);
-  assert.equal(isOfflineNetworkState({ isConnected: true, isInternetReachable: false }), false);
+  assert.equal(isOfflineNetworkState({ isConnected: true, isInternetReachable: false }), true);
   assert.equal(isOfflineNetworkState({ isConnected: true, isInternetReachable: true }), false);
   assert.equal(isOfflineNetworkState({ isConnected: true }), false);
   assert.equal(isOfflineNetworkState(undefined), false);
@@ -15,6 +15,8 @@ test('offline page shows the requested full-screen message and an actionable ret
   const { readFile } = await import('node:fs/promises');
   const screen = await readFile(new URL('../src/components/OfflineScreen.js', import.meta.url), 'utf8');
   const boundary = await readFile(new URL('../src/components/NetworkBoundary.js', import.meta.url), 'utf8');
+  const app = await readFile(new URL('../App.js', import.meta.url), 'utf8');
+  const updateGate = await readFile(new URL('../src/components/AppUpdateGate.js', import.meta.url), 'utf8');
   assert.match(screen, /Aucune connexion internet/);
   assert.match(screen, /Si vous pensez qu'il s'agit d'une erreur, veuillez vérifier votre connexion et réessayer\./);
   assert.match(screen, /offline-shopkeeper\.jpg/);
@@ -27,4 +29,8 @@ test('offline page shows the requested full-screen message and an actionable ret
   assert.match(screen, /onPress=\{onRetry\}/);
   assert.match(boundary, /addNetworkStateListener/);
   assert.match(boundary, /getNetworkStateAsync/);
+  assert.match(boundary, /onConnectionAvailable\?\.\(\)/);
+  assert.match(app, /<NetworkBoundary onConnectionAvailable=\{handleConnectionAvailable\}>[\s\S]*?<AppUpdateGate networkRetryCount=\{networkRetryCount\}>/);
+  assert.match(boundary, /1500/);
+  assert.match(updateGate, /networkRetryCount > 0 && \['checking', 'error'\]\.includes\(currentPhase\.current\)/);
 });

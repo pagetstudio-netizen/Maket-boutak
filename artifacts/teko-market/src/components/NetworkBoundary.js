@@ -1,16 +1,43 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import * as Network from 'expo-network';
 import { isOfflineNetworkState } from '../networkStatus.mjs';
 import OfflineScreen from './OfflineScreen';
 
-export default function NetworkBoundary({ children }) {
+export default function NetworkBoundary({ children, onConnectionAvailable }) {
   const [offline, setOffline] = useState(false);
   const [retrying, setRetrying] = useState(false);
+  const offlineRef = useRef(false);
+  const offlineTimer = useRef(null);
 
   const updateFromNetworkState = useCallback((state) => {
-    setOffline(isOfflineNetworkState(state));
-  }, []);
+    const nextOffline = isOfflineNetworkState(state);
+    if (!nextOffline) {
+      clearTimeout(offlineTimer.current);
+      offlineTimer.current = null;
+      const wasOffline = offlineRef.current;
+      offlineRef.current = false;
+      setOffline(false);
+      if (wasOffline) onConnectionAvailable?.();
+      return;
+    }
+
+    if (state?.isConnected === false) {
+      clearTimeout(offlineTimer.current);
+      offlineTimer.current = null;
+      offlineRef.current = true;
+      setOffline(true);
+      return;
+    }
+
+    // A failed reachability probe can be momentary while Wi-Fi changes networks.
+    // Show the offline page only if the device still cannot reach the Internet shortly after.
+    clearTimeout(offlineTimer.current);
+    offlineTimer.current = setTimeout(() => {
+      offlineRef.current = true;
+      setOffline(true);
+    }, 1500);
+  }, [onConnectionAvailable]);
 
   useEffect(() => {
     let mounted = true;
@@ -26,6 +53,7 @@ export default function NetworkBoundary({ children }) {
 
     return () => {
       mounted = false;
+      clearTimeout(offlineTimer.current);
       subscription.remove();
     };
   }, [updateFromNetworkState]);

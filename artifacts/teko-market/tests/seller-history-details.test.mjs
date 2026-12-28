@@ -64,10 +64,17 @@ test('seller order history keeps only the search, useful filters, and order deta
 test('seller order details open a full page with delivery and copy actions', () => {
   assert.match(financeSource, /navigation\.navigate\('SellerOrderDetail', \{ orderId: order\.id \}\)/);
   assert.match(appSource, /name="SellerOrderDetail" component=\{SellerOrderDetailScreen\} options=\{NH\}/);
-  assert.match(orderDetailSource, /Préparer la commande/);
+  assert.match(orderDetailSource, /Détails de la commande/);
   assert.match(orderDetailSource, /référence de commande/i);
-  assert.match(orderDetailSource, /Adresse transmise pour cette commande/);
-  assert.match(orderDetailSource, /Voir sur la carte/);
+  assert.match(orderDetailSource, /Références &amp; Paiement/);
+  assert.match(orderDetailSource, /Numéro du client masqué pour confidentialité/);
+  assert.match(orderDetailSource, /Articles commandés/);
+  assert.match(orderDetailSource, /<Img uri=\{productImage\}/);
+  assert.match(orderDetailSource, /Sous-total de vos articles/);
+  assert.match(orderDetailSource, /Total de la commande/);
+  assert.match(orderDetailSource, /Localisation de livraison/);
+  assert.match(orderDetailSource, /Voir sur la carte|open-delivery-map/);
+  assert.match(orderDetailSource, /Annuler la commande/);
   assert.match(orderDetailSource, /sellerItems/);
   assert.match(orderDetailSource, /unitPrice/);
   assert.match(orderDetailSource, /onCopy/);

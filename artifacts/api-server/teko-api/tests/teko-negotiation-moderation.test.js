@@ -58,6 +58,8 @@ test('blocks WhatsApp, social platform links/handles, and off-platform requests'
   const off = inspectNegotiationContent('On peut régler hors TEKO pour éviter les frais ?');
   assert.equal(off.blocked, true);
   assert.ok(off.detectedTypes.includes('off_platform_request'));
+  assert.match(BLOCKED_CONTACT_MESSAGE, /contacts \(téléphone ou e-mail\)/);
+  assert.match(BLOCKED_CONTACT_MESSAGE, /liens et de réseaux sociaux/);
 });
 
 test('preserves legitimate negotiation messages, prices, dates, order refs, and TEKO/document links', () => {

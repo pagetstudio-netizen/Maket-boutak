@@ -2,11 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-const [settingsSource, appSource, cartSource, supportSource] = await Promise.all([
+const [settingsSource, appSource, cartSource, supportSource, dialogSource] = await Promise.all([
   readFile(new URL('../src/screens/InfoScreens.js', import.meta.url), 'utf8'),
   readFile(new URL('../App.js', import.meta.url), 'utf8'),
   readFile(new URL('../src/cart.js', import.meta.url), 'utf8'),
   readFile(new URL('../src/screens/SupportScreen.js', import.meta.url), 'utf8'),
+  readFile(new URL('../src/ActionFeedbackModal.js', import.meta.url), 'utf8'),
 ]);
 
 test('client and seller share the same settings layout and real destinations', () => {
@@ -23,7 +24,10 @@ test('client and seller share the same settings layout and real destinations', (
   assert.match(settingsSource, /updateSettings\(\{ notifications: false \}\)/);
   assert.match(settingsSource, /updateSettings\(\{ notifications: true \}\)/);
   assert.match(settings, /<SettingsUnavailableRow[\s\S]*?title="Vérification en deux étapes"[\s\S]*?onPress=\{showTwoFactorComingSoon\}/);
-  assert.match(settings, /message: 'Cette fonctionnalité est en cours de déploiement et sera disponible prochainement\.'/);
+  assert.match(settings, /showActionModal\([\s\S]*?'Bientôt disponible'[\s\S]*?Cette fonctionnalité est en cours de déploiement et sera bientôt disponible chez vous\. Merci de votre patience\.[\s\S]*?'J’ai compris'[\s\S]*?'comingSoon'/);
+  assert.match(dialogSource, /dialog\.variant === 'comingSoon'/);
+  assert.match(dialogSource, /comingSoonCard/);
+  assert.match(dialogSource, /comingSoonButton/);
   assert.match(settings, /title="Service client"/);
   assert.match(settings, /title="Politique de remboursement"[\s\S]*?openLegalPage\('refund'\)/);
   assert.match(settings, /title="Conditions d’utilisation"/);
@@ -33,7 +37,7 @@ test('client and seller share the same settings layout and real destinations', (
   assert.match(settings, /const appVersion = getCurrentAppVersion\(\)/);
   assert.match(settingsSource, /const getCurrentAppVersion = \(\) => Constants\.expoConfig\?\.version \|\| Application\.nativeApplicationVersion \|\| null/);
   assert.match(settingsSource, /isAbout && !!appVersion[\s\S]*?Version de l’application[\s\S]*?Version \{appVersion\}/);
-  assert.doesNotMatch(settings, /Gérer ma boutique|Comptes de retrait|Inviter un ami|Offres promotionnelles|Langue/);
+  assert.doesNotMatch(settings, /Gérer ma boutique|Inviter un ami|Offres promotionnelles|Langue/);
   assert.doesNotMatch(settingsSource, /Autoriser les notifications sur cet appareil|requestDeviceNotifications|getLocalNotificationPermission/);
   assert.match(settingsSource, /role === 'Vendeur' \? 'SellerPersonalInfo' : 'ProfileEdit'/);
   assert.match(settings, /user\?\.role === 'Vendeur'[\s\S]*?navigation\.navigate\('Support', \{ topic: 'Vendeurs' \}\)/);

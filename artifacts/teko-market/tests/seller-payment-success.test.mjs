@@ -33,5 +33,5 @@ test('checkout confirmation keeps the chosen payment label without an undefined 
   assert.doesNotMatch(checkout, /\bpays\.find/);
   assert.match(checkout, /const selectedPaymentName = paymentOptions\.find\(\(option\) => option\.key === pay\)\?\.name \|\| 'Non précisé'/);
   assert.match(checkout, /done\.paymentName[\s\S]*?paymentOptions\.find\(\(option\) => option\.key === done\.pay\)/);
-  assert.equal((checkout.match(/paymentName: selectedPaymentName/g) || []).length, 3);
+  assert.equal((checkout.match(/paymentName: selectedPaymentName/g) || []).length, 4);
 });

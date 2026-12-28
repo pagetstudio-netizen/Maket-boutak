@@ -70,7 +70,7 @@ function getInitialGateState() {
   };
 }
 
-export default function AppUpdateGate({ children }) {
+export default function AppUpdateGate({ children, networkRetryCount = 0 }) {
   const insets = useSafeAreaInsets();
   const initial = useRef(null);
   if (initial.current === null) initial.current = getInitialGateState();
@@ -126,6 +126,12 @@ export default function AppUpdateGate({ children }) {
     }
     return () => { mounted.current = false; };
   }, [check]);
+
+  useEffect(() => {
+    if (networkRetryCount > 0 && ['checking', 'error'].includes(currentPhase.current)) {
+      void check({ showLoader: true });
+    }
+  }, [check, networkRetryCount]);
 
   useEffect(() => {
     let previousState = AppState.currentState;

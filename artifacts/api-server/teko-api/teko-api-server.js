@@ -145,6 +145,7 @@ const {
   uploadSellerPublicImage,
   readSellerProductImagesForAi,
   validateShopLogoAsset,
+  validateShopBannerAsset,
   validateProductMediaIds,
 } = require('./teko-media');
 const {
@@ -4393,7 +4394,7 @@ async function handleRequest(req, res) {
     const shopId = String(url.searchParams.get('shopId') || '').trim();
     if (!shopId) throw fail(400, 'SHOP_REQUIRED', 'Choose a shop before uploading product photos.');
     const purpose = String(url.searchParams.get('purpose') || 'product_image');
-    if (!['product_image', 'shop_logo'].includes(purpose)) {
+    if (!['product_image', 'shop_logo', 'shop_banner'].includes(purpose)) {
       throw fail(400, 'INVALID_MEDIA_PURPOSE', 'Choose a supported image purpose.');
     }
     const shop = await pool.query(
@@ -4782,6 +4783,9 @@ async function handleRequest(req, res) {
     if (data.logo) {
       data.logo = await validateShopLogoAsset(pool, { ownerId: user.id, shopId: null, logo: data.logo });
     }
+    if (data.banner) {
+      data.banner = await validateShopBannerAsset(pool, { ownerId: user.id, shopId: null, banner: data.banner });
+    }
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
@@ -4834,6 +4838,9 @@ async function handleRequest(req, res) {
     const patch = sanitizeSellerShopDataPatch(sourcePatch);
     if (patch.logo) {
       patch.logo = await validateShopLogoAsset(pool, { ownerId: user.id, shopId: row.id, logo: patch.logo });
+    }
+    if (patch.banner) {
+      patch.banner = await validateShopBannerAsset(pool, { ownerId: user.id, shopId: row.id, banner: patch.banner });
     }
     const data = {
       ...sanitizeStoredShopData(currentData),

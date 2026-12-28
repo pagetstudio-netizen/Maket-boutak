@@ -19,7 +19,6 @@ import { isNotificationVisibleToUser } from '../notificationEvents.mjs';
 import { formatNotificationTimestamp } from '../notificationPresentation.mjs';
 import { getNotificationDestination } from '../notificationNavigation.mjs';
 import { subscribeVisualUpdates } from '../appVisualIdentity.mjs';
-import { openActionFeedback } from '../actionFeedback';
 
 const clientAvatarImage = require('../../assets/client-avatar.png');
 
@@ -163,7 +162,7 @@ export function NotificationsScreen({ navigation }) {
 }
 
 export function SettingsScreen({ navigation }) {
-  const { settings, updateSettings, registerPushDevice, user, logout } = useCart();
+  const { settings, updateSettings, registerPushDevice, user, logout, showActionModal } = useCart();
   const [permissionMessage, setPermissionMessage] = useState('');
   const [permissionNeedsSettings, setPermissionNeedsSettings] = useState(false);
   const [requestingPermission, setRequestingPermission] = useState(false);
@@ -223,13 +222,14 @@ export function SettingsScreen({ navigation }) {
   const openSupport = () => user?.role === 'Vendeur'
     ? navigation.navigate('Support', { topic: 'Vendeurs' })
     : navigation.navigate('Contact');
-  const showTwoFactorComingSoon = () => openActionFeedback({
-    kind: 'result',
-    title: 'Vérification en deux étapes',
-    message: 'Cette fonctionnalité est en cours de déploiement et sera disponible prochainement.',
-    icon: 'shield-checkmark-outline',
-    tone: 'info',
-  });
+  const showTwoFactorComingSoon = () => showActionModal(
+    'Bientôt disponible',
+    'Cette fonctionnalité est en cours de déploiement et sera bientôt disponible chez vous. Merci de votre patience.',
+    'shield-checkmark-outline',
+    'info',
+    'J’ai compris',
+    'comingSoon',
+  );
   const appVersion = getCurrentAppVersion();
   const signOut = () => confirmAction({
     title: 'Se déconnecter ?',

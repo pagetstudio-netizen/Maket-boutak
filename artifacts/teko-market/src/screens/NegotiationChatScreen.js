@@ -49,7 +49,7 @@ function getOfferHeaderText(offer) {
 }
 
 export default function NegotiationChatScreen({ navigation, route }) {
-  const { user, catalog, add, showActionFeedback } = useCart();
+  const { user, catalog, add, showActionFeedback, showActionModal } = useCart();
   const initialConversationId = route?.params?.conversationId || null;
   const initialProductId = route?.params?.productId || null;
 
@@ -61,8 +61,6 @@ export default function NegotiationChatScreen({ navigation, route }) {
   const [loadError, setLoadError] = useState('');
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
-  const [moderationWarning, setModerationWarning] = useState(null);
-
   const [offerModalVisible, setOfferModalVisible] = useState(false);
   const [offerPriceInput, setOfferPriceInput] = useState('');
   const [offerNoteInput, setOfferNoteInput] = useState('');
@@ -173,7 +171,6 @@ export default function NegotiationChatScreen({ navigation, route }) {
     const text = draft.trim();
     if (!text || !conversationId || sending) return;
     setSending(true);
-    setModerationWarning(null);
     try {
       const response = await tekoApi(`/v1/negotiations/${encodeURIComponent(conversationId)}/messages`, {
         method: 'POST',
@@ -187,11 +184,12 @@ export default function NegotiationChatScreen({ navigation, route }) {
       }
     } catch (error) {
       if (error.code === 'CONTACT_SHARING_BLOCKED') {
-        setModerationWarning({
-          message: error.message,
-          attemptNumber: error.data?.attemptNumber || 1,
-          warningLevel: error.data?.warningLevel || 'notice',
-        });
+        const attemptNumber = error.data?.attemptNumber || 1;
+        const message = [
+          'Le partage de contacts (téléphone ou e-mail), de liens et de réseaux sociaux n’est pas autorisé dans cette discussion. Continuez vos échanges sur TEKO Market.',
+          ...(attemptNumber >= 2 ? ['Les tentatives répétées peuvent être transmises à l’équipe de modération TEKO.'] : []),
+        ].join('\n\n');
+        showActionModal('Partage non autorisé', message, 'shield-checkmark-outline', 'warning', 'J’ai compris');
       } else {
         showActionFeedback('Envoi impossible', error.message || 'Votre message n’a pas pu être envoyé.', 'alert-circle-outline', 'error');
       }
@@ -518,22 +516,6 @@ export default function NegotiationChatScreen({ navigation, route }) {
           />
 
           <View style={s.composerContainer}>
-            {moderationWarning && (
-              <View style={s.moderationBanner} accessibilityRole="alert">
-                <Ionicons name="shield-outline" size={18} color="#9A3412" />
-                <View style={{ flex: 1, gap: 3 }}>
-                  <Text style={s.moderationBannerText}>{moderationWarning.message}</Text>
-                  {moderationWarning.attemptNumber >= 2 && (
-                    <Text style={s.moderationAttemptText}>
-                      Avertissement #{moderationWarning.attemptNumber} — Les récidives répétées sont transmises à la modération TEKO.
-                    </Text>
-                  )}
-                </View>
-                <Pressable onPress={() => setModerationWarning(null)} accessibilityRole="button" accessibilityLabel="Fermer l’avertissement">
-                  <Ionicons name="close" size={18} color="#9A3412" />
-                </Pressable>
-              </View>
-            )}
             <Pressable onPress={openOfferModal} style={s.proposePill} accessibilityRole="button" accessibilityLabel="Proposer un prix">
               <Ionicons name="pricetag-outline" size={14} color={colors.forest} />
               <Text style={s.proposePillText}>Proposer un prix</Text>
@@ -963,18 +945,6 @@ const s = StyleSheet.create({
     paddingBottom: 10,
     gap: 8,
   },
-  moderationBanner: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 9,
-    padding: 11,
-    borderRadius: 14,
-    backgroundColor: '#FFF3E6',
-    borderWidth: 1,
-    borderColor: '#FDBA74',
-  },
-  moderationBannerText: { color: '#7C2D12', fontSize: 12, lineHeight: 17, fontWeight: '700' },
-  moderationAttemptText: { color: '#9A3412', fontSize: 11, lineHeight: 15, fontWeight: '800' },
   proposePill: {
     alignSelf: 'flex-start',
     flexDirection: 'row',
