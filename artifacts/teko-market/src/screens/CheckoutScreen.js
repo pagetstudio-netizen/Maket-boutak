@@ -26,8 +26,8 @@ const paymentLogos = {
 
 export default function CheckoutScreen({ navigation, route }) {
   const insets = useSafeAreaInsets();
-  const topInset = Platform.OS === 'web' ? Math.max(insets.top, 67) : insets.top;
-  const bottomInset = Platform.OS === 'web' ? Math.max(insets.bottom, 34) : insets.bottom;
+  const topInset = insets.top;
+  const bottomInset = insets.bottom;
   const {
     items, total, placeOrder, updateOrder, sv, showActionFeedback,
     paymentConfig, paymentConfigLoading, paymentConfigError, refreshPaymentConfig,
@@ -391,7 +391,7 @@ export default function CheckoutScreen({ navigation, route }) {
       </View>
       <ScrollView
         style={s.checkoutScroll}
-        contentContainerStyle={[s.checkoutContent, { paddingBottom: bottomInset + 124 }]}
+        contentContainerStyle={[s.checkoutContent, { paddingBottom: bottomInset + 104 }]}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         showsVerticalScrollIndicator={false}
@@ -413,12 +413,6 @@ export default function CheckoutScreen({ navigation, route }) {
             </View>
           ))}
           {items.length > 3 && <Text style={s.checkoutMoreItems}>+ {items.length - 3} autre(s) article(s)</Text>}
-          {deliveryItems.length > 0 && (
-            <View style={s.summaryRow}>
-              <Text style={s.summaryLabel}>Frais de livraison</Text>
-              <Text style={s.summaryValue}>{deliveryFee > 0 ? fcfa(deliveryFee) : 'Offerts'}</Text>
-            </View>
-          )}
           {negotiationSavings > 0 && (
             <View style={s.summaryRow}>
               <Text style={s.summaryLabel}>Prix négocié</Text>
@@ -444,7 +438,7 @@ export default function CheckoutScreen({ navigation, route }) {
         </View>
 
         <View style={s.locationSummary}>
-          <View style={s.locationSummaryIcon}><Ionicons name="location" size={20} color={colors.green} /></View>
+          <View style={s.locationSummaryIcon}><Ionicons name="location" size={22} color={settingsPalette.accent} /></View>
           <View style={s.locationSummaryCopy}>
             <Text style={s.locationSummaryTitle}>Adresse de livraison</Text>
             <Text style={s.locationSummaryAddress} numberOfLines={2}>{locationReady ? addr : 'À renseigner avant de poursuivre'}</Text>
@@ -777,7 +771,7 @@ const s = StyleSheet.create({
   },
   checkoutBack: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
   checkoutHeaderTitle: { flex: 1, color: colors.forest, fontSize: 17, fontWeight: '800', textAlign: 'center' },
-  checkoutHeaderStep: { width: 84 },
+  checkoutHeaderStep: { width: 96, color: colors.muted, fontSize: 12, textAlign: 'right' },
   checkoutScroll: { flex: 1 },
   checkoutContent: { paddingHorizontal: 14, paddingTop: 12, gap: 11 },
   summaryCard: { gap: 9, padding: 15, borderRadius: 16, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },

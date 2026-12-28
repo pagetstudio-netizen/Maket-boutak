@@ -18,6 +18,22 @@ test('checkout uses the custom three-step header and a fixed payment action', ()
   assert.match(checkout, /order\.deliveryRequired && order\.address && paymentConfirmed/);
 });
 
+test('checkout removes extra web insets and hides delivery fee from the summary without changing totals', () => {
+  const summaryStart = checkout.indexOf('<View style={s.summaryCard}>');
+  const locationStart = checkout.indexOf('<View style={s.locationSummary}>', summaryStart);
+  const summary = checkout.slice(summaryStart, locationStart);
+
+  assert.match(checkout, /const topInset = insets\.top;/);
+  assert.match(checkout, /const bottomInset = insets\.bottom;/);
+  assert.match(checkout, /paddingBottom: bottomInset \+ 104/);
+  assert.doesNotMatch(summary, /Frais de livraison/);
+  assert.match(checkout, /amountBeforeProtection = Math\.max\(0, effectiveSubtotal - discount \+ deliveryFee\)/);
+});
+
+test('delivery location pin uses a high-contrast green', () => {
+  assert.match(checkout, /name="location" size=\{22\} color=\{settingsPalette\.accent\}/);
+});
+
 test('checkout lists only configured payment methods and keeps existing purchase checks', () => {
   assert.match(checkout, /activeOperators\.map\(\(operator\)/);
   assert.match(checkout, /accessibilityRole="radio"/);
