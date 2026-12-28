@@ -9,6 +9,7 @@ const {
   redactAdminPath,
   recordSecurityEvent,
   sanitizeSecurityEventData,
+  shouldReportAccessDenied,
 } = require('../teko-security');
 const { getConfiguredAdminPanel } = require('../teko-admin-panel');
 const adminProxySource = fs.readFileSync(
@@ -268,6 +269,16 @@ test('repeated access-denied alerts are deduplicated and sent directly to the ad
   assert.match(postedMessages[0].text, /SELLER_REQUIRED/);
   assert.match(postedMessages[0].text, /GET \/v1\/seller\/withdrawals/);
   assert.match(postedMessages[0].text, /196\.168\.198\.37/);
+});
+
+test('expected unauthenticated requests do not generate Telegram security alerts', () => {
+  assert.equal(shouldReportAccessDenied(401, 'AUTH_REQUIRED'), false);
+  assert.equal(shouldReportAccessDenied(401, 'INVALID_SESSION'), true);
+  assert.equal(shouldReportAccessDenied(403, 'SELLER_REQUIRED'), true);
+  assert.match(
+    apiServerSource,
+    /if \(shouldReportAccessDenied\(status, errorCode\)\) \{\s*await recordSecurityEvent/,
+  );
 });
 
 test('API access-denied handling requests direct delivery and uses a route-specific dedupe key', () => {

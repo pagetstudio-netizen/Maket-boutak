@@ -43,6 +43,10 @@ function sanitizeSecurityEventData(value) {
   return redactEmailValues(value);
 }
 
+function shouldReportAccessDenied(status, errorCode) {
+  return !(status === 401 && errorCode === 'AUTH_REQUIRED');
+}
+
 function redactAdminPath(value, panel = getConfiguredAdminPanel()) {
   const pathname = String(value || '/').slice(0, 200);
   const basePath = String(panel?.basePath || '').replace(/\/+$/, '');
@@ -269,4 +273,5 @@ module.exports = {
   redactAdminPath,
   recordSecurityEvent,
   sanitizeSecurityEventData,
+  shouldReportAccessDenied,
 };

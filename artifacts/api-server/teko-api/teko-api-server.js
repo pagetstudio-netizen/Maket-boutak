@@ -180,6 +180,7 @@ const {
   getClientContext,
   isTogoRequest,
   recordSecurityEvent,
+  shouldReportAccessDenied,
 } = require('./teko-security');
 const { assertRateLimit } = require('./teko-rate-limit');
 const { sanitizeSelfProfilePatch } = require('./teko-user-profile');
@@ -9270,15 +9271,17 @@ const server = http.createServer(async (req, res) => {
         }
       } else if ([401, 403].includes(status) && requestContext.path.startsWith('/v1/') && !requestContext.path.endsWith('/auth/login')) {
         const errorCode = String(error.code || 'ACCESS_DENIED').slice(0, 100);
-        await recordSecurityEvent(pool, req, {
-          eventType: 'request.access_denied',
-          severity: 'medium',
-          actorUserId: req.adminActor?.id || null,
-          actorName: req.adminActor?.full_name || null,
-          data: { status, errorCode },
-          dedupeKey: `${status}:${requestContext.method}:${requestContext.path}:${errorCode}`,
-          directTelegram: true,
-        }).catch(() => {});
+        if (shouldReportAccessDenied(status, errorCode)) {
+          await recordSecurityEvent(pool, req, {
+            eventType: 'request.access_denied',
+            severity: 'medium',
+            actorUserId: req.adminActor?.id || null,
+            actorName: req.adminActor?.full_name || null,
+            data: { status, errorCode },
+            dedupeKey: `${status}:${requestContext.method}:${requestContext.path}:${errorCode}`,
+            directTelegram: true,
+          }).catch(() => {});
+        }
       } else if (status === 404 && requestContext.path.startsWith('/v1/')) {
         await recordSecurityEvent(pool, req, {
           eventType: 'request.not_found',
