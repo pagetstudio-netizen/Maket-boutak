@@ -12,6 +12,7 @@ import PromotionsPage from './components/PromotionsPage';
 import VisualIdentityPage from './components/VisualIdentityPage';
 import PaymentSettingsPage from './components/PaymentSettingsPage';
 import PaymentProvidersPage from './components/PaymentProvidersPage';
+import TransactionsPage from './components/TransactionsPage';
 import PlatformControlsPage from './components/PlatformControlsPage';
 import SupportContactSettingsPage from './components/SupportContactSettingsPage';
 import ReferralSettingsPage from './components/ReferralSettingsPage';
@@ -21,6 +22,7 @@ import CloudflareTurnstile from './components/CloudflareTurnstile';
 import SellerAdsManagementPage from './components/SellerAdsManagementPage';
 import RefundsPage from './components/RefundsPage';
 import AdminUserDetailsPage from './components/AdminUserDetailsPage';
+import KycDetailPage from './components/KycDetailPage';
 import NotificationComposer from './components/NotificationComposer';
 import {
   useAdminLogin, useGetAdminSession, useAdminLogout, useGetAdminDashboard, useGetAdminTurnstileConfig,
@@ -59,7 +61,7 @@ import {
 } from '@workspace/api-client-react';
 import type {
   AdminAccount, AdminAuditEvent, AdminCertification, AdminFinanceTransaction, AdminIpBlock,
-  AdminKycSubmission, AdminNotification, AdminReport, AdminSecurityEvent, AdminSecurityDevice, AdminSecurityDeviceEvent, AdminSecurityRisk, AdminSession, AdminWithdrawal,
+  AdminNotification, AdminReport, AdminSecurityEvent, AdminSecurityDevice, AdminSecurityDeviceEvent, AdminSecurityRisk, AdminSession, AdminWithdrawal,
   AdminWithdrawalAccount,
   AdminShareConfig,
   AdminAppUpdatePolicyInput,
@@ -96,6 +98,7 @@ const navItems: NavItem[] = [
   { title: 'Publicité vendeurs', href: '/seller-ads', icon: Megaphone, group: 'Marketplace' },
   { title: 'Commandes', href: '/orders', icon: PanelTop, group: 'Marketplace' },
   { title: 'Finance', href: '/finance', icon: BarChart3, group: 'Trésorerie' },
+  { title: 'Transactions', href: '/transactions', icon: Activity, group: 'Trésorerie' },
   { title: 'Remboursements', href: '/refunds', icon: CreditCard, group: 'Trésorerie' },
   { title: 'Retraits', href: '/withdrawals', icon: Wallet, group: 'Trésorerie' },
   { title: 'Wallets parrainage', href: '/referral-wallets', icon: Gift, group: 'Trésorerie' },
@@ -151,6 +154,7 @@ const rolePermissions: Record<string, string[]> = {
 const pageReadPermission: Record<string, string> = {
   '/notifications': 'dashboard.read', '/users': 'users.read', '/shops': 'shops.read',
   '/products': 'products.read', '/orders': 'orders.read', '/finance': 'finance.read',
+  '/transactions': 'finance.read',
   '/promotions': 'admins.manage',
   '/seller-ads': 'finance.read',
   '/refunds': 'finance.read', '/withdrawals': 'withdrawals.read', '/reports': 'reports.read', '/kyc': 'kyc.read',
@@ -170,7 +174,7 @@ const pageManagePermission: Record<string, string> = {
   '/users': 'users.manage', '/shops': 'shops.manage', '/products': 'products.manage',
   '/promotions': 'admins.manage',
   '/seller-ads': 'finance.manage',
-  '/orders': 'finance.manage', '/finance': 'finance.manage', '/withdrawals': 'withdrawals.manage',
+  '/orders': 'finance.manage', '/finance': 'finance.manage', '/transactions': 'finance.manage', '/withdrawals': 'withdrawals.manage',
   '/refunds': 'finance.manage', '/reports': 'reports.manage', '/kyc': 'kyc.manage', '/certifications': 'certifications.manage', '/admins': 'admins.manage',
   '/security': 'security.manage',
   '/sharing': 'admins.manage',
@@ -193,6 +197,7 @@ const customPageReadPermission: Record<string, string> = {
   '/seller-ads': 'seller_ads.read',
   '/orders': 'orders.read',
   '/finance': 'finance.read',
+  '/transactions': 'finance.read',
   '/refunds': 'refunds.read',
   '/withdrawals': 'withdrawals.read',
   '/referral-wallets': 'referral_wallets.read',
@@ -220,6 +225,7 @@ const customPageManagePermission: Record<string, string> = {
   '/seller-ads': 'seller_ads.manage',
   '/orders': 'orders.manage',
   '/finance': 'finance.manage',
+  '/transactions': 'finance.manage',
   '/refunds': 'refunds.manage',
   '/withdrawals': 'withdrawals.manage',
   '/referral-wallets': 'referral_wallets.manage',
@@ -252,7 +258,7 @@ const canManagePage = (role: string, href: string, assignedPermissions?: string[
     : pageManagePermission[href] || '', assignedPermissions)
 );
 const canManageDashboardSettings = (role: string, assignedPermissions?: string[] | null) => (
-  hasPermission(role, role === 'custom' ? 'dashboard.manage' : 'finance.manage', assignedPermissions)
+  hasPermission(role, 'finance.manage', assignedPermissions)
 );
 
 const pageMeta: Record<string, { title: string; subtitle: string; kicker: string }> = {
@@ -262,6 +268,7 @@ const pageMeta: Record<string, { title: string; subtitle: string; kicker: string
   '/products': { title: 'Produits', subtitle: 'Examiner les fiches publiées et les mises en attente.', kicker: 'Catalogue' },
   '/orders': { title: 'Commandes', subtitle: 'Inspecter les commandes et leurs références de paiement.', kicker: 'Opérations de commande' },
   '/finance': { title: 'Finance', subtitle: 'Lire les flux de paiement, commissions, remboursements et soldes.', kicker: 'Contrôle financier' },
+  '/transactions': { title: 'Transactions', subtitle: 'Suivre les payins et payouts, vérifier les statuts fournisseurs et consulter les réponses API.', kicker: 'Suivi des opérations' },
   '/security': { title: 'Sécurité et appareils', subtitle: 'Examiner les connexions, appareils associés et risques de comptes ou commandes.', kicker: 'Surveillance & protection' },
   '/sharing': { title: 'Partage et liens', subtitle: 'Configurer les liens de boutique et suivre leur ouverture dans TEKO.', kicker: 'Configuration des liens publics' },
   '/versions': { title: 'Gestion des versions', subtitle: 'Définir les versions minimales et suivre les installations Android et iOS.', kicker: 'Mises à jour de TEKO' },
@@ -503,7 +510,7 @@ function Dashboard({ onNavigate, canManageFinance }: { onNavigate: (href: string
       {dashboard.isLoading && !data ? <div className="metric-grid">{Array.from({ length: 8 }, (_, index) => <div className="surface metric dashboard-skeleton" key={index}><div className="skeleton" /><div className="skeleton" /><div className="skeleton" /></div>)}</div> : data ? <div className="metric-grid">{metrics.map((item) => <div className="surface metric dashboard-metric" key={item.name} data-testid={`dashboard-metric-${item.name.toLowerCase().replaceAll(' ', '-')}`}><span className="metric-label">{item.name}</span><span className="metric-value">{item.currency ? xof(item.value) : count(item.value)}</span><span className="metric-foot">{item.note}</span><item.icon size={16} aria-hidden="true" /></div>)}</div> : !dashboard.isError ? <div className="surface empty-state" data-testid="dashboard-empty"><h3>Aucune donnée pour cette période</h3><p>Choisissez une autre plage de dates.</p></div> : null}
     </section>
     <section className="surface section-card dashboard-finance" aria-labelledby="dashboard-finance-title">
-      <div className="section-title"><div><span className="eyebrow">Revenus & frais</span><h2 id="dashboard-finance-title">Commissions et coûts estimés</h2><p>Le net est une estimation après coûts prestataires, pas un solde comptable.</p></div>{canManageFinance && <button type="button" className="btn btn-small" onClick={() => {
+        <div className="section-title"><div><span className="eyebrow">Revenus & frais</span><h2 id="dashboard-finance-title">Commissions et coûts estimés</h2><p>Le net est une estimation après coûts prestataires, pas un solde comptable.</p></div>{canManageFinance && <button type="button" className="btn btn-small" disabled={!data || updateSettings.isPending} onClick={() => {
         setPaymentFee(String(data?.commissionSettings.paymentProviderFeePercent ?? 0));
         setWithdrawalFee(String(data?.commissionSettings.withdrawalProviderFeePercent ?? 0));
         setFormError(''); setSettingsOpen((open) => !open);
@@ -639,7 +646,9 @@ function Console() {
   const firstAllowedRoute = visibleNavItems[0]?.href ?? '/login';
   const userDetailMatch = location.match(/^\/users\/([A-Za-z0-9_-]{1,100})$/);
   const userDetailId = userDetailMatch?.[1] ?? '';
-  const accessPage = userDetailId ? '/users' : location;
+  const kycDetailMatch = location.match(/^\/kyc\/([A-Za-z0-9_-]{1,100})$/);
+  const kycDetailId = kycDetailMatch?.[1] ?? '';
+  const accessPage = userDetailId ? '/users' : kycDetailId ? '/kyc' : location;
   const activePage = location === '/' || location === '/login' ? location : accessPage;
   const pageSearch = search.trim() || undefined;
   const pageParams: any = { search: pageSearch, page, pageSize: 25, status: statusFilter === 'all' ? undefined : statusFilter };
@@ -682,10 +691,13 @@ function Console() {
   useEffect(() => {
     if (authenticated && location === '/' && !canReadPage(adminRole, '/', adminPermissions)) {
       setLocation(firstAllowedRoute);
-    } else if (authenticated && location !== '/' && location !== '/login' && !canReadPage(adminRole, accessPage, adminPermissions)) {
+    } else if (authenticated && location !== '/' && location !== '/login'
+      && !(kycDetailId
+        ? canManagePage(adminRole, '/kyc', adminPermissions)
+        : canReadPage(adminRole, accessPage, adminPermissions))) {
       setLocation(firstAllowedRoute);
     }
-  }, [authenticated, adminRole, adminPermissions, location, accessPage, firstAllowedRoute, setLocation]);
+  }, [authenticated, adminRole, adminPermissions, location, accessPage, kycDetailId, firstAllowedRoute, setLocation]);
   useEffect(() => {
     if (session.isError) {
       clearAdminToken();
@@ -810,7 +822,7 @@ function Console() {
       <header className="topbar"><div><span className="crumb">TEKO / {pageMetaEntry?.kicker ?? 'Pilotage'}</span></div><div className="top-actions"><span className="status-pill status-good"><Shield size={11} /> Session active</span><span className="mono" style={{ fontSize: 10, color: 'hsl(var(--muted-foreground))' }}>{statusLabel(session.data?.user.adminRole ?? 'Console')}</span><button className="btn btn-small" onClick={() => setShowMobileNav(!showMobileNav)} aria-label="Afficher le menu" data-testid="button-mobile-menu"><Menu size={14} /></button></div></header>
         {showMobileNav && <nav className="mobile-nav">{visibleNavItems.map((item) => <NavLink key={item.href} item={item} current={activePage} onClick={() => setShowMobileNav(false)} />)}</nav>}
       <main className="content">
-          {location === '/' ? <Dashboard canManageFinance={canManageDashboardSettings(adminRole, adminPermissions)} onNavigate={(href) => { if (canReadPage(adminRole, href, adminPermissions)) setLocation(href); }} /> : <><div className="page-head"><div><span className="eyebrow">{pageMetaEntry.kicker}</span><h1>{pageMetaEntry.title}</h1><p>{pageMetaEntry.subtitle}</p></div>{location === '/activity' && <span className="status-pill status-neutral"><LockKeyhole size={10} /> Traçabilité activée</span>}</div>
+          {location === '/' ? <Dashboard canManageFinance={canManageDashboardSettings(adminRole, adminPermissions)} onNavigate={(href) => { if (canReadPage(adminRole, href, adminPermissions)) setLocation(href); }} /> : <>{!kycDetailId && <div className="page-head"><div><span className="eyebrow">{pageMetaEntry.kicker}</span><h1>{pageMetaEntry.title}</h1><p>{pageMetaEntry.subtitle}</p></div>{location === '/activity' && <span className="status-pill status-neutral"><LockKeyhole size={10} /> Traçabilité activée</span>}</div>}
           {userDetailId ? <AdminUserDetailsPage
             userId={userDetailId}
             canManage={canManagePage(adminRole, '/users', adminPermissions)}
@@ -825,13 +837,18 @@ function Console() {
                 : 'Le compte et ses fichiers associés ont été supprimés.');
               setLocation('/users');
             }}
+          /> : kycDetailId ? <KycDetailPage
+            submissionId={kycDetailId}
+            onBack={() => setLocation('/kyc')}
+            onViewFile={(kind) => setPrivateFile({ id: kycDetailId, kind })}
+            onReviewed={() => invalidateFor('kyc')}
           /> : <>
           {pageError && <div className="page-error" role="alert">{pageError}{dataError && <button className="btn btn-small" style={{ marginLeft: 9 }} onClick={onRetry}>Réessayer</button>}</div>}
           {location === '/users' && accountDeletionResult && <div className={accountDeletionResult.includes('attente') ? 'page-error' : 'status-message'} role="status">{accountDeletionResult}</div>}
           {location === '/users' && referralCodeResult && <div className="form-success" role="status" style={{ marginBottom: 14 }}>{referralCodeResult}</div>}
           {location === '/finance' && finance.data && <FinanceTotals totals={finance.data.totals} />}
            {location === '/admins' && <CreateAdminAccountForm />}
-                {location === '/seller-ads' ? <SellerAdsManagementPage canManage={canManagePage(adminRole, '/seller-ads', adminPermissions)} /> : location === '/referral-wallets' ? <ReferralWalletsPage canManage={canManagePage(adminRole, '/referral-wallets', adminPermissions)} /> : location === '/payments' ? <PaymentSettingsPage canManage={canManagePage(adminRole, '/payments', adminPermissions)} /> : location === '/payment-providers' ? <PaymentProvidersPage canManage={canManagePage(adminRole, '/payment-providers', adminPermissions)} /> : location === '/promotions' ? <PromotionsPage canManage={canManagePage(adminRole, '/promotions', adminPermissions)} /> : location === '/visual-identity' ? <VisualIdentityPage canManage={canManagePage(adminRole, '/visual-identity', adminPermissions)} /> : location === '/platform-controls' ? <PlatformControlsPage canManage={canManagePage(adminRole, '/platform-controls', adminPermissions)} /> : location === '/support-settings' ? <SupportContactSettingsPage canManage={canManagePage(adminRole, '/support-settings', adminPermissions)} /> : location === '/referral-settings' ? <ReferralSettingsPage canManage={canManagePage(adminRole, '/referral-settings', adminPermissions)} /> : location === '/versions' ? <AppUpdatesSettingsPage canManage={canManagePage(adminRole, '/versions', adminPermissions)} /> : location === '/sharing' ? <ShareSettingsPage canManage={canManagePage(adminRole, '/sharing', adminPermissions)} /> : location === '/security' ? <SecurityCenter search={pageSearch} page={page} setPage={setPage} canManage={canManagePage(adminRole, '/security', adminPermissions)} /> : <>
+                {location === '/transactions' ? <TransactionsPage canManage={canManagePage(adminRole, '/transactions', adminPermissions)} canManageWithdrawals={canManagePage(adminRole, '/withdrawals', adminPermissions)} /> : location === '/seller-ads' ? <SellerAdsManagementPage canManage={canManagePage(adminRole, '/seller-ads', adminPermissions)} /> : location === '/referral-wallets' ? <ReferralWalletsPage canManage={canManagePage(adminRole, '/referral-wallets', adminPermissions)} /> : location === '/payments' ? <PaymentSettingsPage canManage={canManagePage(adminRole, '/payments', adminPermissions)} /> : location === '/payment-providers' ? <PaymentProvidersPage canManage={canManagePage(adminRole, '/payment-providers', adminPermissions)} /> : location === '/promotions' ? <PromotionsPage canManage={canManagePage(adminRole, '/promotions', adminPermissions)} /> : location === '/visual-identity' ? <VisualIdentityPage canManage={canManagePage(adminRole, '/visual-identity', adminPermissions)} /> : location === '/platform-controls' ? <PlatformControlsPage canManage={canManagePage(adminRole, '/platform-controls', adminPermissions)} /> : location === '/support-settings' ? <SupportContactSettingsPage canManage={canManagePage(adminRole, '/support-settings', adminPermissions)} /> : location === '/referral-settings' ? <ReferralSettingsPage canManage={canManagePage(adminRole, '/referral-settings', adminPermissions)} /> : location === '/versions' ? <AppUpdatesSettingsPage canManage={canManagePage(adminRole, '/versions', adminPermissions)} /> : location === '/sharing' ? <ShareSettingsPage canManage={canManagePage(adminRole, '/sharing', adminPermissions)} /> : location === '/security' ? <SecurityCenter search={pageSearch} page={page} setPage={setPage} canManage={canManagePage(adminRole, '/security', adminPermissions)} /> : <>
            {location === '/notifications' && canManagePage(adminRole, '/notifications', adminPermissions) && <NotificationComposer />}
            <div className="toolbar">
              <div className="search-field"><Search size={14} /><input className="field" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={location === '/users' ? 'Nom, e-mail, téléphone ou identifiant' : location === '/kyc' ? 'Nom, e-mail ou téléphone' : 'Rechercher dans les résultats…'} aria-label="Rechercher" data-testid={`input-search-${location.slice(1)}`} /></div>
@@ -844,7 +861,7 @@ function Console() {
              {location === '/kyc' && <span className="status-pill status-warn"><LockKeyhole size={10} /> Informations confidentielles</span>}
              <button className="btn" onClick={onRetry}><RefreshCw size={12} /> Actualiser</button>
            </div>
-              {currentQuery?.isLoading ? <StatePanel mode="loading" /> : currentQuery?.isError ? <StatePanel mode="error" onRetry={onRetry} /> : currentItems.length === 0 && location !== '/refunds' ? <StatePanel mode="empty" /> : location === '/activity' ? <AuditList events={audit.data?.items ?? []} /> : location === '/notifications' ? <AdminNotificationsList items={notifications.data?.items ?? []} busy={markNotificationRead.isPending} canManage={canManagePage(adminRole, '/notifications', adminPermissions)} onMarkRead={(id) => markNotificationRead.mutate({ id }, { onSuccess: () => { invalidateFor('notifications'); setNotice('Notification marquée comme lue.'); }, onError: (error) => setNotice(friendlyError(error)) })} /> : location === '/refunds' ? <RefundsPage items={currentItems} canManage={canManagePage(adminRole, '/refunds', adminPermissions)} onRefresh={onRetry} /> : <RecordsTable route={location} items={currentItems} adminRole={adminRole} adminPermissions={adminPermissions} canViewReferralDetails={canReadPage(adminRole, '/finance', adminPermissions)} onAction={openReview} onEditReferralCode={openReferralCodeEditor} onViewReferrals={openReferralTeam} onOpenUser={(target) => setLocation(`/users/${encodeURIComponent(target.id)}`)} onViewFile={setPrivateFile} />}
+               {currentQuery?.isLoading ? <StatePanel mode="loading" /> : currentQuery?.isError ? <StatePanel mode="error" onRetry={onRetry} /> : currentItems.length === 0 && location !== '/refunds' ? <StatePanel mode="empty" /> : location === '/activity' ? <AuditList events={audit.data?.items ?? []} /> : location === '/notifications' ? <AdminNotificationsList items={notifications.data?.items ?? []} busy={markNotificationRead.isPending} canManage={canManagePage(adminRole, '/notifications', adminPermissions)} onMarkRead={(id) => markNotificationRead.mutate({ id }, { onSuccess: () => { invalidateFor('notifications'); setNotice('Notification marquée comme lue.'); }, onError: (error) => setNotice(friendlyError(error)) })} /> : location === '/refunds' ? <RefundsPage items={currentItems} canManage={canManagePage(adminRole, '/refunds', adminPermissions)} onRefresh={onRetry} /> : <RecordsTable route={location} items={currentItems} adminRole={adminRole} adminPermissions={adminPermissions} canViewReferralDetails={canReadPage(adminRole, '/finance', adminPermissions)} onAction={openReview} onEditReferralCode={openReferralCodeEditor} onViewReferrals={openReferralTeam} onOpenUser={(target) => setLocation(`/users/${encodeURIComponent(target.id)}`)} onOpenKyc={(id) => setLocation(`/kyc/${encodeURIComponent(id)}`)} />}
            {!currentQuery?.isLoading && currentItems.length > 0 && <div className="pagination"><span>{currentItems.length} élément{currentItems.length > 1 ? 's' : ''} affiché{currentItems.length > 1 ? 's' : ''} · total API {pageTotal(location, { users, shops, products, orders, refunds, withdrawals, reports, kyc, certifications, audit, finance, notifications, admins })}</span><span>Page {page} / {Math.max(1, Math.ceil(Number(pageTotal(location, { users, shops, products, orders, refunds, withdrawals, reports, kyc, certifications, audit, finance, notifications, admins }) || 0) / 25))}</span><div className="action-row"><button className="btn btn-small" onClick={() => setPage(Math.max(1, page - 1))} disabled={page <= 1}>Précédent</button><button className="btn btn-small" onClick={() => setPage(page + 1)} disabled={page >= Math.max(1, Math.ceil(Number(pageTotal(location, { users, shops, products, orders, refunds, withdrawals, reports, kyc, certifications, audit, finance, notifications, admins }) || 0) / 25))}>Suivant</button></div></div>}
           {location === '/finance' && finance.data?.events?.length ? <section className="surface section-card" style={{ marginTop: 16 }}><div className="section-title"><div><h2>Événements financiers</h2><p>Historique renvoyé par le service financier.</p></div></div><AuditList events={finance.data.events.map((item) => ({ id: item.id, actorName: item.actorName, actorEmail: undefined, eventType: item.type, entityType: 'paiement', entityId: item.orderReference, data: { note: item.note, previousStatus: item.previousStatus, nextStatus: item.nextStatus }, createdAt: item.createdAt }))} /></section> : null}
           {location === '/finance' && <FinanceInvestigation search={pageSearch} page={page} setPage={setPage} canManage={canManagePage(adminRole, '/finance', adminPermissions)} />}
@@ -1478,15 +1495,14 @@ const routeFields: Record<string, { key: string; label: string }[]> = {
   '/finance': [{ key: 'orderReference', label: 'Commande / transaction' }, { key: 'buyerName', label: 'Acheteur' }, { key: 'paymentMethod', label: 'Canal' }, { key: 'totalXof', label: 'Montant' }, { key: 'platformFeesXof', label: 'Commission' }, { key: 'paymentStatus', label: 'Paiement' }],
   '/withdrawals': [{ key: 'sellerName', label: 'Vendeur' }, { key: 'shopName', label: 'Boutique' }, { key: 'maskedPhone', label: 'Téléphone' }, { key: 'amountXof', label: 'Demandé' }, { key: 'payoutXof', label: 'Versement net' }, { key: 'status', label: 'Statut' }],
   '/reports': [{ key: 'orderReference', label: 'Commande' }, { key: 'reporterName', label: 'Signalant' }, { key: 'issues', label: 'Motifs' }, { key: 'status', label: 'Statut' }, { key: 'createdAt', label: 'Reçu le' }],
-  '/kyc': [{ key: 'accountName', label: 'Compte' }, { key: 'fullName', label: 'Identité déclarée' }, { key: 'dateOfBirth', label: 'Date de naissance' }, { key: 'documentType', label: 'Document' }, { key: 'phone', label: 'Téléphone' }, { key: 'address', label: 'Adresse déclarée' }, { key: 'consentAt', label: 'Consentement le' }, { key: 'status', label: 'Statut' }, { key: 'createdAt', label: 'Déposé le' }],
+  '/kyc': [{ key: 'accountName', label: 'Compte' }, { key: 'fullName', label: 'Identité déclarée' }, { key: 'dateOfBirth', label: 'Date de naissance' }, { key: 'documentType', label: 'Document' }, { key: 'phone', label: 'Téléphone' }, { key: 'address', label: 'Adresse déclarée' }, { key: 'duplicateDocument', label: 'Doublon de pièce' }, { key: 'status', label: 'Statut' }, { key: 'createdAt', label: 'Déposé le' }],
   '/certifications': [{ key: 'sellerName', label: 'Vendeur' }, { key: 'shopName', label: 'Boutique' }, { key: 'amountXof', label: 'Montant' }, { key: 'paymentMethod', label: 'Canal' }, { key: 'paymentStatus', label: 'Paiement' }, { key: 'status', label: 'Abonnement' }],
   '/admins': [{ key: 'name', label: 'Administrateur' }, { key: 'email', label: 'E-mail' }, { key: 'adminRole', label: 'Rôle' }, { key: 'active', label: 'Accès' }, { key: 'createdAt', label: 'Ajouté le' }],
 };
 
-function RecordsTable({ route, items, adminRole, adminPermissions, canViewReferralDetails, onAction, onEditReferralCode, onViewReferrals, onOpenUser, onViewFile }: { route: string; items: Record<string, unknown>[]; adminRole: string; adminPermissions: string[] | null; canViewReferralDetails: boolean; onAction: (entity: string, id: string, title: string, current?: string, customPermissions?: string[]) => void; onEditReferralCode: (target: ReferralCodeEditTarget) => void; onViewReferrals: (target: ReferralCodeEditTarget) => void; onOpenUser: (target: { id: string }) => void; onViewFile: (value: { id: string; kind: 'documentFront' | 'documentBack' | 'selfieWithDocument' }) => void }) {
+function RecordsTable({ route, items, adminRole, adminPermissions, canViewReferralDetails, onAction, onEditReferralCode, onViewReferrals, onOpenUser, onOpenKyc }: { route: string; items: Record<string, unknown>[]; adminRole: string; adminPermissions: string[] | null; canViewReferralDetails: boolean; onAction: (entity: string, id: string, title: string, current?: string, customPermissions?: string[]) => void; onEditReferralCode: (target: ReferralCodeEditTarget) => void; onViewReferrals: (target: ReferralCodeEditTarget) => void; onOpenUser: (target: { id: string }) => void; onOpenKyc: (id: string) => void }) {
   const fields = routeFields[route] ?? [];
   const canManage = canManagePage(adminRole, route, adminPermissions);
-  const canViewKycFiles = route === '/kyc' && hasPermission(adminRole, 'kyc.manage', adminPermissions);
   const canViewKycLocation = route === '/kyc'
     && hasPermission(adminRole, 'users.read', adminPermissions)
     && hasPermission(adminRole, 'security.read', adminPermissions);
@@ -1505,7 +1521,7 @@ function RecordsTable({ route, items, adminRole, adminPermissions, canViewReferr
     return value === null || value === undefined || value === '' ? '—' : String(value);
   };
   const actionLabel: Record<string, string> = { '/users': 'Changer accès', '/shops': 'Modérer', '/products': 'Modérer', '/orders': 'Revoir paiement', '/refunds': 'Traiter remboursement', '/finance': 'Revoir paiement', '/withdrawals': 'Traiter', '/reports': 'Examiner', '/kyc': 'Examiner', '/certifications': 'Confirmer paiement', '/admins': 'Modifier accès' };
-   return <div className="surface" style={{ padding: 14 }}><div className={`table-wrap ${route === '/users' ? 'user-table-wrap' : ''}`}><table><thead><tr>{fields.map((field) => <th key={field.key}>{field.label}</th>)}{canViewKycFiles && <th>Pièces privées</th>}{canViewKycLocation && <th>Position GPS</th>}{(canManage || route === '/users' || canViewKycLocation) && <th>Action</th>}</tr></thead><tbody>{items.map((item, index) => {
+   return <div className="surface" style={{ padding: 14 }}><div className={`table-wrap ${route === '/users' ? 'user-table-wrap' : ''}`}><table><thead><tr>{fields.map((field) => <th key={field.key}>{field.label}</th>)}{canViewKycLocation && <th>Position GPS</th>}{(canManage || route === '/users' || canViewKycLocation) && <th>Action</th>}</tr></thead><tbody>{items.map((item, index) => {
      const id = String(item.id ?? item.userId ?? item.orderId ?? index);
      const title = String(item.name ?? item.accountName ?? item.orderReference ?? item.sellerName ?? item.id ?? 'Enregistrement');
      const current = route === '/admins'
@@ -1517,17 +1533,12 @@ function RecordsTable({ route, items, adminRole, adminPermissions, canViewReferr
       const value = item[field.key];
        const isStatus = ['status', 'paymentStatus', 'refundStatus', 'kycStatus', 'adminRole', 'active'].includes(field.key);
        const displayStatus = field.key === 'active' ? (value === true ? 'active' : 'disabled') : value;
-          return <td key={field.key} data-testid={`cell-${field.key}-${id}`}>{isStatus ? <span className={`status-pill ${statusClass(displayStatus)}`}>{statusLabel(displayStatus)}</span> : field.key === 'orderReference' ? <div><div className="cell-title mono">{String(value ?? '—')}</div><div className="cell-sub">Transaction · {String(item.transactionReference ?? '—')}</div><div className="cell-sub">Paiement · {String(item.paymentReference ?? '—')}</div>{item.refundReference ? <div className="cell-sub">Remboursement · {String(item.refundReference)}</div> : null}</div> : field.key === 'contactSummary' ? <div className="private-contact-summary">{String(value ?? '').split(' · ').filter(Boolean).map((contact) => <div key={contact}>{contact}</div>)}</div> : field.key === 'name' || field.key === 'accountName' || field.key === 'sellerName' ? <div><div className="cell-title">{format(field.key, value)}</div>{route !== '/users' && <div className="cell-sub">{String(item.email ?? item.ownerEmail ?? item.sellerEmail ?? '')}</div>}</div> : field.key === 'inviteCode' || field.key === 'id' ? <span className="mono">{format(field.key, value)}</span> : <span>{format(field.key, value)}</span>}</td>;
-     })}{canViewKycFiles && <td><KycFileButtons submission={item as unknown as AdminKycSubmission} onView={onViewFile} /></td>}
+           return <td key={field.key} data-testid={`cell-${field.key}-${id}`}>{field.key === 'duplicateDocument' ? value === true ? <span className="status-pill status-warn" data-testid={`status-kyc-duplicate-${id}`}>{Number(item.duplicateDocumentMatchCount) > 0 ? `À vérifier · ${Number(item.duplicateDocumentMatchCount)} correspondance(s)` : `À vérifier · ${Number(item.duplicateDocumentAttemptCount) || 0} tentative(s)`}</span> : <span className="status-pill status-neutral" data-testid={`status-kyc-duplicate-${id}`}>Aucun signal</span> : isStatus ? <span className={`status-pill ${statusClass(displayStatus)}`}>{statusLabel(displayStatus)}</span> : field.key === 'orderReference' ? <div><div className="cell-title mono">{String(value ?? '—')}</div><div className="cell-sub">Transaction · {String(item.transactionReference ?? '—')}</div><div className="cell-sub">Paiement · {String(item.paymentReference ?? '—')}</div>{item.refundReference ? <div className="cell-sub">Remboursement · {String(item.refundReference)}</div> : null}</div> : field.key === 'contactSummary' ? <div className="private-contact-summary">{String(value ?? '').split(' · ').filter(Boolean).map((contact) => <div key={contact}>{contact}</div>)}</div> : field.key === 'name' || field.key === 'accountName' || field.key === 'sellerName' ? <div><div className="cell-title">{format(field.key, value)}</div>{route !== '/users' && <div className="cell-sub">{String(item.email ?? item.ownerEmail ?? item.sellerEmail ?? '')}</div>}</div> : field.key === 'inviteCode' || field.key === 'id' ? <span className="mono">{format(field.key, value)}</span> : <span>{format(field.key, value)}</span>}</td>;
+      })}
         {canViewKycLocation && <td><button className="btn btn-small" onClick={() => onOpenUser({ id: String(item.ownerId) })} data-testid={`button-kyc-location-${id}`}>Voir la position</button></td>}
-         {(canManage || route === '/users' || canViewKycLocation) && <td><div className="action-row">{route === '/users' && String(item.role) !== 'Admin' && <button className="btn btn-small" onClick={() => onOpenUser({ id })} data-testid={`button-open-user-${id}`}>{canManage ? 'Gérer le compte' : 'Consulter'} <ArrowRight size={11} /></button>}{route === '/users' && ['Client', 'Vendeur'].includes(String(item.role)) && canViewReferralDetails && <button className="btn btn-small" onClick={() => onViewReferrals({ id, name: title, inviteCode: typeof item.inviteCode === 'string' ? item.inviteCode : null })} data-testid={`button-view-referral-team-${id}`}>Équipe & gains <ArrowRight size={11} /></button>}{route === '/users' && String(item.role) !== 'Admin' && canManage && <button className="btn btn-small" onClick={() => onEditReferralCode({ id, name: title, inviteCode: typeof item.inviteCode === 'string' ? item.inviteCode : null })} data-testid={`button-edit-referral-code-${id}`}>Modifier le code <ArrowRight size={11} /></button>}{canManage && !(route === '/users' && String(item.role) === 'Admin') && <button className="btn btn-small" onClick={() => onAction(actionEntity[route], id, title, current, Array.isArray(item.adminPermissions) ? item.adminPermissions.filter((value): value is string => typeof value === 'string') : undefined)} data-testid={`button-review-${id}`}>{actionLabel[route] ?? 'Examiner'} <ArrowRight size={11} /></button>}</div></td>}
+          {(canManage || route === '/users' || canViewKycLocation) && <td><div className="action-row">{route === '/kyc' && canManage && <button className="btn btn-small" onClick={() => onOpenKyc(id)} data-testid={`button-open-kyc-${id}`}>Ouvrir le dossier <ArrowRight size={11} /></button>}{route === '/users' && String(item.role) !== 'Admin' && <button className="btn btn-small" onClick={() => onOpenUser({ id })} data-testid={`button-open-user-${id}`}>{canManage ? 'Gérer le compte' : 'Consulter'} <ArrowRight size={11} /></button>}{route === '/users' && ['Client', 'Vendeur'].includes(String(item.role)) && canViewReferralDetails && <button className="btn btn-small" onClick={() => onViewReferrals({ id, name: title, inviteCode: typeof item.inviteCode === 'string' ? item.inviteCode : null })} data-testid={`button-view-referral-team-${id}`}>Équipe & gains <ArrowRight size={11} /></button>}{route === '/users' && String(item.role) !== 'Admin' && canManage && <button className="btn btn-small" onClick={() => onEditReferralCode({ id, name: title, inviteCode: typeof item.inviteCode === 'string' ? item.inviteCode : null })} data-testid={`button-edit-referral-code-${id}`}>Modifier le code <ArrowRight size={11} /></button>}{canManage && route !== '/kyc' && !(route === '/users' && String(item.role) === 'Admin') && <button className="btn btn-small" onClick={() => onAction(actionEntity[route], id, title, current, Array.isArray(item.adminPermissions) ? item.adminPermissions.filter((value): value is string => typeof value === 'string') : undefined)} data-testid={`button-review-${id}`}>{actionLabel[route] ?? 'Examiner'} <ArrowRight size={11} /></button>}</div></td>}
     </tr>;
   })}</tbody></table></div></div>;
-}
-
-function KycFileButtons({ submission, onView }: { submission: AdminKycSubmission; onView: (value: { id: string; kind: 'documentFront' | 'documentBack' | 'selfieWithDocument' }) => void }) {
-  const names: Record<string, 'documentFront' | 'documentBack' | 'selfieWithDocument'> = { documentFront: 'documentFront', documentBack: 'documentBack', selfieWithDocument: 'selfieWithDocument' };
-  return <div className="action-row">{submission.fileKinds.map((kind) => <button key={kind} className="btn btn-small" title="Ouvrir via le point d’accès privé audité" onClick={() => onView({ id: submission.id, kind: names[kind] })} data-testid={`button-kyc-file-${submission.id}-${kind}`}><FileSearch size={11} />{kind === 'documentFront' ? 'Recto' : kind === 'documentBack' ? 'Verso' : 'Selfie'}</button>)}</div>;
 }
 
 function AuditList({ events }: { events: AdminAuditEvent[] }) {
@@ -1942,6 +1953,7 @@ function NotFoundPage() {
 function Router() {
   return <Switch>
     <Route path="/login" component={Console} /><Route path="/" component={Console} />
+    <Route path="/kyc/:id" component={Console} />
     {navItems.slice(1).map((item) => <Route key={item.href} path={item.href} component={Console} />)}
     <Route component={Console} />
   </Switch>;
@@ -1956,7 +1968,8 @@ function App() {
     const savedBase = window.sessionStorage.getItem('teko-admin-route-base') || '';
     const routeSuffixes = ['/login', ...navItems.map((item) => item.href).filter((href) => href !== '/')];
     const dynamicUserDetailSuffix = pathname.match(/\/users\/[A-Za-z0-9_-]{1,100}$/)?.[0];
-    const matchedSuffix = routeSuffixes.find((suffix) => pathname.endsWith(suffix)) ?? dynamicUserDetailSuffix;
+    const dynamicKycDetailSuffix = pathname.match(/\/kyc\/[A-Za-z0-9_-]{1,100}$/)?.[0];
+    const matchedSuffix = routeSuffixes.find((suffix) => pathname.endsWith(suffix)) ?? dynamicUserDetailSuffix ?? dynamicKycDetailSuffix;
     const isUnderFallback = fallbackBase === ''
       || pathname === fallbackBase
       || pathname.startsWith(`${fallbackBase}/`);

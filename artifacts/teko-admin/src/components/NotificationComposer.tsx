@@ -21,6 +21,8 @@ type ImageKey = NonNullable<AdminNotificationBroadcastInput['popup']>['imageKey'
 type ButtonTarget = NonNullable<AdminNotificationBroadcastInput['popup']>['buttonTarget'];
 type ButtonMode = 'internal' | 'external';
 
+const LAST_BROADCAST_JOB_STORAGE_KEY = 'teko-admin-last-push-broadcast';
+
 const audienceOptions: { value: Audience; title: string; detail: string }[] = [
   { value: 'all', title: 'Tout TEKO', detail: 'Clients et vendeurs' },
   { value: 'Client', title: 'Clients', detail: 'Acheteurs de la marketplace' },
@@ -70,9 +72,38 @@ const destinations: { value: NonNullable<ButtonTarget>; label: string; audience:
 const audienceLabel = (value: Audience) => audienceOptions.find((item) => item.value === value)?.title ?? 'Tout TEKO';
 const formatCount = (value: number) => new Intl.NumberFormat('fr-FR').format(value);
 
+function readLastBroadcastJobId() {
+  try {
+    return window.localStorage.getItem(LAST_BROADCAST_JOB_STORAGE_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
 function errorMessage(error: unknown) {
   if (error instanceof Error && error.message) return error.message;
   return 'La diffusion n’a pas pu être préparée. Vérifiez votre connexion puis réessayez.';
+}
+
+function apiErrorCode(error: unknown) {
+  const value = error as {
+    code?: unknown;
+    data?: { error?: unknown };
+    response?: { data?: { error?: unknown } };
+  };
+  const code = value?.code ?? value?.data?.error ?? value?.response?.data?.error;
+  return typeof code === 'string' ? code : '';
+}
+
+function audienceCountFailureMessage(error: unknown) {
+  const code = apiErrorCode(error);
+  if (code === 'PUSH_STORAGE_NOT_READY' || code === 'PUSH_DEVICE_REGISTRATION_NOT_READY') {
+    return 'L’API Plesk ne peut pas compter les téléphones inscrits. Le stockage des jetons push doit être vérifié.';
+  }
+  if (code === 'ADMIN_PERMISSION_REQUIRED') {
+    return 'Votre rôle ne permet pas de consulter les destinataires. Demandez le droit de gestion des notifications.';
+  }
+  return 'Impossible de compter les téléphones push pour cette cible. Actualisez le nombre avant l’envoi.';
 }
 
 function pushFailureMessage(code: string) {
@@ -91,7 +122,7 @@ function pushFailureMessage(code: string) {
     case 'MessageRateExceeded':
       return 'Le service Expo a limité le débit. Réessayez plus tard.';
     case 'PUSH_DEVICE_REGISTRATION_NOT_READY':
-      return 'Le stockage des appareils push n’est pas prêt sur l’API Plesk.';
+      return 'L’API Plesk ne peut pas lire les appareils push enregistrés. Le schéma de stockage des jetons doit être vérifié.';
     default:
       return 'Expo a refusé certains envois. Vérifiez les clés de notification du projet Expo.';
   }
@@ -113,9 +144,13 @@ function broadcastResultMessage(result: {
   accepted: number | null;
   failed: number | null;
   errorCode: string | null;
+  pushErrors: { code: string; count: number }[];
 }) {
   if (result.status === 'queued') return 'Diffusion en cours. La mise en file ne confirme pas encore l’envoi.';
   if (result.status === 'failed') return broadcastJobFailureMessage(result.errorCode || '');
+  if (result.pushErrors.some((item) => item.code === 'PUSH_DEVICE_REGISTRATION_NOT_READY')) {
+    return pushFailureMessage('PUSH_DEVICE_REGISTRATION_NOT_READY');
+  }
   if (!result.targetedTokens) {
     return 'Aucun téléphone autorisé n’est enregistré pour cette cible. Les comptes verront l’annonce dans l’app à leur prochaine ouverture; demandez-leur d’activer les notifications.';
   }
@@ -143,7 +178,7 @@ export default function NotificationComposer() {
   const [buttonMode, setButtonMode] = useState<ButtonMode>('internal');
   const [buttonUrl, setButtonUrl] = useState('');
   const [error, setError] = useState('');
-  const [jobId, setJobId] = useState('');
+  const [jobId, setJobId] = useState(readLastBroadcastJobId);
   const busy = broadcast.isPending;
   const broadcastStatus = useGetAdminNotificationBroadcastStatus(jobId, {
     query: {
@@ -229,6 +264,9 @@ export default function NotificationComposer() {
     try {
       const result = await broadcast.mutateAsync({ data: payload });
       setJobId(result.jobId);
+      try {
+        window.localStorage.setItem(LAST_BROADCAST_JOB_STORAGE_KEY, result.jobId);
+      } catch {}
       setTitle('');
       setBody('');
       setButtonEnabled(false);
@@ -246,8 +284,8 @@ export default function NotificationComposer() {
         <div className="teko-composer__heading-mark"><Megaphone size={19} strokeWidth={1.8} /></div>
         <div>
           <div className="teko-composer__eyebrow">CENTRE DE DIFFUSION <span>•</span> NOUVEAU FORMAT</div>
-          <h2 id="teko-composer-title">Pop-up de notification</h2>
-          <p>Le push peut s’afficher même si l’app est fermée, à condition que le téléphone l’autorise et que les clés APNs/FCM du projet Expo soient valides.</p>
+          <h2 id="teko-composer-title">Notification push et pop-up</h2>
+          <p>Chaque annonce est ajoutée aux notifications TEKO et envoyée en push aux téléphones enregistrés. Le push dépend de l’autorisation du téléphone et des clés APNs/FCM du projet Expo.</p>
         </div>
         <div className="teko-composer__trust"><ShieldCheck size={15} /> Envoi sécurisé</div>
       </header>
@@ -289,9 +327,7 @@ export default function NotificationComposer() {
                 <span>Le push partira uniquement vers ces téléphones inscrits; les autres comptes verront l’annonce dans l’app à leur prochaine ouverture.</span>
               )}
               {audienceCount.error && (
-                <span>
-                  Le compte est indisponible. Pour cette cible, vérifiez les règles de version puis actualisez le nombre avant l’envoi.
-                </span>
+                <span>{audienceCountFailureMessage(audienceCount.error)}</span>
               )}
               {audience.startsWith('app_outdated') && (
                 <span>Calcul basé sur la dernière version/build liés au compte; les versions inconnues sont exclues. Le push est envoyé aux appareils autorisés de ce compte.</span>
@@ -309,7 +345,7 @@ export default function NotificationComposer() {
           </section>
 
           <section className="teko-composer__section">
-            <div className="teko-composer__step"><span>02</span><div><h3>Rédigez votre annonce</h3><p>Le titre et le message sont visibles dans le pop-up.</p></div></div>
+            <div className="teko-composer__step"><span>02</span><div><h3>Rédigez votre annonce</h3><p>Le titre et le message apparaissent dans le push et le pop-up.</p></div></div>
             <label className="teko-composer__label" htmlFor="teko-popup-title">Titre <span>Obligatoire</span></label>
             <input
               id="teko-popup-title"
@@ -431,7 +467,7 @@ export default function NotificationComposer() {
                   ))}
                 </ul>
               )}
-              {broadcastStatus.data?.status === 'queued' && <button
+              {(broadcastStatus.data?.status === 'queued' || broadcastStatus.isError) && <button
                 type="button"
                 className="teko-composer__estimate-retry"
                 onClick={() => void broadcastStatus.refetch()}
@@ -440,6 +476,18 @@ export default function NotificationComposer() {
               >
                 <RefreshCw size={11} />{broadcastStatus.isFetching ? 'Vérification…' : 'Vérifier le résultat'}
               </button>}
+              <button
+                type="button"
+                className="teko-composer__estimate-retry"
+                onClick={() => {
+                  setJobId('');
+                  try {
+                    window.localStorage.removeItem(LAST_BROADCAST_JOB_STORAGE_KEY);
+                  } catch {}
+                }}
+              >
+                Masquer ce résultat
+              </button>
               {' '}Référence&nbsp;: <code>{jobId}</code>
             </div>
           </div>}

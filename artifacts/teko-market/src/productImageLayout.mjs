@@ -1,6 +1,23 @@
 export const MIN_PRODUCT_IMAGE_ASPECT_RATIO = 0.8;
 export const MAX_PRODUCT_IMAGE_ASPECT_RATIO = 1.85;
 
+export function getProductImageGallery(product) {
+  const images = Array.isArray(product?.images) ? product.images : [];
+  const gallery = Array.isArray(product?.gallery) ? product.gallery : [];
+  const primaryImage = images[0] || product?.image || gallery[0];
+  const candidates = [primaryImage, ...images, product?.image, ...gallery];
+  const seen = new Set();
+  return candidates.filter((source) => {
+    if (!source) return false;
+    const key = typeof source === 'object' && typeof source.uri === 'string'
+      ? `uri:${source.uri}`
+      : source;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 export function boundedProductImageAspectRatio(width, height) {
   const imageWidth = Number(width);
   const imageHeight = Number(height);

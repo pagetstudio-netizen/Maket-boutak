@@ -7,12 +7,18 @@ const API_URLS = {
 const CALLBACK_PATH = '/v1/feexpay/callback';
 
 class FeexPayError extends Error {
-  constructor(message, { status = 502, providerStatus = null, failureCode = null } = {}) {
+  constructor(message, {
+    status = 502, providerStatus = null, failureCode = null,
+    requestBody = null, responseBody = null, httpStatus = null,
+  } = {}) {
     super(message);
     this.name = 'FeexPayError';
     this.status = status;
     this.providerStatus = providerStatus;
     this.failureCode = failureCode;
+    this.requestBody = requestBody;
+    this.responseBody = responseBody;
+    this.httpStatus = httpStatus;
   }
 }
 
@@ -132,7 +138,11 @@ async function requestFeexPay(path, { method = 'POST', body, idempotencyKey, env
       error?.name === 'TimeoutError' || error?.name === 'AbortError'
         ? 'FeexPay did not respond before the request timed out.'
         : 'FeexPay could not be reached; the transaction outcome is unknown.',
-      { status: 502, providerStatus: 'unknown' },
+      {
+        status: 502,
+        providerStatus: 'unknown',
+        requestBody: body === undefined ? { method, path } : body,
+      },
     );
   }
   const parsed = parseProviderBody(await response.text());
@@ -141,12 +151,19 @@ async function requestFeexPay(path, { method = 'POST', body, idempotencyKey, env
       status: response.status,
       providerStatus: 'rejected',
       failureCode: String(parsed.code || parsed.responsecode || '').slice(0, 80) || null,
+      requestBody: body === undefined ? { method, path } : body,
+      responseBody: parsed,
+      httpStatus: response.status,
     });
   }
-  return parsed;
+  return {
+    body: parsed,
+    requestBody: body === undefined ? { method, path } : body,
+    httpStatus: response.status,
+  };
 }
 
-function normalizeTransaction(body) {
+function normalizeTransaction(body, { requestBody = null, httpStatus = null } = {}) {
   const status = normalizeFeexPayStatus(body.status || body.responsemsg);
   const reference = String(body.reference || body.transaction_reference || '').trim();
   if (!reference || reference.length > 160) {
@@ -158,6 +175,9 @@ function normalizeTransaction(body) {
   const amount = Number(body.amount);
   return {
     body,
+    responseBody: body,
+    requestBody,
+    httpStatus,
     reference,
     status,
     amount: Number.isFinite(amount) ? amount : null,
@@ -180,7 +200,8 @@ async function createPayin({
     shop: String(env.FEEXPAY_SHOP_ID || '').trim(),
     callback_info: callbackInfo,
   };
-  return normalizeTransaction(await requestFeexPay(path, { body, idempotencyKey, env }));
+  const result = await requestFeexPay(path, { body, idempotencyKey, env });
+  return normalizeTransaction(result.body, result);
 }
 
 async function createPayout({
@@ -193,21 +214,24 @@ async function createPayout({
     network: feexPayNetwork(countryCode, operatorId),
     motif: `TEKO${String(localReference || 'transfert').replace(/[^a-z0-9]/gi, '').slice(-26)}`,
   };
-  return normalizeTransaction(await requestFeexPay('/api/payouts/public/togo', {
+  const result = await requestFeexPay('/api/payouts/public/togo', {
     body,
     idempotencyKey,
     env,
-  }));
+  });
+  return normalizeTransaction(result.body, result);
 }
 
 async function checkPayinStatus(reference, { env = process.env } = {}) {
   const path = `/api/transactions/public/single/status/${encodeURIComponent(String(reference || '').trim())}`;
-  return normalizeTransaction(await requestFeexPay(path, { method: 'GET', env }));
+  const result = await requestFeexPay(path, { method: 'GET', env });
+  return normalizeTransaction(result.body, result);
 }
 
 async function checkPayoutStatus(reference, { env = process.env } = {}) {
   const path = `/api/payouts/status/public/${encodeURIComponent(String(reference || '').trim())}`;
-  return normalizeTransaction(await requestFeexPay(path, { method: 'GET', env }));
+  const result = await requestFeexPay(path, { method: 'GET', env });
+  return normalizeTransaction(result.body, result);
 }
 
 function verifyWebhookSignature(rawBody, headers, {

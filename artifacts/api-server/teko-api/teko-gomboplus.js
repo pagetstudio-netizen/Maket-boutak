@@ -4,12 +4,18 @@ const API_BASE_URL = 'https://api.gomboplus.com';
 const CALLBACK_PATH = '/v1/gomboplus/callback';
 
 class GomboPlusError extends Error {
-  constructor(message, { status = 502, providerStatus = null, failureCode = null } = {}) {
+  constructor(message, {
+    status = 502, providerStatus = null, failureCode = null,
+    requestBody = null, responseBody = null, httpStatus = null,
+  } = {}) {
     super(message);
     this.name = 'GomboPlusError';
     this.status = status;
     this.providerStatus = providerStatus;
     this.failureCode = failureCode;
+    this.requestBody = requestBody;
+    this.responseBody = responseBody;
+    this.httpStatus = httpStatus;
   }
 }
 
@@ -120,7 +126,7 @@ async function requestGomboPlus(path, payload, { env = process.env, timeoutMs = 
       error?.name === 'TimeoutError' || error?.name === 'AbortError'
         ? 'GomboPlus did not respond before the request timed out.'
         : 'GomboPlus could not be reached; the transaction outcome is unknown.',
-      { status: 502, providerStatus: 'unknown' },
+      { status: 502, providerStatus: 'unknown', requestBody: payload },
     );
   }
   const body = parseProviderBody(await response.text());
@@ -129,13 +135,21 @@ async function requestGomboPlus(path, payload, { env = process.env, timeoutMs = 
       status: response.status,
       providerStatus: 'rejected',
       failureCode: String(transactionContent(body)?.failure_code || '').slice(0, 80) || null,
+      requestBody: payload,
+      responseBody: body,
+      httpStatus: response.status,
     });
   }
-  return { body, content: transactionContent(body), httpStatus: response.status };
+  return {
+    body,
+    content: transactionContent(body),
+    httpStatus: response.status,
+    requestBody: payload,
+  };
 }
 
 async function createDeposit({ amount, country, operator, number, transactionReference, env = process.env }) {
-  const { body, content } = await requestGomboPlus('/api/mobile-services/mobile-deposit/', {
+  const result = await requestGomboPlus('/api/mobile-services/mobile-deposit/', {
     amount: String(amount),
     country: String(country),
     operator: gomboOperatorId(operator),
@@ -143,8 +157,12 @@ async function createDeposit({ amount, country, operator, number, transactionRef
     transaction_ref: String(transactionReference),
     callback_url: getCallbackUrl(env),
   }, { env });
+  const { body, content } = result;
   return {
     body,
+    responseBody: body,
+    requestBody: result.requestBody,
+    httpStatus: result.httpStatus,
     content,
     status: normalizeProviderStatus(content.status || content.status_message),
     message: providerMessage(body),
@@ -152,7 +170,7 @@ async function createDeposit({ amount, country, operator, number, transactionRef
 }
 
 async function createWithdrawal({ amount, country, operator, number, transactionReference, env = process.env }) {
-  const { body, content } = await requestGomboPlus('/api/mobile-services/mobile-withdrawal/', {
+  const result = await requestGomboPlus('/api/mobile-services/mobile-withdrawal/', {
     amount: String(amount),
     country: String(country),
     operator: gomboOperatorId(operator),
@@ -160,8 +178,12 @@ async function createWithdrawal({ amount, country, operator, number, transaction
     transaction_ref: String(transactionReference),
     callback_url: getCallbackUrl(env),
   }, { env });
+  const { body, content } = result;
   return {
     body,
+    responseBody: body,
+    requestBody: result.requestBody,
+    httpStatus: result.httpStatus,
     content,
     status: normalizeProviderStatus(content.status || content.status_message),
     message: providerMessage(body),
@@ -169,13 +191,17 @@ async function createWithdrawal({ amount, country, operator, number, transaction
 }
 
 async function checkTransactionStatus(transactionReference, { env = process.env } = {}) {
-  const { body, content } = await requestGomboPlus(
+  const result = await requestGomboPlus(
     '/api/mobile-services/check-transaction-status/',
     { transaction_reference: String(transactionReference) },
     { env },
   );
+  const { body, content } = result;
   return {
     body,
+    responseBody: body,
+    requestBody: result.requestBody,
+    httpStatus: result.httpStatus,
     content,
     status: normalizeProviderStatus(content.status || content.status_message),
     message: providerMessage(body),

@@ -5,12 +5,14 @@
  * TEKO workspace API and secure administrator proxy
  * OpenAPI spec version: 0.2.0
  */
+import type { AdminProviderTransactionSourceType } from './adminProviderTransactionSourceType';
 import type { PaymentProviderFlow } from './paymentProviderFlow';
 import type { PaymentProviderId } from './paymentProviderId';
 
 export interface AdminProviderTransaction {
   id: string;
   type: PaymentProviderFlow;
+  sourceType: AdminProviderTransactionSourceType;
   localReference: string;
   /** @nullable */
   relatedReference: string | null;
@@ -28,6 +30,10 @@ export interface AdminProviderTransaction {
   maskedPhone: string;
   /** @nullable */
   lastError: string | null;
+  /** @nullable */
+  lastErrorCode: string | null;
+  /** @nullable */
+  lastCheckedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }

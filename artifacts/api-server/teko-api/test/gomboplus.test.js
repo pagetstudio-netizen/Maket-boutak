@@ -112,6 +112,9 @@ test('deposit requests use the server credentials and the exact TEKO reference',
     assert.equal(JSON.parse(call.options.body).number, '22890000000');
     assert.equal(JSON.parse(call.options.body).callback_url, env.GOMBO_CALLBACK_URL);
     assert.equal(result.status, 'pending');
+    assert.equal(result.requestBody.transaction_ref, 'PAY-1');
+    assert.equal(result.responseBody.content.transaction_reference, 'PAY-1');
+    assert.equal(result.httpStatus, 202);
   } finally {
     globalThis.fetch = originalFetch;
   }

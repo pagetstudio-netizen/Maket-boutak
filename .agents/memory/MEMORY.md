@@ -16,3 +16,4 @@
 - [Contacts privés des commandes](teko-seller-order-contact-privacy.md) — afficher l’adresse et la position de livraison au vendeur, jamais les coordonnées de contact de l’acheteur.
 - [Prix des négociations TEKO](teko-negotiation-price-storage.md) — normaliser les prix numériques de produit en XOF entier avant de les enregistrer dans une offre.
 - [Déduplication de l’accueil](teko-home-deduplication.md) — ne pas réafficher un même produit ou une même boutique dans plusieurs sections de l’accueil.
+- [Doublons de pièces KYC](teko-kyc-document-deduplication.md) — détecter par empreinte HMAC et ne jamais exposer le numéro de pièce en clair.

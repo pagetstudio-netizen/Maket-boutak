@@ -9,9 +9,6 @@ import type { AdminKycReviewInputStatus } from './adminKycReviewInputStatus';
 
 export interface AdminKycReviewInput {
   status: AdminKycReviewInputStatus;
-  /**
-     * @minLength 5
-     * @maxLength 500
-     */
-  reviewNote: string;
+  /** @maxLength 500 */
+  reviewNote?: string;
 }

@@ -105,7 +105,43 @@ test('FeexPay API calls use the selected base URL, server Bearer key, and persis
     });
     assert.equal(payin.status, 'pending');
     assert.equal(payin.reference, 'ref-1');
+    assert.equal(payin.requestBody.phoneNumber, '22890000000');
+    assert.equal(payin.responseBody.reference, 'ref-1');
+    assert.equal(payin.httpStatus, 200);
     assert.equal(payout.reference, 'ref-2');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('FeexPay errors preserve the provider response body and HTTP status for admin diagnostics', async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({
+    code: 'LIMIT_EXCEEDED',
+    message: 'Daily transaction limit reached.',
+  }), {
+    status: 422,
+    headers: { 'content-type': 'application/json' },
+  });
+  try {
+    await assert.rejects(
+      createPayin({
+        amount: 5000,
+        countryCode: 'TG',
+        operatorId: 'mixx',
+        phoneNumber: '90000000',
+        callbackInfo: 'teko_PAY-ERR',
+        idempotencyKey: 'payin-error-key',
+        env,
+      }),
+      (error) => {
+        assert.equal(error.failureCode, 'LIMIT_EXCEEDED');
+        assert.equal(error.httpStatus, 422);
+        assert.equal(error.responseBody.message, 'Daily transaction limit reached.');
+        assert.equal(error.requestBody.amount, 5000);
+        return true;
+      },
+    );
   } finally {
     globalThis.fetch = originalFetch;
   }

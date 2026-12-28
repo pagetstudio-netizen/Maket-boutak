@@ -451,8 +451,38 @@ export interface AdminKycSubmission {
   createdAt: string;
   /** @nullable */
   reviewedAt?: string | null;
+  duplicateDocument: boolean;
+  /** @minimum 0 */
+  duplicateDocumentMatchCount: number;
+  /** @minimum 0 */
+  duplicateDocumentAttemptCount: number;
   fileKinds: AdminKycSubmissionFileKindsItem[];
 }
+
+export type AdminKycDuplicateDocumentMatchStatus = typeof AdminKycDuplicateDocumentMatchStatus[keyof typeof AdminKycDuplicateDocumentMatchStatus];
+
+
+export const AdminKycDuplicateDocumentMatchStatus = {
+  pending: 'pending',
+  approved: 'approved',
+  rejected: 'rejected',
+} as const;
+
+export interface AdminKycDuplicateDocumentMatch {
+  submissionId: string;
+  status: AdminKycDuplicateDocumentMatchStatus;
+  createdAt: string;
+}
+
+export type AdminKycDetail = AdminKycSubmission & ({
+  consentVersion: string;
+  updatedAt: string;
+  /** @nullable */
+  reviewerName: string | null;
+  duplicateDocumentMatches: AdminKycDuplicateDocumentMatch[];
+  /** @nullable */
+  lastDuplicateDocumentAttemptAt: string | null;
+});
 
 export interface AdminCertification {
   id: string;
@@ -1387,9 +1417,20 @@ export interface AdminPaymentProviderConfigResponse {
   updatedByName: string | null;
 }
 
+export type AdminProviderTransactionSourceType = typeof AdminProviderTransactionSourceType[keyof typeof AdminProviderTransactionSourceType];
+
+
+export const AdminProviderTransactionSourceType = {
+  order_payin: 'order_payin',
+  payment_attempt_payin: 'payment_attempt_payin',
+  seller_payout: 'seller_payout',
+  refund_payout: 'refund_payout',
+} as const;
+
 export interface AdminProviderTransaction {
   id: string;
   type: PaymentProviderFlow;
+  sourceType: AdminProviderTransactionSourceType;
   localReference: string;
   /** @nullable */
   relatedReference: string | null;
@@ -1407,6 +1448,10 @@ export interface AdminProviderTransaction {
   maskedPhone: string;
   /** @nullable */
   lastError: string | null;
+  /** @nullable */
+  lastErrorCode: string | null;
+  /** @nullable */
+  lastCheckedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -1414,6 +1459,52 @@ export interface AdminProviderTransaction {
 export type AdminProviderTransactionPage = AdminPageInfo & {
   items: AdminProviderTransaction[];
 };
+
+export type AdminTransactionPage = AdminPageInfo & {
+  items: AdminProviderTransaction[];
+};
+
+export interface AdminTransactionEvent {
+  eventType: string;
+  /** @nullable */
+  previousStatus: string | null;
+  /** @nullable */
+  nextStatus: string | null;
+  /** @nullable */
+  note: string | null;
+  /** @nullable */
+  providerReference: string | null;
+  createdAt: string;
+}
+
+/**
+ * @nullable
+ */
+export type AdminTransactionDetailRequestBody = { [key: string]: unknown } | null;
+
+/**
+ * @nullable
+ */
+export type AdminTransactionDetailResponseBody = { [key: string]: unknown } | null;
+
+export type AdminTransactionDetailProviderData = { [key: string]: unknown };
+
+export interface AdminTransactionDetail {
+  transaction: AdminProviderTransaction;
+  /** @nullable */
+  requestBody: AdminTransactionDetailRequestBody;
+  /** @nullable */
+  responseBody: AdminTransactionDetailResponseBody;
+  providerData: AdminTransactionDetailProviderData;
+  manualFallbackAvailable: boolean;
+  events: AdminTransactionEvent[];
+}
+
+export interface AdminTransactionCheckResponse {
+  transaction: AdminProviderTransaction;
+  checkedAt: string;
+  message: string;
+}
 
 export interface AdminProviderTransactionCheckResponse {
   transaction: AdminProviderTransaction;
@@ -2365,11 +2456,8 @@ export const AdminKycReviewInputStatus = {
 
 export interface AdminKycReviewInput {
   status: AdminKycReviewInputStatus;
-  /**
-     * @minLength 5
-     * @maxLength 500
-     */
-  reviewNote: string;
+  /** @maxLength 500 */
+  reviewNote?: string;
 }
 
 export type AdminPaymentReviewInputPaymentStatus = typeof AdminPaymentReviewInputPaymentStatus[keyof typeof AdminPaymentReviewInputPaymentStatus];
@@ -2831,6 +2919,15 @@ export const ProviderTransactionStatusParameter = {
   failed: 'failed',
 } as const;
 
+export type AdminTransactionKindParameter = typeof AdminTransactionKindParameter[keyof typeof AdminTransactionKindParameter];
+
+
+export const AdminTransactionKindParameter = {
+  all: 'all',
+  payin: 'payin',
+  payout: 'payout',
+} as const;
+
 export type ReportStatusParameter = typeof ReportStatusParameter[keyof typeof ReportStatusParameter];
 
 
@@ -3197,6 +3294,20 @@ export type ListAdminProviderTransactionsParams = {
   /** @maxLength 120 */
   search?: SearchParameter;
   type?: ProviderTransactionTypeParameter;
+  status?: ProviderTransactionStatusParameter;
+  /** @minimum 1 */
+  page?: PageParameter;
+  /**
+   * @minimum 10
+   * @maximum 100
+   */
+  pageSize?: PageSizeParameter;
+};
+
+export type ListAdminTransactionsParams = {
+  /** @maxLength 120 */
+  search?: SearchParameter;
+  kind?: AdminTransactionKindParameter;
   status?: ProviderTransactionStatusParameter;
   /** @minimum 1 */
   page?: PageParameter;

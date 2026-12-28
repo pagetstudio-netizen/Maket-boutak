@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import {
   boundedProductImageAspectRatio,
+  getProductImageGallery,
   getProductImageAspectRatio,
   getProductImageFrameHeight,
   MAX_PRODUCT_IMAGE_ASPECT_RATIO,
@@ -26,6 +27,23 @@ test('saved image dimensions select a bounded ratio for each product photo', () 
   assert.equal(getProductImageAspectRatio(product, 1), MIN_PRODUCT_IMAGE_ASPECT_RATIO);
   assert.equal(getProductImageAspectRatio(product, 2), null);
   assert.equal(getProductImageFrameHeight(400, 1), 380);
+});
+
+test('product detail gallery starts with the same normalized image source as product cards', () => {
+  const product = {
+    images: ['https://cdn.example.test/current.jpg', 'https://cdn.example.test/extra.jpg'],
+    image: 'https://cdn.example.test/current.jpg',
+    gallery: ['file:///stale-image.jpg', 'https://cdn.example.test/extra.jpg'],
+  };
+  assert.deepEqual(getProductImageGallery(product), [
+    'https://cdn.example.test/current.jpg',
+    'https://cdn.example.test/extra.jpg',
+    'file:///stale-image.jpg',
+  ]);
+  assert.deepEqual(getProductImageGallery({
+    image: 'https://cdn.example.test/main.jpg',
+    gallery: ['https://cdn.example.test/old.jpg'],
+  }), ['https://cdn.example.test/main.jpg', 'https://cdn.example.test/old.jpg']);
 });
 
 test('buyer product gallery and sponsored home cards show full images in bounded frames', () => {

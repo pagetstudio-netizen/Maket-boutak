@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { isOfflineNetworkState } from '../src/networkStatus.mjs';
+import { isNetworkRequestUnavailable, isOfflineNetworkState } from '../src/networkStatus.mjs';
 
 test('offline page is triggered only when the device has no active network connection', () => {
   assert.equal(isOfflineNetworkState({ isConnected: false }), true);
@@ -9,6 +9,13 @@ test('offline page is triggered only when the device has no active network conne
   assert.equal(isOfflineNetworkState({ isConnected: true, isInternetReachable: true }), false);
   assert.equal(isOfflineNetworkState({ isConnected: true }), false);
   assert.equal(isOfflineNetworkState(undefined), false);
+});
+
+test('network-level update check failures use the offline page, not HTTP service errors', () => {
+  assert.equal(isNetworkRequestUnavailable(new TypeError('Network request failed')), true);
+  assert.equal(isNetworkRequestUnavailable({ code: 'API_TIMEOUT' }), true);
+  assert.equal(isNetworkRequestUnavailable({ code: 'NETWORK_ERROR' }), true);
+  assert.equal(isNetworkRequestUnavailable({ code: 'DATABASE_UNAVAILABLE', status: 503 }), false);
 });
 
 test('offline page shows the requested full-screen message and an actionable retry button', async () => {
@@ -28,9 +35,12 @@ test('offline page shows the requested full-screen message and an actionable ret
   assert.match(screen, /Réessayer/);
   assert.match(screen, /onPress=\{onRetry\}/);
   assert.match(boundary, /addNetworkStateListener/);
+  assert.match(boundary, /networkEventSequence === 0/);
   assert.match(boundary, /getNetworkStateAsync/);
   assert.match(boundary, /onConnectionAvailable\?\.\(\)/);
   assert.match(app, /<NetworkBoundary onConnectionAvailable=\{handleConnectionAvailable\}>[\s\S]*?<AppUpdateGate networkRetryCount=\{networkRetryCount\}>/);
   assert.match(boundary, /1500/);
-  assert.match(updateGate, /networkRetryCount > 0 && \['checking', 'error'\]\.includes\(currentPhase\.current\)/);
+  assert.match(updateGate, /networkRetryCount > 0 && \['checking', 'error', 'offline'\]\.includes\(currentPhase\.current\)/);
+  assert.match(updateGate, /isNetworkRequestUnavailable\(error\)/);
+  assert.match(updateGate, /phase === 'offline'/);
 });

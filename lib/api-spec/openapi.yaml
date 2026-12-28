@@ -1173,6 +1173,63 @@ paths:
         "404":
           $ref: "#/components/responses/ApiError"
 
+  /admin-proxy/transactions:
+    get:
+      operationId: listAdminTransactions
+      tags: [admin]
+      summary: Search payin and payout transactions
+      parameters:
+        - $ref: "#/components/parameters/Search"
+        - $ref: "#/components/parameters/AdminTransactionKind"
+        - $ref: "#/components/parameters/ProviderTransactionStatus"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: Payins and payouts across provider, refund, and seller-withdrawal flows
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminTransactionPage"
+
+  /admin-proxy/transactions/{id}:
+    get:
+      operationId: getAdminTransaction
+      tags: [admin]
+      summary: Read transaction details and sanitized provider payloads
+      parameters:
+        - $ref: "#/components/parameters/EntityId"
+      responses:
+        "200":
+          description: Transaction, provider request and response bodies, and status history
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminTransactionDetail"
+        "403":
+          $ref: "#/components/responses/ApiError"
+        "404":
+          $ref: "#/components/responses/ApiError"
+
+  /admin-proxy/transactions/{id}/verify:
+    post:
+      operationId: verifyAdminTransaction
+      tags: [admin]
+      summary: Reconcile transaction status with the payment provider
+      parameters:
+        - $ref: "#/components/parameters/EntityId"
+      responses:
+        "200":
+          description: Provider status was checked and synchronized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminTransactionCheckResponse"
+        "403":
+          $ref: "#/components/responses/ApiError"
+        "404":
+          $ref: "#/components/responses/ApiError"
+
   /admin-proxy/seller-ads/pricing:
     get:
       operationId: getAdminSellerAdsPricing
@@ -1848,11 +1905,30 @@ paths:
               schema:
                 $ref: "#/components/schemas/AdminKycPage"
 
+  /admin-proxy/kyc/{id}:
+    get:
+      operationId: getAdminKycSubmission
+      tags: [admin]
+      summary: Read a seller KYC dossier and privacy-safe duplicate alerts
+      parameters:
+        - $ref: "#/components/parameters/EntityId"
+      responses:
+        "200":
+          description: Seller identity verification dossier
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminKycDetail"
+        "403":
+          $ref: "#/components/responses/ApiError"
+        "404":
+          $ref: "#/components/responses/ApiError"
+
   /admin-proxy/kyc/{id}/review:
     post:
       operationId: reviewAdminKyc
       tags: [admin]
-      summary: Approve or reject a KYC submission with a reason
+      summary: Approve with an optional note or reject with a required reason
       parameters:
         - $ref: "#/components/parameters/EntityId"
       requestBody:
@@ -2045,6 +2121,12 @@ components:
       schema:
         type: string
         enum: [all, pending, pending_review, completed, failed]
+    AdminTransactionKind:
+      name: kind
+      in: query
+      schema:
+        type: string
+        enum: [all, payin, payout]
     ReportStatus:
       name: status
       in: query
@@ -2501,12 +2583,35 @@ components:
         consentAt: { type: string, format: date-time }
         createdAt: { type: string, format: date-time }
         reviewedAt: { type: ["string", "null"], format: date-time }
+        duplicateDocument: { type: boolean }
+        duplicateDocumentMatchCount: { type: integer, minimum: 0 }
+        duplicateDocumentAttemptCount: { type: integer, minimum: 0 }
         fileKinds:
           type: array
           items:
             type: string
             enum: [documentFront, documentBack, selfieWithDocument]
-      required: [id, ownerId, accountName, email, documentType, fullName, dateOfBirth, phone, address, status, consentAt, createdAt, fileKinds]
+      required: [id, ownerId, accountName, email, documentType, fullName, dateOfBirth, phone, address, status, consentAt, createdAt, duplicateDocument, duplicateDocumentMatchCount, duplicateDocumentAttemptCount, fileKinds]
+    AdminKycDuplicateDocumentMatch:
+      type: object
+      properties:
+        submissionId: { type: string }
+        status: { type: string, enum: [pending, approved, rejected] }
+        createdAt: { type: string, format: date-time }
+      required: [submissionId, status, createdAt]
+    AdminKycDetail:
+      allOf:
+        - $ref: "#/components/schemas/AdminKycSubmission"
+        - type: object
+          properties:
+            consentVersion: { type: string }
+            updatedAt: { type: string, format: date-time }
+            reviewerName: { type: ["string", "null"] }
+            duplicateDocumentMatches:
+              type: array
+              items: { $ref: "#/components/schemas/AdminKycDuplicateDocumentMatch" }
+            lastDuplicateDocumentAttemptAt: { type: ["string", "null"], format: date-time }
+          required: [consentVersion, updatedAt, reviewerName, duplicateDocumentMatches, lastDuplicateDocumentAttemptAt]
     AdminCertification:
       type: object
       properties:
@@ -3194,6 +3299,9 @@ components:
       properties:
         id: { type: string }
         type: { $ref: "#/components/schemas/PaymentProviderFlow" }
+        sourceType:
+          type: string
+          enum: [order_payin, payment_attempt_payin, seller_payout, refund_payout]
         localReference: { type: string }
         relatedReference: { type: ["string", "null"] }
         providerId: { $ref: "#/components/schemas/PaymentProviderId" }
@@ -3206,9 +3314,11 @@ components:
         amountXof: { type: number }
         maskedPhone: { type: string }
         lastError: { type: ["string", "null"] }
+        lastErrorCode: { type: ["string", "null"] }
+        lastCheckedAt: { type: ["string", "null"], format: date-time }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
-      required: [id, type, localReference, relatedReference, providerId, providerReference, providerTransactionId, providerStatus, localStatus, operatorId, countryCode, amountXof, maskedPhone, lastError, createdAt, updatedAt]
+      required: [id, type, sourceType, localReference, relatedReference, providerId, providerReference, providerTransactionId, providerStatus, localStatus, operatorId, countryCode, amountXof, maskedPhone, lastError, lastErrorCode, lastCheckedAt, createdAt, updatedAt]
     AdminProviderTransactionPage:
       allOf:
         - $ref: "#/components/schemas/AdminPageInfo"
@@ -3218,6 +3328,52 @@ components:
               type: array
               items: { $ref: "#/components/schemas/AdminProviderTransaction" }
           required: [items]
+    AdminTransactionPage:
+      allOf:
+        - $ref: "#/components/schemas/AdminPageInfo"
+        - type: object
+          properties:
+            items:
+              type: array
+              items: { $ref: "#/components/schemas/AdminProviderTransaction" }
+          required: [items]
+    AdminTransactionEvent:
+      type: object
+      additionalProperties: false
+      properties:
+        eventType: { type: string }
+        previousStatus: { type: ["string", "null"] }
+        nextStatus: { type: ["string", "null"] }
+        note: { type: ["string", "null"] }
+        providerReference: { type: ["string", "null"] }
+        createdAt: { type: string, format: date-time }
+      required: [eventType, previousStatus, nextStatus, note, providerReference, createdAt]
+    AdminTransactionDetail:
+      type: object
+      additionalProperties: false
+      properties:
+        transaction: { $ref: "#/components/schemas/AdminProviderTransaction" }
+        requestBody:
+          type: ["object", "null"]
+          additionalProperties: true
+        responseBody:
+          type: ["object", "null"]
+          additionalProperties: true
+        providerData:
+          type: object
+          additionalProperties: true
+        manualFallbackAvailable: { type: boolean }
+        events:
+          type: array
+          items: { $ref: "#/components/schemas/AdminTransactionEvent" }
+      required: [transaction, requestBody, responseBody, providerData, manualFallbackAvailable, events]
+    AdminTransactionCheckResponse:
+      type: object
+      properties:
+        transaction: { $ref: "#/components/schemas/AdminProviderTransaction" }
+        checkedAt: { type: string, format: date-time }
+        message: { type: string }
+      required: [transaction, checkedAt, message]
     AdminProviderTransactionCheckResponse:
       type: object
       properties:
@@ -3906,8 +4062,8 @@ components:
         status:
           type: string
           enum: [approved, rejected]
-        reviewNote: { type: string, minLength: 5, maxLength: 500 }
-      required: [status, reviewNote]
+        reviewNote: { type: string, maxLength: 500 }
+      required: [status]
     AdminPaymentReviewInput:
       type: object
       additionalProperties: false

@@ -46,7 +46,7 @@ test('the provider confirmation creates an order once and routes depleted stock 
 });
 
 test('provider callbacks and admin verification can resolve automatic payment attempts', () => {
-  assert.match(server, /applyGomboPaymentAttemptStatus\(attempt\.id, event, \{ source: 'callback' \}\)/);
+  assert.match(server, /applyGomboPaymentAttemptStatus\(attempt\.id, \{ \.\.\.event, responseBody: body \}, \{ source: 'callback' \}\)/);
   assert.match(server, /applyGomboPaymentAttemptStatus\(attempt\.id, \{/);
   assert.match(server, /if \(id\.startsWith\('payment-attempt-'\)\)/);
   assert.match(adminRoutes, /'payment-attempt-' \|\| a\.id/);

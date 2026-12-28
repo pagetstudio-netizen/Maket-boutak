@@ -70,6 +70,7 @@ const { purgeAccountDeletionFileQueue, queueAccountFilesForDeletion } = require(
 const { normalizeAdminNotificationPopupInput } = require('./teko-admin-notification-popup');
 const { adminShopContactSummary } = require('./teko-shop-data');
 const { loadPlatformBalances } = require('./teko-platform-balances');
+const { sanitizeProviderPayload } = require('./teko-provider-diagnostics');
 
 const NATIVE_SHARE_DOMAIN = 'share.myteko.africa';
 const DASHBOARD_ANALYTICS_SETTING_KEY = 'dashboard_analytics';
@@ -104,6 +105,147 @@ function isShareActivationReady(associations) {
   return associations.domainMatchesApp
     && associations.androidAppIdMatches
     && associations.iosAppIdMatches;
+}
+
+function adminTransactionSource() {
+  return `(
+    SELECT 'payment'::text AS type, 'order_payin'::text AS source_type,
+           'payment-' || o.id AS id,
+           o.payment_reference AS local_reference, o.order_reference AS related_reference,
+           COALESCE(o.data->>'paymentProviderId', o.data->>'providerId', 'manual') AS provider_id,
+           COALESCE(o.provider_payment_reference, o.data->>'providerReference') AS provider_reference,
+           o.data->>'providerTransactionId' AS provider_transaction_id,
+           o.data->>'providerStatus' AS provider_status,
+           o.payment_status AS local_status,
+           COALESCE(o.payment_method, '') AS operator_id,
+           COALESCE(o.data->>'paymentCountryCode', 'TG') AS country_code,
+           o.total AS amount_xof,
+           CASE WHEN length(COALESCE(o.payment_phone, '')) >= 4
+                THEN left(o.payment_phone, 2) || repeat('*', greatest(length(o.payment_phone) - 4, 1)) || right(o.payment_phone, 2)
+                ELSE '****' END AS masked_phone,
+           COALESCE(o.data->>'providerError', o.data->'providerDiagnostics'->>'errorMessage') AS last_error,
+           COALESCE(o.data->>'providerFailureCode', o.data->'providerDiagnostics'->>'failureCode') AS last_error_code,
+           COALESCE(o.data->>'providerLastCheckedAt', o.data->'providerDiagnostics'->>'checkedAt') AS last_checked_at,
+           o.created_at, o.updated_at
+      FROM teko_orders o
+     WHERE COALESCE(o.data->>'paymentProviderId', o.data->>'providerId') IS NOT NULL
+    UNION ALL
+    SELECT 'payment'::text, 'payment_attempt_payin'::text,
+           'payment-attempt-' || a.id,
+           a.payment_reference,
+           COALESCE(o.order_reference, a.transaction_reference),
+           COALESCE(a.data->>'paymentProviderId', a.data->>'providerId', 'manual'),
+           COALESCE(a.provider_payment_reference, a.data->>'providerReference'),
+           a.data->>'providerTransactionId',
+           a.data->>'providerStatus',
+           a.payment_status,
+           COALESCE(a.payment_method, ''),
+           COALESCE(a.data->>'paymentCountryCode', 'TG'),
+           a.total,
+           CASE WHEN length(COALESCE(a.payment_phone, '')) >= 4
+                THEN left(a.payment_phone, 2) || repeat('*', greatest(length(a.payment_phone) - 4, 1)) || right(a.payment_phone, 2)
+                ELSE '****' END,
+           COALESCE(a.data->>'providerError', a.data->'providerDiagnostics'->>'errorMessage'),
+           COALESCE(a.data->>'providerFailureCode', a.data->'providerDiagnostics'->>'failureCode'),
+           COALESCE(a.data->>'providerLastCheckedAt', a.data->'providerDiagnostics'->>'checkedAt'),
+           a.created_at, a.updated_at
+      FROM teko_payment_attempts a
+      LEFT JOIN teko_orders o ON o.id = a.order_id
+     WHERE a.order_id IS NULL
+       AND COALESCE(a.data->>'paymentProviderId', a.data->>'providerId') IS NOT NULL
+    UNION ALL
+    SELECT 'withdrawal'::text, 'seller_payout'::text,
+           'withdrawal-' || w.id,
+           COALESCE(w.data->>'transactionReference', w.id),
+           s.name,
+           COALESCE(w.data->>'providerId', 'manual'),
+           w.data->>'providerReference',
+           w.data->>'providerTransactionId',
+           w.data->>'providerStatus',
+           w.status,
+           COALESCE(w.operator_id_snapshot, a.operator_id, ''),
+           COALESCE(w.data->>'countryCode', 'TG'),
+           w.payout_amount,
+           CASE WHEN length(COALESCE(w.phone_snapshot, a.phone, '')) >= 4
+                THEN left(COALESCE(w.phone_snapshot, a.phone), 2)
+                  || repeat('*', greatest(length(COALESCE(w.phone_snapshot, a.phone)) - 4, 1))
+                  || right(COALESCE(w.phone_snapshot, a.phone), 2)
+                ELSE '****' END,
+           COALESCE(w.data->>'providerError', w.data->'providerDiagnostics'->>'errorMessage'),
+           COALESCE(w.data->>'providerFailureCode', w.data->'providerDiagnostics'->>'failureCode'),
+           COALESCE(w.data->>'providerLastCheckedAt', w.data->'providerDiagnostics'->>'checkedAt'),
+           w.created_at, w.updated_at
+      FROM teko_withdrawals w
+      LEFT JOIN teko_shops s ON s.id = w.shop_id
+      LEFT JOIN teko_withdrawal_accounts a ON a.id = w.account_id
+     WHERE w.data->>'providerId' IS NOT NULL
+    UNION ALL
+    SELECT 'withdrawal'::text, 'refund_payout'::text,
+           'refund-' || o.id,
+           COALESCE(o.data->'refundPayout'->>'requestReference', o.refund_reference, o.payment_reference),
+           o.order_reference,
+           COALESCE(o.data->'refundPayout'->>'providerId', 'manual'),
+           COALESCE(o.provider_refund_reference, o.data->'refundPayout'->>'providerReference'),
+           o.data->'refundPayout'->>'providerTransactionId',
+           o.data->'refundPayout'->>'providerStatus',
+           COALESCE(o.data->'refundPayout'->>'refundStatus', o.refund_status, 'manual_pending'),
+           COALESCE(o.payment_method, ''),
+           COALESCE(o.data->>'paymentCountryCode', 'TG'),
+           o.total,
+           CASE WHEN length(COALESCE(o.payment_phone, '')) >= 4
+                THEN left(o.payment_phone, 2) || repeat('*', greatest(length(o.payment_phone) - 4, 1)) || right(o.payment_phone, 2)
+                ELSE '****' END,
+           COALESCE(o.data->'refundPayout'->>'providerError', o.data->'refundPayout'->>'lastError'),
+           COALESCE(o.data->'refundPayout'->>'failureCode', o.data->'refundPayout'->'providerDiagnostics'->>'failureCode'),
+           COALESCE(o.data->'refundPayout'->>'lastStatusCheckAt', o.data->'refundPayout'->'providerDiagnostics'->>'checkedAt'),
+           o.created_at, o.updated_at
+      FROM teko_orders o
+     WHERE o.data->'refundPayout' IS NOT NULL
+  ) admin_tx`;
+}
+
+function adminTransactionFromRow(row) {
+  return {
+    id: row.id,
+    type: row.type,
+    sourceType: row.source_type,
+    localReference: row.local_reference || row.id,
+    relatedReference: row.related_reference || null,
+    providerId: row.provider_id || 'manual',
+    providerReference: row.provider_reference || null,
+    providerTransactionId: row.provider_transaction_id || null,
+    providerStatus: row.provider_status || null,
+    localStatus: row.local_status || 'pending',
+    operatorId: row.operator_id || '',
+    countryCode: row.country_code || 'TG',
+    amountXof: Number(row.amount_xof) || 0,
+    maskedPhone: row.masked_phone || '****',
+    lastError: row.last_error || null,
+    lastErrorCode: row.last_error_code || null,
+    lastCheckedAt: row.last_checked_at || null,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function providerDataSummary(data, sourceType) {
+  const value = sourceType === 'refund_payout' ? (data?.refundPayout || {}) : (data || {});
+  const diagnostics = value.providerDiagnostics && typeof value.providerDiagnostics === 'object'
+    ? value.providerDiagnostics
+    : {};
+  return sanitizeProviderPayload({
+    providerId: value.providerId || data?.providerId || null,
+    providerStatus: value.providerStatus || null,
+    providerReference: value.providerReference || null,
+    providerTransactionId: value.providerTransactionId || null,
+    providerRequestReference: value.providerRequestReference || value.requestReference || null,
+    providerLastCheckedAt: value.providerLastCheckedAt || value.lastStatusCheckAt || diagnostics.checkedAt || null,
+    providerError: value.providerError || value.lastError || diagnostics.errorMessage || null,
+    failureCode: value.providerFailureCode || value.failureCode || diagnostics.failureCode || null,
+    httpStatus: diagnostics.httpStatus || null,
+    providerMode: value.providerMode || null,
+    providerShopId: value.providerShopId || null,
+  });
 }
 
 async function readAdminUserDetail(queryable, userId, { includeLocation = false } = {}) {
@@ -184,6 +326,7 @@ function createAdminRouteHandler({
   hashPassword,
   dispatchPushNotification,
   verifyProviderTransaction,
+  checkAdminRefundPayout,
   uploadAppUpdateBanner,
   uploadHomeBannerImage,
   uploadAppIconAsset,
@@ -1397,6 +1540,9 @@ function createAdminRouteHandler({
       const items = rows.rows.map((row) => ({
         id: row.id,
         type: row.type,
+        sourceType: row.id.startsWith('payment-attempt-')
+          ? 'payment_attempt_payin'
+          : row.type === 'payment' ? 'order_payin' : 'seller_payout',
         localReference: row.local_reference || row.id,
         relatedReference: row.related_reference || null,
         providerId: row.provider_id || 'manual',
@@ -1409,6 +1555,8 @@ function createAdminRouteHandler({
         amountXof: Number(row.amount_xof) || 0,
         maskedPhone: row.masked_phone || '****',
         lastError: row.last_error || null,
+        lastErrorCode: null,
+        lastCheckedAt: null,
         createdAt: row.created_at,
         updatedAt: row.updated_at,
       }));
@@ -1423,6 +1571,195 @@ function createAdminRouteHandler({
       }
       const result = await verifyProviderTransaction(providerTransactionVerifyMatch[1], user);
       return sendJson(res, 200, result);
+    }
+
+    if (req.method === 'GET' && route === '/v1/admin/transactions') {
+      ensureAdmin(user, 'finance.read');
+      const options = adminListOptions(url);
+      const kind = String(url.searchParams.get('kind') || 'all');
+      if (!['all', 'payin', 'payout'].includes(kind)) {
+        throw fail(400, 'INVALID_TRANSACTION_KIND', 'Choose payin, payout, or all transactions.');
+      }
+      const filters = [];
+      const values = [];
+      if (kind === 'payin') filters.push(`admin_tx.type = 'payment'`);
+      if (kind === 'payout') filters.push(`admin_tx.type = 'withdrawal'`);
+      const status = options.status || 'all';
+      if (!['all', 'pending', 'pending_review', 'completed', 'failed'].includes(status)) {
+        throw fail(400, 'INVALID_PROVIDER_TRANSACTION_STATUS', 'Choose a supported transaction status.');
+      }
+      if (status === 'pending') {
+        filters.push(`(admin_tx.local_status IN ('pending', 'requested', 'processing', 'payout_pending') OR admin_tx.provider_status IN ('pending', 'unknown', 'submitting'))`);
+      } else if (status === 'pending_review') {
+        filters.push(`(admin_tx.local_status = 'pending_review' OR admin_tx.provider_status = 'pending_review')`);
+      } else if (status === 'completed') {
+        filters.push(`(admin_tx.local_status IN ('completed', 'paid', 'refunded') OR admin_tx.provider_status = 'completed')`);
+      } else if (status === 'failed') {
+        filters.push(`(admin_tx.local_status IN ('failed', 'rejected') OR admin_tx.provider_status = 'failed')`);
+      }
+      if (options.search) {
+        values.push(`%${options.search}%`);
+        filters.push(`(
+          admin_tx.id ILIKE $${values.length}
+          OR admin_tx.local_reference ILIKE $${values.length}
+          OR COALESCE(admin_tx.related_reference, '') ILIKE $${values.length}
+          OR COALESCE(admin_tx.provider_reference, '') ILIKE $${values.length}
+          OR COALESCE(admin_tx.provider_transaction_id, '') ILIKE $${values.length}
+          OR COALESCE(admin_tx.masked_phone, '') ILIKE $${values.length}
+          OR COALESCE(admin_tx.last_error, '') ILIKE $${values.length}
+          OR COALESCE(admin_tx.last_error_code, '') ILIKE $${values.length}
+          OR admin_tx.operator_id ILIKE $${values.length}
+        )`);
+      }
+      const where = filters.length ? `WHERE ${filters.join(' AND ')}` : '';
+      const source = adminTransactionSource();
+      const count = await pool.query(`SELECT count(*)::int AS total FROM ${source} ${where}`, values);
+      const rows = await pool.query(
+        `SELECT * FROM ${source} ${where}
+          ORDER BY created_at DESC, id DESC
+          LIMIT $${values.length + 1} OFFSET $${values.length + 2}`,
+        [...values, options.pageSize, (options.page - 1) * options.pageSize],
+      );
+      return sendJson(res, 200, pagedResponse(
+        rows.rows.map(adminTransactionFromRow),
+        count.rows[0]?.total,
+        options,
+      ));
+    }
+
+    const adminTransactionMatch = route.match(/^\/v1\/admin\/transactions\/([A-Za-z0-9_-]{1,100})$/);
+    if (req.method === 'GET' && adminTransactionMatch) {
+      ensureAdmin(user, 'finance.read');
+      const transactionId = adminTransactionMatch[1];
+      const result = await pool.query(
+        `SELECT * FROM ${adminTransactionSource()} WHERE id = $1 LIMIT 1`,
+        [transactionId],
+      );
+      if (!result.rowCount) throw fail(404, 'TRANSACTION_NOT_FOUND', 'Transaction not found.');
+      const transaction = adminTransactionFromRow(result.rows[0]);
+      let data = {};
+      let events = [];
+      if (transaction.sourceType === 'payment_attempt_payin') {
+        const entityId = transactionId.slice('payment-attempt-'.length);
+        const record = await pool.query('SELECT data FROM teko_payment_attempts WHERE id = $1', [entityId]);
+        data = record.rows[0]?.data || {};
+        const history = await pool.query(
+          `SELECT event_type, previous_status, next_status, note, provider_reference, created_at
+             FROM teko_payment_attempt_events
+            WHERE payment_attempt_id = $1
+            ORDER BY created_at DESC LIMIT 100`,
+          [entityId],
+        );
+        events = history.rows;
+      } else if (transaction.sourceType === 'order_payin' || transaction.sourceType === 'refund_payout') {
+        const entityId = transactionId.slice(transaction.sourceType === 'refund_payout' ? 'refund-'.length : 'payment-'.length);
+        const record = await pool.query('SELECT data FROM teko_orders WHERE id = $1', [entityId]);
+        data = record.rows[0]?.data || {};
+        const history = await pool.query(
+          `SELECT event_type, previous_status, next_status, note, provider_reference, created_at
+             FROM teko_payment_events
+            WHERE order_id = $1
+            ORDER BY created_at DESC LIMIT 100`,
+          [entityId],
+        );
+        events = history.rows;
+        if (transaction.sourceType === 'refund_payout') {
+          const audit = await pool.query(
+            `SELECT event_type, data->>'previousStatus' AS previous_status,
+                    data->>'nextStatus' AS next_status, data->>'note' AS note,
+                    COALESCE(data->>'providerReference', data->>'transferReference') AS provider_reference,
+                    created_at
+               FROM teko_audit_events
+              WHERE entity_type = 'order' AND entity_id = $1
+                AND (event_type ILIKE '%refund%' OR event_type ILIKE '%payout%')
+              ORDER BY created_at DESC LIMIT 100`,
+            [entityId],
+          );
+          events = [...events, ...audit.rows]
+            .sort((left, right) => new Date(right.created_at) - new Date(left.created_at))
+            .slice(0, 100);
+        }
+      } else {
+        const entityId = transactionId.slice('withdrawal-'.length);
+        const record = await pool.query('SELECT data FROM teko_withdrawals WHERE id = $1', [entityId]);
+        data = record.rows[0]?.data || {};
+        const history = await pool.query(
+          `SELECT event_type, data->>'previousStatus' AS previous_status,
+                  data->>'nextStatus' AS next_status, data->>'note' AS note,
+                  COALESCE(data->>'providerReference', data->>'transferReference') AS provider_reference,
+                  created_at
+             FROM teko_audit_events
+            WHERE entity_type = 'withdrawal' AND entity_id = $1
+            ORDER BY created_at DESC LIMIT 100`,
+          [entityId],
+        );
+        events = history.rows;
+      }
+      const payout = transaction.sourceType === 'refund_payout' ? (data.refundPayout || {}) : data;
+      const diagnostics = payout.providerDiagnostics && typeof payout.providerDiagnostics === 'object'
+        ? payout.providerDiagnostics
+        : {};
+      let manualFallbackAvailable = false;
+      if (
+        transaction.sourceType === 'refund_payout'
+        && payout.providerId === 'gomboplus'
+        && payout.providerStatus === 'failed'
+        && payout.lastStatusCheckAt
+      ) {
+        const providerConfig = await readPaymentProviderConfig(pool);
+        manualFallbackAvailable = findPaymentProvider(
+          providerConfig.config,
+          transaction.countryCode,
+          transaction.operatorId,
+          'withdrawal',
+        ) === 'manual';
+      }
+      return sendJson(res, 200, {
+        transaction,
+        requestBody: diagnostics.requestBody && typeof diagnostics.requestBody === 'object'
+          ? sanitizeProviderPayload(diagnostics.requestBody)
+          : null,
+        responseBody: diagnostics.responseBody && typeof diagnostics.responseBody === 'object'
+          ? sanitizeProviderPayload(diagnostics.responseBody)
+          : null,
+        providerData: providerDataSummary(data, transaction.sourceType),
+        manualFallbackAvailable,
+        events: events.map((event) => ({
+          eventType: event.event_type,
+          previousStatus: event.previous_status || null,
+          nextStatus: event.next_status || null,
+          note: event.note || null,
+          providerReference: event.provider_reference || null,
+          createdAt: event.created_at,
+        })),
+      });
+    }
+
+    const adminTransactionVerifyMatch = route.match(/^\/v1\/admin\/transactions\/([A-Za-z0-9_-]{1,100})\/verify$/);
+    if (req.method === 'POST' && adminTransactionVerifyMatch) {
+      ensureAdmin(user, 'finance.manage');
+      const transactionId = adminTransactionVerifyMatch[1];
+      if (transactionId.startsWith('refund-')) {
+        if (typeof checkAdminRefundPayout !== 'function') {
+          throw fail(503, 'PROVIDER_STATUS_CHECK_UNAVAILABLE', 'Refund provider checks are not available.');
+        }
+        await checkAdminRefundPayout(transactionId.slice('refund-'.length), user, req);
+      } else {
+        if (typeof verifyProviderTransaction !== 'function') {
+          throw fail(503, 'PROVIDER_STATUS_CHECK_UNAVAILABLE', 'Provider status checks are not available.');
+        }
+        await verifyProviderTransaction(transactionId, user);
+      }
+      const refreshed = await pool.query(
+        `SELECT * FROM ${adminTransactionSource()} WHERE id = $1 LIMIT 1`,
+        [transactionId],
+      );
+      if (!refreshed.rowCount) throw fail(404, 'TRANSACTION_NOT_FOUND', 'Transaction not found after provider verification.');
+      return sendJson(res, 200, {
+        transaction: adminTransactionFromRow(refreshed.rows[0]),
+        checkedAt: new Date().toISOString(),
+        message: 'Le statut a été vérifié auprès du prestataire et synchronisé avec TEKO.',
+      });
     }
 
     if (req.method === 'GET' && route === '/v1/admin/seller-ads/pricing') {
@@ -4328,6 +4665,90 @@ function createAdminRouteHandler({
       }
     }
 
+    const adminKycDetailMatch = route.match(/^\/v1\/admin\/seller-kyc\/([A-Za-z0-9_-]{1,100})$/);
+    if (req.method === 'GET' && adminKycDetailMatch) {
+      ensureAdmin(user, 'kyc.manage');
+      const result = await pool.query(
+        `SELECT k.id, k.owner_id, u.full_name AS account_name, u.email,
+                k.document_type, k.full_name, k.date_of_birth, k.phone, k.address, k.status,
+                k.review_note, k.consent_at, k.consent_version, k.created_at, k.updated_at,
+                k.reviewed_at, reviewer.full_name AS reviewer_name,
+                COALESCE((
+                  SELECT array_agg(f.file_kind ORDER BY f.file_kind)
+                    FROM teko_seller_kyc_files f
+                   WHERE f.submission_id = k.id AND f.deleted_at IS NULL
+                ), '{}') AS file_kinds,
+                duplicates.match_count AS duplicate_document_match_count,
+                duplicates.matches AS duplicate_document_matches,
+                attempts.attempt_count AS duplicate_document_attempt_count,
+                attempts.last_attempt_at AS last_duplicate_document_attempt_at,
+                (duplicates.match_count > 0 OR attempts.attempt_count > 0) AS duplicate_document
+           FROM teko_seller_kyc_submissions k
+           JOIN teko_users u ON u.id = k.owner_id
+           LEFT JOIN teko_users reviewer ON reviewer.id = k.reviewed_by
+           LEFT JOIN LATERAL (
+             SELECT count(*)::int AS match_count,
+                    COALESCE(
+                      jsonb_agg(
+                        jsonb_build_object(
+                          'submissionId', other.id,
+                          'status', other.status,
+                          'createdAt', other.created_at
+                        ) ORDER BY other.created_at DESC
+                      ),
+                      '[]'::jsonb
+                    ) AS matches
+               FROM teko_seller_kyc_submissions other
+              WHERE other.document_number_hmac = k.document_number_hmac
+                AND other.owner_id <> k.owner_id
+                AND other.id <> k.id
+           ) duplicates ON true
+           LEFT JOIN LATERAL (
+             SELECT count(*)::int AS attempt_count, max(a.created_at) AS last_attempt_at
+               FROM teko_audit_events a
+              WHERE a.event_type = 'seller_kyc_duplicate_document_attempt'
+                AND a.entity_type = 'seller_kyc'
+                AND a.entity_id = k.id
+           ) attempts ON true
+          WHERE k.id = $1
+          LIMIT 1`,
+        [adminKycDetailMatch[1]],
+      );
+      if (!result.rowCount) throw fail(404, 'KYC_SUBMISSION_NOT_FOUND', 'Verification submission not found.');
+      const row = result.rows[0];
+      return sendJson(res, 200, {
+        id: row.id,
+        ownerId: row.owner_id,
+        accountName: String(row.account_name || ''),
+        email: String(row.email || ''),
+        documentType: String(row.document_type || ''),
+        fullName: String(row.full_name || ''),
+        dateOfBirth: row.date_of_birth,
+        phone: row.phone || '',
+        address: row.address || '',
+        status: row.status,
+        reviewNote: row.review_note,
+        consentAt: row.consent_at || row.created_at,
+        consentVersion: String(row.consent_version || 'legacy'),
+        createdAt: row.created_at,
+        updatedAt: row.updated_at || row.created_at,
+        reviewedAt: row.reviewed_at,
+        reviewerName: row.reviewer_name,
+        fileKinds: row.file_kinds || [],
+        duplicateDocument: row.duplicate_document === true,
+        duplicateDocumentMatchCount: Number(row.duplicate_document_match_count) || 0,
+        duplicateDocumentAttemptCount: Number(row.duplicate_document_attempt_count) || 0,
+        duplicateDocumentMatches: Array.isArray(row.duplicate_document_matches)
+          ? row.duplicate_document_matches.map((match) => ({
+            submissionId: String(match.submissionId),
+              status: match.status === 'pending_review' ? 'pending' : match.status,
+            createdAt: match.createdAt,
+          }))
+          : [],
+        lastDuplicateDocumentAttemptAt: row.last_duplicate_document_attempt_at,
+      });
+    }
+
     if (req.method === 'GET' && route === '/v1/admin/seller-kyc') {
       ensureAdmin(user, 'kyc.read');
       const options = adminListOptions(url);
@@ -4348,20 +4769,35 @@ function createAdminRouteHandler({
       const rows = await pool.query(
         `SELECT k.id, k.owner_id, u.full_name AS account_name, u.email, k.document_type,
                 k.full_name, k.date_of_birth, k.phone, k.address, k.status, k.review_note, k.consent_at, k.created_at,
-                k.reviewed_at, COALESCE(array_agg(f.file_kind) FILTER (WHERE f.file_kind IS NOT NULL), ARRAY[]::text[]) AS file_kinds
+                k.reviewed_at, COALESCE(files.file_kinds, ARRAY[]::text[]) AS file_kinds,
+                (SELECT count(*)::int FROM teko_seller_kyc_submissions other
+                  WHERE other.document_number_hmac = k.document_number_hmac
+                    AND other.owner_id <> k.owner_id AND other.id <> k.id) AS duplicate_document_match_count,
+                (SELECT count(*)::int FROM teko_audit_events a
+                  WHERE a.event_type = 'seller_kyc_duplicate_document_attempt'
+                    AND a.entity_type = 'seller_kyc' AND a.entity_id = k.id) AS duplicate_document_attempt_count
            FROM teko_seller_kyc_submissions k JOIN teko_users u ON u.id = k.owner_id
-           LEFT JOIN teko_seller_kyc_files f ON f.submission_id = k.id ${where}
-          GROUP BY k.id, u.id ORDER BY k.created_at DESC
+           LEFT JOIN LATERAL (
+             SELECT array_agg(f.file_kind ORDER BY f.file_kind) AS file_kinds
+               FROM teko_seller_kyc_files f
+              WHERE f.submission_id = k.id AND f.deleted_at IS NULL
+           ) files ON true
+          ${where}
+          ORDER BY k.created_at DESC
           LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
         [...params, options.pageSize, (options.page - 1) * options.pageSize],
       );
       const items = rows.rows.map((row) => ({
-        id: row.id, ownerId: row.owner_id, accountName: row.account_name, email: row.email,
-        documentType: row.document_type, fullName: row.full_name, dateOfBirth: row.date_of_birth,
+        id: row.id, ownerId: row.owner_id, accountName: String(row.account_name || ''), email: String(row.email || ''),
+        documentType: String(row.document_type || ''), fullName: String(row.full_name || ''), dateOfBirth: row.date_of_birth,
         phone: row.phone || '',
         address: row.address || '', status: row.status, reviewNote: row.review_note,
         consentAt: row.consent_at, createdAt: row.created_at, reviewedAt: row.reviewed_at,
         fileKinds: row.file_kinds || [],
+        duplicateDocumentMatchCount: Number(row.duplicate_document_match_count) || 0,
+        duplicateDocumentAttemptCount: Number(row.duplicate_document_attempt_count) || 0,
+        duplicateDocument: Number(row.duplicate_document_match_count) > 0
+          || Number(row.duplicate_document_attempt_count) > 0,
       }));
       return sendJson(res, 200, pagedResponse(items, count.rows[0]?.total, options));
     }

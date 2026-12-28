@@ -20,6 +20,7 @@ import { accent, colors, tints } from '../theme';
 import { BackButton } from '../components/BackButton';
 import { goBackOrNavigate } from '../navigation.mjs';
 import { fcfa } from '../demo';
+import { getImageUri } from '../imageSource.mjs';
 
 const REPORT_REASONS = [
   'Comportement inapproprié ou harcèlement',
@@ -148,6 +149,8 @@ export default function NegotiationChatScreen({ navigation, route }) {
   );
 
   const isBuyer = conversation?.role === 'buyer';
+  const shopLogoUri = getImageUri(conversation?.shop?.logo);
+  const productImageUri = getImageUri(conversation?.product?.image);
   const headerTitle = isBuyer
     ? (conversation?.shop?.name || 'Boutique TEKO')
     : (conversation?.buyerName || 'Client TEKO');
@@ -349,8 +352,8 @@ export default function NegotiationChatScreen({ navigation, route }) {
           <View style={[s.bubbleRow, mine ? s.bubbleRowMine : s.bubbleRowOther]}>
             {!mine && (
               <Pressable onPress={isBuyer ? openSellerProfile : undefined} style={s.smallAvatar}>
-                {conversation?.shop?.logo && isBuyer ? (
-                  <Image source={{ uri: conversation.shop.logo }} style={s.smallAvatarImg} />
+                {shopLogoUri && isBuyer ? (
+                  <Image source={{ uri: shopLogoUri }} style={s.smallAvatarImg} />
                 ) : (
                   <Ionicons name={isBuyer ? 'storefront-outline' : 'person-outline'} size={15} color={colors.forest} />
                 )}
@@ -392,8 +395,8 @@ export default function NegotiationChatScreen({ navigation, route }) {
           accessibilityLabel={isBuyer ? 'Voir le profil du vendeur' : headerTitle}
         >
           <View style={s.avatarWrap}>
-            {conversation?.shop?.logo && isBuyer ? (
-              <Image source={{ uri: conversation.shop.logo }} style={s.avatarImg} />
+            {shopLogoUri && isBuyer ? (
+              <Image source={{ uri: shopLogoUri }} style={s.avatarImg} />
             ) : (
               <Ionicons name={isBuyer ? 'storefront' : 'person'} size={18} color={colors.forest} />
             )}
@@ -428,8 +431,8 @@ export default function NegotiationChatScreen({ navigation, route }) {
       {conversation?.product && (
         <Pressable onPress={openProduct} style={s.productPinCard} accessibilityRole="button" accessibilityLabel="Voir le produit">
           <View style={s.productThumbWrap}>
-            {conversation.product.image ? (
-              <Image source={{ uri: conversation.product.image }} style={s.productThumb} resizeMode="cover" />
+            {productImageUri ? (
+              <Image source={{ uri: productImageUri }} style={s.productThumb} resizeMode="cover" />
             ) : (
               <Ionicons name="cube-outline" size={22} color={colors.forest} />
             )}

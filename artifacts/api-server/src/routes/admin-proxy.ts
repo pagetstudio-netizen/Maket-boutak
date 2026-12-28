@@ -21,6 +21,7 @@ import {
   ListAdminWithdrawalsResponse,
   ListAdminReportsResponse,
   ListAdminKycResponse,
+  GetAdminKycSubmissionResponse,
   ListAdminCertificationsResponse,
   ListAdminAuditEventsResponse,
   ListAdminNotificationsQueryParams,
@@ -86,6 +87,12 @@ import {
   ListAdminProviderTransactionsResponse,
   VerifyAdminProviderTransactionParams,
   VerifyAdminProviderTransactionResponse,
+  ListAdminTransactionsQueryParams,
+  ListAdminTransactionsResponse,
+  GetAdminTransactionParams,
+  GetAdminTransactionResponse,
+  VerifyAdminTransactionParams,
+  VerifyAdminTransactionResponse,
   UpdateAdminPlatformControlsBody,
   UpdateAdminPlatformControlsResponse,
   UpdateAdminSupportContactBody,
@@ -170,6 +177,7 @@ import {
   ListAdminWithdrawalsQueryParams,
   ListAdminReportsQueryParams,
   ListAdminKycQueryParams,
+  GetAdminKycSubmissionParams,
   ListAdminCertificationsQueryParams,
   ListAdminAuditEventsQueryParams,
   GetAdminKycFileParams,
@@ -1443,6 +1451,52 @@ router.post(
     }
   },
 );
+router.get(
+  "/admin-proxy/transactions",
+  (req, res, next) => {
+    try {
+      const query = queryString(req.query, ListAdminTransactionsQueryParams);
+      void proxyRequest(req, res, {
+        method: "GET",
+        upstreamPath: "/v1/admin/transactions",
+        query,
+        responseSchema: ListAdminTransactionsResponse,
+      }).catch(next);
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+router.get(
+  "/admin-proxy/transactions/:id",
+  (req, res, next) => {
+    try {
+      const { id } = GetAdminTransactionParams.parse(req.params);
+      void proxyRequest(req, res, {
+        method: "GET",
+        upstreamPath: `/v1/admin/transactions/${validatedId(id)}`,
+        responseSchema: GetAdminTransactionResponse,
+      }).catch(next);
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+router.post(
+  "/admin-proxy/transactions/:id/verify",
+  (req, res, next) => {
+    try {
+      const { id } = VerifyAdminTransactionParams.parse(req.params);
+      void proxyRequest(req, res, {
+        method: "POST",
+        upstreamPath: `/v1/admin/transactions/${validatedId(id)}/verify`,
+        responseSchema: VerifyAdminTransactionResponse,
+      }).catch(next);
+    } catch (error) {
+      next(error);
+    }
+  },
+);
 router.put(
   "/admin-proxy/payments/config",
   handle({
@@ -1674,6 +1728,21 @@ router.get(
     try {
       const query = queryString(req.query, ListAdminKycQueryParams);
       void proxyRequest(req, res, { method: "GET", upstreamPath: "/v1/admin/seller-kyc", query, responseSchema: ListAdminKycResponse }).catch(next);
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+router.get(
+  "/admin-proxy/kyc/:id",
+  (req, res, next) => {
+    try {
+      const { id } = GetAdminKycSubmissionParams.parse(req.params);
+      void proxyRequest(req, res, {
+        method: "GET",
+        upstreamPath: `/v1/admin/seller-kyc/${validatedId(id)}`,
+        responseSchema: GetAdminKycSubmissionResponse,
+      }).catch(next);
     } catch (error) {
       next(error);
     }

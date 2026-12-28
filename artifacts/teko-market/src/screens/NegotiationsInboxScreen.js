@@ -9,6 +9,7 @@ import { colors } from '../theme';
 import { BackButton } from '../components/BackButton';
 import { goBackOrNavigate } from '../navigation.mjs';
 import { fcfa } from '../demo';
+import { getImageUri } from '../imageSource.mjs';
 
 export default function NegotiationsInboxScreen({ navigation, route }) {
   const { user } = useCart();
@@ -133,6 +134,7 @@ export default function NegotiationsInboxScreen({ navigation, route }) {
             renderItem={({ item }) => {
               const isSellerConversation = item.role === 'seller';
               const title = isSellerConversation ? item.buyerName : item.shop?.name;
+              const productImageUri = getImageUri(item.product?.image);
               return (
                 <Pressable
                   onPress={() => navigation.navigate('NegotiationChat', { conversationId: item.id })}
@@ -140,8 +142,8 @@ export default function NegotiationsInboxScreen({ navigation, route }) {
                   accessibilityRole="button"
                 >
                   <View style={s.thumb}>
-                    {item.product?.image ? (
-                      <Image source={{ uri: item.product.image }} style={s.thumbImg} resizeMode="cover" />
+                    {productImageUri ? (
+                      <Image source={{ uri: productImageUri }} style={s.thumbImg} resizeMode="cover" />
                     ) : (
                       <Ionicons name="cube-outline" size={22} color={colors.forest} />
                     )}

@@ -11,6 +11,7 @@ const ADMIN_ROUTE_SUFFIXES = new Set([
   '/products',
   '/orders',
   '/finance',
+  '/transactions',
   '/refunds',
   '/withdrawals',
   '/security',

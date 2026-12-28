@@ -23,6 +23,7 @@ const LocationPermissionGate = forwardRef(function LocationPermissionGate(
   const insets = useSafeAreaInsets();
   const [status, setStatus] = useState('checking');
   const [canAskAgain, setCanAskAgain] = useState(true);
+  const [permissionGranted, setPermissionGranted] = useState(false);
   const [dismissalLoaded, setDismissalLoaded] = useState(false);
   const [continuedWithoutLocation, setContinuedWithoutLocation] = useState(false);
   const [settingsOpenFailed, setSettingsOpenFailed] = useState(false);
@@ -62,6 +63,7 @@ const LocationPermissionGate = forwardRef(function LocationPermissionGate(
   }, [continuedWithoutLocation, dismissalLoaded, enabled]);
 
   const locate = useCallback(async (permission) => {
+    setPermissionGranted(Boolean(permission?.granted));
     setStatus('locating');
     try {
       const location = await getCurrentLocationPayload();
@@ -72,8 +74,13 @@ const LocationPermissionGate = forwardRef(function LocationPermissionGate(
       onLocationBlockedRef.current?.();
       if (continuedWithoutLocationRef.current) onLocationSkippedRef.current?.();
       const permissionDenied = error?.code === 'LOCATION_PERMISSION_REQUIRED';
+      setPermissionGranted(Boolean(permission?.granted) && !permissionDenied);
       if (permissionDenied) setCanAskAgain(Platform.OS !== 'web' && Boolean(permission?.canAskAgain));
-      setStatus(permissionDenied ? 'denied' : 'error');
+      setStatus(permissionDenied
+        ? 'denied'
+        : error?.code === 'LOCATION_SERVICES_DISABLED'
+          ? 'services-disabled'
+          : 'error');
     }
   }, []);
 
@@ -111,6 +118,7 @@ const LocationPermissionGate = forwardRef(function LocationPermissionGate(
         permission = await Location.getForegroundPermissionsAsync();
         setCanAskAgain(Boolean(permission.canAskAgain));
       }
+      setPermissionGranted(Boolean(permission.granted));
       if (
         !permission.granted
         && !fromButton
@@ -123,9 +131,11 @@ const LocationPermissionGate = forwardRef(function LocationPermissionGate(
         setStatus('requesting-initial');
         permission = await Location.requestForegroundPermissionsAsync();
         setCanAskAgain(Boolean(permission.canAskAgain));
+        setPermissionGranted(Boolean(permission.granted));
       }
 
       if (!permission.granted) {
+        setPermissionGranted(false);
         onLocationBlockedRef.current?.();
         if (continuedWithoutLocationRef.current) onLocationSkippedRef.current?.();
         setStatus(Platform.OS === 'web' && permission.status === 'undetermined' ? 'needs-action' : 'denied');
@@ -133,6 +143,7 @@ const LocationPermissionGate = forwardRef(function LocationPermissionGate(
       }
       await locate(permission);
     } catch {
+      setPermissionGranted(false);
       onLocationBlockedRef.current?.();
       if (continuedWithoutLocationRef.current) onLocationSkippedRef.current?.();
       setStatus('error');
@@ -208,25 +219,64 @@ const LocationPermissionGate = forwardRef(function LocationPermissionGate(
   const showGate = enabled
     && dismissalLoaded
     && !continuedWithoutLocation
-    && ['needs-action', 'denied', 'error'].includes(status);
+    && ['needs-action', 'denied', 'error', 'services-disabled'].includes(status);
+
+  const enableAndroidLocation = async () => {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setStatus('requesting');
+    try {
+      await Location.enableNetworkProviderAsync();
+      const permission = await Location.getForegroundPermissionsAsync();
+      setPermissionGranted(Boolean(permission.granted));
+      if (permission.granted) {
+        await locate(permission);
+      } else {
+        setStatus('denied');
+      }
+    } catch {
+      setStatus('services-disabled');
+    } finally {
+      busyRef.current = false;
+    }
+  };
 
   const handlePrimaryAction = () => {
     if (Platform.OS === 'web') {
       void checkPermission({ fromButton: true });
+    } else if (status === 'services-disabled' && Platform.OS === 'android') {
+      void enableAndroidLocation();
+    } else if (status === 'services-disabled') {
+      void openSettings();
+    } else if (permissionGranted) {
+      void checkPermission();
     } else if (!canAskAgain) {
       void openSettings();
     } else {
       void checkPermission({ fromButton: true });
     }
   };
-  const primaryLabel = Platform.OS === 'web' && ['denied', 'error'].includes(status)
-    ? 'Réessayer'
-    : canAskAgain
-      ? 'Autoriser la localisation'
-      : 'Ouvrir les paramètres';
-  const description = status === 'error'
-    ? 'Votre appareil ou votre navigateur n’a pas pu transmettre votre position. Réessayez ou continuez sans autorisation.'
-    : 'Cette application utilise votre position pour afficher les boutiques près de chez vous et permettre aux vendeurs de gérer la livraison de vos commandes. De plus, elle détecte automatiquement votre zone pour vous offrir une expérience optimale.';
+  const primaryLabel = status === 'services-disabled'
+    ? Platform.OS === 'android' ? 'Activer le GPS' : 'Ouvrir les paramètres'
+    : status === 'error' && (permissionGranted || Platform.OS === 'web')
+      ? 'Réessayer'
+      : canAskAgain
+        ? 'Autoriser la localisation'
+        : 'Ouvrir les paramètres';
+  const description = status === 'services-disabled'
+    ? Platform.OS === 'android'
+      ? 'La localisation du téléphone est désactivée. Activez le GPS pour que TEKO puisse détecter votre position.'
+      : 'La localisation du téléphone est désactivée. Activez-la dans les réglages, puis revenez dans TEKO.'
+    : status === 'error'
+      ? Platform.OS === 'web'
+        ? 'Votre navigateur n’a pas pu transmettre votre position. Réessayez ou continuez sans autorisation.'
+        : 'TEKO n’a pas pu obtenir la position de votre téléphone. Vérifiez que la localisation est activée, puis réessayez.'
+      : 'Cette application utilise votre position pour afficher les boutiques près de chez vous et permettre aux vendeurs de gérer la livraison de vos commandes. De plus, elle détecte automatiquement votre zone pour vous offrir une expérience optimale.';
+  const title = status === 'services-disabled'
+    ? 'Localisation désactivée'
+    : status === 'error'
+      ? 'Position indisponible'
+      : 'Autoriser votre localisation';
 
   return (
     <Modal
@@ -250,7 +300,7 @@ const LocationPermissionGate = forwardRef(function LocationPermissionGate(
           </View>
 
           <View style={styles.copy}>
-            <Text style={styles.title}>{status === 'error' ? 'Position indisponible' : 'Autoriser votre localisation'}</Text>
+            <Text style={styles.title}>{title}</Text>
             <Text style={styles.description}>{description}</Text>
             {Platform.OS === 'web' && ['denied', 'error'].includes(status) && (
               <Text style={styles.browserHelp} testID="browser-location-help">

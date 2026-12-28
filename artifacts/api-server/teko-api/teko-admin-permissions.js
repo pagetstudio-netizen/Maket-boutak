@@ -48,6 +48,7 @@ const ADMIN_ROUTE_SECTIONS = [
   ['/v1/admin/orders', 'orders'],
   ['/v1/admin/codes', 'shops'],
   ['/v1/admin/refunds', 'refunds'],
+  ['/v1/admin/transactions', 'finance'],
   ['/v1/admin/finance', 'finance'],
   ['/v1/admin/withdrawals', 'withdrawals'],
   ['/v1/admin/referral-wallets', 'referral_wallets'],
@@ -90,8 +91,14 @@ function normalizeCustomAdminPermissions(value) {
 function customAdminPermissionForRoute(route, method, requiredPermission = '') {
   const pathname = String(route || '').split('?')[0].replace(/\/+$/, '') || '/';
   const referralWalletAction = /^\/v1\/admin\/users\/[A-Za-z0-9_-]{1,100}\/referral-wallet$/.test(pathname);
+  const financeDashboardAction = [
+    '/v1/admin/dashboard/commission-settings',
+    '/v1/admin/dashboard/reset',
+  ].includes(pathname);
   const section = referralWalletAction
     ? ['/v1/admin/users/:id/referral-wallet', 'referral_wallets']
+    : financeDashboardAction
+      ? ['/v1/admin/dashboard', 'finance']
     : ADMIN_ROUTE_SECTIONS.find(([prefix]) => (
       pathname === prefix || pathname.startsWith(`${prefix}/`)
     ));
@@ -104,7 +111,10 @@ function customAdminPermissionForRoute(route, method, requiredPermission = '') {
   const sensitiveKycFileRead = key === 'kyc'
     && pathname.includes('/files/')
     && requestedPermission === 'kyc.manage';
-  const permissionMode = sensitiveKycFileRead || !['GET', 'HEAD'].includes(verb) ? 'manage' : 'read';
+  const sensitiveKycDetailRead = key === 'kyc'
+    && /^\/v1\/admin\/seller-kyc\/[A-Za-z0-9_-]{1,100}$/.test(pathname)
+    && requestedPermission === 'kyc.manage';
+  const permissionMode = sensitiveKycFileRead || sensitiveKycDetailRead || !['GET', 'HEAD'].includes(verb) ? 'manage' : 'read';
   const permission = `${key}.${permissionMode}`;
   return CUSTOM_ADMIN_PERMISSION_KEYS.has(permission) ? permission : null;
 }

@@ -50,6 +50,7 @@ const {
 } = require('./teko-admin-permissions');
 const { nextTekoReference } = require('./teko-reference-codes');
 const { assessRefundPayoutEligibility, refundStatusFromProvider } = require('./teko-refund-state');
+const { buildProviderDiagnostics } = require('./teko-provider-diagnostics');
 const { listSellerCodes } = require('./teko-seller-codes');
 const { activateCertificationSubscription } = require('./teko-certification-subscriptions');
 const {
@@ -133,6 +134,7 @@ const {
 } = require('./teko-kyc');
 const { purgeRejectedKycPhotos } = require('./teko-kyc-retention');
 const { notifyKycOperationFailure } = require('./teko-kyc-notifications');
+const { recordDuplicateKycDocumentAttempt } = require('./teko-kyc-duplicates');
 const {
   attachProductMedia,
   productDataWithMedia,
@@ -227,6 +229,7 @@ const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const ADMIN_SESSION_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_BODY_BYTES = 1_000_000;
 const MAX_KYC_BODY_BYTES = 14 * 1024 * 1024;
+const DEFAULT_KYC_APPROVAL_NOTE = 'Votre identité a été vérifiée et approuvée par l’administration TEKO.';
 const ORDER_STATUSES = ['Commande reçue', 'En préparation', 'En livraison', 'Livrée'];
 const scryptAsync = promisify(scrypt);
 const clientErrorAttempts = new Map();
@@ -813,6 +816,7 @@ const handleAdminRoute = createAdminRouteHandler({
   hashPassword,
   dispatchPushNotification,
   verifyProviderTransaction,
+  checkAdminRefundPayout,
   uploadAppUpdateBanner,
   uploadAppIconAsset,
   uploadHomeBannerImage,
@@ -1238,6 +1242,11 @@ async function applyGomboRefundStatus(orderId, update, {
       checkedAt: providerCheckAt,
       ...(source === 'status_check' ? { lastStatusCheckAt: providerCheckAt } : {}),
       lastError: update.errorMessage || update.failureCode || null,
+      failureCode: update.failureCode || null,
+      providerDiagnostics: buildProviderDiagnostics(payout.providerDiagnostics, {
+        ...update,
+        checkedAt: providerCheckAt,
+      }),
     };
     if (nextStatus === 'completed' && !terminal) {
       buyerPush = await finalizeOrderRefund(client, {
@@ -1398,6 +1407,11 @@ async function applyGomboPaymentStatus(orderId, update, {
       providerTransactionId: update.providerTransactionId || data.providerTransactionId || null,
       providerLastCheckedAt: new Date().toISOString(),
       providerError: update.errorMessage || update.failureCode || null,
+      providerFailureCode: update.failureCode || null,
+      providerDiagnostics: buildProviderDiagnostics(data.providerDiagnostics, {
+        ...update,
+        checkedAt: new Date().toISOString(),
+      }),
     };
     await client.query(
       `UPDATE teko_orders
@@ -1579,6 +1593,11 @@ async function applyGomboWithdrawalStatus(withdrawalId, update, {
       providerTransactionId: update.providerTransactionId || data.providerTransactionId || null,
       providerLastCheckedAt: new Date().toISOString(),
       providerError: update.errorMessage || update.failureCode || null,
+      providerFailureCode: update.failureCode || null,
+      providerDiagnostics: buildProviderDiagnostics(data.providerDiagnostics, {
+        ...update,
+        checkedAt: new Date().toISOString(),
+      }),
     };
     await client.query(
       `UPDATE teko_withdrawals
@@ -1686,6 +1705,7 @@ async function providerTransactionRow(id) {
     return {
       id,
       type: 'payment',
+      sourceType: 'payment_attempt_payin',
       localReference: row.payment_reference,
       relatedReference: row.order_reference || null,
       providerId: row.data.providerId,
@@ -1698,6 +1718,8 @@ async function providerTransactionRow(id) {
       amountXof: Number(row.total) || 0,
       maskedPhone: maskPaymentPhone(row.payment_phone),
       lastError: row.data.providerError || null,
+      lastErrorCode: row.data.providerFailureCode || row.data.providerDiagnostics?.failureCode || null,
+      lastCheckedAt: row.data.providerLastCheckedAt || row.data.providerDiagnostics?.checkedAt || null,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     };
@@ -1715,6 +1737,7 @@ async function providerTransactionRow(id) {
     return {
       id,
       type: 'payment',
+      sourceType: 'order_payin',
       localReference: row.payment_reference || row.id,
       relatedReference: row.order_reference || null,
       providerId: row.data.providerId,
@@ -1727,6 +1750,8 @@ async function providerTransactionRow(id) {
       amountXof: Number(row.total) || 0,
       maskedPhone: maskPaymentPhone(row.payment_phone),
       lastError: row.data.providerError || null,
+      lastErrorCode: row.data.providerFailureCode || row.data.providerDiagnostics?.failureCode || null,
+      lastCheckedAt: row.data.providerLastCheckedAt || row.data.providerDiagnostics?.checkedAt || null,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     };
@@ -1746,6 +1771,7 @@ async function providerTransactionRow(id) {
     return {
       id,
       type: 'withdrawal',
+      sourceType: 'seller_payout',
       localReference: row.data.transactionReference || row.id,
       relatedReference: row.shop_name || null,
       providerId: row.data.providerId,
@@ -1758,6 +1784,8 @@ async function providerTransactionRow(id) {
       amountXof: Number(row.payout_amount) || 0,
       maskedPhone: maskPaymentPhone(row.phone_snapshot),
       lastError: row.data.providerError || null,
+      lastErrorCode: row.data.providerFailureCode || row.data.providerDiagnostics?.failureCode || null,
+      lastCheckedAt: row.data.providerLastCheckedAt || row.data.providerDiagnostics?.checkedAt || null,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     };
@@ -1896,6 +1924,9 @@ async function verifyProviderTransaction(id, user) {
         providerTransactionId: String(checked.content?.id || checked.content?.transaction_id || '').slice(0, 160) || null,
         status: checked.status,
         body: checked.body,
+        requestBody: checked.requestBody,
+        responseBody: checked.responseBody || checked.body,
+        httpStatus: checked.httpStatus,
       };
     } else if (transaction.providerId === 'feexpay') {
       const context = await feexPayInitiationContext(id);
@@ -1943,13 +1974,29 @@ async function verifyProviderTransaction(id, user) {
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
-      const table = transaction.type === 'payment' ? 'teko_orders' : 'teko_withdrawals';
-      const entityId = id.slice(`${transaction.type}-`.length);
+      const isPaymentAttempt = id.startsWith('payment-attempt-');
+      const table = transaction.type === 'payment'
+        ? isPaymentAttempt ? 'teko_payment_attempts' : 'teko_orders'
+        : 'teko_withdrawals';
+      const entityId = id.slice(isPaymentAttempt ? 'payment-attempt-'.length : `${transaction.type}-`.length);
+      const checkedAt = new Date().toISOString();
       await client.query(
         `UPDATE ${table}
             SET data = COALESCE(data, '{}'::jsonb) || $2::jsonb, updated_at = now()
           WHERE id = $1`,
-        [entityId, JSON.stringify({ providerError: String(error.message || 'Status check failed.').slice(0, 300), providerLastCheckedAt: new Date().toISOString() })],
+        [entityId, JSON.stringify({
+          providerError: String(error.message || 'Status check failed.').slice(0, 300),
+          providerFailureCode: String(error.failureCode || error.code || '').slice(0, 100) || null,
+          providerLastCheckedAt: checkedAt,
+          providerDiagnostics: buildProviderDiagnostics(null, {
+            requestBody: error.requestBody,
+            responseBody: error.responseBody,
+            httpStatus: error.httpStatus,
+            failureCode: error.failureCode || error.code,
+            errorMessage: error.message,
+            checkedAt,
+          }),
+        })],
       );
       await client.query('COMMIT');
     } catch (writeError) {
@@ -1982,6 +2029,9 @@ async function verifyProviderTransaction(id, user) {
     status: checked.status,
     failureCode: String(checked.body?.code || checked.body?.failure_code || '').slice(0, 80) || null,
     errorMessage: String(checked.body?.reason || checked.body?.message || checked.body?.error_message || '').replace(/\s+/g, ' ').slice(0, 300) || null,
+    requestBody: checked.requestBody || null,
+    responseBody: checked.responseBody || checked.body || null,
+    httpStatus: checked.httpStatus || null,
   };
   if (transaction.type === 'payment') {
     const isPaymentAttempt = id.startsWith('payment-attempt-');
@@ -2045,7 +2095,7 @@ async function processGomboCallback(req) {
       if (Number(attempt.total) !== event.amount) {
         throw fail(409, 'PROVIDER_AMOUNT_MISMATCH', 'GumboPlus callback amount does not match the TEKO payment attempt.');
       }
-      await applyGomboPaymentAttemptStatus(attempt.id, event, { source: 'callback' });
+      await applyGomboPaymentAttemptStatus(attempt.id, { ...event, responseBody: body }, { source: 'callback' });
       return { received: true };
     }
     const result = await pool.query(
@@ -2064,7 +2114,7 @@ async function processGomboCallback(req) {
     if (Number(order.total) !== event.amount) {
       throw fail(409, 'PROVIDER_AMOUNT_MISMATCH', 'GumboPlus callback amount does not match the TEKO order.');
     }
-    await applyGomboPaymentStatus(order.id, event, { source: 'callback' });
+    await applyGomboPaymentStatus(order.id, { ...event, responseBody: body }, { source: 'callback' });
     return { received: true };
   }
   const result = await pool.query(
@@ -2077,7 +2127,7 @@ async function processGomboCallback(req) {
     if (Number(withdrawal.payout_amount) !== event.amount) {
       throw fail(409, 'PROVIDER_AMOUNT_MISMATCH', 'GumboPlus callback amount does not match the TEKO withdrawal.');
     }
-    await applyGomboWithdrawalStatus(withdrawal.id, event, { source: 'callback' });
+    await applyGomboWithdrawalStatus(withdrawal.id, { ...event, responseBody: body }, { source: 'callback' });
     return { received: true };
   }
   const refundResult = await pool.query(
@@ -2092,7 +2142,7 @@ async function processGomboCallback(req) {
   if (Number(refundOrder.total) !== event.amount) {
     throw fail(409, 'PROVIDER_AMOUNT_MISMATCH', 'GumboPlus callback amount does not match the TEKO refund.');
   }
-  await applyGomboRefundStatus(refundOrder.id, event, { source: 'callback' });
+  await applyGomboRefundStatus(refundOrder.id, { ...event, responseBody: body }, { source: 'callback' });
   return { received: true };
 }
 
@@ -2164,6 +2214,9 @@ async function processFeexPayCallback(req) {
       providerStatus: checked.status,
       errorMessage: checked.status === 'failed' ? checked.message : null,
       failureCode: String(checked.body?.code || '').slice(0, 80) || null,
+      requestBody: checked.requestBody,
+      responseBody: checked.responseBody || checked.body,
+      httpStatus: checked.httpStatus,
     }, { source: 'callback', providerId: 'feexpay', providerName: 'FeexPay' });
     return { received: true };
   }
@@ -2204,6 +2257,9 @@ async function processFeexPayCallback(req) {
       providerStatus: checked.status,
       errorMessage: checked.status === 'failed' ? checked.message : null,
       failureCode: String(checked.body?.code || '').slice(0, 80) || null,
+      requestBody: checked.requestBody,
+      responseBody: checked.responseBody || checked.body,
+      httpStatus: checked.httpStatus,
     }, { source: 'callback', providerId: 'feexpay', providerName: 'FeexPay' });
     return { received: true };
   }
@@ -2236,6 +2292,9 @@ async function processFeexPayCallback(req) {
       providerStatus: checked.status,
       errorMessage: checked.status === 'failed' ? checked.message : null,
       failureCode: String(checked.body?.code || '').slice(0, 80) || null,
+      requestBody: checked.requestBody,
+      responseBody: checked.responseBody || checked.body,
+      httpStatus: checked.httpStatus,
     }, { source: 'callback', providerId: 'feexpay', providerName: 'FeexPay' });
     return { received: true };
   }
@@ -2271,6 +2330,9 @@ async function processFeexPayCallback(req) {
     providerStatus: checked.status,
     errorMessage: checked.status === 'failed' ? checked.message : null,
     failureCode: String(checked.body?.code || '').slice(0, 80) || null,
+    requestBody: checked.requestBody,
+    responseBody: checked.responseBody || checked.body,
+    httpStatus: checked.httpStatus,
   }, {
     source: 'callback',
     providerId: 'feexpay',
@@ -2467,6 +2529,9 @@ async function executeAdminRefundPayout(orderId, user, req, body) {
           providerStatus: 'unknown',
           providerReference: providerResult.reference,
           providerTransactionId: providerResult.providerTransactionId,
+          requestBody: providerResult.requestBody,
+          responseBody: providerResult.responseBody || providerResult.body,
+          httpStatus: providerResult.httpStatus,
           forcePendingReview: true,
           errorMessage: 'FeexPay returned a different payout amount or currency.',
           forcePendingReview: true,
@@ -2480,6 +2545,9 @@ async function executeAdminRefundPayout(orderId, user, req, body) {
           providerStatus: providerResult.status,
           failureCode: String(providerResult.body?.code || '').slice(0, 80) || null,
           errorMessage: providerResult.status === 'failed' ? providerResult.message : null,
+          requestBody: providerResult.requestBody,
+          responseBody: providerResult.responseBody || providerResult.body,
+          httpStatus: providerResult.httpStatus,
         };
       }
     } else {
@@ -2501,6 +2569,9 @@ async function executeAdminRefundPayout(orderId, user, req, body) {
           status: 'pending',
           providerStatus: 'unknown',
           errorMessage: 'Gumbo+ returned an unsupported payout currency.',
+          requestBody: providerResult.requestBody,
+          responseBody: providerResult.responseBody || providerResult.body,
+          httpStatus: providerResult.httpStatus,
           forcePendingReview: true,
         };
       } else if (echoedReference && echoedReference !== refundReference) {
@@ -2509,6 +2580,9 @@ async function executeAdminRefundPayout(orderId, user, req, body) {
           status: 'pending',
           providerStatus: 'unknown',
           errorMessage: 'Gumbo+ returned a different transaction reference.',
+          requestBody: providerResult.requestBody,
+          responseBody: providerResult.responseBody || providerResult.body,
+          httpStatus: providerResult.httpStatus,
           forcePendingReview: true,
         };
       } else if (Number.isFinite(echoedAmount) && echoedAmount > 0 && echoedAmount !== amount) {
@@ -2517,6 +2591,9 @@ async function executeAdminRefundPayout(orderId, user, req, body) {
           status: 'pending',
           providerStatus: 'unknown',
           errorMessage: 'Gumbo+ returned a different transaction amount.',
+          requestBody: providerResult.requestBody,
+          responseBody: providerResult.responseBody || providerResult.body,
+          httpStatus: providerResult.httpStatus,
           forcePendingReview: true,
         };
       } else {
@@ -2528,6 +2605,9 @@ async function executeAdminRefundPayout(orderId, user, req, body) {
           providerStatus: providerResult.status,
           failureCode: String(providerResult.content.failure_code || '').slice(0, 80) || null,
           errorMessage: providerResult.status === 'failed' ? providerResult.message : null,
+          requestBody: providerResult.requestBody,
+          responseBody: providerResult.responseBody || providerResult.body,
+          httpStatus: providerResult.httpStatus,
         };
       }
     }
@@ -2538,6 +2618,9 @@ async function executeAdminRefundPayout(orderId, user, req, body) {
       providerStatus: error.providerStatus === 'rejected' ? 'failed' : 'unknown',
       errorMessage: String(error.message || 'Gumbo+ response could not be confirmed.').slice(0, 300),
       failureCode: error.failureCode || null,
+      requestBody: error.requestBody,
+      responseBody: error.responseBody,
+      httpStatus: error.httpStatus,
       forcePendingReview: true,
     };
   }
@@ -2588,6 +2671,9 @@ async function checkAdminRefundPayout(orderId, user, req) {
         failureCode: String(gombo.content?.failure_code || '').slice(0, 80) || null,
         errorMessage: String(gombo.content?.error_message || '').replace(/\s+/g, ' ').slice(0, 300) || null,
         body: gombo.body,
+        requestBody: gombo.requestBody,
+        responseBody: gombo.responseBody || gombo.body,
+        httpStatus: gombo.httpStatus,
       };
     } else if (payout.providerReference) {
       const feex = await checkFeexPayoutStatus(payout.providerReference);
@@ -2599,6 +2685,9 @@ async function checkAdminRefundPayout(orderId, user, req) {
         providerTransactionId: feex.providerTransactionId,
         failureCode: String(feex.body?.code || '').slice(0, 80) || null,
         errorMessage: String(feex.body?.reason || feex.body?.message || '').replace(/\s+/g, ' ').slice(0, 300) || null,
+        requestBody: feex.requestBody,
+        responseBody: feex.responseBody || feex.body,
+        httpStatus: feex.httpStatus,
       };
     } else {
       const ageMs = Date.now() - new Date(payout.startedAt).getTime();
@@ -2626,6 +2715,9 @@ async function checkAdminRefundPayout(orderId, user, req) {
         providerTransactionId: feex.providerTransactionId,
         failureCode: String(feex.body?.code || '').slice(0, 80) || null,
         errorMessage: String(feex.body?.reason || feex.body?.message || '').replace(/\s+/g, ' ').slice(0, 300) || null,
+        requestBody: feex.requestBody,
+        responseBody: feex.responseBody || feex.body,
+        httpStatus: feex.httpStatus,
       };
     }
     const amount = Number(checked.amount);
@@ -2662,6 +2754,9 @@ async function checkAdminRefundPayout(orderId, user, req) {
       providerStatus: checked.status,
       failureCode: checked.failureCode,
       errorMessage: checked.errorMessage,
+      requestBody: checked.requestBody,
+      responseBody: checked.responseBody || checked.body || null,
+      httpStatus: checked.httpStatus,
     };
     const checkedResult = await applyGomboRefundStatus(order.id, update, {
       actorUserId: user.id,
@@ -2686,6 +2781,7 @@ async function checkAdminRefundPayout(orderId, user, req) {
       if (current.rowCount) {
         const currentData = current.rows[0].data || {};
         const currentPayout = currentData.refundPayout || {};
+        const checkedAt = new Date().toISOString();
         await client.query(
           `UPDATE teko_orders
               SET data = $2::jsonb, updated_at = now()
@@ -2696,8 +2792,17 @@ async function checkAdminRefundPayout(orderId, user, req) {
               ...currentData,
               refundPayout: {
                 ...currentPayout,
-                checkedAt: new Date().toISOString(),
+                checkedAt,
                 lastError: String(error.message || `${payout.providerId === 'feexpay' ? 'FeexPay' : 'Gumbo+'} status check failed.`).slice(0, 300),
+                failureCode: String(error.failureCode || error.code || '').slice(0, 100) || null,
+                providerDiagnostics: buildProviderDiagnostics(currentPayout.providerDiagnostics, {
+                  requestBody: error.requestBody,
+                  responseBody: error.responseBody,
+                  httpStatus: error.httpStatus,
+                  failureCode: error.failureCode || error.code,
+                  errorMessage: error.message,
+                  checkedAt,
+                }),
               },
             }),
           ],
@@ -3056,6 +3161,11 @@ async function applyGomboPaymentAttemptStatus(attemptId, update, {
       providerTransactionId: update.providerTransactionId || data.providerTransactionId || null,
       providerLastCheckedAt: new Date().toISOString(),
       providerError: update.errorMessage || update.failureCode || null,
+      providerFailureCode: update.failureCode || null,
+      providerDiagnostics: buildProviderDiagnostics(data.providerDiagnostics, {
+        ...update,
+        checkedAt: new Date().toISOString(),
+      }),
     };
     let fulfillmentStatus = nextData.fulfillmentStatus || 'not_created';
     let orderId = attempt.order_id;
@@ -3229,6 +3339,9 @@ async function submitAutomaticPaymentAttempt({
           ? 'FeexPay returned a different payment amount or currency.'
           : providerResult.status === 'failed' ? providerResult.message : null,
         failureCode: String(providerResult.body?.code || '').slice(0, 80) || null,
+        requestBody: providerResult.requestBody,
+        responseBody: providerResult.responseBody || providerResult.body,
+        httpStatus: providerResult.httpStatus,
       };
     } else {
       const providerResult = await createGomboDeposit({
@@ -3256,6 +3369,9 @@ async function submitAutomaticPaymentAttempt({
         providerStatus: providerResult.status,
         errorMessage: providerResult.status === 'failed' ? providerResult.message : null,
         failureCode: String(providerResult.content.failure_code || '').slice(0, 80) || null,
+        requestBody: providerResult.requestBody,
+        responseBody: providerResult.responseBody || providerResult.body,
+        httpStatus: providerResult.httpStatus,
       };
     }
     await applyGomboPaymentAttemptStatus(attemptId, update, {
@@ -3272,6 +3388,9 @@ async function submitAutomaticPaymentAttempt({
         providerStatus: rejected ? 'failed' : 'unknown',
         errorMessage: String(error.message || `${providerName} response could not be confirmed.`).slice(0, 300),
         failureCode: error.failureCode || null,
+        requestBody: error.requestBody,
+        responseBody: error.responseBody,
+        httpStatus: error.httpStatus,
       }, {
         source: 'initiation',
         providerId,
@@ -4662,6 +4781,11 @@ async function handleRequest(req, res) {
       [documentNumberHash],
     );
     if (duplicateDocument.rowCount && duplicateDocument.rows[0].owner_id !== user.id) {
+      await recordDuplicateKycDocumentAttempt(pool, {
+        attemptedOwnerId: user.id,
+        existingOwnerId: duplicateDocument.rows[0].owner_id,
+        documentType,
+      });
       return sendJson(res, 409, {
         error: 'DUPLICATE_KYC_DOCUMENT',
         message: 'This identity document has already been used for verification. Contact TEKO support if you believe this is an error.',
@@ -4732,10 +4856,25 @@ async function handleRequest(req, res) {
     } catch (error) {
       await client.query('ROLLBACK').catch(() => {});
       if (!stagedFiles) await removeKycFiles(storedFiles).catch(() => {});
-      if (error.code === '23505') {
-        if (error.constraint === 'teko_seller_kyc_active_document_uq') {
-          throw fail(409, 'DUPLICATE_KYC_DOCUMENT', 'This identity document is already associated with an active verification.');
+      if (error.code === 'DUPLICATE_KYC_DOCUMENT'
+        || error.constraint === 'teko_seller_kyc_active_document_uq'
+        || error.constraint === 'teko_seller_kyc_fingerprints_pkey') {
+        const duplicateOwner = await pool.query(
+          `SELECT owner_id FROM teko_seller_kyc_fingerprints
+            WHERE document_number_hmac = $1
+            LIMIT 1`,
+          [documentNumberHash],
+        );
+        if (duplicateOwner.rowCount && duplicateOwner.rows[0].owner_id !== user.id) {
+          await recordDuplicateKycDocumentAttempt(pool, {
+            attemptedOwnerId: user.id,
+            existingOwnerId: duplicateOwner.rows[0].owner_id,
+            documentType,
+          });
         }
+        throw fail(409, 'DUPLICATE_KYC_DOCUMENT', 'This identity document has already been used for verification. Contact TEKO support if you believe this is an error.');
+      }
+      if (error.code === '23505') {
         throw fail(409, 'KYC_ALREADY_SUBMITTED', 'A verification is already active for this seller.');
       }
       throw error;
@@ -6085,6 +6224,9 @@ async function handleRequest(req, res) {
               ? 'FeexPay returned a different payment amount or currency.'
               : providerResult.status === 'failed' ? providerResult.message : null,
             failureCode: String(providerResult.body?.code || '').slice(0, 80) || null,
+            requestBody: providerResult.requestBody,
+            responseBody: providerResult.responseBody || providerResult.body,
+            httpStatus: providerResult.httpStatus,
           };
         } else {
           const providerResult = await createGomboDeposit({
@@ -6116,6 +6258,9 @@ async function handleRequest(req, res) {
             providerStatus: providerResult.status,
             errorMessage: providerResult.status === 'failed' ? providerResult.message : null,
             failureCode: String(providerResult.content.failure_code || '').slice(0, 80) || null,
+            requestBody: providerResult.requestBody,
+            responseBody: providerResult.responseBody || providerResult.body,
+            httpStatus: providerResult.httpStatus,
           };
         }
         await applyGomboPaymentStatus(id, update, {
@@ -6132,6 +6277,9 @@ async function handleRequest(req, res) {
             providerStatus: rejected ? 'failed' : 'unknown',
             errorMessage: String(error.message || `${selectedPaymentProvider === 'feexpay' ? 'FeexPay' : 'Gumbo+'} response could not be confirmed.`).slice(0, 300),
             failureCode: error.failureCode || null,
+            requestBody: error.requestBody,
+            responseBody: error.responseBody,
+            httpStatus: error.httpStatus,
           }, {
             source: 'initiation',
             providerId: selectedPaymentProvider,
@@ -6876,8 +7024,11 @@ async function handleRequest(req, res) {
     const body = await readJson(req);
     const nextStatus = String(body.status || '');
     if (!['approved', 'rejected'].includes(nextStatus)) throw fail(400, 'INVALID_KYC_REVIEW', 'Choose approved or rejected.');
-    const reviewNote = String(body.reviewNote || '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 500);
-    if (reviewNote.length < 5) throw fail(400, 'KYC_REVIEW_NOTE_REQUIRED', 'Add a review note of at least five characters.');
+    let reviewNote = String(body.reviewNote || '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 500);
+    if (nextStatus === 'approved' && !reviewNote) reviewNote = DEFAULT_KYC_APPROVAL_NOTE;
+    if (nextStatus === 'rejected' && reviewNote.length < 5) {
+      throw fail(400, 'KYC_REVIEW_NOTE_REQUIRED', 'Add a rejection reason of at least five characters.');
+    }
     const client = await pool.connect();
     let kycPush = null;
     try {
@@ -6887,7 +7038,9 @@ async function handleRequest(req, res) {
         [adminKycReviewMatch[1]],
       );
       if (!current.rowCount) throw fail(404, 'KYC_SUBMISSION_NOT_FOUND', 'Verification submission not found.');
-      if (current.rows[0].status !== 'pending') throw fail(409, 'KYC_ALREADY_REVIEWED', 'This verification has already been reviewed.');
+      if (!['pending', 'pending_review'].includes(current.rows[0].status)) {
+        throw fail(409, 'KYC_ALREADY_REVIEWED', 'This verification has already been reviewed.');
+      }
       await client.query(
         `UPDATE teko_seller_kyc_submissions
             SET status = $2, review_note = $3, reviewed_by = $4, reviewed_at = now(), updated_at = now()
@@ -8714,6 +8867,9 @@ async function handleRequest(req, res) {
               ? 'FeexPay returned a different payout amount or currency.'
               : providerResult.status === 'failed' ? providerResult.message : null,
             failureCode: String(providerResult.body?.code || '').slice(0, 80) || null,
+            requestBody: providerResult.requestBody,
+            responseBody: providerResult.responseBody || providerResult.body,
+            httpStatus: providerResult.httpStatus,
           };
         } else {
           const providerResult = await createGomboWithdrawal({
@@ -8746,6 +8902,9 @@ async function handleRequest(req, res) {
             providerStatus: providerResult.status,
             errorMessage: providerResult.status === 'failed' ? providerResult.message : null,
             failureCode: String(providerResult.content.failure_code || '').slice(0, 80) || null,
+            requestBody: providerResult.requestBody,
+            responseBody: providerResult.responseBody || providerResult.body,
+            httpStatus: providerResult.httpStatus,
           };
         }
         const saved = await applyGomboWithdrawalStatus(id, update, {
@@ -8765,6 +8924,9 @@ async function handleRequest(req, res) {
             forcePendingReview: true,
             errorMessage: String(error.message || `${withdrawalProvider === 'feexpay' ? 'FeexPay' : 'GumboPlus'} response could not be confirmed.`).slice(0, 300),
             failureCode: error.failureCode || null,
+            requestBody: error.requestBody,
+            responseBody: error.responseBody,
+            httpStatus: error.httpStatus,
           }, {
             source: 'initiation',
             providerId: withdrawalProvider,

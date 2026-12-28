@@ -22,6 +22,8 @@ import {
   openUpdateStore,
 } from '../appUpdateManager.mjs';
 import { resolveUpdateStoreTarget } from '../updateStoreTarget.mjs';
+import { isNetworkRequestUnavailable } from '../networkStatus.mjs';
+import OfflineScreen from './OfflineScreen';
 
 const ALLOWED_STATES = new Set(['disabled', 'current', 'recommended', 'required']);
 const UPDATE_SERVICE_UNAVAILABLE = 'Impossible de contacter le service TEKO pour vérifier la version. Réessaie dans un instant.';
@@ -44,7 +46,7 @@ function getInitialGateState() {
   if (primed.error) {
     return {
       primed: true,
-      phase: 'error',
+      phase: isNetworkRequestUnavailable(primed.error) ? 'offline' : 'error',
       policy: null,
       recommendedVisible: false,
       storeError: primed.error?.code === 'API_NOT_CONFIGURED'
@@ -109,11 +111,17 @@ export default function AppUpdateGate({ children, networkRetryCount = 0 }) {
     } catch (error) {
       if (!mounted.current || requestId !== requestSequence.current) return;
       if (!showLoader && currentPhase.current === 'ready') return;
-      currentPhase.current = 'error';
-      setPhase('error');
-      setStoreError(error?.code === 'API_NOT_CONFIGURED'
-        ? 'Le service de mise à jour n’est pas configuré.'
-        : UPDATE_SERVICE_UNAVAILABLE);
+      if (isNetworkRequestUnavailable(error)) {
+        currentPhase.current = 'offline';
+        setPhase('offline');
+        setStoreError('');
+      } else {
+        currentPhase.current = 'error';
+        setPhase('error');
+        setStoreError(error?.code === 'API_NOT_CONFIGURED'
+          ? 'Le service de mise à jour n’est pas configuré.'
+          : UPDATE_SERVICE_UNAVAILABLE);
+      }
     } finally {
       if (mounted.current && requestId === requestSequence.current) setRetrying(false);
     }
@@ -128,7 +136,7 @@ export default function AppUpdateGate({ children, networkRetryCount = 0 }) {
   }, [check]);
 
   useEffect(() => {
-    if (networkRetryCount > 0 && ['checking', 'error'].includes(currentPhase.current)) {
+    if (networkRetryCount > 0 && ['checking', 'error', 'offline'].includes(currentPhase.current)) {
       void check({ showLoader: true });
     }
   }, [check, networkRetryCount]);
@@ -183,9 +191,16 @@ export default function AppUpdateGate({ children, networkRetryCount = 0 }) {
         setStoreError(STORE_OPEN_FAILED);
       }
     } catch (error) {
-      setStoreError(error?.code === 'API_NOT_CONFIGURED'
-        ? 'Le service de mise à jour n’est pas configuré.'
-        : UPDATE_SERVICE_UNAVAILABLE);
+      if (isNetworkRequestUnavailable(error)) {
+        currentPhase.current = 'offline';
+        setPhase('offline');
+        setRecommendedVisible(false);
+        setStoreError('');
+      } else {
+        setStoreError(error?.code === 'API_NOT_CONFIGURED'
+          ? 'Le service de mise à jour n’est pas configuré.'
+          : UPDATE_SERVICE_UNAVAILABLE);
+      }
     } finally {
       setRetrying(false);
     }
@@ -243,6 +258,10 @@ export default function AppUpdateGate({ children, networkRetryCount = 0 }) {
         </View>
       </View>
     );
+  }
+
+  if (phase === 'offline') {
+    return <OfflineScreen onRetry={() => void check({ showLoader: true })} retrying={retrying} />;
   }
 
   if (phase === 'required') {

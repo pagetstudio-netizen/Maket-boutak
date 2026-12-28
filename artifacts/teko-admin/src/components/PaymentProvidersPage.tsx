@@ -237,20 +237,20 @@ export default function PaymentProvidersPage({ canManage }: PaymentProvidersPage
           : transactions.length === 0 ? <div className="provider-empty" data-testid="empty-provider-transactions"><div className="empty-mark"><Search size={18} /></div><h3>Aucune transaction trouvée</h3><p>Essayez une autre référence ou élargissez les filtres. Les opérations incertaines doivent être vérifiées avant toute décision.</p></div>
             : <div className="table-wrap provider-table-wrap"><table className="provider-table"><thead><tr><th>Référence / date</th><th>Flux & canal</th><th>Montant / téléphone</th><th>Statut local</th><th>Statut prestataire</th><th>Référence prestataire</th><th>Contrôle</th></tr></thead><tbody>
               {transactions.map((tx) => <tr key={tx.id} data-testid={`row-provider-transaction-${tx.id}`}>
-                <td><strong className="cell-title mono">{tx.localReference || '—'}</strong><div className="cell-sub">{formatDate(tx.createdAt)}</div>{tx.relatedReference && <div className="cell-sub">Liée à {tx.relatedReference}</div>}</td>
-                <td><span className="status-pill status-neutral">{flowLabel[tx.type]}</span><div className="cell-sub">{tx.countryCode} · {tx.operatorId} · {tx.providerId}</div></td>
-                <td><strong className="cell-title">{money(tx.amountXof)}</strong><div className="cell-sub">{tx.maskedPhone || 'Téléphone non renseigné'}</div></td>
-                <td><span className={`status-pill ${statusTone(tx.localStatus)}`} data-testid={`status-provider-local-${tx.id}`}>{label(tx.localStatus)}</span><div className="cell-sub">Mis à jour {formatDate(tx.updatedAt)}</div></td>
-                <td><span className={`status-pill ${statusTone(tx.providerStatus || 'unknown')}`} data-testid={`status-provider-external-${tx.id}`}>{label(tx.providerStatus)}</span>{tx.lastError && <div className="provider-last-error" title={tx.lastError} data-testid={`text-provider-error-${tx.id}`}>{tx.lastError}</div>}</td>
-                <td><span className="mono provider-reference">{tx.providerReference || '—'}</span><div className="cell-sub">{tx.providerTransactionId || 'ID prestataire non renseigné'}</div></td>
-                <td><button className="btn btn-small" type="button" onClick={() => checkStatus(tx)} disabled={verify.isPending || checkingId === tx.id || tx.providerId === 'manual'} title={tx.providerId === 'manual' ? 'Aucun contrôle automatique pour un traitement manuel' : 'Interroger le statut actuel auprès du prestataire'} data-testid={`button-check-provider-status-${tx.id}`}><RefreshCw size={12} className={checkingId === tx.id ? 'provider-spin' : ''} />{checkingId === tx.id ? 'Vérification…' : 'Vérifier le statut'}</button>{tx.providerId === 'manual' && <div className="cell-sub">Revue manuelle uniquement</div>}{verifyNotice?.id === tx.id && <div className={`provider-check-result ${verifyNotice.error ? 'is-error' : ''}`} role={verifyNotice.error ? 'alert' : 'status'} data-testid={`status-provider-check-result-${tx.id}`}>{verifyNotice.text}</div>}</td>
+                <td data-label="Référence / date"><div className="provider-cell-value"><strong className="cell-title mono">{tx.localReference || '—'}</strong><div className="cell-sub">{formatDate(tx.createdAt)}</div>{tx.relatedReference && <div className="cell-sub">Liée à {tx.relatedReference}</div>}</div></td>
+                <td data-label="Flux & canal"><div className="provider-cell-value"><span className="status-pill status-neutral">{flowLabel[tx.type]}</span><div className="cell-sub">{tx.countryCode} · {tx.operatorId} · {tx.providerId}</div></div></td>
+                <td data-label="Montant / téléphone"><div className="provider-cell-value"><strong className="cell-title">{money(tx.amountXof)}</strong><div className="cell-sub">{tx.maskedPhone || 'Téléphone non renseigné'}</div></div></td>
+                <td data-label="Statut local"><div className="provider-cell-value"><span className={`status-pill ${statusTone(tx.localStatus)}`} data-testid={`status-provider-local-${tx.id}`}>{label(tx.localStatus)}</span><div className="cell-sub">Mis à jour {formatDate(tx.updatedAt)}</div></div></td>
+                <td data-label="Statut prestataire"><div className="provider-cell-value"><span className={`status-pill ${statusTone(tx.providerStatus || 'unknown')}`} data-testid={`status-provider-external-${tx.id}`}>{label(tx.providerStatus)}</span>{tx.lastError && <div className="provider-last-error" title={tx.lastError} data-testid={`text-provider-error-${tx.id}`}>{tx.lastError}</div>}</div></td>
+                <td data-label="Référence prestataire"><div className="provider-cell-value"><span className="mono provider-reference">{tx.providerReference || '—'}</span><div className="cell-sub">{tx.providerTransactionId || 'ID prestataire non renseigné'}</div></div></td>
+                <td data-label="Contrôle"><div className="provider-cell-value"><button className="btn btn-small" type="button" onClick={() => checkStatus(tx)} disabled={verify.isPending || checkingId === tx.id || tx.providerId === 'manual'} title={tx.providerId === 'manual' ? 'Aucun contrôle automatique pour un traitement manuel' : 'Interroger le statut actuel auprès du prestataire'} data-testid={`button-check-provider-status-${tx.id}`}><RefreshCw size={12} className={checkingId === tx.id ? 'provider-spin' : ''} />{checkingId === tx.id ? 'Vérification…' : 'Vérifier le statut'}</button>{tx.providerId === 'manual' && <div className="cell-sub">Revue manuelle uniquement</div>}{verifyNotice?.id === tx.id && <div className={`provider-check-result ${verifyNotice.error ? 'is-error' : ''}`} role={verifyNotice.error ? 'alert' : 'status'} data-testid={`status-provider-check-result-${tx.id}`}>{verifyNotice.text}</div>}</div></td>
               </tr>)}
             </tbody></table></div>}
       {!transactionQuery.isError && !transactionQuery.isLoading && transactions.length > 0 && <div className="pagination" data-testid="provider-transactions-pagination"><span>Page {transactionPage.page ?? page} · {transactions.length} affichée{transactions.length === 1 ? '' : 's'} sur {total}</span><div className="action-row"><button className="btn btn-small" type="button" onClick={() => setPage((current) => Math.max(1, current - 1))} disabled={page <= 1 || transactionQuery.isFetching} data-testid="button-provider-transactions-previous">Précédent</button><button className="btn btn-small" type="button" onClick={() => setPage((current) => current + 1)} disabled={transactions.length < 25 || page * 25 >= total || transactionQuery.isFetching} data-testid="button-provider-transactions-next">Suivant</button></div></div>}
     </section>
 
     <style>{`
-      .providers-page{display:grid;gap:14px;max-width:1480px;margin:0 auto}
+      .providers-page{display:grid;gap:14px;max-width:1480px;margin:0 auto}.providers-page>*{min-width:0}
       .providers-head{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;margin-bottom:3px}
       .providers-head h1{margin:6px 0;font:800 clamp(27px,3vw,36px)/1.08 'Manrope',sans-serif;letter-spacing:-.05em}
       .providers-head p{margin:0;color:hsl(var(--muted-foreground));font-size:12px}
@@ -296,7 +296,24 @@ export default function PaymentProvidersPage({ canManage }: PaymentProvidersPage
       .provider-spin{animation:provider-spin .9s linear infinite}@keyframes provider-spin{to{transform:rotate(360deg)}}
       @media(max-width:950px){.provider-target{grid-template-columns:1fr}.provider-flow-picks{grid-template-columns:1fr 1fr}}
       @media(max-width:760px){.providers-head{align-items:flex-start;flex-direction:column}.providers-version{margin-top:2px}.provider-readiness-list{grid-template-columns:1fr}.providers-metrics{grid-template-columns:1fr 1fr}.providers-metrics .providers-metric:last-child{grid-column:1/-1}.provider-flow-picks{grid-template-columns:1fr}.provider-toolbar{align-items:stretch}.provider-toolbar .search-field{max-width:none;flex-basis:100%}.provider-filter-label{flex:1;align-items:flex-start;flex-direction:column}.provider-filter-label .select{width:100%;min-width:0}.transactions-refresh{margin-left:auto}}
-      @media(max-width:480px){.providers-page .section-card{padding:15px}.providers-metrics{gap:8px}.providers-metric{padding:13px;min-height:92px}.providers-metric>strong{font-size:22px}.provider-target{padding:10px}.provider-flow{grid-template-columns:minmax(0,1fr) 138px}.provider-savebar{align-items:stretch}.provider-savebar .btn{width:100%}.provider-checks{margin-left:0}.transactions-refresh{width:100%;margin:0}.provider-filter-label{font-size:8px}}
+       @media(max-width:760px){
+         .provider-table-wrap{overflow:visible}
+         .provider-table-wrap table{display:block;width:100%;min-width:0}
+         .provider-table thead{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+         .provider-table tbody{display:grid;gap:10px}
+         .provider-table tr{display:grid;overflow:hidden;border:1px solid hsl(var(--border));border-radius:10px;background:hsl(var(--card))}
+         .provider-table td{display:grid;grid-template-columns:minmax(94px,.38fr) minmax(0,1fr);align-items:start;gap:8px;padding:10px 11px;border-bottom:1px solid hsl(var(--border))}
+         .provider-table td::before{content:attr(data-label);color:hsl(var(--muted-foreground));font-size:9px;font-weight:650;line-height:1.4}
+         .provider-table td:last-child{border-bottom:0}
+         .provider-cell-value{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}
+         .provider-cell-value>*{min-width:0;max-width:100%;overflow-wrap:anywhere}
+         .provider-reference,.provider-last-error,.provider-check-result{max-width:none}
+         .provider-last-error{white-space:normal}
+         .provider-cell-value .btn{width:100%;justify-content:center}
+         .providers-page .section-title{align-items:flex-start;flex-wrap:wrap}
+         .transactions-refresh{white-space:normal}
+       }
+       @media(max-width:480px){.providers-page .section-card{padding:15px}.providers-metrics{gap:8px}.providers-metric{padding:13px;min-height:92px}.providers-metric>strong{font-size:22px}.provider-target{padding:10px}.provider-flow{grid-template-columns:minmax(0,1fr) 138px}.provider-savebar{align-items:stretch}.provider-savebar .btn{width:100%}.provider-checks{margin-left:0}.transactions-refresh{width:100%;margin:0}.provider-filter-label{font-size:8px}.provider-table td{grid-template-columns:minmax(82px,.34fr) minmax(0,1fr);padding:9px}.providers-page .pagination{align-items:flex-start;flex-direction:column;gap:12px}.providers-page .pagination .action-row{width:100%}.providers-page .pagination .btn{flex:1}}
     `}</style>
   </main>;
 }

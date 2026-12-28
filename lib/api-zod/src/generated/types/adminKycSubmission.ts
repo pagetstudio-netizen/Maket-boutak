@@ -25,5 +25,10 @@ export interface AdminKycSubmission {
   createdAt: Date;
   /** @nullable */
   reviewedAt?: Date | null;
+  duplicateDocument: boolean;
+  /** @minimum 0 */
+  duplicateDocumentMatchCount: number;
+  /** @minimum 0 */
+  duplicateDocumentAttemptCount: number;
   fileKinds: AdminKycSubmissionFileKindsItem[];
 }

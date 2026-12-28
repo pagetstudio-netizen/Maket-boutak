@@ -51,6 +51,7 @@ Customers discover and buy marketplace products, sellers manage shops and orders
 ## User preferences
 
 - Do not expose internal KYC duplicate-detection language in seller-facing UI.
+- For TEKO mobile issues, verify the native Android/iOS app; the browser preview is not a substitute.
 
 ## Gotchas
 

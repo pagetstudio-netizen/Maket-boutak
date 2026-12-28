@@ -47,9 +47,35 @@ export async function getCurrentLocationPayload() {
       error.code = 'LOCATION_PERMISSION_REQUIRED';
       throw error;
     }
-    position = await Location.getCurrentPositionAsync({
-      accuracy: Location.Accuracy.Balanced,
-    });
+    let servicesEnabled = null;
+    try {
+      servicesEnabled = await Location.hasServicesEnabledAsync();
+    } catch {
+      // If Android cannot report provider state, still try to obtain a fix below.
+    }
+    if (servicesEnabled === false) {
+      const error = new Error('Activez la localisation du téléphone pour obtenir votre position.');
+      error.code = 'LOCATION_SERVICES_DISABLED';
+      throw error;
+    }
+    try {
+      position = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.Balanced,
+      });
+    } catch (currentError) {
+      const latestPermission = await Location.getForegroundPermissionsAsync().catch(() => null);
+      if (!latestPermission?.granted) {
+        const error = new Error('Autorisez la localisation pour continuer sur TEKO Market.');
+        error.code = 'LOCATION_PERMISSION_REQUIRED';
+        throw error;
+      }
+      const lastKnown = await Location.getLastKnownPositionAsync({
+        maxAge: 30_000,
+        requiredAccuracy: 500,
+      }).catch(() => null);
+      if (!lastKnown) throw currentError;
+      position = lastKnown;
+    }
   }
   const coordinates = position?.coords;
   if (

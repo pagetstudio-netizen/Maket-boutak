@@ -2330,6 +2330,7 @@ export const ListAdminProviderTransactionsResponse = zod.object({
   "items": zod.array(zod.object({
   "id": zod.string(),
   "type": zod.enum(['payment', 'withdrawal']),
+  "sourceType": zod.enum(['order_payin', 'payment_attempt_payin', 'seller_payout', 'refund_payout']),
   "localReference": zod.string(),
   "relatedReference": zod.string().nullable(),
   "providerId": zod.enum(['manual', 'gomboplus', 'feexpay']),
@@ -2342,6 +2343,8 @@ export const ListAdminProviderTransactionsResponse = zod.object({
   "amountXof": zod.number(),
   "maskedPhone": zod.string(),
   "lastError": zod.string().nullable(),
+  "lastErrorCode": zod.string().nullable(),
+  "lastCheckedAt": zod.coerce.date().nullable(),
   "createdAt": zod.coerce.date(),
   "updatedAt": zod.coerce.date()
 }))
@@ -2364,6 +2367,7 @@ export const VerifyAdminProviderTransactionResponse = zod.object({
   "transaction": zod.object({
   "id": zod.string(),
   "type": zod.enum(['payment', 'withdrawal']),
+  "sourceType": zod.enum(['order_payin', 'payment_attempt_payin', 'seller_payout', 'refund_payout']),
   "localReference": zod.string(),
   "relatedReference": zod.string().nullable(),
   "providerId": zod.enum(['manual', 'gomboplus', 'feexpay']),
@@ -2376,6 +2380,147 @@ export const VerifyAdminProviderTransactionResponse = zod.object({
   "amountXof": zod.number(),
   "maskedPhone": zod.string(),
   "lastError": zod.string().nullable(),
+  "lastErrorCode": zod.string().nullable(),
+  "lastCheckedAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+}),
+  "checkedAt": zod.coerce.date(),
+  "message": zod.string()
+})
+
+
+/**
+ * @summary Search payin and payout transactions
+ */
+export const listAdminTransactionsQuerySearchMax = 120;
+
+export const listAdminTransactionsQueryPageDefault = 1;
+export const listAdminTransactionsQueryPageMin = 1;
+
+export const listAdminTransactionsQueryPageSizeDefault = 25;
+export const listAdminTransactionsQueryPageSizeMin = 10;
+export const listAdminTransactionsQueryPageSizeMax = 100;
+
+
+
+export const ListAdminTransactionsQueryParams = zod.object({
+  "search": zod.coerce.string().max(listAdminTransactionsQuerySearchMax).optional(),
+  "kind": zod.enum(['all', 'payin', 'payout']).optional(),
+  "status": zod.enum(['all', 'pending', 'pending_review', 'completed', 'failed']).optional(),
+  "page": zod.coerce.number().int().min(listAdminTransactionsQueryPageMin).default(listAdminTransactionsQueryPageDefault),
+  "pageSize": zod.coerce.number().int().min(listAdminTransactionsQueryPageSizeMin).max(listAdminTransactionsQueryPageSizeMax).default(listAdminTransactionsQueryPageSizeDefault)
+})
+
+export const ListAdminTransactionsResponse = zod.object({
+  "page": zod.int(),
+  "pageSize": zod.int(),
+  "total": zod.int()
+}).and(zod.object({
+  "items": zod.array(zod.object({
+  "id": zod.string(),
+  "type": zod.enum(['payment', 'withdrawal']),
+  "sourceType": zod.enum(['order_payin', 'payment_attempt_payin', 'seller_payout', 'refund_payout']),
+  "localReference": zod.string(),
+  "relatedReference": zod.string().nullable(),
+  "providerId": zod.enum(['manual', 'gomboplus', 'feexpay']),
+  "providerReference": zod.string().nullable(),
+  "providerTransactionId": zod.string().nullable(),
+  "providerStatus": zod.string().nullable(),
+  "localStatus": zod.string(),
+  "operatorId": zod.string(),
+  "countryCode": zod.string(),
+  "amountXof": zod.number(),
+  "maskedPhone": zod.string(),
+  "lastError": zod.string().nullable(),
+  "lastErrorCode": zod.string().nullable(),
+  "lastCheckedAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+}))
+}))
+
+
+/**
+ * @summary Read transaction details and sanitized provider payloads
+ */
+export const getAdminTransactionPathIdMin = 1;
+export const getAdminTransactionPathIdMax = 100;
+
+
+
+export const GetAdminTransactionParams = zod.object({
+  "id": zod.coerce.string().min(getAdminTransactionPathIdMin).max(getAdminTransactionPathIdMax)
+})
+
+export const GetAdminTransactionResponse = zod.object({
+  "transaction": zod.object({
+  "id": zod.string(),
+  "type": zod.enum(['payment', 'withdrawal']),
+  "sourceType": zod.enum(['order_payin', 'payment_attempt_payin', 'seller_payout', 'refund_payout']),
+  "localReference": zod.string(),
+  "relatedReference": zod.string().nullable(),
+  "providerId": zod.enum(['manual', 'gomboplus', 'feexpay']),
+  "providerReference": zod.string().nullable(),
+  "providerTransactionId": zod.string().nullable(),
+  "providerStatus": zod.string().nullable(),
+  "localStatus": zod.string(),
+  "operatorId": zod.string(),
+  "countryCode": zod.string(),
+  "amountXof": zod.number(),
+  "maskedPhone": zod.string(),
+  "lastError": zod.string().nullable(),
+  "lastErrorCode": zod.string().nullable(),
+  "lastCheckedAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+}),
+  "requestBody": zod.record(zod.string(), zod.unknown()).nullable(),
+  "responseBody": zod.record(zod.string(), zod.unknown()).nullable(),
+  "providerData": zod.record(zod.string(), zod.unknown()),
+  "manualFallbackAvailable": zod.boolean(),
+  "events": zod.array(zod.object({
+  "eventType": zod.string(),
+  "previousStatus": zod.string().nullable(),
+  "nextStatus": zod.string().nullable(),
+  "note": zod.string().nullable(),
+  "providerReference": zod.string().nullable(),
+  "createdAt": zod.coerce.date()
+}))
+})
+
+
+/**
+ * @summary Reconcile transaction status with the payment provider
+ */
+export const verifyAdminTransactionPathIdMin = 1;
+export const verifyAdminTransactionPathIdMax = 100;
+
+
+
+export const VerifyAdminTransactionParams = zod.object({
+  "id": zod.coerce.string().min(verifyAdminTransactionPathIdMin).max(verifyAdminTransactionPathIdMax)
+})
+
+export const VerifyAdminTransactionResponse = zod.object({
+  "transaction": zod.object({
+  "id": zod.string(),
+  "type": zod.enum(['payment', 'withdrawal']),
+  "sourceType": zod.enum(['order_payin', 'payment_attempt_payin', 'seller_payout', 'refund_payout']),
+  "localReference": zod.string(),
+  "relatedReference": zod.string().nullable(),
+  "providerId": zod.enum(['manual', 'gomboplus', 'feexpay']),
+  "providerReference": zod.string().nullable(),
+  "providerTransactionId": zod.string().nullable(),
+  "providerStatus": zod.string().nullable(),
+  "localStatus": zod.string(),
+  "operatorId": zod.string(),
+  "countryCode": zod.string(),
+  "amountXof": zod.number(),
+  "maskedPhone": zod.string(),
+  "lastError": zod.string().nullable(),
+  "lastErrorCode": zod.string().nullable(),
+  "lastCheckedAt": zod.coerce.date().nullable(),
   "createdAt": zod.coerce.date(),
   "updatedAt": zod.coerce.date()
 }),
@@ -4105,6 +4250,12 @@ export const ListAdminKycQueryParams = zod.object({
   "pageSize": zod.coerce.number().int().min(listAdminKycQueryPageSizeMin).max(listAdminKycQueryPageSizeMax).default(listAdminKycQueryPageSizeDefault)
 })
 
+export const listAdminKycResponseTwoItemsItemDuplicateDocumentMatchCountMin = 0;
+
+export const listAdminKycResponseTwoItemsItemDuplicateDocumentAttemptCountMin = 0;
+
+
+
 export const ListAdminKycResponse = zod.object({
   "page": zod.int(),
   "pageSize": zod.int(),
@@ -4125,13 +4276,66 @@ export const ListAdminKycResponse = zod.object({
   "consentAt": zod.coerce.date(),
   "createdAt": zod.coerce.date(),
   "reviewedAt": zod.coerce.date().nullish(),
+  "duplicateDocument": zod.boolean(),
+  "duplicateDocumentMatchCount": zod.int().min(listAdminKycResponseTwoItemsItemDuplicateDocumentMatchCountMin),
+  "duplicateDocumentAttemptCount": zod.int().min(listAdminKycResponseTwoItemsItemDuplicateDocumentAttemptCountMin),
   "fileKinds": zod.array(zod.enum(['documentFront', 'documentBack', 'selfieWithDocument']))
 }))
 }))
 
 
 /**
- * @summary Approve or reject a KYC submission with a reason
+ * @summary Read a seller KYC dossier and privacy-safe duplicate alerts
+ */
+export const getAdminKycSubmissionPathIdMin = 1;
+export const getAdminKycSubmissionPathIdMax = 100;
+
+
+
+export const GetAdminKycSubmissionParams = zod.object({
+  "id": zod.coerce.string().min(getAdminKycSubmissionPathIdMin).max(getAdminKycSubmissionPathIdMax)
+})
+
+export const getAdminKycSubmissionResponseOneDuplicateDocumentMatchCountMin = 0;
+
+export const getAdminKycSubmissionResponseOneDuplicateDocumentAttemptCountMin = 0;
+
+
+
+export const GetAdminKycSubmissionResponse = zod.object({
+  "id": zod.string(),
+  "ownerId": zod.string(),
+  "accountName": zod.string(),
+  "email": zod.string(),
+  "documentType": zod.string(),
+  "fullName": zod.string(),
+  "dateOfBirth": zod.coerce.date().nullable(),
+  "phone": zod.string(),
+  "address": zod.string(),
+  "status": zod.string(),
+  "reviewNote": zod.string().nullish(),
+  "consentAt": zod.coerce.date(),
+  "createdAt": zod.coerce.date(),
+  "reviewedAt": zod.coerce.date().nullish(),
+  "duplicateDocument": zod.boolean(),
+  "duplicateDocumentMatchCount": zod.int().min(getAdminKycSubmissionResponseOneDuplicateDocumentMatchCountMin),
+  "duplicateDocumentAttemptCount": zod.int().min(getAdminKycSubmissionResponseOneDuplicateDocumentAttemptCountMin),
+  "fileKinds": zod.array(zod.enum(['documentFront', 'documentBack', 'selfieWithDocument']))
+}).and(zod.object({
+  "consentVersion": zod.string(),
+  "updatedAt": zod.coerce.date(),
+  "reviewerName": zod.string().nullable(),
+  "duplicateDocumentMatches": zod.array(zod.object({
+  "submissionId": zod.string(),
+  "status": zod.enum(['pending', 'approved', 'rejected']),
+  "createdAt": zod.coerce.date()
+})),
+  "lastDuplicateDocumentAttemptAt": zod.coerce.date().nullable()
+}))
+
+
+/**
+ * @summary Approve with an optional note or reject with a required reason
  */
 export const reviewAdminKycPathIdMin = 1;
 export const reviewAdminKycPathIdMax = 100;
@@ -4142,14 +4346,13 @@ export const ReviewAdminKycParams = zod.object({
   "id": zod.coerce.string().min(reviewAdminKycPathIdMin).max(reviewAdminKycPathIdMax)
 })
 
-export const reviewAdminKycBodyReviewNoteMin = 5;
 export const reviewAdminKycBodyReviewNoteMax = 500;
 
 
 
 export const ReviewAdminKycBody = zod.object({
   "status": zod.enum(['approved', 'rejected']),
-  "reviewNote": zod.string().min(reviewAdminKycBodyReviewNoteMin).max(reviewAdminKycBodyReviewNoteMax)
+  "reviewNote": zod.string().max(reviewAdminKycBodyReviewNoteMax).optional()
 })
 
 export const ReviewAdminKycResponse = zod.object({

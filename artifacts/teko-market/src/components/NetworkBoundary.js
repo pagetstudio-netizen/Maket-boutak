@@ -41,13 +41,15 @@ export default function NetworkBoundary({ children, onConnectionAvailable }) {
 
   useEffect(() => {
     let mounted = true;
+    let networkEventSequence = 0;
     const subscription = Network.addNetworkStateListener((state) => {
+      networkEventSequence += 1;
       if (mounted) updateFromNetworkState(state);
     });
 
     Network.getNetworkStateAsync()
       .then((state) => {
-        if (mounted) updateFromNetworkState(state);
+        if (mounted && networkEventSequence === 0) updateFromNetworkState(state);
       })
       .catch(() => {});
 

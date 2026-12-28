@@ -17,7 +17,7 @@ import { getShopRatingSummary } from '../shopRating.mjs';
 import { getProductDeliveryDisplayInfo } from '../sellerShopSetup.mjs';
 import { tekoApi } from '../tekoApi';
 import { getProductVariantOptions } from '../productVariants.mjs';
-import { boundedProductImageAspectRatio, getProductImageAspectRatio, getProductImageFrameHeight } from '../productImageLayout.mjs';
+import { boundedProductImageAspectRatio, getProductImageAspectRatio, getProductImageFrameHeight, getProductImageGallery } from '../productImageLayout.mjs';
 
 export default function ProductScreen({ route, navigation }) {
   const { sv, catalog, favs, toggleFav, add, user, orders, productReviews, addProductReview, recordProductView } = useCart();
@@ -94,13 +94,8 @@ export default function ProductScreen({ route, navigation }) {
   const sellerLogoIcon = typeof sel?.logo === 'object' ? sel.logo?.icon || 'storefront-outline' : 'storefront-outline';
   const { width } = useWindowDimensions();
   const gallery = useMemo(() => {
-    const source = Array.isArray(p?.gallery) && p.gallery.length
-      ? p.gallery
-      : Array.isArray(p?.images) && p.images.length
-        ? p.images
-        : p?.image ? [p.image] : [];
-    const unique = [...new Set(source.filter(Boolean))];
-    return unique.length ? unique : [null];
+    const sources = getProductImageGallery(p);
+    return sources.length ? sources : [null];
   }, [p?.gallery, p?.images, p?.image]);
   const galleryRef = useRef(null);
   const [activeImageIndex, setActiveImageIndex] = useState(0);

@@ -19,12 +19,12 @@ test('onboarding precedes the native prompt and permission can be skipped after 
   assert.match(authStartRoute, /if \(!user\) return 'Onboarding'/);
   assert.match(app, /startFromUserGesture\(\)/);
   assert.match(app, /<LocationPermissionGate[\s\S]*enabled=\{locationFlowEnabled\}/);
-  assert.match(app, /linking=\{user\?\.id \? linking : undefined\}/);
+  assert.match(app, /linking=\{linking\}/);
   assert.match(app, /!pendingPushResponse \|\| !locationFlowResolved/);
   assert.match(app, /onLocationSkipped=\{handleLocationSkipped\}/);
   assert.match(gate, /getForegroundPermissionsAsync/);
   assert.match(gate, /requestForegroundPermissionsAsync/);
-  assert.match(gate, /const showGate = enabled[\s\S]*dismissalLoaded[\s\S]*!continuedWithoutLocation[\s\S]*\['needs-action', 'denied', 'error'\]\.includes\(status\)/);
+  assert.match(gate, /const showGate = enabled[\s\S]*dismissalLoaded[\s\S]*!continuedWithoutLocation[\s\S]*\['needs-action', 'denied', 'error', 'services-disabled'\]\.includes\(status\)/);
   assert.match(gate, /Modal[\s\S]*visible=\{showGate\}/);
   assert.match(gate, /onLocationBlockedRef\.current\?\.\(\)/);
   assert.match(gate, /Linking\.openSettings\(\)/);
@@ -37,6 +37,10 @@ test('onboarding precedes the native prompt and permission can be skipped after 
   assert.match(gate, /Browser settings cannot be opened from a webpage/);
   assert.match(gate, /browser-location-help/);
   assert.match(gate, /Réessayer/);
+  assert.match(gate, /enableNetworkProviderAsync/);
+  assert.match(gate, /Activer le GPS/);
+  assert.match(gate, /Localisation désactivée/);
+  assert.match(gate, /TEKO n’a pas pu obtenir la position de votre téléphone/);
   assert.match(locationHelper, /getBrowserLocationPermissionState/);
   assert.match(locationHelper, /navigator\.geolocation\.getCurrentPosition/);
   assert.doesNotMatch(gate, /Recherche de votre position|L’autorisation est nécessaire|TEKO ne suit pas/);
@@ -51,6 +55,8 @@ test('native system permission uses the supplied explanation before any custom r
 
 test('login and registration continue without GPS and include it when permission is already granted', () => {
   assert.match(locationHelper, /getCurrentPositionAsync/);
+  assert.match(locationHelper, /hasServicesEnabledAsync/);
+  assert.match(locationHelper, /getLastKnownPositionAsync/);
   assert.match(locationHelper, /reverseGeocodeAsync/);
   assert.match(locationHelper, /getOptionalCurrentLocationPayload/);
   assert.match(cart, /body: \{ email: normalizedEmail, password: String\(pass \|\| ''\), device, location \}/);
