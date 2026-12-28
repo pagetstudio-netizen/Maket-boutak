@@ -181,20 +181,29 @@ export default function CheckoutScreen({ navigation, route }) {
       || 'Non précisé';
     const checkoutProvider = String(done.providerId || done.paymentProviderId || '').toLowerCase();
     const automaticPayment = ['gomboplus', 'feexpay'].includes(checkoutProvider);
+    const transactionOnly = Boolean(
+      done.transactionOnly
+      || (automaticPayment && !done.orderReference && done.paymentReference),
+    );
+    const stockReview = done.fulfillmentStatus === 'stock_unavailable' || done.refundStatus === 'manual_pending';
     const paymentProviderName = checkoutProvider === 'feexpay' ? 'FeexPay' : 'Gumbo+';
     const paymentStatus = String(done.paymentStatus || 'pending').toLowerCase();
     const providerPaymentStatus = String(done.providerStatus || '').toLowerCase();
     const paymentFailed = automaticPayment && paymentStatus === 'failed';
     const paymentPending = automaticPayment && !['paid', 'failed', 'refunded'].includes(paymentStatus);
     const paymentNoticeTitle = automaticPayment
-      ? paymentStatus === 'paid'
+      ? stockReview
+        ? 'Paiement confirmé · traitement nécessaire'
+        : paymentStatus === 'paid'
         ? `Paiement confirmé par ${paymentProviderName}`
         : paymentStatus === 'failed'
           ? 'Paiement non confirmé'
           : `Vérification ${paymentProviderName} en cours`
       : 'Paiement en attente de vérification';
     const paymentNoticeText = automaticPayment
-      ? paymentStatus === 'paid'
+      ? stockReview
+        ? 'Le paiement a été confirmé, mais la quantité disponible a changé pendant la validation. Aucune commande n’a été créée; TEKO vérifie la suite de la transaction.'
+        : paymentStatus === 'paid'
         ? `${paymentProviderName} a confirmé le paiement. Référence prestataire : ${done.providerReference || done.paymentReference || '—'}.`
         : paymentStatus === 'failed'
           ? `${paymentProviderName} a signalé un échec. Gardez la référence ${done.providerReference || done.paymentReference || done.id} et ne relancez pas le paiement sans vérification.`
@@ -204,7 +213,9 @@ export default function CheckoutScreen({ navigation, route }) {
       : 'TEKO vérifie les règlements manuellement. Aucun paiement ni remboursement automatique n’est activé pour ce moyen.';
     const paymentNoticeIcon = paymentFailed
       ? 'close-circle-outline'
-      : automaticPayment && paymentStatus === 'paid' ? 'checkmark-circle-outline' : 'time-outline';
+      : stockReview
+        ? 'alert-circle-outline'
+        : automaticPayment && paymentStatus === 'paid' ? 'checkmark-circle-outline' : 'time-outline';
     return (
       <ScrollView
         style={s.successPage}
@@ -215,21 +226,31 @@ export default function CheckoutScreen({ navigation, route }) {
           <View style={s.successMarkOuter}>
             <View style={s.successMark}>
               <Ionicons
-                name={paymentFailed ? 'close' : paymentPending ? 'time-outline' : 'checkmark'}
+                name={stockReview ? 'alert-circle-outline' : paymentFailed ? 'close' : paymentPending ? 'time-outline' : 'checkmark'}
                 size={39}
                 color={paymentFailed ? colors.white : colors.forest}
               />
             </View>
           </View>
           <Text style={s.successEyebrow}>
-            {paymentFailed ? 'PAIEMENT NON CONFIRMÉ' : paymentPending ? 'PAIEMENT EN VÉRIFICATION' : 'COMMANDE ENREGISTRÉE'}
+            {transactionOnly
+              ? stockReview ? 'PAIEMENT À TRAITER' : paymentFailed ? 'PAIEMENT NON CONFIRMÉ' : 'TRANSACTION ENREGISTRÉE'
+              : paymentPending ? 'PAIEMENT EN VÉRIFICATION' : 'COMMANDE ENREGISTRÉE'}
           </Text>
           <Text style={s.successTitle}>
-            {paymentFailed ? 'Le paiement n’a pas abouti' : paymentPending ? 'Paiement en cours de vérification' : 'Merci pour votre commande !'}
+            {transactionOnly
+              ? stockReview
+                ? 'TEKO vérifie votre paiement'
+                : paymentFailed ? 'Le paiement n’a pas abouti' : 'Paiement en cours de vérification'
+              : paymentPending ? 'Paiement en cours de vérification' : 'Merci pour votre commande !'}
           </Text>
           <Text style={s.successSubtitle}>
-            {paymentFailed
-              ? 'Le vendeur n’a pas reçu cette commande. Retrouvez votre tentative dans Mes commandes et son statut de paiement.'
+            {transactionOnly
+              ? stockReview
+                ? 'Le fournisseur a confirmé le paiement, mais le stock demandé n’est plus disponible. Aucune commande ne sera transmise au vendeur; l’équipe TEKO doit examiner la transaction.'
+                : paymentFailed
+                  ? 'Aucune commande n’a été créée ni transmise au vendeur. Retrouvez cette tentative dans l’historique des transactions.'
+                  : 'Aucune commande n’est créée tant que le fournisseur n’a pas confirmé le paiement. Ne relancez pas le paiement pendant la vérification.'
               : paymentPending
                 ? 'La demande est enregistrée. Le vendeur ne recevra la commande qu’après confirmation du paiement. Ne payez pas une seconde fois pendant la vérification.'
                 : 'Votre référence est prête. Gardez-la pour retrouver facilement votre commande.'}
@@ -240,8 +261,8 @@ export default function CheckoutScreen({ navigation, route }) {
           <View style={s.successOrderTop}>
             <View style={s.successOrderIcon}><Ionicons name="receipt-outline" size={21} color={colors.green} /></View>
             <View style={s.successOrderCopy}>
-              <Text style={s.successOrderLabel}>RÉFÉRENCE DE COMMANDE</Text>
-              <Text style={s.successOrderId}>{done.id}</Text>
+              <Text style={s.successOrderLabel}>{transactionOnly ? 'RÉFÉRENCE DE PAIEMENT' : 'RÉFÉRENCE DE COMMANDE'}</Text>
+              <Text style={s.successOrderId}>{transactionOnly ? done.paymentReference || done.id : done.id}</Text>
             </View>
               <View style={[
                 s.successStatus,
@@ -258,7 +279,9 @@ export default function CheckoutScreen({ navigation, route }) {
                   paymentFailed && { color: settingsPalette.danger },
                   paymentPending && { color: colors.muted },
                 ]}>
-                  {paymentFailed ? 'Paiement échoué' : paymentPending ? 'Paiement en attente' : 'Commande reçue'}
+                  {stockReview
+                    ? 'À traiter par TEKO'
+                    : paymentFailed ? 'Paiement échoué' : paymentPending ? 'Paiement en attente' : transactionOnly ? 'Paiement confirmé' : 'Commande reçue'}
                 </Text>
               </View>
           </View>
@@ -275,7 +298,7 @@ export default function CheckoutScreen({ navigation, route }) {
           ))}
           {(done.items || []).length > 3 && <Text style={s.successMore}>+ {(done.items || []).length - 3} autre(s) article(s)</Text>}
           <View style={s.successDivider} />
-          <View style={s.successMetaRow}><Text style={s.successMetaLabel}>Référence de commande</Text><Text style={s.successMetaValue}>{getOrderReference(done)}</Text></View>
+          {!transactionOnly && <View style={s.successMetaRow}><Text style={s.successMetaLabel}>Référence de commande</Text><Text style={s.successMetaValue}>{getOrderReference(done)}</Text></View>}
           <View style={s.successMetaRow}><Text style={s.successMetaLabel}>Référence de transaction</Text><Text style={s.successMetaValue}>{getTransactionReference(done)}</Text></View>
           <View style={s.successMetaRow}><Text style={s.successMetaLabel}>Référence de paiement</Text><Text style={s.successMetaValue}>{getPaymentReference(done)}</Text></View>
           {automaticPayment && done.providerReference && <View style={s.successMetaRow}><Text style={s.successMetaLabel}>Référence {paymentProviderName}</Text><Text style={s.successMetaValue}>{done.providerReference}</Text></View>}
@@ -286,7 +309,7 @@ export default function CheckoutScreen({ navigation, route }) {
           {doneDeliveryFee > 0 && <View style={s.successMetaRow}><Text style={s.successMetaLabel}>Frais indiqués par la boutique</Text><Text style={s.successMetaValue}>{fcfa(doneDeliveryFee)}</Text></View>}
           {doneDiscount > 0 && <View style={s.successMetaRow}><Text style={s.successMetaLabel}>Réduction</Text><Text style={s.successMetaValue}>-{fcfa(doneDiscount)}</Text></View>}
           {doneProtectionFee > 0 && <View style={s.successMetaRow}><Text style={s.successMetaLabel}>Frais de protection du paiement</Text><Text style={s.successMetaValue}>{fcfa(doneProtectionFee)}</Text></View>}
-          <View style={[s.successMetaRow, s.successTotalRow]}><Text style={s.successTotalLabel}>Total de la commande</Text><Text style={s.successTotalValue}>{fcfa(done.total)}</Text></View>
+          <View style={[s.successMetaRow, s.successTotalRow]}><Text style={s.successTotalLabel}>{transactionOnly ? 'Montant de la transaction' : 'Total de la commande'}</Text><Text style={s.successTotalValue}>{fcfa(done.total)}</Text></View>
         </View>
 
         <View style={s.paymentPendingNotice}>
@@ -304,7 +327,7 @@ export default function CheckoutScreen({ navigation, route }) {
           </View>
         )}
 
-        {done.deliveryRequired && done.courierToken ? (
+        {!transactionOnly && done.deliveryRequired && done.courierToken ? (
           <View style={s.successTrackingCard}>
             <View style={s.successTrackingHeading}>
               <Ionicons name="navigate-circle-outline" size={22} color={colors.forest} />
@@ -314,14 +337,21 @@ export default function CheckoutScreen({ navigation, route }) {
             <Text selectable style={s.courierCode}>{done.courierToken}</Text>
             <Btn light t="Partager le code" icon="share-social-outline" onPress={shareCourierCode} />
           </View>
-        ) : done.deliveryRequired ? (
+        ) : !transactionOnly && done.deliveryRequired ? (
           <Text style={s.locationMessage}>{trackingError || 'Le suivi de position pourra être activé dès que le service sera disponible.'}</Text>
         ) : null}
 
-        {done.deliveryRequired && done.courierToken && (
+        {!transactionOnly && done.deliveryRequired && done.courierToken && (
           <Btn t="Suivre la livraison" icon="navigate-outline" onPress={() => navigation.replace('Tracking', { orderId: done.id })} />
         )}
-        <Btn light t="Voir mes commandes" icon="receipt-outline" onPress={() => navigation.navigate('Client', { screen: 'Commandes' })} />
+        <Btn
+          light
+          t={transactionOnly ? 'Voir l’historique des transactions' : 'Voir mes commandes'}
+          icon={transactionOnly ? 'card-outline' : 'receipt-outline'}
+          onPress={() => transactionOnly
+            ? navigation.navigate('ClientTransactions')
+            : navigation.navigate('Client', { screen: 'Commandes' })}
+        />
         <Pressable
           style={s.successContinue}
           onPress={() => navigation.reset({ index: 0, routes: [{ name: 'Client' }] })}
@@ -401,6 +431,10 @@ export default function CheckoutScreen({ navigation, route }) {
         clientRequestId: orderRequestRef.current.clientRequestId,
       });
       orderRequestRef.current = { fingerprint: '', clientRequestId: '' };
+      if (order.transactionOnly) {
+        setDone({ ...order, paymentName: selectedPaymentName });
+        return;
+      }
       const automaticPayment = ['gomboplus', 'feexpay'].includes(String(order.providerId || order.paymentProviderId || '').toLowerCase());
       const paymentConfirmed = !automaticPayment || String(order.paymentStatus || '').toLowerCase() === 'paid';
       if (order.deliveryRequired && order.address && paymentConfirmed) {

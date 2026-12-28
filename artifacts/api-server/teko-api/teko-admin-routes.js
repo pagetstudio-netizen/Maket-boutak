@@ -1343,6 +1343,25 @@ function createAdminRouteHandler({
           FROM teko_orders o
          WHERE o.data->>'providerId' IS NOT NULL
         UNION ALL
+         SELECT 'payment'::text AS type, 'payment-attempt-' || a.id AS id,
+                a.payment_reference AS local_reference,
+                COALESCE(o.order_reference, a.transaction_reference) AS related_reference,
+                a.data->>'providerId' AS provider_id,
+                COALESCE(a.provider_payment_reference, a.data->>'providerReference') AS provider_reference,
+                a.data->>'providerTransactionId' AS provider_transaction_id,
+                a.data->>'providerStatus' AS provider_status,
+                a.payment_status AS local_status,
+                COALESCE(a.payment_method, '') AS operator_id,
+                COALESCE(a.data->>'paymentCountryCode', 'TG') AS country_code,
+                a.total AS amount_xof,
+                CASE WHEN length(COALESCE(a.payment_phone, '')) >= 4
+                     THEN left(a.payment_phone, 2) || repeat('*', greatest(length(a.payment_phone) - 4, 1)) || right(a.payment_phone, 2)
+                     ELSE '****' END AS masked_phone,
+                a.data->>'providerError' AS last_error, a.created_at, a.updated_at
+           FROM teko_payment_attempts a
+           LEFT JOIN teko_orders o ON o.id = a.order_id
+          WHERE a.data->>'providerId' IS NOT NULL
+         UNION ALL
         SELECT 'withdrawal'::text AS type, 'withdrawal-' || w.id AS id,
                COALESCE(w.data->>'transactionReference', w.id) AS local_reference,
                 s.name AS related_reference,

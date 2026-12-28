@@ -1670,6 +1670,36 @@ async function applyGomboWithdrawalStatus(withdrawalId, update, {
 }
 
 async function providerTransactionRow(id) {
+  if (id.startsWith('payment-attempt-')) {
+    const attemptId = id.slice('payment-attempt-'.length);
+    const result = await pool.query(
+      `SELECT a.*, o.order_reference
+         FROM teko_payment_attempts a
+         LEFT JOIN teko_orders o ON o.id = a.order_id
+        WHERE a.id = $1`,
+      [attemptId],
+    );
+    const row = result.rows[0];
+    if (!row || !['gomboplus', 'feexpay'].includes(row.data?.providerId)) return null;
+    return {
+      id,
+      type: 'payment',
+      localReference: row.payment_reference,
+      relatedReference: row.order_reference || null,
+      providerId: row.data.providerId,
+      providerReference: row.provider_payment_reference || row.data.providerReference || null,
+      providerTransactionId: row.data.providerTransactionId || null,
+      providerStatus: row.data.providerStatus || null,
+      localStatus: row.payment_status,
+      operatorId: row.payment_method || '',
+      countryCode: row.data.paymentCountryCode || 'TG',
+      amountXof: Number(row.total) || 0,
+      maskedPhone: maskPaymentPhone(row.payment_phone),
+      lastError: row.data.providerError || null,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    };
+  }
   if (id.startsWith('payment-')) {
     const orderId = id.slice('payment-'.length);
     const result = await pool.query(
@@ -1734,6 +1764,14 @@ async function providerTransactionRow(id) {
 }
 
 async function providerRequestReference(id) {
+  if (id.startsWith('payment-attempt-')) {
+    const result = await pool.query(
+      `SELECT COALESCE(data->>'providerRequestReference', data->>'providerReference', payment_reference) AS reference
+         FROM teko_payment_attempts WHERE id = $1`,
+      [id.slice('payment-attempt-'.length)],
+    );
+    return result.rows[0]?.reference || null;
+  }
   if (id.startsWith('payment-')) {
     const result = await pool.query(
       `SELECT COALESCE(data->>'providerRequestReference', data->>'providerReference', payment_reference) AS reference
@@ -1754,6 +1792,29 @@ async function providerRequestReference(id) {
 }
 
 async function feexPayInitiationContext(id) {
+  if (id.startsWith('payment-attempt-')) {
+    const result = await pool.query(
+      `SELECT id, payment_method, payment_phone, total, payment_reference, created_at, data
+         FROM teko_payment_attempts WHERE id = $1`,
+      [id.slice('payment-attempt-'.length)],
+    );
+    const row = result.rows[0];
+    if (!row || row.data?.providerId !== 'feexpay') return null;
+    return {
+      type: 'payment',
+      id: row.id,
+      amount: Number(row.total),
+      countryCode: row.data.paymentCountryCode || 'TG',
+      operatorId: row.payment_method,
+      phoneNumber: row.payment_phone,
+      localReference: row.data.providerRequestReference || row.payment_reference,
+      idempotencyKey: row.data.providerIdempotencyKey,
+      callbackInfo: row.data.providerCallbackInfo,
+      mode: row.data.providerMode,
+      shopId: row.data.providerShopId,
+      createdAt: row.created_at,
+    };
+  }
   if (id.startsWith('payment-')) {
     const result = await pool.query(
       `SELECT id, payment_method, payment_phone, total, payment_reference, created_at, data
@@ -1921,7 +1982,9 @@ async function verifyProviderTransaction(id, user) {
     errorMessage: String(checked.body?.reason || checked.body?.message || checked.body?.error_message || '').replace(/\s+/g, ' ').slice(0, 300) || null,
   };
   if (transaction.type === 'payment') {
-    await applyGomboPaymentStatus(id.slice('payment-'.length), update, {
+    const isPaymentAttempt = id.startsWith('payment-attempt-');
+    const applyPaymentStatus = isPaymentAttempt ? applyGomboPaymentAttemptStatus : applyGomboPaymentStatus;
+    await applyPaymentStatus(id.slice(isPaymentAttempt ? 'payment-attempt-'.length : 'payment-'.length), update, {
       actorUserId: user.id,
       source: 'status_check',
       providerId: transaction.providerId,
@@ -1961,6 +2024,28 @@ async function processGomboCallback(req) {
     throw fail(409, 'PROVIDER_CURRENCY_MISMATCH', 'GumboPlus callback currency does not match TEKO.');
   }
   if (event.type === 'CASHIN') {
+    const attemptResult = await pool.query(
+      `SELECT id, total, payment_reference, data
+         FROM teko_payment_attempts
+        WHERE payment_reference = $1
+           OR COALESCE(data->>'providerRequestReference', data->>'providerReference') = $1
+        LIMIT 1`,
+      [event.transactionReference],
+    );
+    const attempt = attemptResult.rows[0];
+    if (attempt) {
+      if (
+        attempt.data?.providerId !== 'gomboplus'
+        || (attempt.data?.providerRequestReference || attempt.data?.providerReference || attempt.payment_reference) !== event.transactionReference
+      ) {
+        throw fail(404, 'PROVIDER_TRANSACTION_NOT_FOUND', 'GumboPlus callback does not match a TEKO payment attempt.');
+      }
+      if (Number(attempt.total) !== event.amount) {
+        throw fail(409, 'PROVIDER_AMOUNT_MISMATCH', 'GumboPlus callback amount does not match the TEKO payment attempt.');
+      }
+      await applyGomboPaymentAttemptStatus(attempt.id, event, { source: 'callback' });
+      return { received: true };
+    }
     const result = await pool.query(
       `SELECT id, total, data FROM teko_orders
         WHERE payment_reference = $1`,
@@ -2035,6 +2120,51 @@ async function processFeexPayCallback(req) {
         : ''),
   ).trim();
   const callbackOrderId = String(callbackInfo.teko_order_id || callbackInfo.order_id || '').trim();
+  const attemptPaymentResult = await pool.query(
+    `SELECT id, total, payment_reference, provider_payment_reference, data
+       FROM teko_payment_attempts
+      WHERE data->>'providerId' = 'feexpay'
+        AND (
+          provider_payment_reference = $1
+          OR data->>'providerReference' = $1
+          OR ($2 <> '' AND payment_reference = $2)
+          OR ($3 <> '' AND id = $3)
+        )
+      ORDER BY CASE WHEN provider_payment_reference = $1 OR data->>'providerReference' = $1 THEN 0 ELSE 1 END
+      LIMIT 1`,
+    [event.reference, callbackPaymentReference, callbackOrderId],
+  );
+  const attempt = attemptPaymentResult.rows[0];
+  if (attempt) {
+    if (
+      (attempt.provider_payment_reference || attempt.data.providerReference)
+      && (attempt.provider_payment_reference || attempt.data.providerReference) !== event.reference
+    ) {
+      throw fail(409, 'PROVIDER_REFERENCE_MISMATCH', 'FeexPay callback reference does not match the saved TEKO payment attempt.');
+    }
+    if (Number(attempt.total) !== event.amount) {
+      throw fail(409, 'PROVIDER_AMOUNT_MISMATCH', 'FeexPay callback amount does not match the TEKO payment attempt.');
+    }
+    assertFeexPayEnvironment(attempt.data.providerMode, attempt.data.providerShopId);
+    const checked = await checkFeexPayinStatus(event.reference);
+    if (checked.reference !== event.reference || checked.amount !== Number(attempt.total)) {
+      throw fail(409, 'PROVIDER_AMOUNT_MISMATCH', 'FeexPay status does not match the TEKO payment attempt or provider reference.');
+    }
+    const checkedCurrency = String(checked.body?.currency || checked.body?.currency_code || '').trim().toUpperCase();
+    if (checkedCurrency && checkedCurrency !== 'XOF') {
+      throw fail(409, 'PROVIDER_CURRENCY_MISMATCH', 'FeexPay status currency does not match TEKO.');
+    }
+    await applyGomboPaymentAttemptStatus(attempt.id, {
+      transactionReference: attempt.data.providerRequestReference || attempt.payment_reference,
+      providerReference: checked.reference,
+      providerTransactionId: checked.providerTransactionId,
+      status: checked.status,
+      providerStatus: checked.status,
+      errorMessage: checked.status === 'failed' ? checked.message : null,
+      failureCode: String(checked.body?.code || '').slice(0, 80) || null,
+    }, { source: 'callback', providerId: 'feexpay', providerName: 'FeexPay' });
+    return { received: true };
+  }
   const paymentResult = await pool.query(
     `SELECT id, total, payment_reference, data FROM teko_orders
       WHERE data->>'providerId' = 'feexpay'
@@ -2616,6 +2746,539 @@ function asOrder(row, includePaymentPhone) {
   };
   if (includePaymentPhone) result.paymentPhone = row.payment_phone || '';
   return result;
+}
+
+function asPaymentAttempt(row, includePaymentPhone = false) {
+  const data = row.data || {};
+  const items = Array.isArray(data.items)
+    ? data.items.map((item) => ({
+      p: item.snapshot || {},
+      q: Number(item.quantity) || 0,
+      variantKey: item.variantKey || '',
+    }))
+    : [];
+  const result = {
+    ...data,
+    id: row.id,
+    buyerId: row.buyer_id,
+    orderId: row.order_id || null,
+    orderReference: row.order_reference || data.orderReference || null,
+    transactionReference: row.transaction_reference,
+    paymentReference: row.payment_reference,
+    providerReference: row.provider_payment_reference || data.providerReference || null,
+    providerId: data.providerId || null,
+    providerStatus: data.providerStatus || null,
+    paymentStatus: row.payment_status,
+    refundStatus: row.refund_status || null,
+    fulfillmentStatus: data.fulfillmentStatus || (row.order_id ? 'ordered' : 'not_created'),
+    pay: row.payment_method,
+    payment: { provider: data.providerId || row.payment_method, status: row.payment_status },
+    subtotal: Number(row.subtotal),
+    deliveryFee: Number(row.delivery_fee),
+    protectionFee: Number(row.protection_fee),
+    discount: Number(row.discount),
+    total: Number(row.total),
+    address: row.delivery_address,
+    deliveryCoordinates: row.delivery_latitude == null || row.delivery_longitude == null
+      ? null
+      : { latitude: row.delivery_latitude, longitude: row.delivery_longitude },
+    items,
+    createdAt: row.created_at,
+    date: new Date(row.created_at).toLocaleDateString('fr-FR'),
+  };
+  if (includePaymentPhone) result.paymentPhone = row.payment_phone || '';
+  return result;
+}
+
+async function getPaymentAttemptForUser(attemptId, user, queryable = pool) {
+  const result = await queryable.query(
+    `SELECT a.*, o.order_reference
+       FROM teko_payment_attempts a
+       LEFT JOIN teko_orders o ON o.id = a.order_id
+      WHERE a.id = $1 AND (a.buyer_id = $2 OR $3 = 'Admin')
+      LIMIT 1`,
+    [attemptId, user.id, user.role],
+  );
+  return result.rows[0] || null;
+}
+
+async function listPaymentAttempts(user) {
+  if (user.role !== 'Client') return [];
+  const result = await pool.query(
+    `SELECT a.*, o.order_reference
+       FROM teko_payment_attempts a
+       LEFT JOIN teko_orders o ON o.id = a.order_id
+      WHERE a.buyer_id = $1
+      ORDER BY a.created_at DESC, a.id DESC
+      LIMIT 200`,
+    [user.id],
+  );
+  return result.rows.map((row) => asPaymentAttempt(row));
+}
+
+async function createOrderFromPaymentAttempt(client, attempt) {
+  const attemptData = attempt.data || {};
+  const itemLines = Array.isArray(attemptData.items) ? attemptData.items : [];
+  if (!itemLines.length) return { created: false, reason: 'missing_items' };
+  const productIds = [...new Set(itemLines.map((item) => String(item.productId || '')).filter(Boolean))];
+  const productsResult = await client.query(
+    `SELECT p.id, p.shop_id, p.owner_id, p.name, p.category, p.stock, p.product_type, p.status, p.data,
+            s.name AS shop_name, s.status AS shop_status, s.visibility AS shop_visibility, s.data AS shop_data
+       FROM teko_products p
+       JOIN teko_shops s ON s.id = p.shop_id
+      WHERE p.id = ANY($1::text[])
+      FOR UPDATE OF p, s`,
+    [productIds],
+  );
+  if (productsResult.rowCount !== productIds.length) return { created: false, reason: 'product_unavailable' };
+  const products = new Map(productsResult.rows.map((product) => [product.id, product]));
+  for (const product of productsResult.rows) {
+    if (product.status !== 'published' || product.shop_status !== 'published' || product.shop_visibility === 'private') {
+      return { created: false, reason: 'product_unavailable' };
+    }
+  }
+  for (const line of itemLines) {
+    const product = products.get(String(line.productId || ''));
+    const quantity = Number(line.quantity);
+    if (!product || !Number.isInteger(quantity) || quantity < 1) {
+      return { created: false, reason: 'invalid_items' };
+    }
+    const inventory = Array.isArray(product.data?.variants?.inventory) ? product.data.variants.inventory : [];
+    if (inventory.length) {
+      const variant = getProductVariant(product.data, line.variantKey);
+      if (!variant || quantity > Number(variant.stock)) return { created: false, reason: 'insufficient_stock' };
+    } else if (line.variantKey || (product.stock !== null && quantity > Number(product.stock))) {
+      return { created: false, reason: line.variantKey ? 'invalid_variant' : 'insufficient_stock' };
+    }
+  }
+  const orderId = `TK${Date.now().toString(36).toUpperCase()}${randomBytes(3).toString('hex').toUpperCase()}`;
+  const orderReference = await nextTekoReference(client, 'CMD');
+  if (attemptData.negotiationOfferId) {
+    const consumed = await client.query(
+      `UPDATE teko_negotiation_offers
+          SET status = 'used', order_id = $2, responded_at = COALESCE(responded_at, now())
+        WHERE id = $1 AND buyer_id = $3 AND status = 'accepted' AND order_id IS NULL`,
+      [attemptData.negotiationOfferId, orderId, attempt.buyer_id],
+    );
+    if (!consumed.rowCount) return { created: false, reason: 'negotiation_offer_unavailable' };
+  }
+  const orderData = { ...attemptData };
+  delete orderData.items;
+  orderData.fulfillmentStatus = 'ordered';
+  orderData.orderReference = orderReference;
+  const insertedOrder = await client.query(
+    `INSERT INTO teko_orders
+      (id, buyer_id, status, payment_status, payment_method, payment_reference, order_reference,
+       transaction_reference, payment_phone, subtotal, delivery_fee, protection_fee, discount, total,
+       delivery_address, delivery_latitude, delivery_longitude, data)
+     VALUES ($1, $2, 'Commande reçue', 'paid', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16::jsonb)
+     RETURNING id`,
+    [
+      orderId, attempt.buyer_id, attempt.payment_method, attempt.payment_reference, orderReference,
+      attempt.transaction_reference, attempt.payment_phone, attempt.subtotal, attempt.delivery_fee,
+      attempt.protection_fee, attempt.discount, attempt.total, attempt.delivery_address,
+      attempt.delivery_latitude, attempt.delivery_longitude, JSON.stringify(orderData),
+    ],
+  );
+  await client.query(
+    `INSERT INTO teko_order_status_history (order_id, status, actor_user_id)
+     VALUES ($1, 'Commande reçue', $2)`,
+    [insertedOrder.rows[0].id, attempt.buyer_id],
+  );
+  const sellerRecipients = new Map();
+  for (const line of itemLines) {
+    const product = products.get(String(line.productId));
+    const quantity = Number(line.quantity);
+    let selectedVariant = null;
+    const inventory = Array.isArray(product.data?.variants?.inventory) ? product.data.variants.inventory : [];
+    if (inventory.length) {
+      selectedVariant = getProductVariant(product.data, line.variantKey);
+      const updatedInventory = inventory.map((variant) => (
+        variant.key === line.variantKey ? { ...variant, stock: Number(variant.stock) - quantity } : variant
+      ));
+      const updatedData = {
+        ...product.data,
+        qty: updatedInventory.reduce((sum, variant) => sum + Number(variant.stock || 0), 0),
+        variants: { ...product.data.variants, inventory: updatedInventory },
+      };
+      const updatedStock = updatedData.qty;
+      await client.query(
+        'UPDATE teko_products SET stock = $2, data = $3::jsonb, updated_at = now() WHERE id = $1',
+        [product.id, updatedStock, JSON.stringify(updatedData)],
+      );
+      product.stock = updatedStock;
+      product.data = updatedData;
+    } else if (product.stock !== null) {
+      const stockUpdate = await client.query(
+        `UPDATE teko_products SET stock = stock - $2, updated_at = now()
+          WHERE id = $1 AND stock IS NOT NULL AND stock >= $2`,
+        [product.id, quantity],
+      );
+      if (!stockUpdate.rowCount) throw fail(409, 'INSUFFICIENT_STOCK', 'Product stock changed while the payment was being completed.');
+      product.stock = Number(product.stock) - quantity;
+    }
+    const snapshot = {
+      ...(line.snapshot || {}),
+      id: product.id,
+      shopId: product.shop_id,
+      shopName: product.shop_name,
+      sellerId: product.owner_id,
+      name: product.name,
+      cat: product.category,
+      price: Number(line.unitPrice),
+      productType: product.product_type,
+      shop: {
+        id: product.shop_id,
+        name: product.shop_name,
+        deliveryAreas: product.shop_data?.deliveryAreas || [],
+        deliveryRates: product.shop_data?.deliveryRates || [],
+      },
+      ...(selectedVariant ? {
+        selectedVariant: {
+          key: selectedVariant.key,
+          color: selectedVariant.color,
+          size: selectedVariant.size,
+          label: selectedVariant.label,
+        },
+      } : {}),
+    };
+    await client.query(
+      `INSERT INTO teko_order_items (order_id, product_id, shop_id, seller_id, quantity, unit_price, item_snapshot)
+       VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb)`,
+      [orderId, product.id, product.shop_id, product.owner_id, quantity, Number(line.unitPrice), JSON.stringify(snapshot)],
+    );
+    sellerRecipients.set(product.owner_id, product.shop_name);
+  }
+  for (const [sellerId, shopName] of sellerRecipients) {
+    const notificationData = {
+      type: 'seller_order_received',
+      route: 'Vendeur',
+      orderId,
+      orderReference,
+      transactionReference: attempt.transaction_reference,
+      paymentReference: attempt.payment_reference,
+      paymentStatus: 'paid',
+      icon: 'receipt-outline',
+    };
+    const body = `Le paiement de la commande ${orderReference} a été confirmé.`;
+    await client.query(
+      `INSERT INTO teko_notifications (id, user_id, category, title, body, data)
+       VALUES ($1, $2, 'orders', 'Nouvelle commande', $3, $4::jsonb)`,
+      [`notification-${randomUUID()}`, sellerId, `${body} · ${shopName}`, JSON.stringify(notificationData)],
+    );
+    sellerRecipients.set(sellerId, { shopName, body, data: notificationData });
+  }
+  await createAdminNotification(client, {
+    category: 'order',
+    title: 'Nouvelle commande payée',
+    body: `${orderReference} · paiement confirmé`,
+    entityType: 'order',
+    entityId: orderId,
+    data: {
+      orderReference,
+      transactionReference: attempt.transaction_reference,
+      paymentReference: attempt.payment_reference,
+      buyerId: attempt.buyer_id,
+      amountXof: Number(attempt.total),
+      paymentMethod: attempt.payment_method,
+    },
+  });
+  for (const line of itemLines) {
+    await client.query(
+      `UPDATE teko_cart_items
+          SET quantity = quantity - $4, updated_at = now()
+        WHERE user_id = $1 AND product_id = $2 AND variant_key = $3 AND quantity > $4`,
+      [attempt.buyer_id, String(line.productId), String(line.variantKey || ''), Number(line.quantity)],
+    );
+    await client.query(
+      `DELETE FROM teko_cart_items
+        WHERE user_id = $1 AND product_id = $2 AND variant_key = $3 AND quantity <= $4`,
+      [attempt.buyer_id, String(line.productId), String(line.variantKey || ''), Number(line.quantity)],
+    );
+  }
+  return {
+    created: true,
+    orderId,
+    orderReference,
+    sellerPushes: [...sellerRecipients.entries()].map(([userId, value]) => ({
+      userId,
+      title: 'Nouvelle commande',
+      body: typeof value === 'string' ? `Le paiement de la commande ${orderReference} a été confirmé. · ${value}` : `${value.body} · ${value.shopName}`,
+      data: typeof value === 'string' ? {
+        type: 'seller_order_received', route: 'Vendeur', orderId, orderReference,
+        transactionReference: attempt.transaction_reference, paymentReference: attempt.payment_reference,
+        paymentStatus: 'paid', icon: 'receipt-outline',
+      } : value.data,
+    })),
+  };
+}
+
+async function applyGomboPaymentAttemptStatus(attemptId, update, {
+  actorUserId = null,
+  source = 'callback',
+  providerId = 'gomboplus',
+  providerName = 'Gumbo+',
+} = {}) {
+  const client = await pool.connect();
+  let buyerPush = null;
+  let sellerPushes = [];
+  let result;
+  try {
+    await client.query('BEGIN');
+    const current = await client.query(
+      `SELECT * FROM teko_payment_attempts WHERE id = $1 FOR UPDATE`,
+      [attemptId],
+    );
+    if (!current.rowCount) throw fail(404, 'PROVIDER_TRANSACTION_NOT_FOUND', 'Payment transaction was not found.');
+    const attempt = current.rows[0];
+    const data = attempt.data || {};
+    const requestReference = data.providerRequestReference || data.providerReference || attempt.payment_reference;
+    if (data.providerId !== providerId || requestReference !== update.transactionReference) {
+      throw fail(409, 'PROVIDER_REFERENCE_MISMATCH', 'The provider transaction does not match this TEKO payment attempt.');
+    }
+    const previousStatus = String(attempt.payment_status || 'pending');
+    const previousProviderStatus = String(data.providerStatus || '');
+    const initiationOutOfOrder = source === 'initiation' && ['paid', 'failed'].includes(previousStatus);
+    const providerStatus = initiationOutOfOrder ? previousProviderStatus : update.providerStatus || update.status;
+    let nextStatus = previousStatus;
+    if (!initiationOutOfOrder) {
+      if (update.status === 'completed' && previousStatus !== 'paid') nextStatus = 'paid';
+      else if (update.status === 'failed' && previousStatus !== 'paid') nextStatus = 'failed';
+      if (update.status === 'pending' && previousStatus === 'pending') nextStatus = 'pending';
+      else if (update.status === 'pending' && source === 'status_check' && previousStatus === 'failed') nextStatus = 'pending';
+    }
+    const nextData = {
+      ...data,
+      providerStatus,
+      providerReference: update.providerReference || data.providerReference || null,
+      providerTransactionId: update.providerTransactionId || data.providerTransactionId || null,
+      providerLastCheckedAt: new Date().toISOString(),
+      providerError: update.errorMessage || update.failureCode || null,
+    };
+    let fulfillmentStatus = nextData.fulfillmentStatus || 'not_created';
+    let orderId = attempt.order_id;
+    if (previousStatus !== 'paid' && nextStatus === 'paid' && !attempt.order_id) {
+      const orderResult = await createOrderFromPaymentAttempt(client, attempt);
+      if (orderResult.created) {
+        orderId = orderResult.orderId;
+        fulfillmentStatus = 'ordered';
+        nextData.orderReference = orderResult.orderReference;
+        nextData.fulfillmentStatus = fulfillmentStatus;
+        sellerPushes = orderResult.sellerPushes || [];
+      } else {
+        fulfillmentStatus = 'stock_unavailable';
+        nextData.fulfillmentStatus = fulfillmentStatus;
+        nextData.fulfillmentIssue = orderResult.reason;
+      }
+    }
+    const refundStatus = fulfillmentStatus === 'stock_unavailable' ? 'manual_pending' : attempt.refund_status;
+    await client.query(
+      `UPDATE teko_payment_attempts
+          SET payment_status = $2,
+              refund_status = $3,
+              order_id = $4,
+              provider_payment_reference = COALESCE(NULLIF($5, ''), provider_payment_reference),
+              data = $6::jsonb,
+              updated_at = now()
+        WHERE id = $1`,
+      [
+        attempt.id, nextStatus, refundStatus, orderId,
+        update.providerReference || data.providerReference || '', JSON.stringify(nextData),
+      ],
+    );
+    const changed = previousStatus !== nextStatus || previousProviderStatus !== providerStatus || fulfillmentStatus !== (data.fulfillmentStatus || 'not_created');
+    if (changed) {
+      const note = `${providerName} ${source}: ${update.status}${update.failureCode ? ` · ${update.failureCode}` : ''}`.slice(0, 500);
+      await client.query(
+        `INSERT INTO teko_payment_attempt_events
+           (id, payment_attempt_id, actor_user_id, event_type, previous_status, next_status, note, provider_reference)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        [
+          `payment-attempt-event-${randomUUID()}`, attempt.id, actorUserId,
+          fulfillmentStatus === 'stock_unavailable' ? 'manual_review_required' : 'provider_status',
+          previousStatus, nextStatus, note,
+          update.providerReference || update.transactionReference,
+        ],
+      );
+      if (actorUserId) {
+        await writeAdminAudit(client, actorUserId, 'payment.provider_status_checked', 'payment_attempt', attempt.id, {
+          source, previousStatus, nextStatus, providerStatus,
+          providerReference: update.providerReference || null,
+          providerRequestReference: update.transactionReference,
+          providerId, providerTransactionId: update.providerTransactionId || null,
+          fulfillmentStatus,
+        });
+      } else {
+        await writeProviderSystemAudit(client, 'payment.provider_status_updated', 'payment_attempt', attempt.id, {
+          source, previousStatus, nextStatus, providerStatus,
+          providerReference: update.providerReference || null,
+          providerRequestReference: update.transactionReference,
+          providerId, providerTransactionId: update.providerTransactionId || null,
+          fulfillmentStatus,
+        }, providerName);
+      }
+      if (nextStatus !== previousStatus && ['paid', 'failed'].includes(nextStatus)) {
+        const stockReview = nextStatus === 'paid' && fulfillmentStatus === 'stock_unavailable';
+        const title = stockReview
+          ? 'Paiement confirmé · traitement nécessaire'
+          : nextStatus === 'paid' ? 'Paiement confirmé' : 'Paiement non confirmé';
+        const body = stockReview
+          ? 'Le paiement est confirmé, mais le stock n’est plus disponible. TEKO vérifie la suite de la transaction.'
+          : nextStatus === 'paid'
+            ? `Le paiement de la transaction ${attempt.transaction_reference} a été confirmé par ${providerName}.`
+            : `Le paiement de la transaction ${attempt.transaction_reference} n’a pas été confirmé par ${providerName}.`;
+        const notificationData = {
+          type: 'buyer_payment_status',
+          route: 'Transactions',
+          paymentAttemptId: attempt.id,
+          orderId: orderId || undefined,
+          orderReference: nextData.orderReference || undefined,
+          transactionReference: attempt.transaction_reference,
+          paymentReference: attempt.payment_reference,
+          paymentStatus: nextStatus,
+          fulfillmentStatus,
+          icon: stockReview ? 'alert-circle-outline' : 'card-outline',
+        };
+        await client.query(
+          `INSERT INTO teko_notifications (id, user_id, category, title, body, data)
+           VALUES ($1, $2, 'payments', $3, $4, $5::jsonb)`,
+          [`notification-${randomUUID()}`, attempt.buyer_id, title, body, JSON.stringify(notificationData)],
+        );
+        await createAdminNotification(client, {
+          category: stockReview ? 'payment' : 'payment',
+          title: stockReview ? 'Paiement confirmé sans stock disponible' : nextStatus === 'paid' ? 'Paiement prestataire confirmé' : 'Échec du paiement prestataire',
+          body: stockReview
+            ? `${attempt.transaction_reference} · paiement encaissé à examiner`
+            : `${attempt.transaction_reference} · ${nextStatus} · ${providerName}`,
+          entityType: 'payment_attempt',
+          entityId: attempt.id,
+          data: {
+            paymentReference: attempt.payment_reference,
+            transactionReference: attempt.transaction_reference,
+            providerReference: update.providerReference || null,
+            providerRequestReference: update.transactionReference,
+            providerId,
+            providerStatus,
+            amountXof: Number(attempt.total),
+            fulfillmentStatus,
+            refundStatus,
+            orderId: orderId || null,
+            manualReviewRequired: stockReview,
+          },
+        });
+        buyerPush = { userId: attempt.buyer_id, title, body, data: notificationData };
+      }
+    }
+    await client.query('COMMIT');
+    result = {
+      paymentAttemptId: attempt.id,
+      paymentStatus: nextStatus,
+      providerStatus,
+      fulfillmentStatus,
+      orderId,
+      changed,
+    };
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
+  if (buyerPush) dispatchPushNotification(buyerPush.userId, buyerPush);
+  for (const sellerPush of sellerPushes) dispatchPushNotification(sellerPush.userId, sellerPush);
+  return result;
+}
+
+async function submitAutomaticPaymentAttempt({
+  attemptId,
+  total,
+  paymentMethod,
+  paymentCountryCode,
+  paymentPhone,
+  paymentReference,
+  providerId,
+  providerIdempotencyKey,
+  providerCallbackInfo,
+}) {
+  const providerName = providerId === 'feexpay' ? 'FeexPay' : 'Gumbo+';
+  try {
+    let update;
+    if (providerId === 'feexpay') {
+      const providerResult = await createFeexPayin({
+        amount: total,
+        countryCode: paymentCountryCode,
+        operatorId: paymentMethod,
+        phoneNumber: paymentPhone,
+        callbackInfo: providerCallbackInfo,
+        idempotencyKey: providerIdempotencyKey,
+      });
+      const amountMismatch = Number.isFinite(providerResult.amount)
+        && providerResult.amount > 0
+        && providerResult.amount !== total;
+      const currency = String(providerResult.body?.currency || providerResult.body?.currency_code || '').trim().toUpperCase();
+      const currencyMismatch = Boolean(currency && currency !== 'XOF');
+      update = {
+        transactionReference: paymentReference,
+        providerReference: providerResult.reference,
+        providerTransactionId: providerResult.providerTransactionId,
+        status: amountMismatch || currencyMismatch ? 'pending' : providerResult.status,
+        providerStatus: amountMismatch || currencyMismatch ? 'unknown' : providerResult.status,
+        errorMessage: amountMismatch || currencyMismatch
+          ? 'FeexPay returned a different payment amount or currency.'
+          : providerResult.status === 'failed' ? providerResult.message : null,
+        failureCode: String(providerResult.body?.code || '').slice(0, 80) || null,
+      };
+    } else {
+      const providerResult = await createGomboDeposit({
+        amount: total,
+        country: paymentCountryCode,
+        operator: paymentMethod,
+        number: paymentPhone,
+        transactionReference: paymentReference,
+      });
+      const echoedReference = String(
+        providerResult.content.transaction_reference || providerResult.content.transaction_ref || '',
+      ).trim();
+      if (echoedReference && echoedReference !== paymentReference) {
+        throw Object.assign(new Error('GumboPlus returned a different transaction reference.'), { providerStatus: 'unknown' });
+      }
+      const echoedAmount = Number(providerResult.content.amount);
+      if (Number.isFinite(echoedAmount) && echoedAmount > 0 && echoedAmount !== total) {
+        throw Object.assign(new Error('GumboPlus returned a different transaction amount.'), { providerStatus: 'unknown' });
+      }
+      update = {
+        transactionReference: paymentReference,
+        providerReference: String(providerResult.content.reference || '').slice(0, 160) || null,
+        providerTransactionId: String(providerResult.content.id || providerResult.content.transaction_id || '').slice(0, 160) || null,
+        status: providerResult.status,
+        providerStatus: providerResult.status,
+        errorMessage: providerResult.status === 'failed' ? providerResult.message : null,
+        failureCode: String(providerResult.content.failure_code || '').slice(0, 80) || null,
+      };
+    }
+    await applyGomboPaymentAttemptStatus(attemptId, update, {
+      source: 'initiation',
+      providerId,
+      providerName,
+    });
+  } catch (error) {
+    const rejected = error.providerStatus === 'rejected';
+    try {
+      await applyGomboPaymentAttemptStatus(attemptId, {
+        transactionReference: paymentReference,
+        status: rejected ? 'failed' : 'pending',
+        providerStatus: rejected ? 'failed' : 'unknown',
+        errorMessage: String(error.message || `${providerName} response could not be confirmed.`).slice(0, 300),
+        failureCode: error.failureCode || null,
+      }, {
+        source: 'initiation',
+        providerId,
+        providerName,
+      });
+    } catch {
+      console.error(`${providerName} payment-attempt status could not be saved; the attempt remains queryable by reference.`);
+    }
+  }
 }
 
 async function listOrders(user) {
@@ -3862,7 +4525,7 @@ async function handleRequest(req, res) {
     const productQueryParams = productPageOptions.updatedAt
       ? [user.id, productPageOptions.updatedAt, productPageOptions.id, productPageOptions.limit + 1]
       : [user.id, productPageOptions.limit + 1];
-    const [settings, shops, products, orders, favorites, follows, notifications, cart, reports, referrals, codes, ads, withdrawalAccounts, withdrawals] = await Promise.all([
+    const [settings, shops, products, orders, paymentAttempts, favorites, follows, notifications, cart, reports, referrals, codes, ads, withdrawalAccounts, withdrawals] = await Promise.all([
       pool.query('SELECT settings FROM teko_user_settings WHERE user_id = $1', [user.id]),
       pool.query("SELECT * FROM teko_shops WHERE owner_id = $1 AND status <> 'deleted' ORDER BY updated_at DESC", [user.id]),
       pool.query(
@@ -3876,6 +4539,7 @@ async function handleRequest(req, res) {
         productQueryParams,
       ),
       listOrders(user),
+      listPaymentAttempts(user),
       pool.query('SELECT product_id FROM teko_favorites WHERE user_id = $1 ORDER BY created_at DESC', [user.id]),
       pool.query('SELECT shop_id FROM teko_shop_follows WHERE user_id = $1 ORDER BY created_at DESC', [user.id]),
       pool.query('SELECT id, category, title, body, data, read_at, created_at FROM teko_notifications WHERE user_id = $1 ORDER BY created_at DESC LIMIT 200', [user.id]),
@@ -3912,6 +4576,7 @@ async function handleRequest(req, res) {
       products: productPage.products,
       productsPagination: productPage.pagination,
       orders,
+      paymentAttempts,
       cart: cart.rows.map((row) => ({
         p: {
           ...(row.product_data || {}),
@@ -4713,7 +5378,11 @@ async function handleRequest(req, res) {
 
   if (route === '/v1/orders' && req.method === 'GET') {
     ensureAuth(user);
-    return sendJson(res, 200, { orders: await listOrders(user) });
+    const [orders, paymentAttempts] = await Promise.all([
+      listOrders(user),
+      listPaymentAttempts(user),
+    ]);
+    return sendJson(res, 200, { orders, paymentAttempts });
   }
   if (route === '/v1/orders' && req.method === 'POST') {
     ensureAuth(user);
@@ -4756,6 +5425,22 @@ async function handleRequest(req, res) {
         const existingOrder = await getOrderForUser(previous.rows[0].id, user);
         if (!existingOrder) throw fail(409, 'ORDER_RELOAD_REQUIRED', 'The previous order could not be loaded. Contact support before retrying payment.');
         return sendJson(res, 200, { order: asOrder(existingOrder, true) });
+      }
+      const previousAttempt = await pool.query(
+        `SELECT id, data FROM teko_payment_attempts
+          WHERE buyer_id = $1 AND client_request_id = $2
+          LIMIT 1`,
+        [user.id, clientRequestId],
+      );
+      if (previousAttempt.rowCount) {
+        assertMatchingFingerprint(previousAttempt.rows[0].data, requestFingerprint);
+        const existingAttempt = await getPaymentAttemptForUser(previousAttempt.rows[0].id, user);
+        if (!existingAttempt) throw fail(409, 'PAYMENT_ATTEMPT_RELOAD_REQUIRED', 'The previous payment attempt could not be loaded. Do not submit another payment until it is checked.');
+        if (existingAttempt.order_id) {
+          const existingOrder = await getOrderForUser(existingAttempt.order_id, user);
+          if (existingOrder) return sendJson(res, 200, { order: asOrder(existingOrder, true) });
+        }
+        return sendJson(res, 200, { paymentAttempt: asPaymentAttempt(existingAttempt) });
       }
     }
     const requestControls = await readPlatformControls(pool);
@@ -4948,6 +5633,24 @@ async function handleRequest(req, res) {
           if (!existingOrder) throw fail(409, 'ORDER_RELOAD_REQUIRED', 'The previous order could not be loaded. Contact support before retrying payment.');
           return sendJson(res, 200, { order: asOrder(existingOrder, true) });
         }
+        const previousAttempt = await client.query(
+          `SELECT id, data FROM teko_payment_attempts
+            WHERE buyer_id = $1 AND client_request_id = $2
+            LIMIT 1
+            FOR UPDATE`,
+          [user.id, clientRequestId],
+        );
+        if (previousAttempt.rowCount) {
+          assertMatchingFingerprint(previousAttempt.rows[0].data, requestFingerprint);
+          await client.query('COMMIT');
+          const existingAttempt = await getPaymentAttemptForUser(previousAttempt.rows[0].id, user);
+          if (!existingAttempt) throw fail(409, 'PAYMENT_ATTEMPT_RELOAD_REQUIRED', 'The previous payment attempt could not be loaded. Do not submit another payment until it is checked.');
+          if (existingAttempt.order_id) {
+            const existingOrder = await getOrderForUser(existingAttempt.order_id, user);
+            if (existingOrder) return sendJson(res, 200, { order: asOrder(existingOrder, true) });
+          }
+          return sendJson(res, 200, { paymentAttempt: asPaymentAttempt(existingAttempt) });
+        }
       }
       const currentControls = await readPlatformControls(client);
       const purchaseError = serviceUnavailableError(currentControls, 'purchases');
@@ -5024,6 +5727,126 @@ async function handleRequest(req, res) {
         } else if (product.stock !== null && quantities.get(product.id) > Number(product.stock)) {
           throw fail(409, 'INSUFFICIENT_STOCK', `${product.name} is no longer available in that quantity.`);
         }
+      }
+      if (['gomboplus', 'feexpay'].includes(selectedPaymentProvider)) {
+        const attemptId = randomUUID();
+        transactionReference = await nextTekoReference(client, 'TXN');
+        paymentReference = await nextTekoReference(client, 'PAY');
+        if (selectedPaymentProvider === 'feexpay') {
+          providerIdempotencyKey = randomUUID();
+          providerCallbackInfo = `teko_${paymentReference}`;
+        }
+        const itemSnapshots = [...orderLines.values()].map((line) => {
+          const product = productById.get(line.productId);
+          const selectedVariant = line.variantKey ? getProductVariant(product.data, line.variantKey) : null;
+          const snapshotVariants = product.data?.variants
+            ? { colors: product.data.variants.colors || [], sizes: product.data.variants.sizes || [] }
+            : undefined;
+          const snapshot = {
+            ...(product.data || {}),
+            ...(snapshotVariants ? { variants: snapshotVariants } : {}),
+            id: product.id,
+            shopId: product.shop_id,
+            shopName: product.shop_name,
+            sellerId: product.owner_id,
+            name: product.name,
+            cat: product.category,
+            price: Number(product.price),
+            productType: product.product_type,
+            shop: {
+              id: product.shop_id,
+              name: product.shop_name,
+              deliveryAreas: product.shop_data?.deliveryAreas || [],
+              deliveryRates: product.shop_data?.deliveryRates || [],
+            },
+            ...(selectedVariant ? {
+              selectedVariant: {
+                key: selectedVariant.key,
+                color: selectedVariant.color,
+                size: selectedVariant.size,
+                label: selectedVariant.label,
+              },
+            } : {}),
+          };
+          return {
+            productId: product.id,
+            shopId: product.shop_id,
+            sellerId: product.owner_id,
+            quantity: line.quantity,
+            variantKey: line.variantKey || '',
+            unitPrice: Number(product.price),
+            snapshot,
+          };
+        });
+        const attemptData = {
+          ...(clientRequestId ? {
+            clientRequestId,
+            clientRequestFingerprint: requestFingerprint,
+          } : {}),
+          items: itemSnapshots,
+          deliveryRequired: !hasDigital || itemRows.some((product) => product.product_type !== 'digital'),
+          promoCode: promoCode || null,
+          promoCodeId,
+          promoShopId,
+          negotiationOfferId: acceptedOffer?.id || null,
+          paymentCountryCode,
+          paymentProviderId: selectedPaymentProvider,
+          paymentConfigVersion: paymentSettings.config.configurationVersion,
+          protectionFeePercent: paymentSettings.config.protectionFeePercent,
+          sellerCollectionFeePercent: paymentSettings.config.sellerCollectionFeePercent,
+          stockCheckedAt: new Date().toISOString(),
+          providerId: selectedPaymentProvider,
+          providerRequestReference: paymentReference,
+          providerStatus: 'submitting',
+          ...(selectedPaymentProvider === 'feexpay' ? {
+            providerIdempotencyKey,
+            providerCallbackInfo,
+            providerMode: getFeexPayReadiness().mode,
+            providerShopId: String(process.env.FEEXPAY_SHOP_ID || '').trim(),
+          } : {}),
+        };
+        await client.query(
+          `INSERT INTO teko_payment_attempts
+            (id, buyer_id, client_request_id, request_fingerprint, payment_status, payment_method,
+             payment_reference, transaction_reference, payment_phone, subtotal, delivery_fee,
+             protection_fee, discount, total, delivery_address, delivery_latitude, delivery_longitude, data)
+           VALUES ($1, $2, $3, $4, 'pending', $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17::jsonb)`,
+          [
+            attemptId, user.id, clientRequestId, requestFingerprint || '', paymentMethod,
+            paymentReference, transactionReference, paymentPhone, subtotal, deliveryFee,
+            protectionFee, discount, total, address,
+            coordinates ? latitude : null, coordinates ? longitude : null, JSON.stringify(attemptData),
+          ],
+        );
+        await client.query(
+          `INSERT INTO teko_payment_attempt_events
+             (id, payment_attempt_id, actor_user_id, event_type, previous_status, next_status, note, provider_reference)
+           VALUES ($1, $2, $3, 'payment_requested', NULL, 'pending', $4, $5)`,
+          [
+            `payment-attempt-event-${randomUUID()}`, attemptId, user.id,
+            `Demande de paiement transmise à ${selectedPaymentProvider === 'feexpay' ? 'FeexPay' : 'Gumbo+'}.`,
+            paymentReference,
+          ],
+        );
+        await client.query('COMMIT');
+        await submitAutomaticPaymentAttempt({
+          attemptId,
+          total,
+          paymentMethod,
+          paymentCountryCode,
+          paymentPhone,
+          paymentReference,
+          providerId: selectedPaymentProvider,
+          providerIdempotencyKey,
+          providerCallbackInfo,
+        });
+        const updatedAttempt = await getPaymentAttemptForUser(attemptId, user);
+        if (!updatedAttempt) throw fail(500, 'PAYMENT_ATTEMPT_RELOAD_REQUIRED', 'The payment attempt could not be reloaded after provider submission.');
+        if (updatedAttempt.order_id) {
+          const createdOrder = await getOrderForUser(updatedAttempt.order_id, user);
+          if (createdOrder) return sendJson(res, 201, { order: asOrder(createdOrder, true) });
+        }
+        return sendJson(res, 201, { paymentAttempt: asPaymentAttempt(updatedAttempt) });
       }
       orderReference = await nextTekoReference(client, 'CMD');
       transactionReference = await nextTekoReference(client, 'TXN');

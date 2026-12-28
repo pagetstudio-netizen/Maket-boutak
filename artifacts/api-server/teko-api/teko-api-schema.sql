@@ -1,4 +1,4 @@
--- TEKO API schema v28. Additive only; existing records and internal IDs are preserved.
+-- TEKO API schema v30. Additive only; existing records and internal IDs are preserved.
 
 CREATE TABLE IF NOT EXISTS teko_schema_migrations (
   version integer PRIMARY KEY,
@@ -1338,3 +1338,56 @@ CREATE TABLE IF NOT EXISTS teko_account_deletion_file_queue (
 );
 CREATE INDEX IF NOT EXISTS teko_account_deletion_file_queue_created_idx
   ON teko_account_deletion_file_queue (created_at);
+
+CREATE TABLE IF NOT EXISTS teko_payment_attempts (
+  id text PRIMARY KEY,
+  buyer_id text NOT NULL REFERENCES teko_users(id) ON DELETE CASCADE,
+  client_request_id text,
+  request_fingerprint text NOT NULL DEFAULT '',
+  payment_status text NOT NULL DEFAULT 'pending'
+    CHECK (payment_status IN ('pending', 'paid', 'failed')),
+  refund_status text,
+  payment_method text NOT NULL,
+  payment_reference text NOT NULL UNIQUE,
+  transaction_reference text NOT NULL UNIQUE,
+  provider_payment_reference text,
+  payment_phone text,
+  subtotal numeric(14, 2) NOT NULL CHECK (subtotal >= 0),
+  delivery_fee numeric(14, 2) NOT NULL DEFAULT 0 CHECK (delivery_fee >= 0),
+  protection_fee numeric(14, 2) NOT NULL DEFAULT 0 CHECK (protection_fee >= 0),
+  discount numeric(14, 2) NOT NULL DEFAULT 0 CHECK (discount >= 0),
+  total numeric(14, 2) NOT NULL CHECK (total >= 0),
+  delivery_address text NOT NULL DEFAULT '',
+  delivery_latitude double precision,
+  delivery_longitude double precision,
+  order_id text REFERENCES teko_orders(id) ON DELETE SET NULL,
+  data jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS teko_payment_attempts_request_uq
+  ON teko_payment_attempts (buyer_id, client_request_id)
+  WHERE client_request_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS teko_payment_attempts_buyer_created_idx
+  ON teko_payment_attempts (buyer_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS teko_payment_attempts_status_created_idx
+  ON teko_payment_attempts (payment_status, created_at DESC);
+CREATE INDEX IF NOT EXISTS teko_payment_attempts_provider_reference_idx
+  ON teko_payment_attempts (provider_payment_reference)
+  WHERE provider_payment_reference IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS teko_payment_attempt_events (
+  id text PRIMARY KEY,
+  payment_attempt_id text NOT NULL REFERENCES teko_payment_attempts(id) ON DELETE CASCADE,
+  actor_user_id text REFERENCES teko_users(id) ON DELETE SET NULL,
+  event_type text NOT NULL,
+  previous_status text,
+  next_status text,
+  note text NOT NULL DEFAULT '',
+  provider_reference text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS teko_payment_attempt_events_attempt_created_idx
+  ON teko_payment_attempt_events (payment_attempt_id, created_at DESC);
+ALTER TABLE teko_payment_attempts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE teko_payment_attempt_events ENABLE ROW LEVEL SECURITY;

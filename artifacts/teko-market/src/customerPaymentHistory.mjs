@@ -22,6 +22,7 @@ export function getCustomerTransactionReference(order = {}) {
 
 export function getCustomerPaymentStatus(order = {}) {
   const status = String(order.paymentStatus || order.payment?.status || '').toLowerCase();
+  if (order.fulfillmentStatus === 'stock_unavailable') return 'À vérifier';
   if (refundedPaymentStatuses.has(status) || order.refundStatus === 'completed') return 'Remboursé';
   if (['manual_pending', 'payout_pending', 'pending_review'].includes(order.refundStatus)) return 'Remboursement en attente';
   if (order.refundStatus === 'not_required' || status === 'not_due') return 'Non dû';
@@ -32,6 +33,9 @@ export function getCustomerPaymentStatus(order = {}) {
 }
 
 export function getCustomerRefundStatusMessage(order = {}) {
+  if (order.fulfillmentStatus === 'stock_unavailable') {
+    return 'Le paiement est confirmé, mais le stock demandé n’est plus disponible. TEKO doit examiner la suite de la transaction; aucun remboursement automatique n’a été lancé.';
+  }
   if (order.refundStatus === 'completed' || refundedPaymentStatuses.has(String(order.paymentStatus || '').toLowerCase())) {
     return 'Le remboursement a été confirmé.';
   }
@@ -82,9 +86,12 @@ function paymentTimestamp(order = {}) {
   return new Date(Number(frenchDate[3]), Number(frenchDate[2]) - 1, Number(frenchDate[1])).getTime();
 }
 
-export function getCustomerPaymentEntries(orders = [], buyerId) {
+export function getCustomerPaymentEntries(orders = [], buyerId, paymentAttempts = []) {
   if (!buyerId) return [];
-  return orders
+  const orderList = Array.isArray(orders) ? orders : [];
+  const orderIds = new Set(orderList.map((order) => String(order.id || '')));
+  return [...orderList, ...(Array.isArray(paymentAttempts) ? paymentAttempts : [])]
     .filter((order) => order.buyerId === buyerId)
+    .filter((entry) => !entry.orderId || !orderIds.has(String(entry.orderId)))
     .sort((a, b) => paymentTimestamp(b) - paymentTimestamp(a));
 }

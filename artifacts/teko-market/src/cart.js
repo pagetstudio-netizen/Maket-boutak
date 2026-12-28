@@ -92,7 +92,9 @@ export function CartProvider({ children }) {
   const [favs, setFavs] = useState([]);
   const [followedShops, setFollowedShops] = useState([]);
   const [orders, setOrders] = useState([]);
+  const [paymentAttempts, setPaymentAttempts] = useState([]);
   const ordersRefreshInFlightRef = useRef(null);
+  const completedPaymentCartSyncRef = useRef(new Set());
   const [productReviews, setProductReviews] = useState([]);
   const [referralTransactions, setReferralTransactions] = useState([]);
   const [loyaltyWheel, setLoyaltyWheel] = useState(DEFAULT_LOYALTY_WHEEL_STATE);
@@ -275,12 +277,17 @@ export function CartProvider({ children }) {
       hasMore: Boolean(data.productsPagination?.hasMore),
     });
     const orders = normalizeOrdersForAccount(data.orders, accountId);
+    const attempts = Array.isArray(data.paymentAttempts) ? data.paymentAttempts : [];
     const notifications = mapBackendNotifications(data.notifications);
     setUser(toAppUser(data.user));
     setItems(Array.isArray(data.cart) ? data.cart : []);
     setFavs(Array.isArray(data.favorites) ? data.favorites : []);
     setFollowedShops(Array.isArray(data.followedShops) ? data.followedShops : []);
     setOrders(orders);
+    setPaymentAttempts(attempts);
+    completedPaymentCartSyncRef.current = new Set(
+      attempts.filter((attempt) => attempt?.orderId).map((attempt) => String(attempt.id)),
+    );
     setProductReviews([]);
     setReferralTransactions(referralTransactions);
     setOrderReports(Array.isArray(data.orderReports) ? data.orderReports : []);
@@ -343,6 +350,36 @@ export function CartProvider({ children }) {
         const response = await tekoApi('/v1/orders');
         if (!Array.isArray(response.orders) || userIdRef.current !== accountId) return false;
         setOrders(normalizeOrdersForAccount(response.orders, accountId));
+        const attempts = Array.isArray(response.paymentAttempts) ? response.paymentAttempts : [];
+        setPaymentAttempts(attempts);
+        const newlyCompleted = attempts.filter((attempt) => (
+          attempt?.orderId
+          && !completedPaymentCartSyncRef.current.has(String(attempt.id))
+        ));
+        if (newlyCompleted.length) {
+          for (const attempt of newlyCompleted) completedPaymentCartSyncRef.current.add(String(attempt.id));
+          setItems((current) => {
+            let next = current;
+            for (const attempt of newlyCompleted) {
+              for (const line of Array.isArray(attempt.items) ? attempt.items : []) {
+                let remaining = Number(line.q) || 0;
+                next = next.flatMap((cartLine) => {
+                  if (
+                    String(cartLine.p?.id || '') !== String(line.p?.id || '')
+                    || String(cartLine.variantKey || cartLine.variant?.key || '') !== String(line.variantKey || '')
+                    || remaining <= 0
+                  ) return [cartLine];
+                  const currentQuantity = Number(cartLine.q) || 0;
+                  const removed = Math.min(currentQuantity, remaining);
+                  remaining -= removed;
+                  const nextQuantity = currentQuantity - removed;
+                  return nextQuantity > 0 ? [{ ...cartLine, q: nextQuantity }] : [];
+                });
+              }
+            }
+            return next;
+          });
+        }
         return true;
       } catch {
         return false;
@@ -2022,6 +2059,8 @@ export function CartProvider({ children }) {
     setFavs([]);
     setFollowedShops([]);
     setOrders([]);
+    setPaymentAttempts([]);
+    completedPaymentCartSyncRef.current = new Set();
     setReferralTransactions([]);
     setOrderReports([]);
     setSv((current) => ({
@@ -2061,7 +2100,30 @@ export function CartProvider({ children }) {
         negotiationOfferId: String(info.negotiationOfferId || '').trim(),
       },
     });
+    if (response.paymentAttempt) {
+      const attempt = response.paymentAttempt;
+      setPaymentAttempts((list) => [attempt, ...list.filter((item) => item.id !== attempt.id)]);
+      const paymentStatus = String(attempt.paymentStatus || 'pending').toLowerCase();
+      const stockReview = attempt.fulfillmentStatus === 'stock_unavailable';
+      const providerName = attempt.providerId === 'feexpay' ? 'FeexPay' : 'Gumbo+';
+      const title = stockReview
+        ? 'Paiement à traiter'
+        : paymentStatus === 'failed' ? 'Paiement non confirmé' : 'Paiement en vérification';
+      const message = stockReview
+        ? 'Le paiement est confirmé, mais le stock a changé. TEKO vérifie la suite de la transaction.'
+        : paymentStatus === 'failed'
+          ? `${providerName} n’a pas confirmé le paiement. Aucune commande n’a été créée. Conservez la référence ${attempt.paymentReference || attempt.id}.`
+          : `La demande a été transmise à ${providerName}. Aucune commande n’est créée avant confirmation du paiement. Référence : ${attempt.paymentReference || attempt.id}.`;
+      showActionFeedback(
+        title,
+        message,
+        stockReview ? 'alert-circle-outline' : 'card-outline',
+        paymentStatus === 'failed' || stockReview ? 'warning' : undefined,
+      );
+      return { ...attempt, transactionOnly: true };
+    }
     const order = response.order;
+    if (!order) throw new Error('ORDER_RESPONSE_INVALID');
     setOrders((list) => [order, ...list.filter((item) => item.id !== order.id)]);
     setItems([]);
     const automaticPayment = ['gomboplus', 'feexpay'].includes(order.providerId);
@@ -2233,7 +2295,7 @@ export function CartProvider({ children }) {
     }
   };
   const value = {
-    items, favs, followedShops, orders, productReviews, referralTransactions, referralProgramConfig, refreshReferralProgramConfig,
+    items, favs, followedShops, orders, paymentAttempts, productReviews, referralTransactions, referralProgramConfig, refreshReferralProgramConfig,
     loyaltyWheel, refreshLoyaltyWheel, spinLoyaltyWheel, orderReports, submitOrderReport, confirmReceipt, addProductReview,
     user, sessionChecked, catalog, refreshCatalog, recentlyViewedIds, recordProductView, apiStatus, paymentConfig,
     refreshOrders,

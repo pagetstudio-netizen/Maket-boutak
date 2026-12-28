@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { Modal, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import { Pressable } from '../TekoPressable';
@@ -73,14 +74,17 @@ function PaymentRow({ label, value, prominent = false, numberOfLines }) {
 }
 
 export function ClientTransactionsScreen({ navigation }) {
-  const { user, orders, showActionFeedback } = useCart();
+  const { user, orders, paymentAttempts, refreshOrders, showActionFeedback } = useCart();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('Tout');
   const [selectedPayment, setSelectedPayment] = useState(null);
   const buyerId = getBuyerIdentity(user);
+  useFocusEffect(useCallback(() => {
+    void refreshOrders();
+  }, [refreshOrders]));
   const payments = useMemo(
-    () => getCustomerPaymentEntries(orders, buyerId),
-    [buyerId, orders],
+    () => getCustomerPaymentEntries(orders, buyerId, paymentAttempts),
+    [buyerId, orders, paymentAttempts],
   );
   const filteredPayments = payments.filter((order) => customerPaymentMatches(order, filter, query));
 
@@ -149,7 +153,11 @@ export function ClientTransactionsScreen({ navigation }) {
               </View>
               <View style={styles.cardBottom}>
                 <PaymentStatus status={status} />
-                <Text style={styles.orderReference}>Commande : {getOrderReference(order)}</Text>
+                <Text style={styles.orderReference}>
+                  {order.orderId || order.orderReference
+                    ? `Commande : ${order.orderReference || getOrderReference(order)}`
+                    : 'Aucune commande créée'}
+                </Text>
                 <Ionicons name="chevron-forward" size={17} color={colors.muted} />
               </View>
             </Pressable>
@@ -161,7 +169,7 @@ export function ClientTransactionsScreen({ navigation }) {
             <Text style={styles.emptyText}>
               {query || filter !== 'Tout'
                 ? 'Essayez une autre référence ou un autre statut.'
-                : 'Les paiements liés à vos commandes apparaîtront ici.'}
+                 : 'Les paiements confirmés et les tentatives en attente ou échouées apparaîtront ici.'}
             </Text>
           </View>
         )}
@@ -184,7 +192,12 @@ export function ClientTransactionsScreen({ navigation }) {
                 <>
                   <PaymentRow label="Référence du paiement" value={getCustomerPaymentReference(selectedPayment)} numberOfLines={2} />
                   <PaymentRow label="Référence de transaction" value={getCustomerTransactionReference(selectedPayment)} numberOfLines={2} />
-                  <PaymentRow label="Référence de commande" value={getOrderReference(selectedPayment)} />
+                  <PaymentRow
+                    label="Référence de commande"
+                    value={selectedPayment.orderId || selectedPayment.orderReference
+                      ? selectedPayment.orderReference || getOrderReference(selectedPayment)
+                      : 'Aucune commande créée'}
+                  />
                   {selectedPayment.refundReference && <PaymentRow label="Référence du remboursement" value={getRefundReference(selectedPayment)} numberOfLines={2} />}
                   <PaymentRow label="Date" value={paymentDate(selectedPayment)} />
                   <PaymentRow label="Moyen de paiement" value={paymentMethod(selectedPayment)} />

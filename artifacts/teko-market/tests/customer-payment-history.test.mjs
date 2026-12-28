@@ -52,6 +52,24 @@ test('payment history includes only the signed-in buyer and sorts newest first',
   assert.deepEqual(getCustomerPaymentEntries([{ id: 'missing-owner' }], null), []);
 });
 
+test('payment history includes unpaid attempts without duplicating attempts linked to orders', () => {
+  const entries = getCustomerPaymentEntries(
+    [{ id: 'order-1', buyerId: 'buyer-1', orderReference: 'CMD-1', createdAt: '2026-01-03T00:00:00Z' }],
+    'buyer-1',
+    [
+      { id: 'attempt-ordered', buyerId: 'buyer-1', orderId: 'order-1', createdAt: '2026-01-03T00:00:00Z' },
+      { id: 'attempt-pending', buyerId: 'buyer-1', paymentStatus: 'pending', createdAt: '2026-01-02T00:00:00Z' },
+      { id: 'attempt-other', buyerId: 'buyer-2', paymentStatus: 'failed', createdAt: '2026-01-04T00:00:00Z' },
+    ],
+  );
+  assert.deepEqual(entries.map((entry) => entry.id), ['order-1', 'attempt-pending']);
+  assert.equal(getCustomerPaymentStatus({ paymentStatus: 'paid', fulfillmentStatus: 'stock_unavailable' }), 'À vérifier');
+  assert.match(
+    getCustomerRefundStatusMessage({ paymentStatus: 'paid', fulfillmentStatus: 'stock_unavailable' }),
+    /aucun remboursement automatique n’a été lancé/,
+  );
+});
+
 test('payment search matches references and amount uses the full order total', () => {
   const order = {
     id: 'internal-order-uuid',
