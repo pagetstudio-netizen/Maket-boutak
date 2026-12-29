@@ -94,6 +94,11 @@ export default function SellerOrderDetailView({
   const coords = order ? CoordinateString(order.deliveryCoordinates) : '';
   const rawAddress = safeText(order?.address).trim();
   const address = rawAddress.replace(/\s+/g, ' ');
+  const recipientName = [
+    order?.deliveryRecipient?.firstName,
+    order?.deliveryRecipient?.lastName,
+  ].map((value) => String(value || '').trim()).filter(Boolean).join(' ');
+  const recipientPhone = String(order?.deliveryRecipient?.phone || '').trim();
   const hasMapLocation = Boolean(coords || address);
   const items = Array.isArray(order?.sellerItems) ? order.sellerItems : [];
   const handleBack = typeof onBack === 'function' ? onBack : () => navigation?.goBack?.();
@@ -181,10 +186,6 @@ export default function SellerOrderDetailView({
             {!!paymentMethod && <Text style={styles.paymentMethodText}>Moyen de paiement : {paymentMethod}</Text>}
             {!!refundState && <Text style={styles.refundStatusText}>{refundState}</Text>}
           </View>
-          <View style={styles.privacyNote}>
-            <Ionicons name="eye-off-outline" size={17} color={colors.muted} />
-            <Text style={styles.privacyNoteText}>Numéro du client masqué pour confidentialité</Text>
-          </View>
           {!!paymentNotice && (
             <View style={styles.paymentNote}>
               <Ionicons name="shield-checkmark-outline" size={16} color={colors.forest} />
@@ -269,6 +270,23 @@ export default function SellerOrderDetailView({
         ) : (
           <View style={styles.sectionCard}>
             <Text style={styles.sectionTitle}>Livraison</Text>
+            {!!(recipientName || recipientPhone) && (
+              <View style={styles.recipientPanel}>
+                <View style={styles.recipientHeading}>
+                  <Ionicons name="person-outline" size={17} color={colors.forest} />
+                  <Text style={styles.recipientTitle}>Destinataire</Text>
+                </View>
+                {!!recipientName && <Text style={styles.recipientName} selectable>{recipientName}</Text>}
+                {!!recipientPhone && (
+                  <ReferenceRow
+                    label="Téléphone de livraison"
+                    value={recipientPhone}
+                    onCopy={onCopy}
+                    copyLabel="téléphone de livraison"
+                  />
+                )}
+              </View>
+            )}
             {address ? (
               <View style={styles.addressPanel}>
                 <View style={styles.addressHeading}>
@@ -396,20 +414,10 @@ const styles = StyleSheet.create({
   paymentStatusText: { color: colors.forest, fontSize: 12, fontWeight: '700', flexShrink: 1 },
   paymentMethodText: { color: colors.forest, fontSize: 12, marginTop: 7 },
   refundStatusText: { color: colors.muted, fontSize: 11, lineHeight: 15, marginTop: 6 },
-  privacyNote: {
-    minHeight: 42,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    marginTop: 8,
-    borderRadius: 10,
-    backgroundColor: colors.canvas,
-    borderWidth: 1,
-    borderColor: colors.line,
-  },
-  privacyNoteText: { color: colors.muted, fontSize: 11, lineHeight: 15, flex: 1 },
+  recipientPanel: { paddingHorizontal: 10, paddingTop: 9, paddingBottom: 3, marginBottom: 9, borderRadius: 11, backgroundColor: colors.canvas, borderWidth: 1, borderColor: colors.line },
+  recipientHeading: { flexDirection: 'row', alignItems: 'center', gap: 7, marginBottom: 4 },
+  recipientTitle: { color: colors.forest, fontSize: 12, fontWeight: '800' },
+  recipientName: { color: colors.forest, fontSize: 13, fontWeight: '700', marginBottom: 3 },
   paymentNote: {
     flexDirection: 'row', alignItems: 'flex-start', gap: 8,
     backgroundColor: '#F1F6E9', borderRadius: 10, padding: 10, marginTop: 9,

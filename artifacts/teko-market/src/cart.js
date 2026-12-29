@@ -2229,6 +2229,13 @@ export function CartProvider({ children }) {
         address: String(info.address || '').trim(),
         deliveryArea: String(info.deliveryArea || info.address || '').trim(),
         deliveryCoordinates: info.deliveryCoordinates || null,
+        deliveryRecipient: info.deliveryRecipient && typeof info.deliveryRecipient === 'object'
+          ? {
+            firstName: String(info.deliveryRecipient.firstName || '').trim(),
+            lastName: String(info.deliveryRecipient.lastName || '').trim(),
+            phone: String(info.deliveryRecipient.phone || '').trim(),
+          }
+          : null,
         pay: info.pay || 'mixx',
         paymentCountryCode: info.paymentCountryCode || 'TG',
         paymentPhone: info.pay === 'cash' ? '' : String(info.paymentPhone || '').trim(),

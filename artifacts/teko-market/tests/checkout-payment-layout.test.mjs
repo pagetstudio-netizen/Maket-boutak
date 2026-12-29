@@ -34,7 +34,7 @@ test('checkout uses native safe-area spacing and shows the calculated delivery f
 });
 
 test('delivery location pin uses a high-contrast green', () => {
-  assert.match(checkout, /name="location-outline" size=\{21\} color=\{settingsPalette\.accent\}/);
+  assert.match(checkout, /name="location-outline" size=\{21\} color=\{colors\.forest\}/);
 });
 
 test('checkout follows compact native order layout with catalog thumbnails and fixed validation dock', () => {
@@ -51,10 +51,22 @@ test('checkout lists only configured payment methods and keeps existing purchase
   assert.match(checkout, /activeOperators\.map\(\(operator\)/);
   assert.match(checkout, /accessibilityRole="radio"/);
   assert.match(checkout, /visible=\{operatorModalVisible\}[\s\S]*animationType="slide"/);
-  assert.match(checkout, /onPress=\{\(\) => \{\s*setPay\(option\.key\);[\s\S]*setOperatorModalVisible\(false\)/);
+  assert.equal((checkout.match(/onPress=\{\(\) => selectPaymentOption\(option\)\}/g) || []).length, 2);
+  assert.match(checkout, /const selectPaymentOption = \(option\) => \{[\s\S]*setPay\(option\.key\);[\s\S]*setErr\(''\);[\s\S]*setOperatorModalVisible\(false\);/);
+  assert.equal((checkout.match(/accessibilityState=\{\{ selected \}\}/g) || []).length >= 2, true);
+  assert.match(checkout, /name=\{selected \? 'checkmark-circle' : 'radio-button-off'\}[\s\S]*color=\{selected \? colors\.forest : colors\.muted\}/);
+  assert.match(checkout, /paymentChoiceSelected: \{ borderWidth: 2, borderColor: colors\.forest, backgroundColor: colors\.softGreen \}/);
+  assert.match(checkout, /operatorOptionSelected: \{ borderWidth: 2, borderColor: colors\.forest, backgroundColor: colors\.softGreen \}/);
+  assert.match(checkout, /if \(!paymentOptions\.some\(\(option\) => option\.key === pay\)\) \{\s*setPay\(paymentOptions\[0\]\?\.key \|\| ''\);\s*\}/);
   assert.match(checkout, /paymentPhone: pay === 'cash' \? '' : num\.trim\(\)/);
   assert.match(checkout, /if \(deliveryItems\.length > 0 && !selectedAddress\) \{\s*setErr\(''\);\s*navigation\.navigate\('DeliveryAddresses', \{ returnToCheckout: true \}\);\s*return;\s*\}/);
   assert.match(checkout, /PAYMENT_AMOUNT_BELOW_MINIMUM/);
+});
+
+test('checkout primary actions match the delivery-address forest token', () => {
+  assert.match(checkout, /backgroundColor: colors\.forest, opacity: submitting \|\| !purchaseControl\.enabled/);
+  assert.match(checkout, /addressSheetAdd: \{[^}]*backgroundColor: colors\.forest/);
+  assert.match(checkout, /name="location-outline" size=\{21\} color=\{colors\.forest\}/);
 });
 
 test('phone entry can respond to touch and the keyboard lifts the checkout controls', () => {

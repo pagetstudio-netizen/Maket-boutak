@@ -32,9 +32,7 @@ export function createEmptyDeliveryAddress(phone = '') {
     phone: digits.slice(0, 8),
     region: '',
     city: '',
-    postalCode: '',
     addressLine1: '',
-    addressLine2: '',
     coordinates: null,
     isDefault: false,
   };
@@ -44,6 +42,9 @@ export function normalizeDeliveryAddress(input = {}) {
   const empty = createEmptyDeliveryAddress();
   let phone = String(input.phone || '').replace(/\D/g, '');
   if (phone.startsWith('228') && phone.length > 8) phone = phone.slice(3);
+  const addressLines = [input.addressLine1, input.addressLine2]
+    .map((line) => String(line || '').trim())
+    .filter(Boolean);
   return {
     ...empty,
     id: String(input.id || '').trim(),
@@ -52,9 +53,7 @@ export function normalizeDeliveryAddress(input = {}) {
     phone: phone.slice(0, 8),
     region: String(input.region || '').trim(),
     city: String(input.city || '').trim(),
-    postalCode: String(input.postalCode || '').trim(),
-    addressLine1: String(input.addressLine1 || '').trim(),
-    addressLine2: String(input.addressLine2 || '').trim(),
+    addressLine1: addressLines.join(', '),
     coordinates: input.coordinates
       && Number.isFinite(Number(input.coordinates.latitude))
       && Number.isFinite(Number(input.coordinates.longitude))
@@ -74,8 +73,7 @@ export function validateDeliveryAddress(input = {}) {
   if (!/^\d{8}$/.test(address.phone)) return 'Saisissez un numéro togolais valide de 8 chiffres.';
   if (!TOGO_REGIONS.includes(address.region)) return 'Sélectionnez une région.';
   if (!localityKeys.has(normalizeSearch(address.city))) return 'Sélectionnez une ville ou un village du Togo.';
-  if (!address.postalCode) return 'Saisissez le code postal.';
-  if (!address.addressLine1) return 'Saisissez la ligne 1 de l’adresse.';
+  if (!address.addressLine1) return 'Saisissez l’adresse complète.';
   return '';
 }
 
@@ -89,10 +87,8 @@ export function formatDeliveryAddressForDisplay(input = {}) {
   return [
     [address.firstName, address.lastName].filter(Boolean).join(' '),
     address.addressLine1,
-    address.addressLine2,
     address.city,
     address.region,
-    address.postalCode,
     'Togo',
   ].filter(Boolean).join(', ');
 }

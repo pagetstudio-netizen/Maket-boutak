@@ -57,7 +57,8 @@ test('checkout shows configured payment methods as selectable radio rows', () =>
   assert.match(checkoutSource, /accessibilityLabel="Afficher tous les moyens de paiement disponibles"/);
   assert.match(checkoutSource, /paymentOptions\.map\(\(option\) =>/);
   assert.match(checkoutSource, /accessibilityRole="radio"/);
-  assert.match(checkoutSource, /onPress=\{\(\) => \{\s*setPay\(option\.key\);\s*setOperatorModalVisible\(false\);/);
+  assert.match(checkoutSource, /onPress=\{\(\) => selectPaymentOption\(option\)\}/);
+  assert.match(checkoutSource, /const selectPaymentOption = \(option\) => \{[\s\S]*setPay\(option\.key\);[\s\S]*setOperatorModalVisible\(false\);/);
   assert.match(checkoutSource, /option\.logo/);
   assert.match(checkoutSource, /activeOperators\.map\(\(operator\)/);
 });

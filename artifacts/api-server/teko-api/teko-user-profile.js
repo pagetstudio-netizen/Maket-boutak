@@ -12,7 +12,7 @@ const DELIVERY_ADDRESS_TEXT_LIMITS = {
   region: 60,
   city: 120,
   postalCode: 24,
-  addressLine1: 240,
+  addressLine1: 480,
   addressLine2: 240,
 };
 

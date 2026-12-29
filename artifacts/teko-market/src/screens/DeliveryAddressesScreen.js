@@ -118,13 +118,13 @@ function AddressPicker({ visible, title, options, selected, searchable, onClose,
   );
 }
 
-function Field({ label, value, onChangeText, placeholder, keyboardType, maxLength, autoCapitalize = 'words', testID, required = true }) {
+function Field({ label, value, onChangeText, placeholder, keyboardType, maxLength, autoCapitalize = 'words', testID, required = true, multiline = false }) {
   return (
     <View style={styles.fieldGroup}>
       <Text style={styles.fieldLabel}>{label}{required && <> <Text style={styles.required}>*</Text></>}</Text>
       <TextInput
         testID={testID}
-        style={styles.textInput}
+        style={multiline ? styles.textArea : styles.textInput}
         value={value}
         onChangeText={onChangeText}
         placeholder={placeholder}
@@ -133,7 +133,9 @@ function Field({ label, value, onChangeText, placeholder, keyboardType, maxLengt
         maxLength={maxLength}
         autoCapitalize={autoCapitalize}
         autoCorrect={false}
-        returnKeyType="next"
+        returnKeyType={multiline ? 'default' : 'next'}
+        multiline={multiline}
+        textAlignVertical={multiline ? 'top' : 'center'}
         accessibilityLabel={label}
       />
     </View>
@@ -371,7 +373,7 @@ export default function DeliveryAddressesScreen({ navigation, route }) {
                 </Pressable>
               </View>
               <Text style={styles.savedAddressText}>
-                {[address.addressLine1, address.addressLine2, address.city, address.region, address.postalCode, 'Togo']
+                {[address.addressLine1, address.addressLine2, address.city, address.region, 'Togo']
                   .filter(Boolean)
                   .join(', ')}
               </Text>
@@ -397,7 +399,7 @@ export default function DeliveryAddressesScreen({ navigation, route }) {
             <Ionicons name="lock-closed-outline" size={18} color={settingsPalette.accent} />
             <View style={styles.privacyCopy}>
               <Text style={styles.privacyTitle}>Sécurité et confidentialité</Text>
-              <Text style={styles.privacyText}>Votre numéro reste privé et n’est pas transmis au vendeur.</Text>
+              <Text style={styles.privacyText}>La boutique concernée reçoit ces informations pour préparer et livrer votre commande.</Text>
             </View>
           </View>
         </ScrollView>
@@ -466,7 +468,6 @@ export default function DeliveryAddressesScreen({ navigation, route }) {
                     accessibilityLabel="Numéro de téléphone togolais"
                   />
                 </View>
-                <Text style={styles.phoneHint}>Ce numéro reste privé et n’est pas communiqué au vendeur.</Text>
               </View>
             </View>
 
@@ -497,9 +498,7 @@ export default function DeliveryAddressesScreen({ navigation, route }) {
                   <Ionicons name="chevron-forward" size={18} color={colors.muted} />
                 </Pressable>
               </View>
-              <Field label="Code postal" value={form.postalCode} onChangeText={(value) => updateField('postalCode', value)} maxLength={24} autoCapitalize="characters" testID="delivery-postal-code" />
-              <Field label="Ligne 1 d’adresse" value={form.addressLine1} onChangeText={(value) => updateField('addressLine1', value)} placeholder="Rue, adresse, repère ou entreprise" maxLength={240} testID="delivery-address-line1" />
-              <Field label="Ligne 2 d’adresse" value={form.addressLine2} onChangeText={(value) => updateField('addressLine2', value)} placeholder="Appartement, suite, résidence, bâtiment" maxLength={240} testID="delivery-address-line2" required={false} />
+              <Field label="Adresse complète" value={form.addressLine1} onChangeText={(value) => updateField('addressLine1', value)} placeholder="Rue, quartier, repère, appartement ou bâtiment" maxLength={480} testID="delivery-address" multiline />
             </View>
 
             <View style={styles.defaultSection}>
@@ -520,7 +519,7 @@ export default function DeliveryAddressesScreen({ navigation, route }) {
                 <Text style={styles.privacyTitle}>Sécurité et confidentialité</Text>
               </View>
               <Text style={styles.privacyText}>
-                Votre adresse sert à la livraison. Votre numéro reste privé et n’est pas transmis au vendeur.
+                La boutique concernée reçoit les informations de cette adresse pour organiser la livraison.
               </Text>
             </View>
             {!!error && <Text style={styles.formError} accessibilityRole="alert">{error}</Text>}
@@ -631,7 +630,7 @@ const styles = {
   phonePrefix: { paddingHorizontal: 12, minHeight: 36, justifyContent: 'center', borderRightWidth: 1, borderRightColor: colors.line },
   phonePrefixText: { color: colors.black, fontSize: 15, fontWeight: '500' },
   phoneInput: { borderWidth: 0, flex: 1, minHeight: 52 },
-  phoneHint: { color: colors.muted, fontSize: 12, lineHeight: 17, marginTop: -1 },
+  textArea: { width: '100%', minHeight: 92, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white, paddingHorizontal: 13, paddingTop: 13, paddingBottom: 12, color: colors.black, fontSize: 16 },
   defaultSection: { minHeight: 67, paddingHorizontal: 15, backgroundColor: colors.white, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 9 },
   defaultLabel: { color: colors.black, fontSize: 15, flex: 1, paddingRight: 10 },
   privacyFooter: { backgroundColor: colors.white, paddingHorizontal: 15, paddingVertical: 17, gap: 10 },

@@ -92,3 +92,11 @@ test('delivery address lists cap entries and keep a single default', () => {
   assert.equal(saved.filter((address) => address.isDefault).length, 1);
   assert.equal(saved[1].isDefault, true);
 });
+
+test('delivery address single-line location accepts the merged legacy address length', () => {
+  const fullAddress = 'A'.repeat(400);
+  const saved = sanitizeSelfProfilePatch({
+    deliveryAddresses: [{ id: 'address-long', addressLine1: fullAddress }],
+  }).deliveryAddresses;
+  assert.equal(saved[0].addressLine1, fullAddress);
+});

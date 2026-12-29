@@ -67,7 +67,9 @@ test('seller order details open a full page with delivery and copy actions', () 
   assert.match(orderDetailSource, /Détails de la commande/);
   assert.match(orderDetailSource, /référence de commande/i);
   assert.match(orderDetailSource, /Références &amp; Paiement/);
-  assert.match(orderDetailSource, /Numéro du client masqué pour confidentialité/);
+  assert.match(orderDetailSource, /Téléphone de livraison/);
+  assert.match(orderDetailSource, /order\?\.deliveryRecipient\?\.firstName/);
+  assert.match(orderDetailSource, /order\?\.deliveryRecipient\?\.phone/);
   assert.match(orderDetailSource, /Articles commandés/);
   assert.match(orderDetailSource, /<Img uri=\{productImage\}/);
   assert.match(orderDetailSource, /Sous-total de vos articles/);
@@ -89,6 +91,7 @@ test('seller order details open a full page with delivery and copy actions', () 
 test('seller order data includes delivery details but withholds buyer payment phone', () => {
   assert.match(apiSource, /address: row\.delivery_address/);
   assert.match(apiSource, /deliveryCoordinates: row\.delivery_latitude == null \|\| row\.delivery_longitude == null/);
+  assert.match(apiSource, /deliveryRecipient/);
   assert.match(apiSource, /asOrder\(row, user\.role === 'Admin' \|\| row\.buyer_id === user\.id\)/);
   assert.match(apiSource, /if \(includePaymentPhone\) result\.paymentPhone/);
 });

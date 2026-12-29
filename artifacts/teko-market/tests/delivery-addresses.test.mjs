@@ -26,13 +26,26 @@ test('address validation requires selected locality, region, recipient, phone an
     phone: '90123456',
     region: 'Maritime',
     city: 'Lomé',
-    postalCode: '00000',
     addressLine1: 'Rue de la Paix',
   };
   assert.equal(validateDeliveryAddress(address), '');
   assert.match(validateDeliveryAddress({ ...address, city: 'Mon village' }), /ville ou un village/);
   assert.match(validateDeliveryAddress({ ...address, region: 'Autre' }), /région/);
   assert.match(validateDeliveryAddress({ ...address, phone: '1234' }), /8 chiffres/);
+});
+
+test('one address field accepts legacy address lines and omits postal code', () => {
+  const address = normalizeDeliveryAddress({
+    addressLine1: 'Rue de la Paix',
+    addressLine2: 'Appartement 3',
+    postalCode: '00000',
+    city: 'Lomé',
+    region: 'Maritime',
+  });
+  assert.equal(address.addressLine1, 'Rue de la Paix, Appartement 3');
+  assert.equal('addressLine2' in address, false);
+  assert.equal('postalCode' in address, false);
+  assert.equal(formatDeliveryAddressForOrder(address), 'Rue de la Paix, Appartement 3, Lomé, Maritime, Togo');
 });
 
 test('order delivery text includes recipient and location but never delivery phone', () => {
@@ -42,7 +55,6 @@ test('order delivery text includes recipient and location but never delivery pho
     phone: '90123456',
     region: 'Maritime',
     city: 'Lomé',
-    postalCode: '00000',
     addressLine1: 'Rue de la Paix',
     addressLine2: 'Appartement 3',
   });
@@ -65,4 +77,13 @@ test('account exposes a dedicated address-management action', async () => {
   const profile = await readFile(new URL('../src/screens/InfoScreens.js', import.meta.url), 'utf8');
   assert.match(profile, /Adresses de livraison/);
   assert.match(profile, /go\('DeliveryAddresses'\)/);
+});
+
+test('delivery form uses one full-address field and explains seller delivery access accurately', async () => {
+  const source = await readFile(new URL('../src/screens/DeliveryAddressesScreen.js', import.meta.url), 'utf8');
+  assert.match(source, /label="Adresse complète"/);
+  assert.match(source, /testID="delivery-address"/);
+  assert.doesNotMatch(source, /Code postal|Ligne 1 d’adresse|Ligne 2 d’adresse|delivery-postal-code|delivery-address-line2/);
+  assert.match(source, /La boutique concernée reçoit les informations/);
+  assert.doesNotMatch(source, /reste privé|n’est pas transmis au vendeur|n’est pas communiqué au vendeur/);
 });

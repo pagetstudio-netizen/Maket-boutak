@@ -5535,6 +5535,13 @@ async function handleRequest(req, res) {
     ensureAuth(user);
     const body = await readJson(req);
     const clientRequestId = normalizeIdempotencyKey(body.clientRequestId);
+    const deliveryRecipient = body.deliveryRecipient && typeof body.deliveryRecipient === 'object'
+      ? {
+        firstName: String(body.deliveryRecipient.firstName || '').trim().slice(0, 80),
+        lastName: String(body.deliveryRecipient.lastName || '').trim().slice(0, 80),
+        phone: String(body.deliveryRecipient.phone || '').trim().replace(/[^\d+]/g, '').slice(0, 24),
+      }
+      : null;
     const requestFingerprint = clientRequestId
       ? fingerprintPayload({
         items: (Array.isArray(body.items) ? body.items : [])
@@ -5546,6 +5553,7 @@ async function handleRequest(req, res) {
           .sort((left, right) => JSON.stringify(left).localeCompare(JSON.stringify(right))),
         address: String(body.address || '').trim(),
         deliveryArea: String(body.deliveryArea || body.address || '').trim(),
+        deliveryRecipient,
         deliveryCoordinates: body.deliveryCoordinates && typeof body.deliveryCoordinates === 'object'
           ? {
             latitude: Number(body.deliveryCoordinates.latitude),
@@ -5932,6 +5940,7 @@ async function handleRequest(req, res) {
           } : {}),
           items: itemSnapshots,
           deliveryRequired: !hasDigital || itemRows.some((product) => product.product_type !== 'digital'),
+          deliveryRecipient,
           promoCode: promoCode || null,
           promoCodeId,
           promoShopId,
@@ -6018,6 +6027,7 @@ async function handleRequest(req, res) {
               clientRequestFingerprint: requestFingerprint,
             } : {}),
             deliveryRequired: !hasDigital || itemRows.some((product) => product.product_type !== 'digital'),
+            deliveryRecipient,
             promoCode: promoCode || null,
             promoCodeId,
             promoShopId,
