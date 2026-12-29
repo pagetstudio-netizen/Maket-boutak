@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { Image, PanResponder, StyleSheet, Text, View } from 'react-native';
+import React, { useRef, useState } from 'react';
+import { Image, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Pressable } from '../TekoPressable';
 import { colors } from '../theme';
@@ -22,23 +22,9 @@ const pages = [
 export default function OnboardingScreen({ navigation, onComplete }) {
   const [pageIndex, setPageIndex] = useState(0);
   const [finishing, setFinishing] = useState(false);
+  const pagerRef = useRef(null);
+  const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const page = pages[pageIndex];
-  const lastPage = pageIndex === pages.length - 1;
-  const panResponder = useMemo(() => PanResponder.create({
-    onMoveShouldSetPanResponder: (_, gesture) => (
-      Math.abs(gesture.dx) > 18
-      && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.2
-      && ((gesture.dx < 0 && pageIndex < pages.length - 1) || (gesture.dx > 0 && pageIndex > 0))
-    ),
-    onPanResponderRelease: (_, gesture) => {
-      if (Math.abs(gesture.dx) < 48 || Math.abs(gesture.dx) <= Math.abs(gesture.dy)) return;
-      setPageIndex((current) => Math.min(
-        pages.length - 1,
-        Math.max(0, current + (gesture.dx < 0 ? 1 : -1)),
-      ));
-    },
-  }), [pageIndex]);
   const finish = async (destination) => {
     if (finishing) return;
     setFinishing(true);
@@ -49,79 +35,112 @@ export default function OnboardingScreen({ navigation, onComplete }) {
       setFinishing(false);
     }
   };
+  const goToPage = (index) => {
+    pagerRef.current?.scrollTo({ x: width * index, animated: true });
+  };
+  const syncPageIndex = (event) => {
+    const nextIndex = Math.round(event.nativeEvent.contentOffset.x / Math.max(width, 1));
+    const boundedIndex = Math.min(pages.length - 1, Math.max(0, nextIndex));
+    setPageIndex((current) => current === boundedIndex ? current : boundedIndex);
+  };
 
   return (
-    <View style={styles.screen} testID="onboarding-screen" {...panResponder.panHandlers}>
-      <View style={styles.artwork}>
-        <Image
-          source={page.image}
-          style={styles.image}
-          resizeMode="cover"
-          accessible
-          accessibilityLabel={page.imageLabel}
-          testID={`onboarding-image-${pageIndex + 1}`}
-        />
-        {pageIndex === 0 ? <View pointerEvents="none" style={styles.photoShade} /> : null}
-      </View>
+    <ScrollView
+      ref={pagerRef}
+      horizontal
+      pagingEnabled
+      bounces={false}
+      showsHorizontalScrollIndicator={false}
+      scrollEventThrottle={16}
+      style={styles.pager}
+      contentContainerStyle={styles.pagerContent}
+      onScroll={syncPageIndex}
+      onMomentumScrollEnd={syncPageIndex}
+      testID="onboarding-pager"
+    >
+      {pages.map((page, index) => {
+        const lastPage = index === pages.length - 1;
+        return (
+          <View key={page.title} style={[styles.screen, { width }]} testID={`onboarding-screen-${index + 1}`}>
+            <View style={styles.artwork}>
+              <Image
+                source={page.image}
+                style={styles.image}
+                resizeMode="cover"
+                accessible
+                accessibilityLabel={page.imageLabel}
+                testID={`onboarding-image-${index + 1}`}
+              />
+              {index === 0 ? <View pointerEvents="none" style={styles.photoShade} /> : null}
+            </View>
 
-      <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 16) + 16 }]}>
-        <View style={styles.progress} accessibilityRole="progressbar" accessibilityLabel={`Étape ${pageIndex + 1} sur 2`}>
-          {pages.map((_, index) => (
-            <View
-              key={index}
-              testID={`onboarding-dot-${index + 1}`}
-              accessibilityLabel={`Étape ${index + 1}${index === pageIndex ? ', en cours' : ''}`}
-              style={[styles.dot, index === pageIndex && styles.activeDot]}
-            />
-          ))}
-        </View>
+            <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 16) + 16 }]}>
+              <View style={styles.progress} accessibilityRole="progressbar" accessibilityLabel={`Étape ${index + 1} sur 2`}>
+                {pages.map((_, dotIndex) => (
+                  <View
+                    key={dotIndex}
+                    testID={`onboarding-dot-${index + 1}-${dotIndex + 1}`}
+                    accessibilityLabel={`Étape ${dotIndex + 1}${dotIndex === pageIndex ? ', en cours' : ''}`}
+                    style={[styles.dot, dotIndex === pageIndex && styles.activeDot]}
+                  />
+                ))}
+              </View>
 
-        <View style={styles.copy}>
-          <Text style={styles.title} accessibilityRole="header" testID="onboarding-title">{page.title}</Text>
-          <Text style={styles.body} testID="onboarding-body">{page.body}</Text>
-        </View>
+              <View style={styles.copy}>
+                <Text style={styles.title} accessibilityRole="header" testID={`onboarding-title-${index + 1}`}>{page.title}</Text>
+                <Text style={styles.body} testID={`onboarding-body-${index + 1}`}>{page.body}</Text>
+              </View>
 
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={lastPage ? 'Découvrir TEKO Market' : 'Suivant'}
-          testID="onboarding-primary-action"
-          onPress={() => {
-            if (lastPage) void finish('Client');
-            else setPageIndex(1);
-          }}
-          disabled={finishing}
-          style={({ pressed }) => [
-            styles.primaryButton,
-            pressed && styles.buttonPressed,
-            finishing && styles.buttonDisabled,
-          ]}
-        >
-          <Text style={styles.primaryText}>{lastPage ? 'Découvrir TEKO Market' : 'Suivant'}</Text>
-        </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={lastPage ? 'Découvrir TEKO Market' : 'Suivant'}
+                testID={`onboarding-primary-action-${index + 1}`}
+                onPress={() => {
+                  if (lastPage) void finish('Client');
+                  else goToPage(index + 1);
+                }}
+                disabled={finishing}
+                style={({ pressed }) => [
+                  styles.primaryButton,
+                  pressed && styles.buttonPressed,
+                  finishing && styles.buttonDisabled,
+                ]}
+              >
+                <Text style={styles.primaryText}>{lastPage ? 'Découvrir TEKO Market' : 'Suivant'}</Text>
+              </Pressable>
 
-        {lastPage ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Se connecter"
-            testID="onboarding-login-action"
-            onPress={() => void finish('Login')}
-            disabled={finishing}
-            hitSlop={8}
-            style={({ pressed }) => [styles.loginButton, pressed && styles.loginPressed]}
-          >
-            <Text style={styles.loginText}>Se connecter</Text>
-          </Pressable>
-        ) : (
-          <View style={styles.footerMark} accessibilityLabel="TEKO Market">
-            <Text style={styles.footerMarkText}>TEKO <Text style={styles.footerMarket}>MARKET</Text></Text>
+              {lastPage ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Se connecter"
+                  testID="onboarding-login-action"
+                  onPress={() => void finish('Login')}
+                  disabled={finishing}
+                  hitSlop={8}
+                  style={({ pressed }) => [styles.loginButton, pressed && styles.loginPressed]}
+                >
+                  <Text style={styles.loginText}>Se connecter</Text>
+                </Pressable>
+              ) : (
+                <View style={styles.footerMark} accessibilityLabel="TEKO Market">
+                  <Text style={styles.footerMarkText}>TEKO <Text style={styles.footerMarket}>MARKET</Text></Text>
+                </View>
+              )}
+            </View>
           </View>
-        )}
-      </View>
-    </View>
+        );
+      })}
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
+  pager: {
+    flex: 1,
+  },
+  pagerContent: {
+    flexGrow: 1,
+  },
   screen: {
     flex: 1,
     backgroundColor: colors.canvas,
