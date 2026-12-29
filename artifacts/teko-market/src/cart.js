@@ -665,6 +665,36 @@ export function CartProvider({ children }) {
       return false;
     }
   };
+  const saveDeliveryAddresses = async (deliveryAddresses) => {
+    if (!user) {
+      showActionFeedback('Connexion requise', 'Connectez-vous pour enregistrer vos adresses.', 'lock-closed-outline', 'warning');
+      return false;
+    }
+    try {
+      const response = await tekoApi('/v1/me', {
+        method: 'PATCH',
+        body: {
+          fullName: String(user.name || user.fullName || '').trim(),
+          email: String(user.email || '').trim().toLowerCase(),
+          phone: String(user.phone || '').trim(),
+          profile: {
+            ...(user.profile || {}),
+            deliveryAddresses: Array.isArray(deliveryAddresses) ? deliveryAddresses : [],
+          },
+        },
+      });
+      setUser(toAppUser(response.user));
+      return true;
+    } catch {
+      showActionFeedback(
+        'Adresses non enregistrées',
+        'Impossible de synchroniser vos adresses avec TEKO. Vérifiez votre connexion et réessayez.',
+        'alert-circle-outline',
+        'error',
+      );
+      return false;
+    }
+  };
   const updateCurrentLocation = useCallback(async (location, { registerDevice = false } = {}) => {
     if (
       !location
@@ -2388,7 +2418,7 @@ export function CartProvider({ children }) {
     paymentConfigLoading, paymentConfigError, refreshPaymentConfig, sellerAdsPricing, sellerAdsPricingLoading,
     sellerAdsPricingError, refreshSellerAdsPricing, platformControls, refreshPlatformControls, platformControlsError,
     add, setQty, remove, toggleFav, toggleFollowShop, total, count, login, loginGoogle, pendingGoogleRegistration,
-    setPendingGoogleRegistration, register, resetPass, changePassword, logout, updateProfile, updateCurrentLocation,
+    setPendingGoogleRegistration, register, resetPass, changePassword, logout, updateProfile, saveDeliveryAddresses, updateCurrentLocation,
     markSellerShopSetupStarted, markSellerShopSetupCompleted, getSellerKyc, refreshSellerShops, submitSellerKyc,
     uploadSellerKycImage, uploadSellerProductImage, generateSellerProductContent, getSellerCertificationSubscriptions,
     prepareSellerCertificationSubscription, getSellerReviews, setSellerReviewVisibility, enableCertificationPushReminders,

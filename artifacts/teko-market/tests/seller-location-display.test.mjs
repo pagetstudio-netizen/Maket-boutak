@@ -7,7 +7,7 @@ import {
   getReadableAddressLabel,
 } from '../src/locationDisplay.mjs';
 
-const checkout = await readFile(new URL('../src/screens/CheckoutScreen.js', import.meta.url), 'utf8');
+const addressScreen = await readFile(new URL('../src/screens/DeliveryAddressesScreen.js', import.meta.url), 'utf8');
 const tracking = await readFile(new URL('../src/screens/TrackingScreen.js', import.meta.url), 'utf8');
 const product = await readFile(new URL('../src/screens/ProductScreen.js', import.meta.url), 'utf8');
 const shopProfile = await readFile(new URL('../src/screens/SellerProfileScreen.js', import.meta.url), 'utf8');
@@ -30,8 +30,8 @@ test('GPS reverse geocoding shows neighborhood and city, not street numbers', ()
 test('saved GPS coordinates are never used as a customer-facing address', () => {
   assert.equal(getReadableAddressLabel('GPS 6.13160, 1.22400'), '');
   assert.equal(getReadableAddressLabel('Bè, Lomé'), 'Bè, Lomé');
-  assert.match(checkout, /formatReverseGeocodeAddress\(place\)/);
-  assert.doesNotMatch(checkout, /GPS \$\{coordinates\.latitude\.toFixed/);
+  assert.match(addressScreen, /formatReverseGeocodeAddress\(place\)/);
+  assert.doesNotMatch(addressScreen, /GPS \$\{coordinates\.latitude\.toFixed/);
   assert.match(tracking, /getReadableAddressLabel\(order\?\.address\)/);
   assert.doesNotMatch(tracking, /GPS \{coordinates\.latitude\.toFixed/);
 });

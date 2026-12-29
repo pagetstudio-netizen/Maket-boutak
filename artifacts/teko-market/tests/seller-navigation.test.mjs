@@ -276,5 +276,6 @@ test('application safe-area provider protects fixed bottom actions on phones', (
   assert.match(productDetailSource, /<SafeAreaView edges=\{\['bottom'\]\}/);
   assert.match(productDetailSource, /<View style=\{s\.bar\}>/);
   assert.match(checkoutSource, /const insets = useSafeAreaInsets\(\)/);
-  assert.match(checkoutSource, /s\.locationSheet, \{ paddingBottom: Math\.max\(24, bottomInset \+ 24\) \}/);
+  assert.match(checkoutSource, /navigation\.navigate\('DeliveryAddresses', \{ returnToCheckout: true \}\)/);
+  assert.doesNotMatch(checkoutSource, /locationModalVisible/);
 });

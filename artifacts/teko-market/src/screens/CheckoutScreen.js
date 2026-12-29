@@ -1,23 +1,25 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Image, Keyboard, KeyboardAvoidingView, View, Text, TextInput, ScrollView, Modal, StyleSheet, Linking, Platform } from 'react-native';
+import { Image, Keyboard, KeyboardAvoidingView, View, Text, TextInput, ScrollView, Modal, StyleSheet, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Pressable } from '../TekoPressable';
 import { Ionicons } from '@expo/vector-icons';
 import { BackButton } from '../components/BackButton';
 import { useFocusEffect } from '@react-navigation/native';
-import * as Location from 'expo-location';
 import { colors, settingsPalette } from '../theme';
 import { fcfa } from '../demo';
 import { useCart } from '../cart';
 import { Btn, EmptyStateIllustration, SelectField } from '../ui';
 import { createTrackingSession } from '../trackingApi';
-import { formatReverseGeocodeAddress } from '../locationDisplay.mjs';
 import { couponLabel, discountForCoupon, eligibleCouponsForItems } from '../coupons';
 import { calculatePaymentProtectionFee } from '../paymentProtection.mjs';
 import { getCheckoutErrorMessage, getServiceUnavailableMessage } from '../paymentErrorMessages.mjs';
-import { getCurrentLocationPayload } from '../currentLocation';
 import { getCheckoutDeliverySummary, getProductDeliveryDisplayInfo } from '../sellerShopSetup.mjs';
 import { createSubmissionId } from '../submissionId.mjs';
+import {
+  formatDeliveryAddressForDisplay,
+  formatDeliveryAddressForOrder,
+  getDefaultDeliveryAddress,
+} from '../deliveryAddresses.mjs';
 import CheckoutResultScreen, { displayShopName } from './CheckoutResultScreen';
 
 const paymentLogos = {
@@ -32,7 +34,7 @@ export default function CheckoutScreen({ navigation, route }) {
   const {
     items, total, placeOrder, updateOrder, sv, showActionFeedback,
     paymentConfig, paymentConfigLoading, paymentConfigError, refreshPaymentConfig,
-    platformControls, refreshPlatformControls, updateCurrentLocation,
+    platformControls, refreshPlatformControls, user,
     refreshOrders,
   } = useCart();
   const purchaseControl = platformControls?.services?.purchases || { enabled: true, reason: '' };
@@ -46,17 +48,17 @@ export default function CheckoutScreen({ navigation, route }) {
     'Les paiements électroniques sont temporairement suspendus.',
   );
   const availableCodes = useMemo(() => eligibleCouponsForItems(sv.sellerCodes, items), [sv.sellerCodes, items]);
-  const [addr, setAddr] = useState(''); const [pay, setPay] = useState(''); const [paymentCountryCode, setPaymentCountryCode] = useState('TG'); const [num, setNum] = useState(''); const [err, setErr] = useState(''); const [done, setDone] = useState(null);
-  const [deliveryCoordinates, setDeliveryCoordinates] = useState(null); const [locating, setLocating] = useState(false); const [locationMessage, setLocationMessage] = useState(''); const [locationNeedsSettings, setLocationNeedsSettings] = useState(false);
+  const [pay, setPay] = useState(''); const [paymentCountryCode, setPaymentCountryCode] = useState('TG'); const [num, setNum] = useState(''); const [err, setErr] = useState(''); const [done, setDone] = useState(null);
   const [submitting, setSubmitting] = useState(false); const [trackingError, setTrackingError] = useState('');
   const submitLockRef = useRef(false);
   const orderRequestRef = useRef({ fingerprint: '', clientRequestId: '' });
   const [confirmVisible, setConfirmVisible] = useState(false);
-  const [locationModalVisible, setLocationModalVisible] = useState(false);
   const [operatorModalVisible, setOperatorModalVisible] = useState(false);
-  const locationReady = Boolean(addr.trim());
   const digitalItems = items.filter(({ p }) => p.productType === 'digital');
   const deliveryItems = items.filter(({ p }) => p.productType !== 'digital');
+  const deliveryAddresses = Array.isArray(user?.deliveryAddresses) ? user.deliveryAddresses : [];
+  const selectedAddress = getDefaultDeliveryAddress(deliveryAddresses);
+  const addressLabel = selectedAddress ? formatDeliveryAddressForDisplay(selectedAddress) : '';
   const availableCountries = (paymentConfig?.countries || []).filter((country) => country.status === 'active');
   const paymentCountry = availableCountries.find((country) => country.code === paymentCountryCode) || null;
   const activeOperators = (paymentCountry?.operators || [])
@@ -84,7 +86,7 @@ export default function CheckoutScreen({ navigation, route }) {
   );
   const itemCount = items.reduce((sum, item) => sum + (Number(item.q) || 1), 0);
   const paymentPhonePrefix = paymentCountry?.dialCode || (paymentCountryCode === 'TG' ? '+228' : '');
-  const deliverySummary = getCheckoutDeliverySummary(items, addr, sv.shops, sv.shop);
+  const deliverySummary = getCheckoutDeliverySummary(items, selectedAddress?.city || '', sv.shops, sv.shop);
   const deliveryFee = deliverySummary.fee;
   const [code, setCode] = useState(null); const [inp, setInp] = useState(route?.params?.promoCode || ''); const [show, setShow] = useState(false); const [cerr, setCerr] = useState('');
   const negotiationOffer = route?.params?.negotiationOffer || null;
@@ -129,9 +131,6 @@ export default function CheckoutScreen({ navigation, route }) {
       ? `Le montant maximum de paiement est de ${fcfa(maximum)}.`
       : 'Le montant dépasse le maximum de paiement. Actualisez les moyens de paiement puis réessayez.';
   };
-  useEffect(() => {
-    if (items.length > 0 && !done && !locationReady) setLocationModalVisible(true);
-  }, [items.length, done, locationReady]);
   useFocusEffect(useCallback(() => {
     void refreshPaymentConfig();
     void refreshPlatformControls();
@@ -205,8 +204,12 @@ export default function CheckoutScreen({ navigation, route }) {
   const submit = async () => {
     if (submitting) return;
     if (!purchaseControl.enabled) return setErr(purchaseUnavailableMessage);
+    if (deliveryItems.length > 0 && !selectedAddress) {
+      setErr('');
+      navigation.navigate('DeliveryAddresses', { returnToCheckout: true });
+      return;
+    }
     if (!paymentControl.enabled && pay !== 'cash') return setErr(paymentUnavailableMessage);
-    if (!locationReady) return setErr('Ajoutez votre localisation pour continuer votre achat.');
     if (!paymentConfig || paymentConfigLoading) return setErr('Les moyens de paiement ne sont pas encore chargés. Réessayez.');
     if (!paymentOptions.some((option) => option.key === pay)) return setErr('Aucun moyen de paiement actif n’est disponible pour ce pays.');
     if (digitalItems.length > 0 && pay === 'cash') return setErr('Un paiement électronique est nécessaire pour une commande numérique.');
@@ -240,8 +243,9 @@ export default function CheckoutScreen({ navigation, route }) {
     setSubmitting(true);
     const selectedPaymentName = paymentOptions.find((option) => option.key === pay)?.name || 'Non précisé';
     const orderDetails = {
-      address: addr.trim(),
-      deliveryCoordinates,
+      address: deliveryItems.length ? formatDeliveryAddressForOrder(selectedAddress) : '',
+      deliveryArea: deliveryItems.length ? selectedAddress?.city || '' : '',
+      deliveryCoordinates: deliveryItems.length ? selectedAddress?.coordinates || null : null,
       deliveryRequired: deliveryItems.length > 0,
       pay,
       paymentCountryCode,
@@ -278,7 +282,11 @@ export default function CheckoutScreen({ navigation, route }) {
       const paymentConfirmed = !automaticPayment || String(order.paymentStatus || '').toLowerCase() === 'paid';
       if (order.deliveryRequired && order.address && paymentConfirmed) {
         try {
-          const session = await createTrackingSession({ orderId: order.id, address: order.address, destination: deliveryCoordinates });
+          const session = await createTrackingSession({
+            orderId: order.id,
+            address: order.address,
+            destination: selectedAddress?.coordinates || null,
+          });
           const tokens = { trackingToken: session.customerToken, courierToken: session.courierToken };
           updateOrder(order.id, tokens);
           setDone({ ...order, ...tokens, paymentName: selectedPaymentName });
@@ -305,80 +313,6 @@ export default function CheckoutScreen({ navigation, route }) {
     } finally {
       submitLockRef.current = false;
       setSubmitting(false);
-    }
-  };
-  const useCurrentLocation = async () => {
-    if (locating) return;
-    setLocating(true);
-    setLocationMessage('');
-    setLocationNeedsSettings(false);
-    try {
-      if (Platform.OS === 'web') {
-        const location = await getCurrentLocationPayload();
-        const coordinates = { latitude: location.latitude, longitude: location.longitude };
-        setDeliveryCoordinates(coordinates);
-        const savedToAccount = await updateCurrentLocation(location);
-        setLocationMessage(savedToAccount
-          ? 'Position GPS détectée dans le navigateur. Vérifiez ou saisissez votre adresse de livraison.'
-          : 'Position détectée. Elle n’a pas pu être synchronisée avec votre compte pour le moment.');
-        return;
-      }
-      let permission = await Location.getForegroundPermissionsAsync();
-      if (!permission.granted && permission.canAskAgain) {
-        permission = await Location.requestForegroundPermissionsAsync();
-      }
-      if (!permission.granted) {
-        const settingsRequired = permission.canAskAgain === false;
-        setLocationNeedsSettings(settingsRequired);
-        setLocationMessage(settingsRequired
-          ? 'L’autorisation est bloquée. Ouvrez les réglages de votre appareil ou saisissez votre adresse manuellement.'
-          : 'Autorisez la localisation ou saisissez votre adresse manuellement.');
-        return;
-      }
-      const position = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-      const coordinates = { latitude: position.coords.latitude, longitude: position.coords.longitude };
-      setDeliveryCoordinates(coordinates);
-      let readableAddress = '';
-      let place = null;
-      try {
-        [place] = await Location.reverseGeocodeAsync(coordinates);
-        readableAddress = formatReverseGeocodeAddress(place);
-      } catch {}
-      const savedToAccount = await updateCurrentLocation({
-        ...coordinates,
-        accuracyMeters: Number.isFinite(position.coords.accuracy) ? position.coords.accuracy : null,
-        city: place?.city || place?.district || null,
-        region: place?.region || null,
-        country: place?.country || null,
-      });
-      setAddr((current) => readableAddress || current);
-      setLocationMessage(!savedToAccount
-        ? 'Position détectée. Elle n’a pas pu être synchronisée avec votre compte pour le moment.'
-        : readableAddress
-        ? `Position détectée : ${readableAddress}. Vérifiez l’adresse avant de confirmer.`
-        : addr.trim()
-          ? 'Position détectée. Votre adresse saisie a été conservée.'
-          : 'Position détectée, mais le quartier ou la ville n’a pas été identifié. Saisissez le lieu dans le champ ci-dessus.');
-    } catch (error) {
-      if (Platform.OS === 'web' && error?.code === 'LOCATION_PERMISSION_REQUIRED') {
-        setLocationNeedsSettings(true);
-        setLocationMessage('Le navigateur bloque la localisation pour ce site.');
-        return;
-      }
-      setLocationMessage('Position indisponible. Vérifiez que le GPS est activé ou saisissez votre adresse manuellement.');
-    } finally {
-      setLocating(false);
-    }
-  };
-  const openLocationSettings = async () => {
-    if (Platform.OS === 'web') {
-      setLocationMessage('Ouvrez les réglages de votre navigateur pour autoriser la localisation.');
-      return;
-    }
-    try {
-      await Linking.openSettings();
-    } catch {
-      setLocationMessage('Ouvrez les réglages de votre appareil puis autorisez la localisation pour TEKO.');
     }
   };
   return (
@@ -441,21 +375,25 @@ export default function CheckoutScreen({ navigation, route }) {
           </View>
         </View>
 
-        <View style={s.locationSummary}>
-          <View style={s.locationSummaryIcon}><Ionicons name="location" size={22} color={settingsPalette.accent} /></View>
-          <View style={s.locationSummaryCopy}>
-            <Text style={s.locationSummaryTitle}>Adresse de livraison</Text>
-            <Text style={s.locationSummaryAddress} numberOfLines={2}>{locationReady ? addr : 'À renseigner avant de poursuivre'}</Text>
-            {deliveryCoordinates && <Text style={s.locationSummaryGps}>Position GPS ajoutée</Text>}
+        {deliveryItems.length > 0 && (
+          <View style={s.locationSummary}>
+            <View style={s.locationSummaryIcon}><Ionicons name="location" size={22} color={settingsPalette.accent} /></View>
+            <View style={s.locationSummaryCopy}>
+              <Text style={s.locationSummaryTitle}>Adresse de livraison</Text>
+              <Text style={s.locationSummaryAddress} numberOfLines={3}>
+                {selectedAddress ? addressLabel : 'Aucune adresse enregistrée'}
+              </Text>
+            </View>
+            <Pressable
+              onPress={() => navigation.navigate('DeliveryAddresses', { returnToCheckout: true })}
+              accessibilityRole="button"
+              accessibilityLabel={selectedAddress ? 'Modifier l’adresse de livraison' : 'Ajouter une adresse de livraison'}
+              testID="manage-checkout-address"
+            >
+              <Text style={s.locationEdit}>{selectedAddress ? 'Modifier' : 'Ajouter'}</Text>
+            </Pressable>
           </View>
-          <Pressable
-            onPress={() => { setLocationMessage(''); setLocationModalVisible(true); }}
-            accessibilityRole="button"
-            accessibilityLabel="Modifier votre localisation"
-          >
-            <Text style={s.locationEdit}>Modifier</Text>
-          </Pressable>
-        </View>
+        )}
 
         {deliveryItems.length > 0 && (
           <View style={s.deliveryTermsCard}>
@@ -658,90 +596,6 @@ export default function CheckoutScreen({ navigation, route }) {
           </View>
         </View>
       </Modal>
-      <Modal
-        visible={locationModalVisible}
-        transparent
-        animationType="slide"
-        onRequestClose={() => {
-          if (locationReady) setLocationModalVisible(false);
-          else setLocationMessage('Ajoutez votre localisation pour poursuivre ou retournez au panier.');
-        }}
-      >
-        <View style={s.locationBackdrop}>
-          <View style={[s.locationSheet, { paddingBottom: Math.max(24, bottomInset + 24) }]}>
-            <View style={s.locationHandle} />
-            <View style={s.locationSheetHeading}>
-              <View style={s.locationSheetIcon}><Ionicons name="location-outline" size={24} color={colors.green} /></View>
-              <View style={s.locationSheetCopy}>
-                <Text style={s.locationSheetTitle}>Où êtes-vous ?</Text>
-                <Text style={s.locationSheetSubtitle}>Ajoutez votre localisation pour continuer votre achat.</Text>
-              </View>
-              {locationReady && (
-                <Pressable onPress={() => setLocationModalVisible(false)} accessibilityRole="button" accessibilityLabel="Fermer">
-                  <Ionicons name="close-circle" size={25} color={colors.muted} />
-                </Pressable>
-              )}
-            </View>
-            <Text style={s.locationInputLabel}>Saisir une adresse ou un repère</Text>
-            <View style={s.locationInput}>
-              <Ionicons name="search-outline" size={19} color={colors.muted} />
-              <TextInput
-                style={s.locationInputText}
-                placeholder="Quartier, rue, ville ou village"
-                value={addr}
-                onChangeText={(value) => {
-                  setAddr(value);
-                  if (value !== addr) setDeliveryCoordinates(null);
-                  setLocationMessage('');
-                  setErr('');
-                }}
-                autoCapitalize="words"
-                returnKeyType="done"
-                accessibilityLabel="Votre adresse ou repère"
-              />
-            </View>
-            <View style={s.locationChoiceDivider}>
-              <View style={s.locationDividerLine} />
-              <Text style={s.locationOr}>OU</Text>
-              <View style={s.locationDividerLine} />
-            </View>
-            <Pressable style={s.locateButton} onPress={useCurrentLocation} disabled={locating} accessibilityRole="button">
-              {locating
-                ? <Text style={s.locateText}>Localisation en cours…</Text>
-                : <><Ionicons name="locate-outline" size={19} color={colors.forest} /><Text style={s.locateText}>Détecter ma position GPS</Text></>}
-            </Pressable>
-            <Text style={s.locationHint}>L’accès GPS ne sera demandé que si vous choisissez cette option. Vérifiez l’adresse détectée avant de continuer.</Text>
-            {!!locationMessage && <Text style={s.locationMessage}>{locationMessage}</Text>}
-            {locationNeedsSettings && (Platform.OS === 'web'
-              ? <Text style={s.locationSettingsLink}>Dans les réglages du site de votre navigateur, autorisez la localisation pour cette adresse, puis réessayez.</Text>
-              : <Pressable onPress={() => void openLocationSettings()} accessibilityRole="button">
-                <Text style={s.locationSettingsLink}>Ouvrir les réglages de localisation</Text>
-              </Pressable>)}
-            <Pressable
-              style={[s.locationContinue, !locationReady && s.locationContinueDisabled]}
-              onPress={() => {
-                if (!locationReady) {
-                  setLocationMessage('Saisissez une adresse ou détectez votre position GPS.');
-                  return;
-                }
-                setLocationModalVisible(false);
-                setLocationMessage('Localisation ajoutée à cette commande.');
-              }}
-              disabled={!locationReady}
-              accessibilityRole="button"
-              accessibilityState={{ disabled: !locationReady }}
-            >
-              <Text style={s.locationContinueText}>Continuer vers le paiement</Text>
-              <Ionicons name="arrow-forward" size={18} color={colors.white} />
-            </Pressable>
-            {!locationReady && (
-              <Pressable onPress={() => navigation.goBack()} accessibilityRole="button">
-                <Text style={s.locationBack}>Retour au panier</Text>
-              </Pressable>
-            )}
-          </View>
-        </View>
-      </Modal>
       <Modal visible={confirmVisible} transparent animationType="fade" onRequestClose={() => setConfirmVisible(false)}>
         <View style={s.modalBackdrop}>
           <View style={s.confirmModal}>
@@ -854,7 +708,6 @@ const s = StyleSheet.create({
   locationSummaryCopy: { flex: 1, minWidth: 0, gap: 2 },
   locationSummaryTitle: { color: colors.forest, fontSize: 11, fontWeight: '800' },
   locationSummaryAddress: { color: colors.muted, fontSize: 10, lineHeight: 14 },
-  locationSummaryGps: { color: settingsPalette.accent, fontSize: 9, fontWeight: '800' },
   locationEdit: { color: settingsPalette.accent, fontSize: 11, fontWeight: '800' },
   promoTrigger: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 47, paddingHorizontal: 13, borderRadius: 13, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
   promoTriggerText: { flex: 1, color: colors.forest, fontSize: 12, fontWeight: '700' },
@@ -906,27 +759,6 @@ const s = StyleSheet.create({
   orderPreviewVariant: { color: colors.muted, fontSize: 10 },
   locateButton: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: colors.softGreen, borderRadius: 14, paddingHorizontal: 12 },
   locateText: { color: colors.forest, fontWeight: '700', fontSize: 14 },
-  locationMessage: { color: colors.muted, fontSize: 12, lineHeight: 17, marginTop: -4 },
-  locationSettingsLink: { color: colors.forest, fontSize: 12, fontWeight: '800', textAlign: 'center', paddingVertical: 4 },
-  locationBackdrop: { flex: 1, justifyContent: 'flex-end', alignItems: 'center', backgroundColor: 'rgba(12,20,36,0.55)' },
-  locationSheet: { width: '100%', maxWidth: 540, maxHeight: '86%', gap: 13, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 24, borderTopLeftRadius: 27, borderTopRightRadius: 27, backgroundColor: colors.white },
-  locationHandle: { alignSelf: 'center', width: 42, height: 4, marginBottom: 2, borderRadius: 4, backgroundColor: '#D8DCE1' },
-  locationSheetHeading: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  locationSheetIcon: { width: 45, height: 45, alignItems: 'center', justifyContent: 'center', borderRadius: 15, backgroundColor: colors.forest },
-  locationSheetCopy: { flex: 1, gap: 3 },
-  locationSheetTitle: { color: colors.forest, fontSize: 18, fontWeight: '900' },
-  locationSheetSubtitle: { color: colors.muted, fontSize: 11, lineHeight: 16 },
-  locationInputLabel: { color: colors.forest, fontSize: 11, fontWeight: '800', marginBottom: -7 },
-  locationInput: { minHeight: 51, flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 13, borderRadius: 14, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line },
-  locationInputText: { flex: 1, color: colors.forest, fontSize: 13, paddingVertical: 10 },
-  locationChoiceDivider: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  locationDividerLine: { flex: 1, height: 1, backgroundColor: colors.line },
-  locationOr: { color: colors.muted, fontSize: 9, fontWeight: '900', letterSpacing: 1 },
-  locationHint: { color: colors.muted, fontSize: 10, lineHeight: 15 },
-  locationContinue: { minHeight: 49, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9, borderRadius: 15, backgroundColor: colors.forest },
-  locationContinueDisabled: { opacity: 0.48 },
-  locationContinueText: { color: colors.white, fontSize: 13, fontWeight: '900' },
-  locationBack: { color: colors.muted, fontSize: 12, fontWeight: '800', textAlign: 'center', paddingVertical: 5 },
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.58)', justifyContent: 'center', padding: 18 },
   promoBackdrop: { flex: 1, backgroundColor: 'rgba(12,20,36,0.52)', justifyContent: 'center', padding: 20 },
   promoModal: { backgroundColor: colors.white, borderRadius: 25, padding: 20, gap: 11, maxHeight: '90%' },

@@ -42,7 +42,7 @@ test('checkout lists only configured payment methods and keeps existing purchase
   assert.match(checkout, /visible=\{operatorModalVisible\}[\s\S]*animationType="slide"/);
   assert.match(checkout, /onPress=\{\(\) => \{\s*setPay\(option\.key\);[\s\S]*setOperatorModalVisible\(false\)/);
   assert.match(checkout, /paymentPhone: pay === 'cash' \? '' : num\.trim\(\)/);
-  assert.match(checkout, /if \(!locationReady\) return setErr/);
+  assert.match(checkout, /if \(deliveryItems\.length > 0 && !selectedAddress\) \{\s*setErr\(''\);\s*navigation\.navigate\('DeliveryAddresses', \{ returnToCheckout: true \}\);\s*return;\s*\}/);
   assert.match(checkout, /PAYMENT_AMOUNT_BELOW_MINIMUM/);
 });
 

@@ -41,3 +41,54 @@ test('self-service profile updates discard prototype keys recursively', () => {
     },
   });
 });
+
+test('delivery addresses are kept private in the customer profile and limited to safe fields', () => {
+  assert.deepEqual(sanitizeSelfProfilePatch({
+    deliveryAddresses: [
+      {
+        id: 'address-1',
+        firstName: 'Ama',
+        lastName: 'Mensah',
+        phone: '+228 90 12 34 56',
+        region: 'Maritime',
+        city: 'Lomé',
+        postalCode: '00000',
+        addressLine1: 'Rue de la Paix',
+        addressLine2: 'Appartement 3',
+        coordinates: { latitude: 6.14, longitude: 1.21, injected: 'discarded' },
+        isDefault: true,
+        paymentPhone: 'must-not-be-kept',
+        __proto__: { role: 'Admin' },
+      },
+    ],
+    role: 'Admin',
+  }), {
+    deliveryAddresses: [{
+      id: 'address-1',
+      country: '',
+      countryCode: '',
+      firstName: 'Ama',
+      lastName: 'Mensah',
+      phone: '+228 90 12 34 56',
+      region: 'Maritime',
+      city: 'Lomé',
+      postalCode: '00000',
+      addressLine1: 'Rue de la Paix',
+      addressLine2: 'Appartement 3',
+      coordinates: { latitude: 6.14, longitude: 1.21 },
+      isDefault: true,
+    }],
+  });
+});
+
+test('delivery address lists cap entries and keep a single default', () => {
+  const addresses = Array.from({ length: 24 }, (_, index) => ({
+    id: `address-${index}`,
+    firstName: 'Ama',
+    isDefault: index > 0,
+  }));
+  const saved = sanitizeSelfProfilePatch({ deliveryAddresses: addresses }).deliveryAddresses;
+  assert.equal(saved.length, 20);
+  assert.equal(saved.filter((address) => address.isDefault).length, 1);
+  assert.equal(saved[1].isDefault, true);
+});

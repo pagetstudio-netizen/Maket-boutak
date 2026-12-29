@@ -48,6 +48,7 @@ import { ClientTransactionsScreen } from './src/screens/ClientTransactionsScreen
 import { SellerPersonalInfoScreen, SellerShopDetailsScreen } from './src/screens/SellerManagementScreens';
 import SellerStorageScreen from './src/screens/SellerStorageScreen';
 import CheckoutScreen from './src/screens/CheckoutScreen';
+import DeliveryAddressesScreen from './src/screens/DeliveryAddressesScreen';
 import { LoginScreen, RegisterScreen, ForgotScreen, GoogleCompleteScreen } from './src/screens/AuthScreens';
 import RoleScreen from './src/screens/RoleScreen';
 import SupportScreen from './src/screens/SupportScreen';
@@ -464,6 +465,7 @@ function AppNavigation({ onboardingCompleted, onOnboardingCompleted }) {
           <Stack.Screen name="SellerProfile" component={SellerProfileScreen} options={T('Boutique')} />
           <Stack.Screen name="Certification" component={SellerCert} options={T('Certification')} />
           <Stack.Screen name="Checkout" component={CheckoutScreen} options={NH} />
+          <Stack.Screen name="DeliveryAddresses" component={DeliveryAddressesScreen} options={NH} />
           <Stack.Screen name="Tracking" component={TrackingScreen} options={T('Suivi de livraison')} />
           <Stack.Screen name="Notifications" component={NotificationsScreen} options={T('Notifications')} />
           <Stack.Screen name="ClientTransactions" component={ClientTransactionsScreen} options={NH} />
