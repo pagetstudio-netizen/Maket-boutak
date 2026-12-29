@@ -3845,13 +3845,29 @@ async function handleRequest(req, res) {
         eventType: 'registration',
       });
       await persistCurrentLocation(client, id, currentLocation);
+      const locationLabel = currentLocationAlertLabel(currentLocation);
+      const registrationAlertData = {
+        role,
+        ...(created.rows[0].provider ? { provider: created.rows[0].provider } : {}),
+        ...(locationLabel ? { locationLabel } : {}),
+      };
+      const registrationEvent = await recordSecurityEvent(client, req, {
+        eventType: 'user.registration.success',
+        severity: 'info',
+        actorUserId: id,
+        actorName: fullName,
+        data: registrationAlertData,
+        skipTelegram: true,
+        returnDetails: true,
+      });
       await createAdminNotification(client, {
         category: role === 'Vendeur' ? 'seller' : 'user',
         title: role === 'Vendeur' ? 'Nouveau vendeur inscrit' : 'Nouvelle inscription',
         body: `Un nouveau compte ${role.toLocaleLowerCase('fr')} a été créé.`,
         entityType: 'user',
         entityId: id,
-        data: { userId: id, userName: fullName, role, authenticationEvent: 'registration_success' },
+        data: { userId: id, userName: fullName, role },
+        telegram: false,
       });
       if (role === 'Vendeur') {
         await client.query(
@@ -3873,6 +3889,15 @@ async function handleRequest(req, res) {
       }
       const session = await persistSession(client, id, deviceActivity.deviceId);
       await client.query('COMMIT');
+      if (registrationEvent) {
+        void deliverSecurityAlert(pool, req, {
+          eventType: 'user.registration.success',
+          severity: 'info',
+          actorName: fullName,
+          data: registrationAlertData,
+          occurredAt: registrationEvent.occurredAt,
+        }, `security-event:${registrationEvent.id}`).catch(() => {});
+      }
       return sendJson(res, 201, { user: publicUser(created.rows[0]), ...session });
     } catch (error) {
       await client.query('ROLLBACK').catch(() => {});
@@ -4239,13 +4264,8 @@ async function handleRequest(req, res) {
           body: `Un nouveau compte ${requestedRole.toLocaleLowerCase('fr')} a été créé.`,
           entityType: 'user',
           entityId: id,
-          data: {
-            userId: id,
-            userName: identity.fullName,
-            role: requestedRole,
-            provider: 'google',
-            authenticationEvent: 'registration_success',
-          },
+          data: { userId: id, userName: identity.fullName, role: requestedRole, provider: 'google' },
+          telegram: false,
         });
         if (requestedRole === 'Vendeur') {
           await client.query(
@@ -4273,35 +4293,34 @@ async function handleRequest(req, res) {
         eventType: deviceEvent,
       });
       await persistCurrentLocation(client, account.id, currentLocation);
-      let loginEvent = null;
-      let loginAlertData = null;
-      if (deviceEvent === 'login_success') {
-        const locationLabel = currentLocationAlertLabel(currentLocation);
-        loginAlertData = {
-          role: account.role,
-          provider: 'google',
-          ...(locationLabel ? { locationLabel } : {}),
-        };
-        loginEvent = await recordSecurityEvent(client, req, {
-          eventType: 'user.login.success',
-          severity: 'info',
-          actorUserId: account.id,
-          actorName: account.full_name,
-          data: loginAlertData,
-          skipTelegram: true,
-          returnDetails: true,
-        });
-      }
+      const authEventType = deviceEvent === 'login_success'
+        ? 'user.login.success'
+        : 'user.registration.success';
+      const locationLabel = currentLocationAlertLabel(currentLocation);
+      const authAlertData = {
+        role: account.role,
+        provider: 'google',
+        ...(locationLabel ? { locationLabel } : {}),
+      };
+      const authEvent = await recordSecurityEvent(client, req, {
+        eventType: authEventType,
+        severity: 'info',
+        actorUserId: account.id,
+        actorName: account.full_name,
+        data: authAlertData,
+        skipTelegram: true,
+        returnDetails: true,
+      });
       const session = await persistSession(client, account.id, deviceActivity.deviceId);
       await client.query('COMMIT');
-      if (loginEvent) {
+      if (authEvent) {
         void deliverSecurityAlert(pool, req, {
-          eventType: 'user.login.success',
+          eventType: authEventType,
           severity: 'info',
           actorName: account.full_name,
-          data: loginAlertData,
-          occurredAt: loginEvent.occurredAt,
-        }, `security-event:${loginEvent.id}`).catch(() => {});
+          data: authAlertData,
+          occurredAt: authEvent.occurredAt,
+        }, `security-event:${authEvent.id}`).catch(() => {});
       }
       return sendJson(res, deviceEvent === 'registration' ? 201 : 200, { user: publicUser(account), ...session });
     } catch (error) {

@@ -8,7 +8,7 @@ const {
   normalizeFailurePath,
   sanitizeDiagnosticText,
 } = require('../teko-diagnostics');
-const { formatAdminNotification, formatSecurityAlert } = require('../teko-telegram');
+const { formatSecurityAlert } = require('../teko-telegram');
 
 test('diagnostic text redacts credentials, email addresses, and phone numbers', () => {
   const text = sanitizeDiagnosticText(
@@ -141,11 +141,14 @@ test('security alerts distinguish approximate IP location from the reported logi
     severity: 'info',
     actorName: 'Client TEKO',
     data: { locationLabel: 'Lomé, Maritime, Togo', latitude: 6.1725, longitude: 1.2314 },
-    context: { ipAddress: '192.0.2.10', city: 'Lomé', country: 'TG' },
+    context: { method: 'POST', path: '/v1/auth/login', ipAddress: '192.0.2.10', city: 'Lomé', country: 'TG' },
     occurredAt: '2026-12-23T22:37:12.000Z',
   });
 
   assert.match(message, /Date\/heure de l’événement : 23\/12\/2026.*22:37:12 \(heure du Togo, UTC\+00:00\)/);
+  assert.match(message, /✅ 🔐 Connexion réussie/);
+  assert.match(message, /Compte : Client TEKO/);
+  assert.match(message, /Route : POST \/v1\/auth\/login/);
   assert.match(message, /Lieu estimé via IP : Lomé, TG/);
   assert.match(message, /Ville\/région déclarée par l’appareil \(non vérifiée\) : Lomé, Maritime, Togo/);
   assert.doesNotMatch(message, /6\.1725|1\.2314/);
@@ -167,15 +170,23 @@ test('Telegram authentication alerts show action, outcome, and matching emoji', 
     severity: 'medium',
     occurredAt: '2026-12-23T22:37:12.000Z',
   });
-  const registrationSuccess = formatAdminNotification({
-    category: 'user',
-    title: 'Nouvelle inscription',
-    data: { authenticationEvent: 'registration_success', role: 'Client' },
+  const registrationSuccess = formatSecurityAlert({
+    eventType: 'user.registration.success',
+    severity: 'info',
+    actorName: 'Awa Kossi',
+    data: { role: 'Client', provider: 'google' },
+    context: { method: 'POST', path: '/v1/auth/google', ipAddress: '192.0.2.11', country: 'TG' },
+    occurredAt: '2026-12-23T22:37:12.000Z',
   });
 
   assert.match(loginSuccess, /✅ 🔐 Connexion réussie/);
   assert.match(loginFailure, /❌ 🔐 Échec de connexion/);
   assert.match(registrationSuccess, /✅ 📝 Inscription réussie/);
+  assert.match(registrationSuccess, /Compte : Awa Kossi/);
+  assert.match(registrationSuccess, /Rôle : Client/);
+  assert.match(registrationSuccess, /Authentification : google/);
+  assert.match(registrationSuccess, /IP : 192\.0\.2\.11/);
+  assert.match(registrationSuccess, /Route : POST \/v1\/auth\/google/);
   assert.match(registrationFailure, /❌ 📝 Échec d’inscription/);
 });
 

@@ -298,7 +298,8 @@ test('successful logins and application/API errors request administrator deliver
   assert.match(apiServerSource, /eventType: authFailureEvent[\s\S]*?directTelegram: true/);
   assert.match(apiServerSource, /req\.authAction = 'registration'/);
   assert.match(apiServerSource, /req\.authAction = 'login'/);
-  assert.match(apiServerSource, /authenticationEvent: 'registration_success'/);
+  assert.match(apiServerSource, /eventType: 'user\.registration\.success'[\s\S]*?skipTelegram: true,[\s\S]*?returnDetails: true/);
+  assert.match(apiServerSource, /eventType: authEventType[\s\S]*?deliverSecurityAlert\(pool, req/);
   assert.match(apiServerSource, /eventType: 'admin\.login\.failed'[\s\S]*?directTelegram: true/);
   assert.match(apiServerSource, /eventType: 'admin\.login\.success'[\s\S]*?directTelegram: true/);
   assert.match(apiServerSource, /eventType: 'user\.login\.success'[\s\S]*?skipTelegram: true,[\s\S]*?returnDetails: true/);

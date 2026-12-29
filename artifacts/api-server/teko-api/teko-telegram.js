@@ -173,10 +173,7 @@ function formatAdminNotification({ category, title, entityType, entityId, data =
     shopName: 'Boutique',
     durationDays: 'Durée',
   };
-  const notificationTitle = data.authenticationEvent === 'registration_success'
-    ? '✅ 📝 Inscription réussie'
-    : safeText(title, 180);
-  const lines = [`[TEKO] ${notificationTitle}`, `Catégorie : ${safeText(category, 50)}`];
+  const lines = [`[TEKO] ${safeText(title, 180)}`, `Catégorie : ${safeText(category, 50)}`];
   if (entityType || entityId) lines.push(`Référence : ${safeText(`${entityType || ''} ${entityId || ''}`, 180)}`);
   for (const key of allowedFields) {
     if (data[key] === undefined || data[key] === null || data[key] === '') continue;
@@ -192,6 +189,7 @@ function formatSecurityAlert({ eventType, severity, actorName, data = {}, contex
   const labels = {
     'user.login.success': '✅ 🔐 Connexion réussie',
     'user.login.failed': '❌ 🔐 Échec de connexion',
+    'user.registration.success': '✅ 📝 Inscription réussie',
     'user.registration.failed': '❌ 📝 Échec d’inscription',
     'user.auth.failed': '❌ 🔐 Échec d’authentification Google',
     'admin.login.success': 'Connexion administrateur',
@@ -219,6 +217,8 @@ function formatSecurityAlert({ eventType, severity, actorName, data = {}, contex
     `Date/heure de l’événement : ${formatSecurityTimestamp(occurredAt)} (heure du Togo, UTC+00:00)`,
   ];
   if (actorName) lines.push(`Compte : ${safeText(actorName, 160)}`);
+  if (data.role) lines.push(`Rôle : ${safeText(data.role, 40)}`);
+  if (data.provider) lines.push(`Authentification : ${safeText(data.provider, 40)}`);
   if (data.errorCode) lines.push(`Code : ${safeText(data.errorCode, 100)}`);
   if (data.status) lines.push(`Statut : ${safeText(data.status, 20)}`);
   if (data.category) lines.push(`Catégorie : ${safeText(data.category, 60)}`);
