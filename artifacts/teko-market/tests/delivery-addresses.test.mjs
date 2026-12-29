@@ -110,6 +110,7 @@ test('delivery form uses one full-address field and explains seller delivery acc
 
 test('delivery-address save scopes its payload correctly and does not reference it from profile editing', async () => {
   const cart = await readFile(new URL('../src/cart.js', import.meta.url), 'utf8');
+  const api = await readFile(new URL('../src/tekoApi.js', import.meta.url), 'utf8');
   const profileUpdate = cart
     .split('const updateProfile = async (patch) => {')[1]
     .split('const saveDeliveryAddresses = async')[0];
@@ -125,4 +126,7 @@ test('delivery-address save scopes its payload correctly and does not reference 
   assert.doesNotMatch(addressSave, /:\s*requestedAddresses\s*;/);
   assert.doesNotMatch(addressSave, /tekoApi\('\/v1\/auth\/me'\)/);
   assert.match(addressSave, /tekoApi\('\/v1\/me'/);
+  assert.match(addressSave, /reportDeliveryAddressSaveMismatch\(\s*requestedAddresses\.length,\s*Array\.isArray\(savedAddresses\) \? savedAddresses\.length : null,\s*\)/);
+  assert.match(api, /reportDeliveryAddressSaveMismatch\(requestedCount, savedCount\)[\s\S]*?DELIVERY_ADDRESS_RESPONSE_MISMATCH[\s\S]*?reportClientApiError\('\/v1\/me', 'PATCH', error\)/);
+  assert.match(api, /contained \${returnedCount} delivery addresses; \${expectedCount} were requested/);
 });

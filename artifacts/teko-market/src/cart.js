@@ -22,7 +22,13 @@ import {
   DEFAULT_REFERRAL_PROGRAM_CONFIG,
 } from './referrals.mjs';
 import { DEFAULT_LOYALTY_WHEEL_STATE } from './loyaltyWheel.mjs';
-import { clearApiSessionToken, setApiSessionToken, tekoApi, tekoApiUpload } from './tekoApi';
+import {
+  clearApiSessionToken,
+  reportDeliveryAddressSaveMismatch,
+  setApiSessionToken,
+  tekoApi,
+  tekoApiUpload,
+} from './tekoApi';
 import { getDeviceRegistrationPayload } from './deviceSecurity.mjs';
 import { getOptionalCurrentLocationPayload } from './currentLocation';
 import { getLoginErrorMessage } from './authErrorMessages.mjs';
@@ -694,6 +700,10 @@ export function CartProvider({ children }) {
       const updatedUser = toAppUser(response.user);
       const savedAddresses = updatedUser?.deliveryAddresses;
       if (!deliveryAddressListsMatch(requestedAddresses, savedAddresses)) {
+        reportDeliveryAddressSaveMismatch(
+          requestedAddresses.length,
+          Array.isArray(savedAddresses) ? savedAddresses.length : null,
+        );
         showActionFeedback(
           'Adresses non confirmées',
           'Le serveur n’a pas confirmé la sauvegarde de toutes les adresses. Réessayez dans un instant.',

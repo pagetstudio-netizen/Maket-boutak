@@ -148,6 +148,19 @@ export function reportClientActionError(action, error) {
   void reportClientApiError(`/v1/mobile/${safeAction}`, 'POST', error);
 }
 
+export function reportDeliveryAddressSaveMismatch(requestedCount, savedCount) {
+  const expectedCount = Number.isInteger(requestedCount) ? requestedCount : 0;
+  const returnedCount = Number.isInteger(savedCount) ? savedCount : null;
+  const error = new TekoApiError(
+    returnedCount === null
+      ? `The profile update response contained no delivery-address list; ${expectedCount} addresses were requested.`
+      : `The profile update response contained ${returnedCount} delivery addresses; ${expectedCount} were requested.`,
+    'DELIVERY_ADDRESS_RESPONSE_MISMATCH',
+    200,
+  );
+  void reportClientApiError('/v1/me', 'PATCH', error);
+}
+
 export async function tekoApi(path, options = {}) {
   if (!API_BASE_URL) throw new TekoApiError('API base URL is not configured.', 'API_NOT_CONFIGURED', 503);
   const { auth, timeoutMs = 12_000, signal: externalSignal, ...fetchOptions } = options;
