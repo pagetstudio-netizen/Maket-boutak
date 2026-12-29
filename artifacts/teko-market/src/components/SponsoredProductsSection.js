@@ -21,7 +21,7 @@ export default function SponsoredProductsSection({ products = [] }) {
         keyExtractor={(product) => String(product.id)}
         showsHorizontalScrollIndicator={false}
         ItemSeparatorComponent={() => <View style={{ width: 12 }} />}
-        renderItem={({ item }) => <PCard p={item} w={160} />}
+        renderItem={({ item }) => <PCard p={item} w={160} showShopIdentity />}
       />
     </View>
   );

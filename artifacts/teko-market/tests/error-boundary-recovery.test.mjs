@@ -16,7 +16,7 @@ test('referral and loyalty render errors are reported with their screen names', 
   assert.match(app, /function LoyaltyWheelRoute\(props\)[\s\S]*?reportClientRenderError\(error, stack, 'loyalty-wheel'\)/);
   assert.match(app, /name="ReferralWallet" component=\{ReferralWalletRoute\}/);
   assert.match(app, /name="LoyaltyWheel" component=\{LoyaltyWheelRoute\}/);
-  assert.match(app, /<LoyaltyWheelRoute \{\.\.\.props\} isTabScreen \/>/);
+  assert.doesNotMatch(app, /LoyaltyWheelRoute \{\.\.\.props\} isTabScreen/);
 });
 
 test('recovery screen is French and retries without reloading the whole app', () => {

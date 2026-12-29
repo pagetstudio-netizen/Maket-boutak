@@ -39,7 +39,8 @@ test('guest orders and profile tabs show an access page and can return after aut
   ]);
   assert.match(app, /component=\{CustomerOrdersTab\}/);
   assert.match(app, /component=\{CustomerAccountTab\}/);
-  assert.match(app, /function ClientLoyaltyTab\(props\)[\s\S]*?return user\?\.id[\s\S]*?<CustomerAuthRequiredScreen \{\.\.\.props\} target="Fidélité" \/>/);
+  assert.match(app, /name="Panier"[\s\S]*component=\{CustomerCartTab\}/);
+  assert.doesNotMatch(app, /ClientLoyaltyTab|Tab\.Screen name="Fidélité"/);
   assert.match(gate, /Compte requis/);
   assert.match(gate, /Se connecter/);
   assert.match(gate, /Créer un compte/);

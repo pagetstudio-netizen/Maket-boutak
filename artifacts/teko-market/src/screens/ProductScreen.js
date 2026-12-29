@@ -496,7 +496,7 @@ export default function ProductScreen({ route, navigation }) {
           disabled={!canAddProduct}
           onPress={async () => {
             const added = await add(p, { variant: selectedVariant });
-            if (added) navigation.navigate('Cart');
+            if (added) navigation.navigate('Client', { screen: 'Panier' });
           }}
         />
         <Btn

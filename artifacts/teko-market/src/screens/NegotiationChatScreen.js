@@ -292,7 +292,7 @@ export default function NegotiationChatScreen({ navigation, route }) {
       setCloseConfirmVisible(false);
       showActionFeedback(
         'Discussion fermée',
-        'La discussion et tous ses messages ont été supprimés de la base de données.',
+        'La discussion et ses messages ont été supprimés.',
         'trash-outline',
       );
       goBackOrNavigate(navigation, 'NegotiationsInbox');
@@ -636,7 +636,7 @@ export default function NegotiationChatScreen({ navigation, route }) {
             <View style={s.handle} />
             <Text style={s.sheetTitle}>Fermer cette discussion ?</Text>
             <Text style={s.sheetSub}>
-              Tous les messages et propositions de cette discussion seront immédiatement supprimés de la base de données. Cette action est définitive.
+              Tous les messages et propositions de cette discussion seront supprimés. Cette action est définitive.
             </Text>
             <Pressable
               onPress={submitCloseConversation}

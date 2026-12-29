@@ -95,11 +95,8 @@ function CustomerAccountTab(props) {
     : <CustomerAuthRequiredScreen {...props} target="Profil" />;
 }
 
-function ClientLoyaltyTab(props) {
-  const { user } = useCart();
-  return user?.id
-    ? <LoyaltyWheelRoute {...props} isTabScreen />
-    : <CustomerAuthRequiredScreen {...props} target="Fidélité" />;
+function CustomerCartTab(props) {
+  return <CartScreen {...props} isTabScreen />;
 }
 
 function ClientTabs() {
@@ -117,6 +114,7 @@ function ClientTabs() {
     <ClientTabScrollProvider value={reportScroll}>
       <Tab.Navigator
         initialRouteName="Accueil"
+        detachInactiveScreens={Platform.OS !== 'web'}
         screenOptions={{
           headerShown: false,
           sceneStyle: { paddingBottom: 82 + insets.bottom, backgroundColor: colors.canvas },
@@ -133,12 +131,12 @@ function ClientTabs() {
       <Tab.Screen name="Market" component={MarketScreen} options={contentUnderSystemBar} />
       <Tab.Screen name="Commandes" component={CustomerOrdersTab} />
       <Tab.Screen
-        name="Fidélité"
-        component={ClientLoyaltyTab}
+        name="Panier"
+        component={CustomerCartTab}
         options={{
-          tabBarLabel: 'Fidélité',
-          tabBarAccessibilityLabel: 'Fidélité TEKO',
-          title: 'Fidélité TEKO',
+          tabBarLabel: 'Panier',
+          tabBarAccessibilityLabel: 'Panier',
+          title: 'Panier',
         }}
       />
       <Tab.Screen name="Profil" component={CustomerAccountTab} options={contentUnderSystemBar} />

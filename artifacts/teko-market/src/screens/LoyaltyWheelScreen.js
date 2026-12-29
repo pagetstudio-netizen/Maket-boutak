@@ -57,7 +57,7 @@ function formatOrderLabel(reference) {
   return clean.startsWith('#') ? `Commande ${clean}` : `Commande #${clean}`;
 }
 
-export default function LoyaltyWheelScreen({ navigation, isTabScreen = false }) {
+export default function LoyaltyWheelScreen({ navigation }) {
   const insets = useSafeAreaInsets();
   const {
     user,
@@ -114,10 +114,8 @@ export default function LoyaltyWheelScreen({ navigation, isTabScreen = false }) 
   const canConvert = summary.coins >= referralProgramConfig.conversionCoins;
   const hasAvailableBalance = summary.commissionXof > 0;
   const canSpin = wheelEnabled && availableSpinsCount > 0 && !spinning;
-  const safeAreaEdges = isTabScreen ? ['top'] : ['top', 'bottom'];
-  const handleBack = () => isTabScreen
-    ? navigation.navigate('Accueil')
-    : goBackOrNavigate(navigation, 'Client');
+  const safeAreaEdges = ['top', 'bottom'];
+  const handleBack = () => goBackOrNavigate(navigation, 'Client');
 
   const spinInterpolation = rotationAnim.interpolate({
     inputRange: [0, 360000],

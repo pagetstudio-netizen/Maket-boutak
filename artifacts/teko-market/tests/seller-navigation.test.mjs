@@ -70,7 +70,7 @@ test('client tabs float above the bottom and keep every destination label visibl
   const clientTabs = appSource.match(/function ClientTabs\(\)[\s\S]*?\n}\n\nconst T/)?.[0];
 
   assert.ok(clientTabs, 'ClientTabs navigator should be present');
-  for (const screen of ['Accueil', 'Market', 'Commandes', 'Fidélité', 'Profil']) {
+  for (const screen of ['Accueil', 'Market', 'Commandes', 'Panier', 'Profil']) {
     assert.match(clientTabs, new RegExp(`name="${screen}"`));
   }
   assert.match(clientTabs, /tabBar=\{\(props\) =>/);
@@ -81,11 +81,11 @@ test('client tabs float above the bottom and keep every destination label visibl
   assert.match(clientTabs, /name="Market" component=\{MarketScreen\} options=\{contentUnderSystemBar\}/);
   assert.match(clientTabs, /initialRouteName="Accueil"/);
   assert.match(appSource, /<Stack\.Screen name="Cart" component=\{CartScreen\}/);
+  assert.match(clientTabs, /name="Panier"[\s\S]*component=\{CustomerCartTab\}/);
   assert.match(clientTabs, /name="Profil" component=\{CustomerAccountTab\} options=\{contentUnderSystemBar\}/);
   assert.match(clientTabs, /name="Commandes" component=\{CustomerOrdersTab\}/);
-  assert.match(clientTabs, /tabBarLabel: 'Fidélité'/);
-  assert.match(clientTabs, /tabBarAccessibilityLabel: 'Fidélité TEKO'/);
-  assert.match(clientTabBarSource, /Fidélité: 'gift-outline'/);
+  assert.doesNotMatch(clientTabs, /name="Fidélité"/);
+  assert.match(clientTabBarSource, /Panier: 'cart-outline'/);
   assert.match(homeSource, /contentContainerStyle=\{\{ paddingHorizontal: 16, paddingBottom: 132 \}\}/);
   assert.match(profileScreenSource, /contentContainerStyle=\{\{ padding: 16, paddingBottom: 132 \}\}/);
   assert.match(appConfigSource, /"expo-navigation-bar"[\s\S]*"enforceContrast": false[\s\S]*"style": "light"/);
@@ -126,11 +126,12 @@ test('customer help shortcuts use Centre d’aide in the home menu and account',
   assert.match(homeSource, /\['help-circle-outline', 'Centre d’aide', \(\) => goRoot\('Support'\)\]/);
 });
 
-test('account removes the loyalty shortcut and prioritizes discussions', () => {
+test('account and customer home provide a loyalty shortcut', () => {
   const profile = profileScreenSource.match(/export function ProfileScreen\([\s\S]*?\n}\n/)?.[0] || '';
 
   assert.ok(profile, 'ProfileScreen should be present');
-  assert.doesNotMatch(profile, /Fidélité TEKO · Roue/);
+  assert.match(profile, /user\?\.role === 'Client' && <Row icon="gift-outline" t="Fidélité TEKO" onPress=\{go\('LoyaltyWheel'\)\}/);
+  assert.match(homeSource, /\['gift-outline', 'Fidélité TEKO'/);
   assert.match(profile, /t="Mes discussions et négociation" onPress=\{go\('NegotiationsInbox'\)\}/);
   assert.ok(
     profile.indexOf('t="Mes discussions et négociation"') < profile.indexOf('t="Contacter nous"'),

@@ -31,6 +31,7 @@ import { getGoogleAuthErrorMessage } from './googleAuthErrors.mjs';
 import { cartLineKey } from './productVariants.mjs';
 import { filterCartItemsByLineKeys, removeOrderedCartQuantities } from './cartSelection.mjs';
 import { createSubmissionId } from './submissionId.mjs';
+import { deliveryAddressListsMatch } from './deliveryAddresses.mjs';
 const Ctx = createContext(null);
 const DEFAULT_PLATFORM_CONTROLS = {
   services: {
@@ -133,6 +134,7 @@ export function CartProvider({ children }) {
     }
   }, []);
   const [paymentConfig, setPaymentConfig] = useState(null);
+  const [selectedPaymentMethod, setSelectedPaymentMethod] = useState('');
   const [paymentConfigLoading, setPaymentConfigLoading] = useState(true);
   const [paymentConfigError, setPaymentConfigError] = useState(false);
   const paymentConfigFetchedAt = useRef(0);
@@ -636,8 +638,7 @@ export function CartProvider({ children }) {
       return false;
     }
     try {
-      const requestedAddresses = Array.isArray(deliveryAddresses) ? deliveryAddresses : [];
-      const response = await tekoApi('/v1/me', {
+      await tekoApi('/v1/me', {
         method: 'PATCH',
         body: {
           fullName: String(patch.name || user.name).trim(),
@@ -672,6 +673,11 @@ export function CartProvider({ children }) {
       showActionFeedback('Connexion requise', 'Connectez-vous pour enregistrer vos adresses.', 'lock-closed-outline', 'warning');
       return false;
     }
+    if (!Array.isArray(deliveryAddresses)) {
+      showActionFeedback('Adresses non enregistrées', 'La liste d’adresses est invalide. Réessayez.', 'alert-circle-outline', 'error');
+      return false;
+    }
+    const requestedAddresses = deliveryAddresses;
     try {
       const response = await tekoApi('/v1/me', {
         method: 'PATCH',
@@ -685,10 +691,18 @@ export function CartProvider({ children }) {
           },
         },
       });
-      const updatedUser = toAppUser(response.user);
-      const savedAddresses = Array.isArray(updatedUser?.deliveryAddresses)
-        ? updatedUser.deliveryAddresses
-        : requestedAddresses;
+      const persistedResponse = await tekoApi('/v1/auth/me');
+      const updatedUser = toAppUser(persistedResponse.user);
+      const savedAddresses = updatedUser?.deliveryAddresses;
+      if (!deliveryAddressListsMatch(requestedAddresses, savedAddresses)) {
+        showActionFeedback(
+          'Adresses non confirmées',
+          'Le serveur n’a pas confirmé la sauvegarde de toutes les adresses. Réessayez dans un instant.',
+          'alert-circle-outline',
+          'error',
+        );
+        return false;
+      }
       setUser((current) => {
         const profile = {
           ...(current?.profile || {}),
@@ -2190,6 +2204,7 @@ export function CartProvider({ children }) {
     ordersRefreshInFlightRef.current = null;
     setRegisteredPushToken(null);
     setUser(null);
+    setSelectedPaymentMethod('');
     setPendingGoogleRegistration(null);
     setItems([]);
     setFavs([]);
@@ -2442,6 +2457,7 @@ export function CartProvider({ children }) {
     items, favs, followedShops, orders, paymentAttempts, productReviews, referralTransactions, referralProgramConfig, refreshReferralProgramConfig,
     loyaltyWheel, refreshLoyaltyWheel, spinLoyaltyWheel, orderReports, submitOrderReport, confirmReceipt, addProductReview,
     user, sessionChecked, restoreSession, catalog, refreshCatalog, recentlyViewedIds, recordProductView, apiStatus, paymentConfig,
+    selectedPaymentMethod, setSelectedPaymentMethod,
     refreshOrders,
     paymentConfigLoading, paymentConfigError, refreshPaymentConfig, sellerAdsPricing, sellerAdsPricingLoading,
     sellerAdsPricingError, refreshSellerAdsPricing, platformControls, refreshPlatformControls, platformControlsError,

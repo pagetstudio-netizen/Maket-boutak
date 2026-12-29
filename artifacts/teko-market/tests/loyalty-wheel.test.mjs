@@ -48,10 +48,11 @@ test('the loyalty wheel uses the real TEKO Market logo at its center', () => {
   assert.doesNotMatch(screenSource, /r="21" fill="#E6A93B"/);
 });
 
-test('the fifth client tab opens the loyalty wheel and its back button returns home', () => {
-  assert.match(appSource, /function ClientLoyaltyTab[\s\S]*?isTabScreen/);
-  assert.match(screenSource, /const handleBack = \(\) => isTabScreen[\s\S]*?navigation\.navigate\('Accueil'\)/);
-  assert.match(screenSource, /isTabScreen \? \['top'\] : \['top', 'bottom'\]/);
+test('the loyalty wheel stays registered as a stack destination outside the tab bar', () => {
+  assert.match(appSource, /name="LoyaltyWheel" component=\{LoyaltyWheelRoute\}/);
+  assert.doesNotMatch(appSource, /Tab\.Screen name="Fidélité"/);
+  assert.match(screenSource, /const handleBack = \(\) => goBackOrNavigate\(navigation, 'Client'\)/);
+  assert.match(screenSource, /const safeAreaEdges = \['top', 'bottom'\]/);
 });
 
 test('the cart context exposes platform refresh to both referral and loyalty screens', () => {

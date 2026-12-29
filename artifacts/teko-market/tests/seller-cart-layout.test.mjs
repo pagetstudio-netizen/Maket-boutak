@@ -32,4 +32,6 @@ test('cart shows real eligible recommendations and preserves shopping actions', 
   assert.match(cart, /<SafeAreaView edges=\{\['top'\]\}/);
   assert.match(cart, /insets\.bottom \+ 8/);
   assert.match(app, /Stack\.Screen name="Cart" component=\{CartScreen\} options=\{NH\}/);
+  assert.match(app, /name="Panier"[\s\S]*component=\{CustomerCartTab\}/);
+  assert.match(cart, /isTabScreen \? 8 : Math\.max\(10, insets\.bottom \+ 8\)/);
 });

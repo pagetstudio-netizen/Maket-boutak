@@ -24,10 +24,12 @@ const shopBanner = readFileSync(new URL('../src/components/ShopBanner.js', impor
 test('Market stays the discovery tab while Accueil is the default client tab', () => {
   assert.match(appSource, /name="Market" component=\{MarketScreen\}/);
   assert.match(appSource, /initialRouteName="Accueil"/);
-  assert.match(appSource, /name="Cart" component=\{CartScreen\}/);
-  assert.match(homeSource, /navigate\('Cart'\)/);
-  assert.match(productSource, /navigation\.navigate\('Cart'\)/);
-  assert.doesNotMatch(appSource, /Tab\.Screen name="Panier"/);
+  assert.match(appSource, /detachInactiveScreens=\{Platform\.OS !== 'web'\}/);
+  assert.match(appSource, /name="Panier"[\s\S]*component=\{CustomerCartTab\}/);
+  assert.match(appSource, /function CustomerCartTab\(props\)[\s\S]*isTabScreen/);
+  assert.match(homeSource, /navigation\.navigate\('Panier'\)/);
+  assert.match(productSource, /navigation\.navigate\('Client', \{ screen: 'Panier' \}\)/);
+  assert.doesNotMatch(appSource, /name="Fidélité"[\s\S]*component=\{ClientLoyaltyTab\}/);
 });
 
 test('market catalog includes demo shops and only public session shops', () => {
@@ -125,6 +127,10 @@ test('Market filters products and retains its sponsored-shop carousels', () => {
   assert.match(marketScreen, /query \|\| activeCategory !== 'Tout' \|\| activeDiscoveryCategory/);
   assert.match(marketScreen, /placeholder="Que cherchez-vous \?"/);
   assert.match(marketScreen, /accessibilityLabel="Rechercher un produit"/);
+  assert.match(marketScreen, /const marketLogo = require\('\.\.\/\.\.\/assets\/teko-auth-logo\.png'\)/);
+  assert.match(marketScreen, /testID="market-search-header"/);
+  assert.match(marketScreen, /accessibilityLabel="Logo TEKO Market"/);
+  assert.match(marketScreen, /<StatusBar style="light" \/>/);
   assert.match(marketScreen, /<PCard[\s\S]*?p=\{product\}[\s\S]*?showShopIdentity/);
   assert.match(marketScreen, /marketShopsById\.get\(String\(product\.shopId/);
   assert.match(sharedUi, /showShopIdentity = false/);
@@ -135,12 +141,12 @@ test('Market filters products and retains its sponsored-shop carousels', () => {
   assert.match(marketScreen, /<View style=\{s\.sticky\} key="controls">[\s\S]*?Rechercher[\s\S]*?<ScrollView horizontal[\s\S]*?categoryRow/);
   assert.match(marketScreen, /productGrid: \{ flexDirection: 'row', flexWrap: 'wrap'/);
   assert.match(marketScreen, /width: \(width - 44\) \/ 2/);
-  assert.match(marketScreen, /root: \{ flex: 1, backgroundColor: '#FFFFFF' \}/);
-  assert.match(marketScreen, /backgroundColor: '#F3F4F3'/);
+  assert.match(marketScreen, /root: \{ flex: 1, backgroundColor: colors\.black \}/);
+  assert.match(marketScreen, /marketSearchHeader:.*backgroundColor: colors\.black/);
+  assert.match(marketScreen, /search:.*backgroundColor: colors\.white/);
+  assert.match(marketScreen, /searchAction:.*backgroundColor: colors\.black/);
   assert.match(marketScreen, /categoryChip:.*backgroundColor: '#F0F1F0'/);
-  assert.doesNotMatch(marketScreen, /teko-logo\.png|teko-auth-logo\.png|AccountAvatarButton|ShopBanner|MaterialIcons|Boutiques populaires|renderShopGrid/);
-  assert.match(marketScreen, /searchActionText: \{ color: '#35413A'/);
-  assert.doesNotMatch(marketScreen, /searchAction:.*backgroundColor/);
+  assert.doesNotMatch(marketScreen, /AccountAvatarButton|ShopBanner|MaterialIcons|Boutiques populaires|renderShopGrid|searchActionText/);
   assert.match(marketScreen, /categoryChipActive: \{ backgroundColor: '#D9DDDA' \}/);
   assert.match(marketScreen, /categoryTextActive: \{ color: '#35413A'/);
   assert.match(marketScreen, /navigation\.navigate\('SellerProfile', \{ id \}\)/);

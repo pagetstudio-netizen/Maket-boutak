@@ -71,6 +71,8 @@ export default function HomeScreen({ navigation }) {
   const categoriesAtEnd = isCategoryScrollAtEnd(categoryScrollX, categoryMaxScroll, categoryItemWidth);
   const followedIds = followedShops;
   const homeProducts = getHomeProductCatalog(catalog.products || [], []);
+  const homeShopsById = new Map((catalog.shops || []).map((shop) => [String(shop.id), shop]));
+  const getProductShop = (product) => homeShopsById.get(String(product.shopId || product.shop?.id || '')) || product.shop;
   const homeProductsById = new Map(homeProducts.map((product) => [String(product.id), product]));
   const selectedProductIds = new Set();
   const recentlyViewedProducts = takeUniqueProducts(
@@ -143,7 +145,7 @@ export default function HomeScreen({ navigation }) {
   const goToAccount = () => user ? navigation.navigate('Profil') : goRoot('Login');
   const menuItems = [
     ['heart-outline', 'Mes favoris', () => runAuthenticatedMenuAction('favorites', () => navigation.getParent()?.navigate('Favoris'))],
-    ['cart-outline', 'Mon panier', () => runAuthenticatedMenuAction('cart', () => navigation.getParent()?.navigate('Cart'))],
+    ['cart-outline', 'Mon panier', () => runAuthenticatedMenuAction('cart', () => navigation.navigate('Panier'))],
     ['gift-outline', 'Fidélité TEKO', () => runAuthenticatedMenuAction('referrals', () => navigation.getParent()?.navigate('LoyaltyWheel'))],
     ...(user?.id ? [
       ['chatbubbles-outline', 'Mes discussions', () => runAuthenticatedMenuAction('referrals', () => navigation.getParent()?.navigate('NegotiationsInbox'))],
@@ -268,24 +270,24 @@ export default function HomeScreen({ navigation }) {
             keyExtractor={(p) => `recent-${p.id}`}
             showsHorizontalScrollIndicator={false}
             ItemSeparatorComponent={() => <View style={{ width: 12 }} />}
-            renderItem={({ item }) => <PCard p={item} w={160} />}
+            renderItem={({ item }) => <PCard p={item} w={160} showShopIdentity shopIdentity={getProductShop(item)} />}
           />
         )}
         {followedProducts.length > 0 && (
           <>
             <H t="Produits de vos boutiques suivies" />
             <FlatList horizontal data={followedProducts} keyExtractor={(p) => p.id} showsHorizontalScrollIndicator={false}
-              ItemSeparatorComponent={() => <View style={{ width: 12 }} />} renderItem={({ item }) => <PCard p={item} w={160} />} />
+              ItemSeparatorComponent={() => <View style={{ width: 12 }} />} renderItem={({ item }) => <PCard p={item} w={160} showShopIdentity shopIdentity={getProductShop(item)} />} />
           </>
         )}
         <SponsoredProductsSection products={sponsoredProductBatches[0] || []} />
         <H t="Produits populaires" onPress={() => go({})} />
         <FlatList horizontal data={popularProducts} keyExtractor={(p) => String(p.id)} showsHorizontalScrollIndicator={false}
-          ItemSeparatorComponent={() => <View style={{ width: 12 }} />} renderItem={({ item }) => <PCard p={item} w={160} />} />
+          ItemSeparatorComponent={() => <View style={{ width: 12 }} />} renderItem={({ item }) => <PCard p={item} w={160} showShopIdentity shopIdentity={getProductShop(item)} />} />
         {remainingProducts.length > 0 && (
           <>
             <H t="À découvrir" />
-            <View style={s.grid}>{remainingProducts.map((p) => <PCard key={p.id} p={p} w="48%" />)}</View>
+            <View style={s.grid}>{remainingProducts.map((p) => <PCard key={p.id} p={p} w="48%" showShopIdentity shopIdentity={getProductShop(p)} />)}</View>
           </>
         )}
         {sponsoredShopBatches.slice(1).map((batch, index) => (

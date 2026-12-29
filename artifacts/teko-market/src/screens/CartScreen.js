@@ -21,7 +21,7 @@ const cartItemLineKey = (item) => cartLineKey(
   item.variantKey || item.variant?.key || '',
 );
 
-export default function CartScreen({ navigation }) {
+export default function CartScreen({ navigation, isTabScreen = false }) {
   const { items, setQty, remove, count, catalog } = useCart();
   const onScroll = useClientTabScroll();
   const insets = useSafeAreaInsets();
@@ -374,7 +374,7 @@ export default function CartScreen({ navigation }) {
       </ScrollView>
 
       {items.length > 0 && (
-        <View style={[s.footer, { paddingBottom: Math.max(10, insets.bottom + 8) }]}>
+        <View style={[s.footer, { paddingBottom: isTabScreen ? 8 : Math.max(10, insets.bottom + 8) }]}>
           <View style={s.totalRow}>
             <View style={s.totalCopy}>
               <Text style={s.total}>{fcfa(selectedTotal)}</Text>

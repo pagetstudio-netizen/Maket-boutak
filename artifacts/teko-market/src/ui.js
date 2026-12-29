@@ -342,36 +342,65 @@ export function PCard({ p, w, showShopIdentity = false, shopIdentity }) {
       || (sellerShops.length === 1 ? sellerShops[0] : null)
     : null;
   const displayShop = shopIdentity || productShop || p.shop || null;
-  const displayShopName = displayShop?.name || p.shopName || p.sellerName || '';
   const isCertifiedShop = displayShop?.cert === true;
+  const productBrand = typeof p.brand === 'string' ? p.brand.trim() : '';
+  const marketIdentityName = productBrand;
+  const marketIdentityKind = 'Marque';
+  const productCategory = (typeof p.cat === 'string' && p.cat.trim())
+    || (typeof p.category === 'string' && p.category.trim())
+    || '';
   const shopDelivery = p.productType === 'digital' ? { areas: [], rates: [] } : getProductDeliveryDisplayInfo(p, displayShop);
   return (
-    <Pressable style={[u.card, w ? { width: w } : { flex: 1 }]} onPress={() => nav.navigate('Product', { id: p.id })}>
-      <View style={[u.imageFrame, { aspectRatio: imageAspectRatio }]}>
-        <Img uri={image} icon={p.icon} n={parseInt(p.id, 10) || 1} style={u.img} preview={false} previewTitle={p.name} resizeMode="contain" onImageLoad={onProductImageLoad} />
-        {p.sponsored && <View style={u.ad}><Text style={{ fontSize: 10, fontWeight: '800' }}>Sponsorisé</Text></View>}
-        {hasProductDiscount(p) && <View style={u.promo}><Text style={u.promoT}>{productDiscountLabel(p)}</Text></View>}
-        <Pressable
-          style={u.heart}
-          onPress={(event) => {
-            event.stopPropagation();
-            if (f) confirmAction({ title: 'Retirer des favoris ?', message: p.name, confirmLabel: 'Retirer', icon: 'heart-dislike-outline', onConfirm: () => toggleFav(p.id) });
-            else toggleFav(p.id);
-          }}
-          accessibilityRole="button"
-          accessibilityLabel={f ? 'Retirer des favoris' : 'Ajouter aux favoris'}>
-          <Ionicons name={f ? 'heart' : 'heart-outline'} size={18} color={f ? '#E11D48' : colors.black} />
-        </Pressable>
-      </View>
-      <Text numberOfLines={1} style={{ fontWeight: '700', marginTop: 8 }}>{p.name}</Text>
-      {p.rating != null && p.rating !== '' && Number.isFinite(Number(p.rating)) && <Rating r={Number(p.rating)} />}
-      {showShopIdentity ? (
-        !!displayShopName && (
-          <View style={u.shopIdentity} accessibilityLabel={isCertifiedShop ? `${displayShopName}, boutique certifiée` : displayShopName}>
-            <Text numberOfLines={1} style={u.shopIdentityName}>{displayShopName}</Text>
-            {isCertifiedShop && <MaterialIcons name="verified" size={16} color="#2585E8" accessibilityLabel="Boutique certifiée" />}
+    <Pressable
+      style={[u.card, showShopIdentity && u.marketCard, w ? { width: w } : { flex: 1 }]}
+      onPress={() => nav.navigate('Product', { id: p.id })}
+      accessibilityLabel={`Voir ${p.name}`}
+    >
+      <View style={[u.imageFrame, showShopIdentity && u.marketImageFrame, { aspectRatio: showShopIdentity ? 0.75 : imageAspectRatio }]}>
+        <Img
+          uri={image}
+          icon={p.icon}
+          n={parseInt(p.id, 10) || 1}
+          style={[u.img, showShopIdentity && u.marketImg]}
+          preview={false}
+          previewTitle={p.name}
+          resizeMode={showShopIdentity ? 'cover' : 'contain'}
+          onImageLoad={onProductImageLoad}
+        />
+        {showShopIdentity && !!marketIdentityName && (
+          <View style={u.marketIdentity} accessibilityLabel={`${marketIdentityKind} ${marketIdentityName}`}>
+            <Text style={u.marketIdentityKind}>{marketIdentityKind}</Text>
+            <Text numberOfLines={1} style={u.marketIdentityText}>{marketIdentityName}</Text>
+            {isCertifiedShop && <MaterialIcons name="verified" size={13} color="#2585E8" accessibilityLabel="Boutique certifiée" />}
           </View>
-        )
+        )}
+        {p.sponsored && <View style={u.ad}><Text style={{ fontSize: 10, fontWeight: '800' }}>Sponsorisé</Text></View>}
+        {hasProductDiscount(p) && !showShopIdentity && <View style={u.promo}><Text style={u.promoT}>{productDiscountLabel(p)}</Text></View>}
+        {!showShopIdentity && (
+          <Pressable
+            style={u.heart}
+            onPress={(event) => {
+              event.stopPropagation();
+              if (f) confirmAction({ title: 'Retirer des favoris ?', message: p.name, confirmLabel: 'Retirer', icon: 'heart-dislike-outline', onConfirm: () => toggleFav(p.id) });
+              else toggleFav(p.id);
+            }}
+            accessibilityRole="button"
+            accessibilityLabel={f ? 'Retirer des favoris' : 'Ajouter aux favoris'}>
+            <Ionicons name={f ? 'heart' : 'heart-outline'} size={18} color={f ? '#E11D48' : colors.black} />
+          </Pressable>
+        )}
+      </View>
+      <Text numberOfLines={showShopIdentity ? 1 : 2} style={[u.productName, showShopIdentity && u.marketProductName]}>{p.name}</Text>
+      {showShopIdentity && !!productCategory && (
+        <View style={u.marketCategoryRow} testID="market-product-category">
+          <Ionicons name="pricetag-outline" size={11} color={colors.muted} />
+          <Text style={u.marketCategoryLabel}>Catégorie</Text>
+          <Text numberOfLines={1} style={u.marketCategoryName}>{productCategory}</Text>
+        </View>
+      )}
+      {!showShopIdentity && p.rating != null && p.rating !== '' && Number.isFinite(Number(p.rating)) && <Rating r={Number(p.rating)} />}
+      {showShopIdentity ? (
+        null
       ) : !!shopDelivery.areas.length && (
         <View style={u.deliverySummary}>
           <Text numberOfLines={2} style={u.deliverySummaryText}>Zones : {shopDelivery.areas.join(' · ')}</Text>
@@ -382,9 +411,31 @@ export function PCard({ p, w, showShopIdentity = false, shopIdentity }) {
           )}
         </View>
       )}
-      <View style={u.pr}>
-        <View><Text style={{ fontWeight: '800', fontSize: 12 }}>{fcfa(p.price)}</Text>{hasProductDiscount(p) && <Text style={u.old}>{fcfa(p.oldPrice)}</Text>}</View>
-        <Pressable style={u.add} onPress={() => add(p)} accessibilityLabel="Ajouter au panier"><Ionicons name="add" size={18} color={colors.black} /></Pressable>
+      <View style={[u.pr, showShopIdentity && u.marketPriceRow]}>
+        <View style={[u.priceCopy, showShopIdentity && u.marketPriceCopy]}>
+          <View style={showShopIdentity && u.marketPriceLine}>
+            <Text style={[u.priceText, showShopIdentity && u.marketPriceText]}>{fcfa(p.price)}</Text>
+            {showShopIdentity && hasProductDiscount(p) && <Text style={u.marketDiscount}>{productDiscountLabel(p)}</Text>}
+          </View>
+          {hasProductDiscount(p) && !showShopIdentity && <Text style={u.old}>{fcfa(p.oldPrice)}</Text>}
+        </View>
+        <Pressable
+          style={[u.add, showShopIdentity && u.marketAdd]}
+          onPress={(event) => {
+            event.stopPropagation();
+            add(p);
+          }}
+          accessibilityRole="button"
+          accessibilityLabel="Ajouter au panier"
+          hitSlop={6}
+        >
+          {showShopIdentity ? (
+            <View style={u.marketCartGlyph}>
+              <Ionicons name="cart-outline" size={19} color={colors.forest} />
+              <View style={u.marketCartPlus}><Ionicons name="add" size={10} color={colors.forest} /></View>
+            </View>
+          ) : <Ionicons name="add" size={20} color={colors.black} />}
+        </Pressable>
       </View>
     </Pressable>
   );
@@ -405,18 +456,37 @@ const u = StyleSheet.create({
   certTextLarge: { fontSize: 14 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 16, borderBottomWidth: 1, borderColor: colors.line },
   card: { backgroundColor: colors.white, borderRadius: 10, padding: 10, marginBottom: 12, borderWidth: 1, borderColor: colors.line, elevation: 2, shadowColor: '#294B3D', shadowOpacity: 0.07, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } },
+  marketCard: { padding: 0, borderWidth: 0, borderRadius: 9, marginBottom: 2, overflow: 'hidden', elevation: 0, shadowOpacity: 0 },
   promo: { position: 'absolute', left: 6, top: 6, backgroundColor: accent.coral, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 3 }, promoT: { color: colors.white, fontSize: 11, fontWeight: '800' },
   ad: { position: 'absolute', left: 6, bottom: 6, backgroundColor: accent.gold, borderRadius: 8, paddingHorizontal: 7, paddingVertical: 2, zIndex: 2 },
   old: { color: colors.muted, fontSize: 11, textDecorationLine: 'line-through' },
   deliverySummary: { gap: 2, marginTop: 5 },
   deliverySummaryText: { color: colors.muted, fontSize: 9, lineHeight: 13 },
-  shopIdentity: { minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 5 },
-  shopIdentityName: { flexShrink: 1, color: colors.muted, fontSize: 10, lineHeight: 14, fontWeight: '700' },
   imageFrame: { width: '100%', aspectRatio: 1, borderRadius: 8, overflow: 'hidden', backgroundColor: colors.surface },
+  marketImageFrame: { borderRadius: 9, backgroundColor: colors.surface },
   img: { width: '100%', height: '100%', borderRadius: 8, overflow: 'hidden' },
+  marketImg: { borderRadius: 0 },
   heart: { position: 'absolute', right: 7, top: 7, width: 34, height: 34, borderRadius: 17, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center', elevation: 2 },
+  marketIdentity: { position: 'absolute', left: 7, top: 7, maxWidth: '72%', minHeight: 34, justifyContent: 'center', paddingHorizontal: 7, paddingVertical: 3, borderRadius: 4, backgroundColor: colors.warmWhite },
+  marketIdentityKind: { color: colors.muted, fontSize: 8, lineHeight: 10, fontWeight: '600' },
+  marketIdentityText: { flexShrink: 1, color: colors.forest, fontSize: 10, lineHeight: 12, fontWeight: '800' },
+  productName: { fontWeight: '700', marginTop: 8 },
+  marketProductName: { marginTop: 7, paddingHorizontal: 7, color: colors.forest, fontSize: 12, lineHeight: 16, fontWeight: '700' },
+  marketCategoryRow: { minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2, paddingHorizontal: 7 },
+  marketCategoryLabel: { color: colors.muted, fontSize: 9, lineHeight: 13 },
+  marketCategoryName: { flex: 1, minWidth: 0, color: colors.forest, fontSize: 9, lineHeight: 13, fontWeight: '700' },
+  priceCopy: { minWidth: 0 },
+  priceText: { fontWeight: '800', fontSize: 12, color: colors.forest },
   pr: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 },
+  marketPriceRow: { minHeight: 36, marginTop: 4, paddingHorizontal: 7, paddingBottom: 6 },
+  marketPriceCopy: { flex: 1 },
+  marketPriceLine: { flexDirection: 'row', alignItems: 'baseline', gap: 5 },
+  marketPriceText: { fontSize: 13, lineHeight: 18, fontWeight: '900', color: accent.coral },
+  marketDiscount: { color: accent.coral, fontSize: 10, lineHeight: 13, fontWeight: '700' },
   add: { width: 34, height: 34, borderRadius: 17, backgroundColor: colors.green, alignItems: 'center', justifyContent: 'center' },
+  marketAdd: { width: 34, height: 32, borderRadius: 5, borderWidth: 1, borderColor: colors.forest, backgroundColor: colors.white },
+  marketCartGlyph: { position: 'relative', width: 22, height: 22, alignItems: 'center', justifyContent: 'center' },
+  marketCartPlus: { position: 'absolute', right: -2, top: -2, width: 11, height: 11, alignItems: 'center', justifyContent: 'center', borderRadius: 6, backgroundColor: colors.white },
 });
 const selectStyles = StyleSheet.create({
   label: { color: colors.forest, fontSize: 12, fontWeight: '800', marginBottom: 6 },

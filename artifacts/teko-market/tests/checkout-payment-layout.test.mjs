@@ -3,10 +3,11 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { buildCheckoutReceiptHtml } from '../src/checkoutReceipt.mjs';
 
-const [checkout, result, app] = await Promise.all([
+const [checkout, result, app, cart] = await Promise.all([
   readFile(new URL('../src/screens/CheckoutScreen.js', import.meta.url), 'utf8'),
   readFile(new URL('../src/screens/CheckoutResultScreen.js', import.meta.url), 'utf8'),
   readFile(new URL('../App.js', import.meta.url), 'utf8'),
+  readFile(new URL('../src/cart.js', import.meta.url), 'utf8'),
 ]);
 
 test('checkout uses an initial validation step and a dedicated Mobile Money number step', () => {
@@ -22,6 +23,14 @@ test('checkout uses an initial validation step and a dedicated Mobile Money numb
   assert.match(checkout, /t=\{submitting \? 'Initialisation du paiement…' : 'VALIDATION'\}/);
   assert.match(checkout, /setConfirmVisible\(true\)/);
   assert.match(checkout, /order\.deliveryRequired && order\.address && paymentConfirmed/);
+});
+
+test('checkout confirmation handler is hoisted before the phone-step early return', () => {
+  const handlerIndex = checkout.indexOf('const confirmOrder = async () => {');
+  const phoneStepIndex = checkout.indexOf("if (checkoutStep === 'phone')");
+  assert.notEqual(handlerIndex, -1);
+  assert.ok(handlerIndex < phoneStepIndex);
+  assert.match(checkout, /onPress=\{confirmOrder\}/);
 });
 
 test('checkout uses native safe-area spacing and shows the calculated delivery fee in the compact total breakdown', () => {
@@ -52,15 +61,23 @@ test('checkout lists only configured payment methods and keeps existing purchase
   assert.match(checkout, /accessibilityRole="radio"/);
   assert.match(checkout, /visible=\{operatorModalVisible\}[\s\S]*animationType="slide"/);
   assert.equal((checkout.match(/onPress=\{\(\) => selectPaymentOption\(option\)\}/g) || []).length, 2);
-  assert.match(checkout, /const selectPaymentOption = \(option\) => \{[\s\S]*setPay\(option\.key\);[\s\S]*setErr\(''\);[\s\S]*setOperatorModalVisible\(false\);/);
+  assert.match(checkout, /const selectPaymentOption = \(option\) => \{[\s\S]*const selectedKey = normalizePaymentOptionKey\(option\.key\);[\s\S]*setPay\(selectedKey\);[\s\S]*setErr\(''\);[\s\S]*setOperatorModalVisible\(false\);/);
   assert.equal((checkout.match(/accessibilityState=\{\{ selected \}\}/g) || []).length >= 2, true);
   assert.match(checkout, /name=\{selected \? 'checkmark-circle' : 'radio-button-off'\}[\s\S]*color=\{selected \? colors\.forest : colors\.muted\}/);
   assert.match(checkout, /paymentChoiceSelected: \{ borderWidth: 2, borderColor: colors\.forest, backgroundColor: colors\.softGreen \}/);
   assert.match(checkout, /operatorOptionSelected: \{ borderWidth: 2, borderColor: colors\.forest, backgroundColor: colors\.softGreen \}/);
-  assert.match(checkout, /if \(!paymentOptions\.some\(\(option\) => option\.key === pay\)\) \{\s*setPay\(paymentOptions\[0\]\?\.key \|\| ''\);\s*\}/);
+  assert.match(checkout, /if \(!paymentOptions\.some\(\(option\) => isSelectedPaymentOption\(pay, option\.key\)\)\) \{\s*setPay\(normalizePaymentOptionKey\(paymentOptions\[0\]\?\.key\)\);\s*\}/);
   assert.match(checkout, /paymentPhone: pay === 'cash' \? '' : num\.trim\(\)/);
   assert.match(checkout, /if \(deliveryItems\.length > 0 && !selectedAddress\) \{\s*setErr\(''\);\s*navigation\.navigate\('DeliveryAddresses', \{ returnToCheckout: true \}\);\s*return;\s*\}/);
   assert.match(checkout, /PAYMENT_AMOUNT_BELOW_MINIMUM/);
+});
+
+test('payment choice uses one normalized selection for both checkmark and card style across cart navigation', () => {
+  assert.match(cart, /const \[selectedPaymentMethod, setSelectedPaymentMethod\] = useState\(''\)/);
+  assert.match(cart, /selectedPaymentMethod, setSelectedPaymentMethod/);
+  assert.match(checkout, /const pay = normalizePaymentOptionKey\(selectedPaymentMethod\)/);
+  assert.equal((checkout.match(/const selected = isSelectedPaymentOption\(pay, option\.key\)/g) || []).length, 2);
+  assert.match(checkout, /style=\{\[s\.paymentChoice, selected && s\.paymentChoiceSelected\]\}[\s\S]*name=\{selected \? 'checkmark-circle' : 'radio-button-off'\}/);
 });
 
 test('checkout primary actions match the delivery-address forest token', () => {

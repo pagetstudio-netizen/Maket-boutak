@@ -51,7 +51,7 @@ test('Home displays sponsored product cards as a separate horizontal section bef
   assert.ok(sponsoredProductsPosition > shopsPosition);
   assert.ok(sponsoredProductsPosition < popularProductsPosition);
   assert.match(section, /<FlatList[\s\S]*?horizontal/);
-  assert.match(section, /<PCard p=\{item\} w=\{160\}/);
+  assert.match(section, /<PCard p=\{item\} w=\{160\} showShopIdentity/);
   assert.match(section, /Produits sponsorisés/);
   assert.doesNotMatch(section, /Boutiques sponsorisées|SponsoredShopCard/);
 });

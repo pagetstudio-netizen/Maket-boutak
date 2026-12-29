@@ -34,7 +34,7 @@ test('confirmation offers order history and preserves conditional delivery track
 
 test('checkout confirmation keeps the chosen payment label without an undefined variable', () => {
   assert.doesNotMatch(checkout, /\bpays\.find/);
-  assert.match(checkout, /const selectedPaymentName = paymentOptions\.find\(\(option\) => option\.key === pay\)\?\.name \|\| 'Non précisé'/);
-  assert.match(checkout, /done\.paymentName[\s\S]*?paymentOptions\.find\(\(option\) => option\.key === done\.pay\)/);
+  assert.match(checkout, /const selectedPaymentName = paymentOptions\.find\(\(option\) => isSelectedPaymentOption\(pay, option\.key\)\)\?\.name \|\| 'Non précisé'/);
+  assert.match(checkout, /done\.paymentName[\s\S]*?paymentOptions\.find\(\(option\) => isSelectedPaymentOption\(done\.pay, option\.key\)\)/);
   assert.equal((checkout.match(/paymentName: selectedPaymentName/g) || []).length, 4);
 });

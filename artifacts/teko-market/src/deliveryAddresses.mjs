@@ -82,6 +82,19 @@ export function getDefaultDeliveryAddress(addresses = []) {
   return list.find((address) => address?.isDefault) || list[0] || null;
 }
 
+export function deliveryAddressListsMatch(requested, saved) {
+  if (!Array.isArray(requested) || !Array.isArray(saved) || requested.length !== saved.length) return false;
+  const savedById = new Map(saved.map((address) => [String(address?.id || ''), address]));
+  if (savedById.size !== saved.length || savedById.has('')) return false;
+  return requested.every((address) => {
+    const expected = normalizeDeliveryAddress(address);
+    const persisted = savedById.get(expected.id);
+    return Boolean(expected.id)
+      && Boolean(persisted)
+      && JSON.stringify(normalizeDeliveryAddress(persisted)) === JSON.stringify(expected);
+  });
+}
+
 export function formatDeliveryAddressForDisplay(input = {}) {
   const address = normalizeDeliveryAddress(input);
   return [

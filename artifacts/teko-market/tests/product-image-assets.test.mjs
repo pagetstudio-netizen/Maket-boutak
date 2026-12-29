@@ -23,12 +23,12 @@ test('sample products keep their assigned local photo as the main image and gall
   assert.match(demo, /gallery: image \? \[image\] : \[\]/);
 });
 
-test('product cards constrain photos to their own card and prefer the product image', () => {
+test('product cards keep the product photo inside the card and use portrait cover photography in Market', () => {
   const ui = readFileSync(join(root, 'src/ui.js'), 'utf8');
   assert.match(ui, /const image = p\.images\?\.\[0\] \|\| p\.image \|\| p\.gallery\?\.\[0\]/);
-  assert.match(ui, /<View style=\{\[u\.imageFrame, \{ aspectRatio: imageAspectRatio \}\]\}>/);
+  assert.match(ui, /<View style=\{\[u\.imageFrame, showShopIdentity && u\.marketImageFrame, \{ aspectRatio: showShopIdentity \? 0\.75 : imageAspectRatio \}\]\}>/);
   assert.match(ui, /card: \{ backgroundColor: colors\.white, borderRadius: 10/);
-  assert.match(ui, /imageFrame: \{ width: '100%', aspectRatio: 1, borderRadius: 8, overflow: 'hidden'/);
-  assert.match(ui, /resizeMode="contain" onImageLoad=\{onProductImageLoad\}/);
+  assert.match(ui, /marketImageFrame: \{ borderRadius: 9, backgroundColor: colors\.surface \}/);
+  assert.match(ui, /resizeMode=\{showShopIdentity \? 'cover' : 'contain'\}/);
   assert.match(ui, /img: \{ width: '100%', height: '100%', borderRadius: 8, overflow: 'hidden'/);
 });

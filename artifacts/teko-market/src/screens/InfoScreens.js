@@ -122,7 +122,7 @@ export function FavoritesScreen({ navigation }) {
           >
             <Ionicons name={discountOnly ? 'checkbox' : 'list-outline'} size={23} color={colors.forest} />
           </Pressable>
-          <Pressable onPress={() => navigation.navigate('Cart')} style={s.favHeaderAction} accessibilityRole="button" accessibilityLabel={`Ouvrir le panier${count ? `, ${count} article${count === 1 ? '' : 's'}` : ''}`} testID="favorites-cart">
+          <Pressable onPress={() => navigation.navigate('Client', { screen: 'Panier' })} style={s.favHeaderAction} accessibilityRole="button" accessibilityLabel={`Ouvrir le panier${count ? `, ${count} article${count === 1 ? '' : 's'}` : ''}`} testID="favorites-cart">
             <Ionicons name="cart-outline" size={24} color={colors.forest} />
             {Number(count) > 0 && <View style={s.favCartBadge}><Text style={s.favCartBadgeText}>{Number(count) > 99 ? '99+' : count}</Text></View>}
           </Pressable>
@@ -755,6 +755,7 @@ export function ProfileScreen({ navigation }) {
     {user?.role === 'Vendeur' && <Row icon="storefront-outline" t="Espace vendeur" onPress={go('Vendeur')} />}
     {user?.role === 'Livreur' && <Row icon="bicycle-outline" t="Espace livreur" onPress={go('Livreur')} />}
     {user?.role === 'Client' && <Row icon="location-outline" t="Adresses de livraison" onPress={go('DeliveryAddresses')} />}
+    {user?.role === 'Client' && <Row icon="gift-outline" t="Fidélité TEKO" onPress={go('LoyaltyWheel')} />}
     {user?.role === 'Client' && <Row icon="card-outline" t="Historique des transactions" onPress={go('ClientTransactions')} />}
     <Row icon="chatbubbles-outline" t="Mes discussions et négociation" onPress={go('NegotiationsInbox')} />
     <Row icon="logo-whatsapp" t="Contacter nous" onPress={go('Contact')} />

@@ -11,6 +11,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { Pressable } from '../TekoPressable';
 import { categories } from '../demo';
@@ -31,6 +32,7 @@ import { getHomeProductCatalog } from '../homeProducts.mjs';
 import { filterMarketProducts } from '../marketProducts.mjs';
 
 const allCategories = ['Tout', ...categories.map((item) => item.name)];
+const marketLogo = require('../../assets/teko-auth-logo.png');
 
 export default function MarketScreen({ navigation, route }) {
   const { catalog, productReviews, refreshCatalog } = useCart();
@@ -106,9 +108,16 @@ export default function MarketScreen({ navigation, route }) {
   const submitSearch = () => setQuery(searchText.trim());
   const stickyControls = (
     <View style={s.sticky} key="controls">
-      <View style={s.searchRow}>
+      <View style={s.marketSearchHeader} testID="market-search-header">
+        <View style={s.marketLogoFrame}>
+          <Image
+            source={marketLogo}
+            style={s.marketLogo}
+            resizeMode="contain"
+            accessibilityLabel="Logo TEKO Market"
+          />
+        </View>
         <View style={s.search}>
-          <Ionicons name="search-outline" size={19} color="#7D8780" />
           <TextInput
             value={searchText}
             onChangeText={setSearchText}
@@ -118,9 +127,16 @@ export default function MarketScreen({ navigation, route }) {
             returnKeyType="search"
             onSubmitEditing={submitSearch}
             accessibilityLabel="Rechercher un produit"
+            testID="market-search-input"
           />
-          <Pressable style={s.searchAction} onPress={submitSearch} accessibilityRole="button" accessibilityLabel="Rechercher des produits">
-            <Text style={s.searchActionText}>Rechercher</Text>
+          <Pressable
+            style={s.searchAction}
+            onPress={submitSearch}
+            accessibilityRole="button"
+            accessibilityLabel="Rechercher des produits"
+            testID="market-search-submit"
+          >
+            <Ionicons name="search-outline" size={18} color={colors.white} />
           </Pressable>
         </View>
       </View>
@@ -145,7 +161,9 @@ export default function MarketScreen({ navigation, route }) {
   );
   return (
     <SafeAreaView edges={['top']} style={s.root}>
+      <StatusBar style="light" />
       <ScrollView
+        style={s.scroll}
         stickyHeaderIndices={Platform.OS === 'web' ? undefined : [0]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
@@ -247,14 +265,16 @@ export default function MarketScreen({ navigation, route }) {
 }
 
 const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#FFFFFF' },
-  searchRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  sticky: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 10, backgroundColor: '#FFFFFF', borderBottomWidth: 1, borderBottomColor: '#ECEEEC' },
-  search: { flex: 1, minWidth: 0, height: 46, flexDirection: 'row', alignItems: 'center', gap: 9, paddingLeft: 12, paddingRight: 5, borderRadius: 13, backgroundColor: '#F3F4F3', borderWidth: 1, borderColor: '#E9EBE9' },
-  searchInput: { flex: 1, minWidth: 0, color: '#25332B', paddingVertical: 0, fontSize: 13 },
-  searchAction: { minHeight: 36, justifyContent: 'center', paddingHorizontal: 9, borderRadius: 10 },
-  searchActionText: { color: '#35413A', fontSize: 11, fontWeight: '800' },
-  categoryRow: { gap: 8, paddingTop: 10, paddingRight: 16 },
+  root: { flex: 1, backgroundColor: colors.black },
+  scroll: { flex: 1, backgroundColor: '#FFFFFF' },
+  sticky: { padding: 0, backgroundColor: '#FFFFFF', borderBottomWidth: 1, borderBottomColor: '#ECEEEC' },
+  marketSearchHeader: { minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 9, backgroundColor: colors.black },
+  marketLogoFrame: { width: 72, height: 38, flexShrink: 0, alignItems: 'center', justifyContent: 'center' },
+  marketLogo: { width: 68, height: 34 },
+  search: { flex: 1, minWidth: 0, height: 42, flexDirection: 'row', alignItems: 'center', paddingLeft: 8, paddingRight: 3, borderRadius: 6, backgroundColor: colors.white, borderWidth: 1.5, borderColor: colors.white },
+  searchInput: { flex: 1, minWidth: 0, color: colors.black, paddingVertical: 0, fontSize: 13 },
+  searchAction: { width: 48, height: 34, alignItems: 'center', justifyContent: 'center', borderRadius: 5, borderWidth: 1, borderColor: colors.white, backgroundColor: colors.black },
+  categoryRow: { gap: 8, paddingTop: 10, paddingRight: 16, paddingBottom: 10, paddingLeft: 16 },
   categoryChip: { minHeight: 32, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 13, borderRadius: 18, backgroundColor: '#F0F1F0' },
   categoryChipActive: { backgroundColor: '#D9DDDA' },
   categoryText: { color: '#59625D', fontSize: 11, fontWeight: '700' },

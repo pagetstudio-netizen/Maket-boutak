@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import {
   createEmptyDeliveryAddress,
+  deliveryAddressListsMatch,
   formatDeliveryAddressForOrder,
   getDefaultDeliveryAddress,
   normalizeDeliveryAddress,
@@ -73,6 +74,25 @@ test('default address helper uses the selected default or first saved record', (
   assert.equal(getDefaultDeliveryAddress([]), null);
 });
 
+test('address save is confirmed only when the server returns the complete saved list', () => {
+  const requested = [
+    normalizeDeliveryAddress({
+      id: 'address-1',
+      firstName: 'Ama',
+      lastName: 'Mensah',
+      phone: '90123456',
+      region: 'Maritime',
+      city: 'Lomé',
+      addressLine1: 'Rue de la Paix',
+      isDefault: true,
+    }),
+  ];
+  assert.equal(deliveryAddressListsMatch(requested, requested), true);
+  assert.equal(deliveryAddressListsMatch(requested, []), false);
+  assert.equal(deliveryAddressListsMatch(requested, [{ ...requested[0], addressLine1: '' }]), false);
+  assert.equal(deliveryAddressListsMatch([], []), true);
+});
+
 test('account exposes a dedicated address-management action', async () => {
   const profile = await readFile(new URL('../src/screens/InfoScreens.js', import.meta.url), 'utf8');
   assert.match(profile, /Adresses de livraison/);
@@ -86,4 +106,22 @@ test('delivery form uses one full-address field and explains seller delivery acc
   assert.doesNotMatch(source, /Code postal|Ligne 1 d’adresse|Ligne 2 d’adresse|delivery-postal-code|delivery-address-line2/);
   assert.match(source, /La boutique concernée reçoit les informations/);
   assert.doesNotMatch(source, /reste privé|n’est pas transmis au vendeur|n’est pas communiqué au vendeur/);
+});
+
+test('delivery-address save scopes its payload correctly and does not reference it from profile editing', async () => {
+  const cart = await readFile(new URL('../src/cart.js', import.meta.url), 'utf8');
+  const profileUpdate = cart
+    .split('const updateProfile = async (patch) => {')[1]
+    .split('const saveDeliveryAddresses = async')[0];
+  const addressSave = cart
+    .split('const saveDeliveryAddresses = async (deliveryAddresses) => {')[1]
+    .split('const updateCurrentLocation')[0];
+  assert.doesNotMatch(profileUpdate, /requestedAddresses/);
+  assert.match(addressSave, /if \(!Array\.isArray\(deliveryAddresses\)\)/);
+  assert.match(addressSave, /const requestedAddresses = deliveryAddresses/);
+  assert.match(addressSave, /deliveryAddresses: requestedAddresses/);
+  assert.match(addressSave, /tekoApi\('\/v1\/auth\/me'\)/);
+  assert.match(addressSave, /deliveryAddressListsMatch\(requestedAddresses, savedAddresses\)/);
+  assert.doesNotMatch(addressSave, /:\s*requestedAddresses\s*;/);
+  assert.match(addressSave, /tekoApi\('\/v1\/me'/);
 });

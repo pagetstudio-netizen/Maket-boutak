@@ -17,7 +17,7 @@ test('image preview remains available as an explicit opt-in', () => {
 
 test('product cards navigate to the detail page when their image is tapped', () => {
   assert.match(ui, /nav\.navigate\('Product', \{ id: p\.id \}\)/);
-  assert.match(ui, /style=\{u\.img\} preview=\{false\} previewTitle=\{p\.name\}/);
+  assert.match(ui, /style=\{\[u\.img, showShopIdentity && u\.marketImg\]\}[\s\S]*?preview=\{false\}[\s\S]*?previewTitle=\{p\.name\}/);
 });
 
 test('product gallery previews open from the main image while thumbnails keep selection behavior', () => {

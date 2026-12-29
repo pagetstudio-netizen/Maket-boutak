@@ -16,6 +16,7 @@ import { calculatePaymentProtectionFee } from '../paymentProtection.mjs';
 import { getCheckoutErrorMessage, getServiceUnavailableMessage } from '../paymentErrorMessages.mjs';
 import { getCheckoutDeliverySummary, getProductDeliveryDisplayInfo } from '../sellerShopSetup.mjs';
 import { createSubmissionId } from '../submissionId.mjs';
+import { isSelectedPaymentOption, normalizePaymentOptionKey } from '../paymentSelection.mjs';
 import { filterCartItemsByLineKeys } from '../cartSelection.mjs';
 import {
   formatDeliveryAddressForDisplay,
@@ -36,6 +37,7 @@ export default function CheckoutScreen({ navigation, route }) {
   const {
     items: cartItems, placeOrder, updateOrder, sv, showActionFeedback,
     paymentConfig, paymentConfigLoading, paymentConfigError, refreshPaymentConfig,
+    selectedPaymentMethod, setSelectedPaymentMethod,
     platformControls, refreshPlatformControls, user,
     refreshOrders, saveDeliveryAddresses,
   } = useCart();
@@ -61,7 +63,9 @@ export default function CheckoutScreen({ navigation, route }) {
     'Les paiements électroniques sont temporairement suspendus.',
   );
   const availableCodes = useMemo(() => eligibleCouponsForItems(sv.sellerCodes, items), [sv.sellerCodes, items]);
-  const [pay, setPay] = useState(''); const [paymentCountryCode, setPaymentCountryCode] = useState('TG'); const [num, setNum] = useState(''); const [err, setErr] = useState(''); const [done, setDone] = useState(null);
+  const pay = normalizePaymentOptionKey(selectedPaymentMethod);
+  const setPay = setSelectedPaymentMethod;
+  const [paymentCountryCode, setPaymentCountryCode] = useState('TG'); const [num, setNum] = useState(''); const [err, setErr] = useState(''); const [done, setDone] = useState(null);
   const [submitting, setSubmitting] = useState(false); const [trackingError, setTrackingError] = useState('');
   const submitLockRef = useRef(false);
   const orderRequestRef = useRef({ fingerprint: '', clientRequestId: '' });
@@ -142,11 +146,12 @@ export default function CheckoutScreen({ navigation, route }) {
     paymentConfig?.protectionFeePercent ?? 0,
   );
   const payableTotal = amountBeforeProtection + protectionFee;
-  const selectedPaymentOption = paymentOptions.find((option) => option.key === pay) || null;
-  const selectedPaymentOperator = activeOperators.find((operator) => operator.id === pay);
+  const selectedPaymentOption = paymentOptions.find((option) => isSelectedPaymentOption(pay, option.key)) || null;
+  const selectedPaymentOperator = activeOperators.find((operator) => isSelectedPaymentOption(pay, operator.id));
   const selectPaymentOption = (option) => {
-    if (!paymentOptions.some((availableOption) => availableOption.key === option.key)) return;
-    setPay(option.key);
+    const selectedKey = normalizePaymentOptionKey(option.key);
+    if (!paymentOptions.some((availableOption) => isSelectedPaymentOption(selectedKey, availableOption.key))) return;
+    setPay(selectedKey);
     setErr('');
     setOperatorModalVisible(false);
   };
@@ -172,8 +177,8 @@ export default function CheckoutScreen({ navigation, route }) {
     }
   }, [availableCountries, paymentCountryCode]);
   useEffect(() => {
-    if (!paymentOptions.some((option) => option.key === pay)) {
-      setPay(paymentOptions[0]?.key || '');
+    if (!paymentOptions.some((option) => isSelectedPaymentOption(pay, option.key))) {
+      setPay(normalizePaymentOptionKey(paymentOptions[0]?.key));
     }
   }, [paymentOptions, pay]);
   useEffect(() => {
@@ -202,9 +207,94 @@ export default function CheckoutScreen({ navigation, route }) {
     setCode(c); setShow(false); setCerr('');
     showActionFeedback('Réduction appliquée', `Le code ${c.code} a été pris en compte.`, 'pricetag-outline');
   };
+  const confirmOrder = async () => {
+    if (submitLockRef.current) return;
+    submitLockRef.current = true;
+    setConfirmVisible(false);
+    setSubmitting(true);
+    const selectedPaymentName = paymentOptions.find((option) => isSelectedPaymentOption(pay, option.key))?.name || 'Non précisé';
+    const orderDetails = {
+      address: deliveryItems.length ? formatDeliveryAddressForOrder(selectedAddress) : '',
+      deliveryArea: deliveryItems.length ? selectedAddress?.city || '' : '',
+      deliveryCoordinates: deliveryItems.length ? selectedAddress?.coordinates || null : null,
+      deliveryRecipient: deliveryItems.length ? {
+        firstName: selectedAddress?.firstName || '',
+        lastName: selectedAddress?.lastName || '',
+        phone: selectedAddress?.phone ? `+228 ${selectedAddress.phone}` : '',
+      } : null,
+      deliveryRequired: deliveryItems.length > 0,
+      pay,
+      paymentCountryCode,
+      paymentPhone: pay === 'cash' ? '' : num.trim(),
+      deliveryFee,
+      discount,
+      protectionFee,
+      promoCode: appliedCode?.code || '',
+      promoShopId: appliedCode?.shopId || '',
+      negotiationOfferId: route?.params?.negotiationOffer?.id || '',
+    };
+    const fingerprint = JSON.stringify({
+      items: items.map((item) => [
+        String(item.p?.id || ''),
+        Number(item.q) || 0,
+        String(item.variantKey || item.variant?.key || ''),
+      ]),
+      ...orderDetails,
+    });
+    if (orderRequestRef.current.fingerprint !== fingerprint) {
+      orderRequestRef.current = { fingerprint, clientRequestId: createSubmissionId() };
+    }
+    try {
+      const order = await placeOrder({
+        ...orderDetails,
+        clientRequestId: orderRequestRef.current.clientRequestId,
+        selectedCartLineKeys,
+      });
+      orderRequestRef.current = { fingerprint: '', clientRequestId: '' };
+      if (order.transactionOnly) {
+        setDone({ ...order, paymentName: selectedPaymentName });
+        return;
+      }
+      const automaticPayment = ['gomboplus', 'feexpay'].includes(String(order.providerId || order.paymentProviderId || '').toLowerCase());
+      const paymentConfirmed = !automaticPayment || String(order.paymentStatus || '').toLowerCase() === 'paid';
+      if (order.deliveryRequired && order.address && paymentConfirmed) {
+        try {
+          const session = await createTrackingSession({
+            orderId: order.id,
+            address: order.address,
+            destination: selectedAddress?.coordinates || null,
+          });
+          const tokens = { trackingToken: session.customerToken, courierToken: session.courierToken };
+          updateOrder(order.id, tokens);
+          setDone({ ...order, ...tokens, paymentName: selectedPaymentName });
+        } catch {
+          setTrackingError('Le suivi est indisponible pour le moment. Votre commande est enregistrée.');
+          setDone({ ...order, paymentName: selectedPaymentName });
+        }
+      } else {
+        setDone({ ...order, paymentName: selectedPaymentName });
+      }
+    } catch (error) {
+      void refreshOrders();
+      if (error.code === 'PAYMENT_AMOUNT_BELOW_MINIMUM' || error.code === 'PAYMENT_AMOUNT_ABOVE_MAXIMUM') {
+        showActionFeedback(
+          error.code === 'PAYMENT_AMOUNT_BELOW_MINIMUM' ? 'Montant trop faible' : 'Montant trop élevé',
+          getPaymentLimitMessage(error.code),
+          'alert-circle-outline',
+          'error',
+        );
+        setErr('');
+      } else {
+        setErr(getCheckoutErrorMessage(error));
+      }
+    } finally {
+      submitLockRef.current = false;
+      setSubmitting(false);
+    }
+  };
   if (done) {
     const paymentName = done.paymentName
-      || paymentOptions.find((option) => option.key === done.pay)?.name
+      || paymentOptions.find((option) => isSelectedPaymentOption(done.pay, option.key))?.name
       || 'Non précisé';
     return (
       <CheckoutResultScreen
@@ -242,7 +332,7 @@ export default function CheckoutScreen({ navigation, route }) {
     }
     if (!paymentControl.enabled && pay !== 'cash') return setErr(paymentUnavailableMessage);
     if (!paymentConfig || paymentConfigLoading) return setErr('Les moyens de paiement ne sont pas encore chargés. Réessayez.');
-    if (!paymentOptions.some((option) => option.key === pay)) return setErr('Aucun moyen de paiement actif n’est disponible pour ce pays.');
+    if (!paymentOptions.some((option) => isSelectedPaymentOption(pay, option.key))) return setErr('Aucun moyen de paiement actif n’est disponible pour ce pays.');
     if (digitalItems.length > 0 && pay === 'cash') return setErr('Un paiement électronique est nécessaire pour une commande numérique.');
     if (pay !== 'cash' && !fromPhoneStep) {
       setErr('');
@@ -377,91 +467,6 @@ export default function CheckoutScreen({ navigation, route }) {
       </View>
     );
   }
-  const confirmOrder = async () => {
-    if (submitLockRef.current) return;
-    submitLockRef.current = true;
-    setConfirmVisible(false);
-    setSubmitting(true);
-    const selectedPaymentName = paymentOptions.find((option) => option.key === pay)?.name || 'Non précisé';
-    const orderDetails = {
-      address: deliveryItems.length ? formatDeliveryAddressForOrder(selectedAddress) : '',
-      deliveryArea: deliveryItems.length ? selectedAddress?.city || '' : '',
-      deliveryCoordinates: deliveryItems.length ? selectedAddress?.coordinates || null : null,
-      deliveryRecipient: deliveryItems.length ? {
-        firstName: selectedAddress?.firstName || '',
-        lastName: selectedAddress?.lastName || '',
-        phone: selectedAddress?.phone ? `+228 ${selectedAddress.phone}` : '',
-      } : null,
-      deliveryRequired: deliveryItems.length > 0,
-      pay,
-      paymentCountryCode,
-      paymentPhone: pay === 'cash' ? '' : num.trim(),
-      deliveryFee,
-      discount,
-      protectionFee,
-      promoCode: appliedCode?.code || '',
-      promoShopId: appliedCode?.shopId || '',
-      negotiationOfferId: route?.params?.negotiationOffer?.id || '',
-    };
-    const fingerprint = JSON.stringify({
-      items: items.map((item) => [
-        String(item.p?.id || ''),
-        Number(item.q) || 0,
-        String(item.variantKey || item.variant?.key || ''),
-      ]),
-      ...orderDetails,
-    });
-    if (orderRequestRef.current.fingerprint !== fingerprint) {
-      orderRequestRef.current = { fingerprint, clientRequestId: createSubmissionId() };
-    }
-    try {
-      const order = await placeOrder({
-        ...orderDetails,
-        clientRequestId: orderRequestRef.current.clientRequestId,
-        selectedCartLineKeys,
-      });
-      orderRequestRef.current = { fingerprint: '', clientRequestId: '' };
-      if (order.transactionOnly) {
-        setDone({ ...order, paymentName: selectedPaymentName });
-        return;
-      }
-      const automaticPayment = ['gomboplus', 'feexpay'].includes(String(order.providerId || order.paymentProviderId || '').toLowerCase());
-      const paymentConfirmed = !automaticPayment || String(order.paymentStatus || '').toLowerCase() === 'paid';
-      if (order.deliveryRequired && order.address && paymentConfirmed) {
-        try {
-          const session = await createTrackingSession({
-            orderId: order.id,
-            address: order.address,
-            destination: selectedAddress?.coordinates || null,
-          });
-          const tokens = { trackingToken: session.customerToken, courierToken: session.courierToken };
-          updateOrder(order.id, tokens);
-          setDone({ ...order, ...tokens, paymentName: selectedPaymentName });
-        } catch {
-          setTrackingError('Le suivi est indisponible pour le moment. Votre commande est enregistrée.');
-          setDone({ ...order, paymentName: selectedPaymentName });
-        }
-      } else {
-        setDone({ ...order, paymentName: selectedPaymentName });
-      }
-    } catch (error) {
-      void refreshOrders();
-      if (error.code === 'PAYMENT_AMOUNT_BELOW_MINIMUM' || error.code === 'PAYMENT_AMOUNT_ABOVE_MAXIMUM') {
-        showActionFeedback(
-          error.code === 'PAYMENT_AMOUNT_BELOW_MINIMUM' ? 'Montant trop faible' : 'Montant trop élevé',
-          getPaymentLimitMessage(error.code),
-          'alert-circle-outline',
-          'error',
-        );
-        setErr('');
-      } else {
-        setErr(getCheckoutErrorMessage(error));
-      }
-    } finally {
-      submitLockRef.current = false;
-      setSubmitting(false);
-    }
-  };
   return (
     <View style={s.checkoutPage}>
       <View style={[s.checkoutHeader, { paddingTop: topInset + 3 }]}>
@@ -621,7 +626,7 @@ export default function CheckoutScreen({ navigation, route }) {
               />
             )}
             {paymentOptions.map((option) => {
-              const selected = pay === option.key;
+              const selected = isSelectedPaymentOption(pay, option.key);
               return (
                 <Pressable
                   key={option.key}
@@ -982,7 +987,7 @@ export default function CheckoutScreen({ navigation, route }) {
             </View>
             <ScrollView keyboardShouldPersistTaps="always" showsVerticalScrollIndicator={false}>
               {paymentOptions.map((option) => {
-                const selected = pay === option.key;
+                const selected = isSelectedPaymentOption(pay, option.key);
                 return (
                   <Pressable
                     key={option.key}
@@ -1035,7 +1040,7 @@ export default function CheckoutScreen({ navigation, route }) {
               {discount > 0 && <View style={s.confirmRow}><Text>Réduction</Text><Text>-{fcfa(discount)}</Text></View>}
               {protectionFee > 0 && <View style={s.confirmRow}><Text>Frais de protection ({paymentConfig?.protectionFeePercent ?? 0} %)</Text><Text>{fcfa(protectionFee)}</Text></View>}
               <View style={s.confirmRow}><Text style={s.confirmTotalLabel}>Total</Text><Text style={s.confirmTotal}>{fcfa(payableTotal)}</Text></View>
-              <Text style={s.confirmMethod}>Moyen choisi : {paymentOptions.find((option) => option.key === pay)?.name}</Text>
+              <Text style={s.confirmMethod}>Moyen choisi : {paymentOptions.find((option) => isSelectedPaymentOption(pay, option.key))?.name}</Text>
             </View>
             <Btn
               t={submitting ? 'Préparation…' : pay === 'cash' ? 'Confirmer la commande' : `Payer ${fcfa(payableTotal)}`}
