@@ -248,6 +248,8 @@ const LocationPermissionGate = forwardRef(function LocationPermissionGate(
       void enableAndroidLocation();
     } else if (status === 'services-disabled') {
       void openSettings();
+    } else if (status === 'error' && permissionGranted) {
+      void openSettings();
     } else if (permissionGranted) {
       void checkPermission();
     } else if (!canAskAgain) {

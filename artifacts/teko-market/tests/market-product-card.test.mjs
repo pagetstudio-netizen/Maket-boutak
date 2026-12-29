@@ -28,7 +28,9 @@ test('Home and Market discovery cards share the reference-style product presenta
   assert.match(market, /<PCard[\s\S]*?showShopIdentity[\s\S]*?showMarketCardSurface/);
   assert.match(market, /scroll: \{ flex: 1, backgroundColor: colors\.canvas \}/);
   assert.match(ui, /showMarketCardSurface && u\.marketCardSurface/);
-  assert.match(ui, /marketCardSurface: \{ backgroundColor: colors\.white, borderWidth: 1, borderColor: colors\.line/);
+  assert.match(ui, /marketCardSurface: \{ backgroundColor: colors\.white, borderWidth: 0\.5, borderColor: `\$\{colors\.line\}80`, borderRadius: 8/);
+  assert.match(ui, /marketCard: \{ padding: 0, borderWidth: 0, borderRadius: 7/);
+  assert.match(ui, /shadowOpacity: 0\.03, shadowRadius: 4/);
   assert.match(sponsored, /<PCard p=\{item\} w=\{160\} showShopIdentity \/>/);
 });
 

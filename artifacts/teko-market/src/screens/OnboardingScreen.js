@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
+import React, { useMemo, useState } from 'react';
+import { Image, PanResponder, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Pressable } from '../TekoPressable';
 import { colors } from '../theme';
@@ -25,6 +25,20 @@ export default function OnboardingScreen({ navigation, onComplete }) {
   const insets = useSafeAreaInsets();
   const page = pages[pageIndex];
   const lastPage = pageIndex === pages.length - 1;
+  const panResponder = useMemo(() => PanResponder.create({
+    onMoveShouldSetPanResponder: (_, gesture) => (
+      Math.abs(gesture.dx) > 18
+      && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.2
+      && ((gesture.dx < 0 && pageIndex < pages.length - 1) || (gesture.dx > 0 && pageIndex > 0))
+    ),
+    onPanResponderRelease: (_, gesture) => {
+      if (Math.abs(gesture.dx) < 48 || Math.abs(gesture.dx) <= Math.abs(gesture.dy)) return;
+      setPageIndex((current) => Math.min(
+        pages.length - 1,
+        Math.max(0, current + (gesture.dx < 0 ? 1 : -1)),
+      ));
+    },
+  }), [pageIndex]);
   const finish = async (destination) => {
     if (finishing) return;
     setFinishing(true);
@@ -37,7 +51,7 @@ export default function OnboardingScreen({ navigation, onComplete }) {
   };
 
   return (
-    <View style={styles.screen} testID="onboarding-screen">
+    <View style={styles.screen} testID="onboarding-screen" {...panResponder.panHandlers}>
       <View style={styles.artwork}>
         <Image
           source={page.image}

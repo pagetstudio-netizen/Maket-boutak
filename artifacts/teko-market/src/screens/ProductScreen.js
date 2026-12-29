@@ -141,6 +141,7 @@ export default function ProductScreen({ route, navigation }) {
         <FlatList
           ref={galleryRef}
           horizontal
+          removeClippedSubviews={false}
           pagingEnabled
           showsHorizontalScrollIndicator={false}
           data={gallery}

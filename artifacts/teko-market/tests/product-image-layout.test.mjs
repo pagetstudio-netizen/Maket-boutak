@@ -52,3 +52,10 @@ test('buyer product gallery and sponsored home cards show full images in bounded
   assert.match(sponsored, /getProductImageAspectRatio\(product\) \|\| 1/);
   assert.match(sponsored, /resizeMode="contain"/);
 });
+
+test('Android keeps the main product image mounted in the horizontal gallery', () => {
+  const galleryStart = productScreen.indexOf('<FlatList');
+  const galleryProps = productScreen.slice(galleryStart, productScreen.indexOf('renderItem=', galleryStart));
+  assert.match(galleryProps, /horizontal/);
+  assert.match(galleryProps, /removeClippedSubviews=\{false\}/);
+});

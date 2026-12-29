@@ -21,6 +21,10 @@ test('onboarding presents both French pages and completes before location access
   assert.match(screen, /Créez votre boutique, publiez vos produits et trouvez de nouveaux clients sur TEKO Market\./);
   assert.match(screen, /finish\('Client'\)/);
   assert.match(screen, /finish\('Login'\)/);
+  assert.match(screen, /PanResponder\.create/);
+  assert.match(screen, /onMoveShouldSetPanResponder/);
+  assert.match(screen, /gesture\.dx < 0 \? 1 : -1/);
+  assert.match(screen, /testID="onboarding-screen" \{\.\.\.panResponder\.panHandlers\}/);
   assert.match(app, /startFromUserGesture\(\)/);
   assert.match(app, /onboardingCompleted \|\| user\?\.id/);
   assert.match(app, /const \[onboardingCompleted, setOnboardingCompleted\] = useState\(false\)/);

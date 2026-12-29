@@ -28,6 +28,8 @@ test('onboarding precedes the native prompt and permission can be skipped after 
   assert.match(gate, /Modal[\s\S]*visible=\{showGate\}/);
   assert.match(gate, /onLocationBlockedRef\.current\?\.\(\)/);
   assert.match(gate, /Linking\.openSettings\(\)/);
+  assert.match(gate, /else if \(status === 'error' && permissionGranted\) \{\s*void openSettings\(\);/);
+  assert.match(gate, /nextState === 'active'\) void checkPermission\(\)/);
   assert.match(gate, /Autoriser votre localisation/);
   assert.match(gate, /Cette application utilise votre position pour afficher les boutiques près de chez vous et permettre aux vendeurs de gérer la livraison de vos commandes\. De plus, elle détecte automatiquement votre zone pour vous offrir une expérience optimale\./);
   assert.match(gate, /Autoriser la localisation/);
