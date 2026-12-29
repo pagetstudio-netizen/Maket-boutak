@@ -691,8 +691,7 @@ export function CartProvider({ children }) {
           },
         },
       });
-      const persistedResponse = await tekoApi('/v1/auth/me');
-      const updatedUser = toAppUser(persistedResponse.user);
+      const updatedUser = toAppUser(response.user);
       const savedAddresses = updatedUser?.deliveryAddresses;
       if (!deliveryAddressListsMatch(requestedAddresses, savedAddresses)) {
         showActionFeedback(

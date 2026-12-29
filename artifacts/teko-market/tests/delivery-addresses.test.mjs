@@ -120,8 +120,9 @@ test('delivery-address save scopes its payload correctly and does not reference 
   assert.match(addressSave, /if \(!Array\.isArray\(deliveryAddresses\)\)/);
   assert.match(addressSave, /const requestedAddresses = deliveryAddresses/);
   assert.match(addressSave, /deliveryAddresses: requestedAddresses/);
-  assert.match(addressSave, /tekoApi\('\/v1\/auth\/me'\)/);
+  assert.match(addressSave, /const updatedUser = toAppUser\(response\.user\)/);
   assert.match(addressSave, /deliveryAddressListsMatch\(requestedAddresses, savedAddresses\)/);
   assert.doesNotMatch(addressSave, /:\s*requestedAddresses\s*;/);
+  assert.doesNotMatch(addressSave, /tekoApi\('\/v1\/auth\/me'\)/);
   assert.match(addressSave, /tekoApi\('\/v1\/me'/);
 });
