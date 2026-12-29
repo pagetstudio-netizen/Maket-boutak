@@ -325,7 +325,9 @@ export default function CheckoutScreen({ navigation, route }) {
       <View style={s.checkoutPage}>
         <View style={[s.checkoutHeader, { paddingTop: topInset + 8 }]}>
           <BackButton onPress={() => navigation.goBack()} style={s.checkoutBack} color={colors.forest} inset={false} accessibilityLabel="Retour au panier" />
-          <Text style={s.checkoutHeaderTitle}>Paiement</Text>
+          <View pointerEvents="none" style={[s.checkoutHeaderTitle, { top: topInset + 8 }]}>
+            <Text style={s.checkoutHeaderTitleText}>Paiement</Text>
+          </View>
           <View style={s.checkoutHeaderStep} />
         </View>
         <View style={s.ok}>
@@ -388,7 +390,9 @@ export default function CheckoutScreen({ navigation, route }) {
       <View style={s.checkoutPage}>
         <View style={[s.checkoutHeader, { paddingTop: topInset + 8 }]}>
           <BackButton onPress={() => { setCheckoutStep('checkout'); setErr(''); }} style={s.checkoutBack} color={colors.forest} inset={false} accessibilityLabel="Retour au paiement" />
-          <Text style={s.checkoutHeaderTitle}>Paiement Mobile Money</Text>
+          <View pointerEvents="none" style={[s.checkoutHeaderTitle, { top: topInset + 8 }]}>
+            <Text style={s.checkoutHeaderTitleText}>Paiement Mobile Money</Text>
+          </View>
           <Text style={s.checkoutHeaderStep}>Étape 2 sur 3</Text>
         </View>
         <KeyboardAvoidingView
@@ -490,7 +494,9 @@ export default function CheckoutScreen({ navigation, route }) {
           inset={false}
           accessibilityLabel="Retour au panier"
         />
-        <Text style={s.checkoutHeaderTitle}>PAYER({itemCount})</Text>
+        <View pointerEvents="none" style={[s.checkoutHeaderTitle, { top: topInset + 3 }]}>
+          <Text style={s.checkoutHeaderTitleText}>PAYER({itemCount})</Text>
+        </View>
         <View style={s.checkoutHeaderSide} />
       </View>
       <KeyboardAvoidingView
@@ -1103,7 +1109,8 @@ const s = StyleSheet.create({
     position: 'relative',
   },
   checkoutBack: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
-  checkoutHeaderTitle: { position: 'absolute', left: 48, right: 48, color: colors.forest, fontSize: 16, fontWeight: '900', textAlign: 'center' },
+  checkoutHeaderTitle: { position: 'absolute', left: 48, right: 48, height: 38, alignItems: 'center', justifyContent: 'center' },
+  checkoutHeaderTitleText: { color: colors.forest, fontSize: 16, fontWeight: '900', textAlign: 'center' },
   checkoutHeaderSide: { width: 38, height: 38 },
   checkoutHeaderStep: { width: 96, color: colors.muted, fontSize: 11, textAlign: 'right' },
   checkoutBody: { flex: 1 },

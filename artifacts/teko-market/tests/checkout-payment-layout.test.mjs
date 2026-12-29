@@ -12,7 +12,7 @@ const [checkout, result, app, cart] = await Promise.all([
 
 test('checkout uses an initial validation step and a dedicated Mobile Money number step', () => {
   assert.match(app, /Stack\.Screen name="Checkout" component=\{CheckoutScreen\} options=\{NH\}/);
-  assert.match(checkout, /<Text style=\{s\.checkoutHeaderTitle\}>PAYER\(\{itemCount\}\)<\/Text>/);
+  assert.match(checkout, /<View pointerEvents="none" style=\{\[s\.checkoutHeaderTitle, \{ top: topInset \+ 3 \}\]\}>[\s\S]*?<Text style=\{s\.checkoutHeaderTitleText\}>PAYER\(\{itemCount\}\)<\/Text>/);
   assert.match(checkout, /import \{ BackButton \} from '\.\.\/components\/BackButton'/);
   assert.doesNotMatch(checkout, /name="arrow-back"/);
   assert.match(checkout, /checkoutStep === 'phone'/);
@@ -23,6 +23,11 @@ test('checkout uses an initial validation step and a dedicated Mobile Money numb
   assert.match(checkout, /t=\{submitting \? 'Initialisation du paiement…' : 'VALIDATION'\}/);
   assert.match(checkout, /setConfirmVisible\(true\)/);
   assert.match(checkout, /order\.deliveryRequired && order\.address && paymentConfirmed/);
+});
+
+test('checkout titles are positioned below the device safe area and centered in the header', () => {
+  assert.match(checkout, /style=\{\[s\.checkoutHeaderTitle, \{ top: topInset \+ 3 \}\]\}/);
+  assert.match(checkout, /checkoutHeaderTitle: \{ position: 'absolute', left: 48, right: 48, height: 38, alignItems: 'center', justifyContent: 'center' \}/);
 });
 
 test('checkout confirmation handler is hoisted before the phone-step early return', () => {
