@@ -63,7 +63,7 @@ test('checkout lists only configured payment methods and keeps existing purchase
   assert.equal((checkout.match(/onPress=\{\(\) => selectPaymentOption\(option\)\}/g) || []).length, 2);
   assert.match(checkout, /const selectPaymentOption = \(option\) => \{[\s\S]*const selectedKey = normalizePaymentOptionKey\(option\.key\);[\s\S]*setPay\(selectedKey\);[\s\S]*setErr\(''\);[\s\S]*setOperatorModalVisible\(false\);/);
   assert.equal((checkout.match(/accessibilityState=\{\{ selected \}\}/g) || []).length >= 2, true);
-  assert.match(checkout, /name=\{selected \? 'checkmark-circle' : 'radio-button-off'\}[\s\S]*color=\{selected \? colors\.forest : colors\.muted\}/);
+  assert.equal((checkout.match(/<PaymentSelectionIndicator selected=\{selected\}/g) || []).length, 2);
   assert.match(checkout, /paymentChoiceSelected: \{ borderWidth: 2, borderColor: colors\.forest, backgroundColor: colors\.softGreen \}/);
   assert.match(checkout, /operatorOptionSelected: \{ borderWidth: 2, borderColor: colors\.forest, backgroundColor: colors\.softGreen \}/);
   assert.match(checkout, /if \(!paymentOptions\.some\(\(option\) => isSelectedPaymentOption\(pay, option\.key\)\)\) \{\s*setPay\(normalizePaymentOptionKey\(paymentOptions\[0\]\?\.key\)\);\s*\}/);
@@ -77,7 +77,11 @@ test('payment choice uses one normalized selection for both checkmark and card s
   assert.match(cart, /selectedPaymentMethod, setSelectedPaymentMethod/);
   assert.match(checkout, /const pay = normalizePaymentOptionKey\(selectedPaymentMethod\)/);
   assert.equal((checkout.match(/const selected = isSelectedPaymentOption\(pay, option\.key\)/g) || []).length, 2);
-  assert.match(checkout, /style=\{\[s\.paymentChoice, selected && s\.paymentChoiceSelected\]\}[\s\S]*name=\{selected \? 'checkmark-circle' : 'radio-button-off'\}/);
+  assert.equal((checkout.match(/<PaymentSelectionIndicator selected=\{selected\}/g) || []).length, 2);
+  assert.match(checkout, /function PaymentSelectionIndicator\(\{ selected, testID \}\)[\s\S]*selected && s\.paymentSelectionIndicatorSelected[\s\S]*\{selected && <Text style=\{s\.paymentSelectionCheck\}>✓<\/Text>\}/);
+  assert.match(checkout, /style=\{\[s\.paymentChoice, selected && s\.paymentChoiceSelected\]\}/);
+  assert.match(checkout, /paymentSelectionIndicatorSelected: \{[^}]*backgroundColor: colors\.forest/);
+  assert.match(checkout, /paymentSelectionCheck: \{ color: colors\.white/);
 });
 
 test('checkout primary actions match the delivery-address forest token', () => {

@@ -30,6 +30,19 @@ const paymentLogos = {
   moov: require('../../assets/payments/moov-money-flooz.png'),
 };
 
+function PaymentSelectionIndicator({ selected, testID }) {
+  return (
+    <View
+      style={[s.paymentSelectionIndicator, selected && s.paymentSelectionIndicatorSelected]}
+      testID={testID}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      {selected && <Text style={s.paymentSelectionCheck}>✓</Text>}
+    </View>
+  );
+}
+
 export default function CheckoutScreen({ navigation, route }) {
   const insets = useSafeAreaInsets();
   const topInset = insets.top;
@@ -637,11 +650,7 @@ export default function CheckoutScreen({ navigation, route }) {
                   accessibilityLabel={`${option.name}${selected ? ', sélectionné' : ''}`}
                   testID={`checkout-payment-option-${option.key}`}
                 >
-                  <Ionicons
-                    name={selected ? 'checkmark-circle' : 'radio-button-off'}
-                    size={22}
-                    color={selected ? colors.forest : colors.muted}
-                  />
+                  <PaymentSelectionIndicator selected={selected} testID={`checkout-payment-indicator-${option.key}`} />
                   {option.logo
                     ? <Image source={option.logo} style={s.paymentChoiceLogo} resizeMode="contain" />
                     : <View style={s.paymentChoiceIcon}><Ionicons name={option.icon || 'cash-outline'} size={19} color={selected ? settingsPalette.accent : colors.forest} /></View>}
@@ -997,11 +1006,7 @@ export default function CheckoutScreen({ navigation, route }) {
                     accessibilityState={{ selected }}
                     testID={`payment-option-${option.key}`}
                   >
-                    <Ionicons
-                      name={selected ? 'checkmark-circle' : 'radio-button-off'}
-                      size={22}
-                      color={selected ? colors.forest : colors.muted}
-                    />
+                    <PaymentSelectionIndicator selected={selected} testID={`payment-indicator-${option.key}`} />
                     {option.logo
                       ? <Image source={option.logo} style={s.operatorLogo} resizeMode="contain" />
                       : <View style={s.operatorIcon}><Ionicons name={option.icon || 'card-outline'} size={20} color={colors.forest} /></View>}
@@ -1138,6 +1143,9 @@ const s = StyleSheet.create({
   paymentSectionTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   paymentChoice: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 9, marginTop: 6, paddingHorizontal: 9, borderWidth: 1, borderColor: colors.line, borderRadius: 7, backgroundColor: colors.white },
   paymentChoiceSelected: { borderWidth: 2, borderColor: colors.forest, backgroundColor: colors.softGreen },
+  paymentSelectionIndicator: { width: 22, height: 22, alignItems: 'center', justifyContent: 'center', borderRadius: 11, borderWidth: 1.5, borderColor: colors.muted, backgroundColor: colors.white },
+  paymentSelectionIndicatorSelected: { borderColor: colors.forest, backgroundColor: colors.forest },
+  paymentSelectionCheck: { color: colors.white, fontSize: 14, fontWeight: '900', lineHeight: 16 },
   paymentChoiceLogo: { width: 42, height: 30 },
   paymentChoiceIcon: { width: 42, height: 32, alignItems: 'center', justifyContent: 'center' },
   paymentChoiceCopy: { flex: 1, minWidth: 0, gap: 2 },
