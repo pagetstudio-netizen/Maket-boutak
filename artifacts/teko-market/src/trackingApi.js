@@ -3,7 +3,7 @@ import { Platform } from 'react-native';
 import { tekoApi } from './tekoApi';
 
 function getBaseUrl() {
-  const apiBaseUrl = Constants.expoConfig?.extra?.apiBaseUrl;
+  const apiBaseUrl = process.env.EXPO_PUBLIC_API_BASE_URL || Constants.expoConfig?.extra?.apiBaseUrl;
   if (apiBaseUrl) return apiBaseUrl.replace(/\/$/, '');
   const configured = Constants.expoConfig?.extra?.trackingApiUrl;
   if (configured) return configured.replace(/\/$/, '');

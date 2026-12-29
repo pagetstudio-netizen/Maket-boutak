@@ -1,9 +1,37 @@
 'use strict';
 
 const REPLIT_HOST = /(^|\.)replit\.(dev|app|com|run)$|(^|\.)repl\.(co|it)$/i;
+const DEFAULT_API_BASE_URL = 'https://api.pagetstudio-back.top';
+const RELEASE_PROFILES = new Set(['preview', 'production', 'aab']);
 
 function isReplitHost(hostname) {
   return REPLIT_HOST.test(String(hostname || '').toLowerCase());
+}
+
+function validateReleaseApiBaseUrl(env = process.env) {
+  const apiBaseUrl = String(env.EXPO_PUBLIC_API_BASE_URL || DEFAULT_API_BASE_URL).replace(/\/$/, '');
+  const profile = String(env.EAS_BUILD_PROFILE || '').toLowerCase();
+  const isReleaseBuild = RELEASE_PROFILES.has(profile) || env.TEKO_PRODUCTION_BUILD === '1';
+  if (!isReleaseBuild) return apiBaseUrl;
+
+  let apiUrl;
+  try {
+    apiUrl = new URL(apiBaseUrl);
+  } catch {
+    throw new Error('Release builds require an absolute HTTPS TEKO API URL.');
+  }
+  if (
+    apiUrl.protocol !== 'https:'
+    || apiUrl.username
+    || apiUrl.password
+    || apiUrl.pathname !== '/'
+    || apiUrl.search
+    || apiUrl.hash
+    || isReplitHost(apiUrl.hostname)
+  ) {
+    throw new Error('Release builds require a TEKO HTTPS API origin without credentials, paths, or Replit hosts.');
+  }
+  return apiBaseUrl;
 }
 
 function getDeploymentDomain(env = process.env) {
@@ -56,4 +84,9 @@ function createProductionMetroEnv(sourceEnv, deploymentDomain) {
   return env;
 }
 
-module.exports = { createProductionMetroEnv, getDeploymentDomain, isReplitHost };
+module.exports = {
+  createProductionMetroEnv,
+  getDeploymentDomain,
+  isReplitHost,
+  validateReleaseApiBaseUrl,
+};

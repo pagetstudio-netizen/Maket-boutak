@@ -3,7 +3,11 @@ const path = require('path');
 const { spawn } = require('child_process');
 const { Readable } = require('stream');
 const { pipeline } = require('stream/promises');
-const { createProductionMetroEnv, getDeploymentDomain } = require('./build-environment');
+const {
+  createProductionMetroEnv,
+  getDeploymentDomain,
+  validateReleaseApiBaseUrl,
+} = require('./build-environment');
 
 let metroProcess = null;
 
@@ -482,6 +486,7 @@ async function main() {
 
   setupSignalHandlers();
 
+  validateReleaseApiBaseUrl({ ...process.env, TEKO_PRODUCTION_BUILD: '1' });
   const domain = getDeploymentDomain();
   const baseUrl = `https://${domain}`;
   const timestamp = `${Date.now()}-${process.pid}`;

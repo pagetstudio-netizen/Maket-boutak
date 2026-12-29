@@ -5,12 +5,13 @@ import test from 'node:test';
 const source = (path) => readFile(new URL(path, import.meta.url), 'utf8');
 
 test('native Google sign-in uses the iOS and Android client IDs and asks Google for identity claims', async () => {
-  const [config, auth] = await Promise.all([
-    source('../app.config.js'),
+  const [configSource, auth] = await Promise.all([
+    source('../app.json'),
     source('../src/screens/AuthScreens.js'),
   ]);
-  assert.match(config, /iosClientId:/);
-  assert.match(config, /androidClientId:/);
+  const config = JSON.parse(configSource);
+  assert.ok(config.expo.extra.googleAuth.iosClientId);
+  assert.ok(config.expo.extra.googleAuth.androidClientId);
   assert.match(auth, /Google\.useIdTokenAuthRequest/);
   assert.match(auth, /scopes: \['openid', 'profile', 'email'\]/);
   assert.match(auth, /response\.params\?\.id_token/);

@@ -6,7 +6,9 @@ import { fetch as expoFetch } from 'expo/fetch';
 import { getDeviceRegistrationPayload, getDeviceRequestHeaders } from './deviceSecurity.mjs';
 
 const TOKEN_KEY = 'teko_api_session';
-const API_BASE_URL = String(Constants.expoConfig?.extra?.apiBaseUrl || '').replace(/\/$/, '');
+const API_BASE_URL = String(
+  process.env.EXPO_PUBLIC_API_BASE_URL || Constants.expoConfig?.extra?.apiBaseUrl || '',
+).replace(/\/$/, '');
 const CLIENT_RENDER_SCREENS = new Set(['native-action', 'referral-wallet', 'loyalty-wheel']);
 let tokenCache;
 

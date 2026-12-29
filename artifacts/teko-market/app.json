@@ -2,24 +2,25 @@
   "expo": {
     "name": "Teko Market",
     "slug": "teko",
-    "scheme": [
-      "teko",
-      "tg.teko.app"
-    ],
+    "scheme": "teko",
     "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "icon": "./assets/icon.png",
-    "splash": {
-      "image": "./assets/icon.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#FFFFFF"
-    },
     "ios": {
       "bundleIdentifier": "tg.teko.app",
       "associatedDomains": [
         "applinks:share.myteko.africa"
-      ]
+      ],
+      "infoPlist": {
+        "CFBundleURLTypes": [
+          {
+            "CFBundleURLSchemes": [
+              "tg.teko.app"
+            ]
+          }
+        ]
+      }
     },
     "android": {
       "package": "tg.teko.app",
@@ -39,6 +40,18 @@
             "BROWSABLE",
             "DEFAULT"
           ]
+        },
+        {
+          "action": "VIEW",
+          "data": [
+            {
+              "scheme": "tg.teko.app"
+            }
+          ],
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
         }
       ],
       "adaptiveIcon": {
@@ -52,7 +65,8 @@
         {
           "backgroundColor": "#FFFFFF",
           "image": "./assets/icon.png",
-          "imageWidth": 180
+          "imageWidth": 180,
+          "resizeMode": "contain"
         }
       ],
       "expo-font",
@@ -92,6 +106,11 @@
     "extra": {
       "eas": {
         "projectId": "2fc666b8-bcd5-464c-b690-04fdcf8e3802"
+      },
+      "apiBaseUrl": "https://api.pagetstudio-back.top",
+      "googleAuth": {
+        "iosClientId": "879879477284-311urf9j7mr7kn7hcptrcarn1e01j0de.apps.googleusercontent.com",
+        "androidClientId": "879879477284-3pf1jkmed2o3io8df9o47fkvf9m36as2.apps.googleusercontent.com"
       }
     },
     "web": {
