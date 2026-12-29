@@ -187,8 +187,8 @@ function formatAdminNotification({ category, title, entityType, entityId, data =
 
 function formatSecurityAlert({ eventType, severity, actorName, data = {}, context = {}, occurredAt = new Date() }) {
   const labels = {
-    'user.login.success': '✅ 🔐 Connexion réussie',
-    'user.login.failed': '❌ 🔐 Échec de connexion',
+    'user.login.success': '✅ Connexion utilisateur réussie',
+    'user.login.failed': '❌ Échec de connexion utilisateur',
     'user.registration.success': '✅ 📝 Inscription réussie',
     'user.registration.failed': '❌ 📝 Échec d’inscription',
     'user.auth.failed': '❌ 🔐 Échec d’authentification Google',
@@ -204,7 +204,7 @@ function formatSecurityAlert({ eventType, severity, actorName, data = {}, contex
     'telegram.command.unauthorized': 'Commande Telegram refusée',
   };
   const authFailureLabels = {
-    login: '❌ 🔐 Échec de connexion (erreur serveur)',
+    login: '❌ Échec de connexion utilisateur (erreur serveur)',
     registration: '❌ 📝 Échec d’inscription (erreur serveur)',
     google: '❌ 🔐 Échec d’authentification Google (erreur serveur)',
   };

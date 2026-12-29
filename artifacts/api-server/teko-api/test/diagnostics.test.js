@@ -146,7 +146,7 @@ test('security alerts distinguish approximate IP location from the reported logi
   });
 
   assert.match(message, /Date\/heure de l’événement : 23\/12\/2026.*22:37:12 \(heure du Togo, UTC\+00:00\)/);
-  assert.match(message, /✅ 🔐 Connexion réussie/);
+  assert.match(message, /✅ Connexion utilisateur réussie/);
   assert.match(message, /Compte : Client TEKO/);
   assert.match(message, /Route : POST \/v1\/auth\/login/);
   assert.match(message, /Lieu estimé via IP : Lomé, TG/);
@@ -179,8 +179,8 @@ test('Telegram authentication alerts show action, outcome, and matching emoji', 
     occurredAt: '2026-12-23T22:37:12.000Z',
   });
 
-  assert.match(loginSuccess, /✅ 🔐 Connexion réussie/);
-  assert.match(loginFailure, /❌ 🔐 Échec de connexion/);
+  assert.match(loginSuccess, /✅ Connexion utilisateur réussie/);
+  assert.match(loginFailure, /❌ Échec de connexion utilisateur/);
   assert.match(registrationSuccess, /✅ 📝 Inscription réussie/);
   assert.match(registrationSuccess, /Compte : Awa Kossi/);
   assert.match(registrationSuccess, /Rôle : Client/);
