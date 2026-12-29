@@ -53,8 +53,8 @@ test('payment options come from the remote operator configuration', () => {
 });
 
 test('checkout shows configured payment methods as selectable radio rows', () => {
-  assert.match(checkoutSource, /<Text style=\{s\.cardTitle\}>Paiement<\/Text>/);
-  assert.match(checkoutSource, /paymentHeadingActionText/);
+  assert.match(checkoutSource, /<Text style=\{s\.sectionTitle\}>Paiement<\/Text>/);
+  assert.match(checkoutSource, /accessibilityLabel="Afficher tous les moyens de paiement disponibles"/);
   assert.match(checkoutSource, /paymentOptions\.map\(\(option\) =>/);
   assert.match(checkoutSource, /accessibilityRole="radio"/);
   assert.match(checkoutSource, /onPress=\{\(\) => \{\s*setPay\(option\.key\);\s*setOperatorModalVisible\(false\);/);

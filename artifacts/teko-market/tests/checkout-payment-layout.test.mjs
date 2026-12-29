@@ -11,10 +11,9 @@ const [checkout, result, app] = await Promise.all([
 
 test('checkout uses an initial validation step and a dedicated Mobile Money number step', () => {
   assert.match(app, /Stack\.Screen name="Checkout" component=\{CheckoutScreen\} options=\{NH\}/);
-  assert.match(checkout, /<Text style=\{s\.checkoutHeaderTitle\}>Paiement<\/Text>/);
+  assert.match(checkout, /<Text style=\{s\.checkoutHeaderTitle\}>PAYER\(\{itemCount\}\)<\/Text>/);
   assert.match(checkout, /import \{ BackButton \} from '\.\.\/components\/BackButton'/);
   assert.doesNotMatch(checkout, /name="arrow-back"/);
-  assert.match(checkout, /Étape 1 sur 3/);
   assert.match(checkout, /checkoutStep === 'phone'/);
   assert.match(checkout, /setCheckoutStep\('phone'\)/);
   assert.match(checkout, /Étape 2 sur 3/);
@@ -25,20 +24,27 @@ test('checkout uses an initial validation step and a dedicated Mobile Money numb
   assert.match(checkout, /order\.deliveryRequired && order\.address && paymentConfirmed/);
 });
 
-test('checkout removes extra web insets and hides delivery fee from the summary without changing totals', () => {
-  const summaryStart = checkout.indexOf('<View style={s.summaryCard}>');
-  const locationStart = checkout.indexOf('<View style={s.locationSummary}>', summaryStart);
-  const summary = checkout.slice(summaryStart, locationStart);
-
+test('checkout uses native safe-area spacing and shows the calculated delivery fee in the compact total breakdown', () => {
   assert.match(checkout, /const topInset = insets\.top;/);
   assert.match(checkout, /const bottomInset = insets\.bottom;/);
-  assert.match(checkout, /paddingBottom: bottomInset \+ 104/);
-  assert.doesNotMatch(summary, /Frais de livraison/);
+  assert.match(checkout, /paddingBottom: bottomInset \+ 116/);
+  assert.match(checkout, /<Text style=\{s\.summaryLabel\}>Frais de livraison<\/Text>/);
+  assert.match(checkout, /<Text style=\{s\.dockTotalValue\} numberOfLines=\{1\}>\{fcfa\(payableTotal\)\}<\/Text>/);
   assert.match(checkout, /amountBeforeProtection = Math\.max\(0, effectiveSubtotal - discount \+ deliveryFee\)/);
 });
 
 test('delivery location pin uses a high-contrast green', () => {
-  assert.match(checkout, /name="location" size=\{22\} color=\{settingsPalette\.accent\}/);
+  assert.match(checkout, /name="location-outline" size=\{21\} color=\{settingsPalette\.accent\}/);
+});
+
+test('checkout follows compact native order layout with catalog thumbnails and fixed validation dock', () => {
+  assert.match(checkout, /<View style=\{\[s\.checkoutHeader,[\s\S]*PAYER\(\{itemCount\}\)/);
+  assert.match(checkout, /uri=\{item\.p\.image \|\| item\.p\.gallery\?\.\[0\] \|\| item\.p\.images\?\.\[0\]\}/);
+  assert.match(checkout, /Commander \(\{itemCount\}\) article\(s\)/);
+  assert.match(checkout, /style=\{s\.checkoutProductImage\}/);
+  assert.match(checkout, /checkoutProductVariant/);
+  assert.match(checkout, /style=\{\[s\.checkoutDock,[\s\S]*t=\{submitting \? 'Initialisation du paiement…' : 'VALIDATION'\}/);
+  assert.doesNotMatch(checkout, /<View style=\{s\.summaryCard\}>/);
 });
 
 test('checkout lists only configured payment methods and keeps existing purchase checks', () => {
