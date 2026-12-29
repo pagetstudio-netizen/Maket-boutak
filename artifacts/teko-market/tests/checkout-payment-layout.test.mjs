@@ -20,9 +20,18 @@ test('checkout uses an initial validation step and a dedicated Mobile Money numb
   assert.match(checkout, /Étape 2 sur 3/);
   assert.match(checkout, /setCheckoutStep\('checkout'\)/);
   assert.match(checkout, /Payer \$\{fcfa\(payableTotal\)\}/);
-  assert.match(checkout, /t=\{submitting \? 'Initialisation du paiement…' : 'VALIDATION'\}/);
+  assert.match(checkout, /t="VALIDATION"/);
   assert.match(checkout, /setConfirmVisible\(true\)/);
   assert.match(checkout, /order\.deliveryRequired && order\.address && paymentConfirmed/);
+});
+
+test('payment submission shows a full-screen spinner instead of replacing the button label', () => {
+  assert.match(checkout, /function PaymentInitializationOverlay\(\{ visible, isCashPayment \}\)/);
+  assert.match(checkout, /<ActivityIndicator size="large" color=\{settingsPalette\.accent\} \/>/);
+  assert.equal((checkout.match(/<PaymentInitializationOverlay visible=\{submitting\}/g) || []).length, 2);
+  assert.match(checkout, /Initialisation du paiement/);
+  assert.doesNotMatch(checkout, /t=\{submitting \? 'Initialisation du paiement…'/);
+  assert.doesNotMatch(checkout, /t=\{submitting \? 'Préparation…'/);
 });
 
 test('checkout titles are positioned below the device safe area and centered in the header', () => {
@@ -57,7 +66,7 @@ test('checkout follows compact native order layout with catalog thumbnails and f
   assert.match(checkout, /Commander \(\{itemCount\}\) article\(s\)/);
   assert.match(checkout, /style=\{s\.checkoutProductImage\}/);
   assert.match(checkout, /checkoutProductVariant/);
-  assert.match(checkout, /style=\{\[s\.checkoutDock,[\s\S]*t=\{submitting \? 'Initialisation du paiement…' : 'VALIDATION'\}/);
+  assert.match(checkout, /style=\{\[s\.checkoutDock,[\s\S]*t="VALIDATION"/);
   assert.doesNotMatch(checkout, /<View style=\{s\.summaryCard\}>/);
 });
 

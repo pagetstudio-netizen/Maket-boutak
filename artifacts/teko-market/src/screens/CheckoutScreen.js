@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Image, Keyboard, KeyboardAvoidingView, View, Text, TextInput, ScrollView, Modal, StyleSheet, Platform } from 'react-native';
+import { ActivityIndicator, Image, Keyboard, KeyboardAvoidingView, View, Text, TextInput, ScrollView, Modal, StyleSheet, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Pressable } from '../TekoPressable';
 import { Ionicons } from '@expo/vector-icons';
@@ -40,6 +40,32 @@ function PaymentSelectionIndicator({ selected, testID }) {
     >
       {selected && <Text style={s.paymentSelectionCheck}>✓</Text>}
     </View>
+  );
+}
+
+function PaymentInitializationOverlay({ visible, isCashPayment }) {
+  const title = isCashPayment ? 'Enregistrement de la commande' : 'Initialisation du paiement';
+  const message = isCashPayment
+    ? 'Nous enregistrons votre commande. Ne fermez pas l’application.'
+    : 'Nous transmettons votre demande à l’opérateur. Ne validez pas une seconde fois.';
+
+  return (
+    <Modal
+      visible={visible}
+      transparent
+      animationType="fade"
+      statusBarTranslucent
+      onRequestClose={() => {}}
+    >
+      <View style={s.paymentInitializationBackdrop} accessibilityViewIsModal>
+        <View pointerEvents="none" style={[StyleSheet.absoluteFillObject, s.paymentInitializationScrim]} />
+        <View style={s.paymentInitializationCard} accessibilityRole="progressbar" accessibilityLabel={title}>
+          <ActivityIndicator size="large" color={settingsPalette.accent} />
+          <Text style={s.paymentInitializationTitle}>{title}</Text>
+          <Text style={s.paymentInitializationMessage}>{message}</Text>
+        </View>
+      </View>
+    </Modal>
   );
 }
 
@@ -440,7 +466,7 @@ export default function CheckoutScreen({ navigation, route }) {
           </ScrollView>
           <View style={[s.checkoutDock, { paddingBottom: bottomInset + 8 }]}>
             <Btn
-              t={submitting ? 'Initialisation du paiement…' : `VALIDATION · ${fcfa(payableTotal)}`}
+              t={`VALIDATION · ${fcfa(payableTotal)}`}
               style={{ backgroundColor: settingsPalette.accent, opacity: submitting || !purchaseControl.enabled ? 0.6 : 1 }}
               textStyle={{ color: colors.white }}
               onPress={() => void submit({ fromPhoneStep: true })}
@@ -475,12 +501,13 @@ export default function CheckoutScreen({ navigation, route }) {
                 <View style={s.confirmRow}><Text style={s.confirmTotalLabel}>Total</Text><Text style={s.confirmTotal}>{fcfa(payableTotal)}</Text></View>
                 <Text style={s.confirmMethod}>Moyen choisi : {selectedPaymentOption?.name}</Text>
               </View>
-              <Btn t={submitting ? 'Préparation…' : `Payer ${fcfa(payableTotal)}`} icon="checkmark-circle-outline" onPress={confirmOrder} disabled={submitting} />
+              <Btn t={`Payer ${fcfa(payableTotal)}`} icon="checkmark-circle-outline" onPress={confirmOrder} disabled={submitting} />
               <Pressable onPress={() => { setConfirmVisible(false); navigation.navigate('Support'); }} accessibilityRole="button"><Text style={s.supportLink}>Ouvrir l’assistance</Text></Pressable>
               <Pressable onPress={() => setConfirmVisible(false)} accessibilityRole="button"><Text style={s.cancelConfirm}>Modifier ma commande</Text></Pressable>
             </View>
           </View>
         </Modal>
+        <PaymentInitializationOverlay visible={submitting} isCashPayment={pay === 'cash'} />
       </View>
     );
   }
@@ -772,7 +799,7 @@ export default function CheckoutScreen({ navigation, route }) {
               <Text style={s.dockTotalValue} numberOfLines={1}>{fcfa(payableTotal)}</Text>
             </View>
             <Btn
-              t={submitting ? 'Initialisation du paiement…' : 'VALIDATION'}
+              t="VALIDATION"
               style={[s.validateButton, { backgroundColor: colors.forest, opacity: submitting || !purchaseControl.enabled ? 0.6 : 1 }]}
               textStyle={s.validateButtonText}
               onPress={submit}
@@ -1054,7 +1081,7 @@ export default function CheckoutScreen({ navigation, route }) {
               <Text style={s.confirmMethod}>Moyen choisi : {paymentOptions.find((option) => isSelectedPaymentOption(pay, option.key))?.name}</Text>
             </View>
             <Btn
-              t={submitting ? 'Préparation…' : pay === 'cash' ? 'Confirmer la commande' : `Payer ${fcfa(payableTotal)}`}
+              t={pay === 'cash' ? 'Confirmer la commande' : `Payer ${fcfa(payableTotal)}`}
               icon="checkmark-circle-outline"
               onPress={confirmOrder}
               disabled={submitting}
@@ -1092,6 +1119,7 @@ export default function CheckoutScreen({ navigation, route }) {
           </View>
         </View>
       </Modal>
+      <PaymentInitializationOverlay visible={submitting} isCashPayment={pay === 'cash'} />
     </View>
   );
 }
@@ -1113,6 +1141,11 @@ const s = StyleSheet.create({
   checkoutHeaderTitleText: { color: colors.forest, fontSize: 16, fontWeight: '900', textAlign: 'center' },
   checkoutHeaderSide: { width: 38, height: 38 },
   checkoutHeaderStep: { width: 96, color: colors.muted, fontSize: 11, textAlign: 'right' },
+  paymentInitializationBackdrop: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
+  paymentInitializationScrim: { backgroundColor: colors.forest, opacity: 0.28 },
+  paymentInitializationCard: { width: '100%', maxWidth: 330, alignItems: 'center', gap: 13, paddingHorizontal: 24, paddingVertical: 28, borderRadius: 20, backgroundColor: colors.white },
+  paymentInitializationTitle: { color: colors.forest, fontSize: 17, fontWeight: '900', textAlign: 'center' },
+  paymentInitializationMessage: { color: colors.muted, fontSize: 13, lineHeight: 19, textAlign: 'center' },
   checkoutBody: { flex: 1 },
   phoneStepBody: { flex: 1 },
   phoneStepContent: { flexGrow: 1, paddingHorizontal: 18, paddingTop: 34, gap: 17 },
