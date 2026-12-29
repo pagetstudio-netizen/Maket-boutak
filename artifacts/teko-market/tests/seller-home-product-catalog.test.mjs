@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { getHomeProductCatalog, hasUnshownProducts, takeUniqueProducts, takeUniqueShopCards } from '../src/homeProducts.mjs';
+import { getHomePopularProducts, getHomeProductCatalog, hasUnshownProducts, takeUniqueProducts, takeUniqueShopCards } from '../src/homeProducts.mjs';
 
 test('Home catalog includes every demo and public seller product once by ID', () => {
   const catalog = getHomeProductCatalog(
@@ -26,7 +26,7 @@ test('Home product sections share a 30-card cap without repeating product IDs', 
   assert.deepEqual([...firstSection, ...nextSection].map((product) => product.id), ['1', '2', '3']);
 });
 
-test('recent, followed, sponsored-shop previews, sponsored and popular sections do not repeat products or shops', () => {
+test('recently viewed products appear in popular without repeating other home products or shops', () => {
   const seenProductIds = new Set();
   const recentlyViewed = takeUniqueProducts([{ id: 'recent' }, { id: 'recent' }], seenProductIds, 8);
   const followed = takeUniqueProducts([{ id: 'followed' }, { id: 'recent' }], seenProductIds, 5);
@@ -36,9 +36,13 @@ test('recent, followed, sponsored-shop previews, sponsored and popular sections 
     { shopId: 'shop-b', products: [{ id: 'preview' }, { id: 'shop-only' }] },
   ], new Set(), seenProductIds);
   const sponsored = takeUniqueProducts([{ id: 'preview' }, { id: 'sponsored' }], seenProductIds, 6);
-  const popular = takeUniqueProducts([{ id: 'recent' }, { id: 'sponsored' }, { id: 'popular' }], seenProductIds, 8);
+  const popular = getHomePopularProducts(
+    [{ id: 'recent' }, { id: 'sponsored' }, { id: 'popular' }],
+    recentlyViewed,
+    seenProductIds,
+    8,
+  );
   const displayedProductIds = [
-    ...recentlyViewed,
     ...followed,
     ...shops.flatMap((shop) => shop.products),
     ...sponsored,
@@ -46,7 +50,7 @@ test('recent, followed, sponsored-shop previews, sponsored and popular sections 
   ].map((product) => product.id);
 
   assert.deepEqual(shops.map((shop) => shop.shopId), ['shop-a', 'shop-b']);
-  assert.deepEqual(displayedProductIds, ['recent', 'followed', 'preview', 'shop-only', 'sponsored', 'popular']);
+  assert.deepEqual(displayedProductIds, ['followed', 'preview', 'shop-only', 'sponsored', 'recent', 'popular']);
   assert.equal(new Set(displayedProductIds).size, displayedProductIds.length);
 });
 
@@ -69,11 +73,12 @@ test('Home caps product cards at 30 and only links when products are hidden', ()
   assert.doesNotMatch(home, /newArrivals = .*slice\(0, 8\)/);
 });
 
-test('Home keeps recently viewed products but removes their section heading', () => {
+test('Home removes the recently viewed product list and moves those products into popular', () => {
   const home = readFileSync(new URL('../src/screens/HomeScreen.js', import.meta.url), 'utf8');
 
-  assert.match(home, /recentlyViewedProducts\.length > 0 && \([\s\S]*?<FlatList[\s\S]*?data=\{recentlyViewedProducts\}/);
-  assert.doesNotMatch(home, /Consultés récemment|Consulter récemment/);
+  assert.doesNotMatch(home, /recentlyViewedProducts\.length > 0/);
+  assert.doesNotMatch(home, /data=\{recentlyViewedProducts\}/);
+  assert.match(home, /getHomePopularProducts\([\s\S]*?recentlyViewedProducts[\s\S]*?selectedProductIds/);
   assert.match(home, /<H t="Produits populaires"/);
 });
 

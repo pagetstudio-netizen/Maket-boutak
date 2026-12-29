@@ -12,7 +12,7 @@ import { icons } from '../icons';
 import { homeCategoryImages } from '../homeCategoryImages';
 import { PCard } from '../ui';
 import { getNextCategoryScrollOffset, isCategoryScrollAtEnd } from '../categoryScroll.mjs';
-import { getHomeProductCatalog, hasUnshownProducts, takeUniqueProducts, takeUniqueShopCards } from '../homeProducts.mjs';
+import { getHomePopularProducts, getHomeProductCatalog, hasUnshownProducts, takeUniqueProducts, takeUniqueShopCards } from '../homeProducts.mjs';
 import { getSponsoredShopCards } from '../sponsoredShops.mjs';
 import { getSponsoredProducts } from '../sponsoredProducts.mjs';
 import { chunkSponsoredItems } from '../sponsoredCarousel.mjs';
@@ -103,8 +103,9 @@ export default function HomeScreen({ navigation }) {
   }), selectedProductIds, 6);
   const sponsoredShopBatches = chunkSponsoredItems(sponsoredShops);
   const sponsoredProductBatches = chunkSponsoredItems(sponsoredProducts);
-  const popularProducts = takeUniqueProducts(
+  const popularProducts = getHomePopularProducts(
     [...homeProducts].sort((a, b) => (Number(b.rating) || 0) - (Number(a.rating) || 0)),
+    recentlyViewedProducts,
     selectedProductIds,
     8,
   );
@@ -263,16 +264,6 @@ export default function HomeScreen({ navigation }) {
           shops={sponsoredShopBatches[0] || []}
           onOpenShop={(id) => navigation.navigate('SellerProfile', { id })}
         />
-        {recentlyViewedProducts.length > 0 && (
-          <FlatList
-            horizontal
-            data={recentlyViewedProducts}
-            keyExtractor={(p) => `recent-${p.id}`}
-            showsHorizontalScrollIndicator={false}
-            ItemSeparatorComponent={() => <View style={{ width: 12 }} />}
-            renderItem={({ item }) => <PCard p={item} w={160} showShopIdentity shopIdentity={getProductShop(item)} />}
-          />
-        )}
         {followedProducts.length > 0 && (
           <>
             <H t="Produits de vos boutiques suivies" />

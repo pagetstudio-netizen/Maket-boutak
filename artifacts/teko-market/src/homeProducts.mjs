@@ -21,6 +21,20 @@ export function takeUniqueProducts(products = [], seenIds = new Set(), limit = I
   return selected;
 }
 
+export function getHomePopularProducts(popularCandidates = [], recentlyViewedProducts = [], seenIds = new Set(), limit = Infinity) {
+  const popularSeenIds = new Set(seenIds);
+  for (const product of recentlyViewedProducts) {
+    if (product?.id != null) popularSeenIds.delete(String(product.id));
+  }
+  const selected = takeUniqueProducts(
+    [...recentlyViewedProducts, ...popularCandidates],
+    popularSeenIds,
+    limit,
+  );
+  for (const product of selected) seenIds.add(String(product.id));
+  return selected;
+}
+
 export function takeUniqueShopCards(shopCards = [], seenShopIds = new Set(), seenProductIds = new Set()) {
   const selected = [];
   for (const card of Array.isArray(shopCards) ? shopCards : []) {
