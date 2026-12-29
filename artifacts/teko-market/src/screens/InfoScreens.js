@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { View, Text, TextInput, FlatList, ScrollView, Switch, StyleSheet, Platform, Linking, RefreshControl, Image } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { View, Text, TextInput, ScrollView, Switch, StyleSheet, Platform, Linking, RefreshControl, Image } from 'react-native';
 import Constants from 'expo-constants';
 import Application from 'expo-application';
 import { Pressable } from '../TekoPressable';
@@ -7,9 +7,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, remoteVisual, settingsPalette } from '../theme';
-import { products, fcfa } from '../demo';
 import { useCart } from '../cart';
-import { EmptyStateIllustration, PCard, Row, Btn, confirmAction } from '../ui';
+import { PCard, Row, Btn, confirmAction } from '../ui';
+import { hasProductDiscount } from '../productPricing';
 import { useClientTabScroll } from '../clientTabScroll';
 import { BackButton } from '../components/BackButton';
 import PersonalInfoScreen from '../components/PersonalInfoScreen';
@@ -35,43 +35,294 @@ const openLegalPage = (page) => Linking.openURL(LEGAL_PAGE_URLS[page]);
 const getCurrentAppVersion = () => Constants.expoConfig?.version || Application.nativeApplicationVersion || null;
 
 export function FavoritesScreen({ navigation }) {
-  const { favs } = useCart();
+  const { favs, catalog, count } = useCart();
   const [query, setQuery] = useState('');
-  const list = products.filter((p) => favs.includes(p.id));
-  const filtered = list.filter((p) => p.name.toLowerCase().includes(query.trim().toLowerCase()));
+  const [category, setCategory] = useState('all');
+  const [sort, setSort] = useState('default');
+  const [stateFilter, setStateFilter] = useState('all');
+  const [lowStockOnly, setLowStockOnly] = useState(false);
+  const [discountOnly, setDiscountOnly] = useState(false);
+  const [openFilter, setOpenFilter] = useState(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const catalogProducts = Array.isArray(catalog?.products) ? catalog.products : [];
+  const favoriteIds = useMemo(() => new Set((Array.isArray(favs) ? favs : []).map(String)), [favs]);
+  const list = useMemo(
+    () => catalogProducts.filter((product) => product?.id != null && favoriteIds.has(String(product.id))),
+    [catalogProducts, favoriteIds],
+  );
+  const categories = useMemo(
+    () => [...new Set(catalogProducts
+      .map((product) => String(product?.cat || product?.category || '').trim())
+      .filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr')),
+    [catalogProducts],
+  );
+  const filtered = useMemo(() => {
+    const normalizedQuery = query.trim().toLocaleLowerCase('fr');
+    const matches = list.filter((product) => {
+      const matchesName = String(product.name || '').toLocaleLowerCase('fr').includes(normalizedQuery);
+      const productCategory = String(product.cat || product.category || '').trim();
+      const stock = product.stock == null || product.stock === '' ? NaN : Number(product.stock);
+      const matchesState = stateFilter === 'all'
+        || (stateFilter === 'available' && Number.isFinite(stock) && stock > 0)
+        || (stateFilter === 'unavailable' && Number.isFinite(stock) && stock <= 0);
+      const matchesLowStock = !lowStockOnly || (Number.isFinite(stock) && stock > 0 && stock <= 5);
+      return matchesName
+        && (category === 'all' || productCategory === category)
+        && matchesState
+        && matchesLowStock
+        && (!discountOnly || hasProductDiscount(product));
+    });
+    if (sort === 'priceAsc') return [...matches].sort((a, b) => (Number(a.price) || 0) - (Number(b.price) || 0));
+    if (sort === 'priceDesc') return [...matches].sort((a, b) => (Number(b.price) || 0) - (Number(a.price) || 0));
+    if (sort === 'name') return [...matches].sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'fr'));
+    return matches;
+  }, [category, discountOnly, list, lowStockOnly, query, sort, stateFilter]);
+  const recommendations = useMemo(
+    () => catalogProducts
+      .filter((product) => product?.id != null && !favoriteIds.has(String(product.id)))
+      .slice(0, 8),
+    [catalogProducts, favoriteIds],
+  );
+  const sortOptions = [
+    { id: 'default', label: 'Pertinence' },
+    { id: 'priceAsc', label: 'Prix croissant' },
+    { id: 'priceDesc', label: 'Prix décroissant' },
+    { id: 'name', label: 'Nom' },
+  ];
+  const activeSortLabel = sortOptions.find((option) => option.id === sort)?.label || 'Trier';
+  const stateOptions = [
+    { id: 'all', label: 'Tous les articles' },
+    { id: 'available', label: 'En stock' },
+    { id: 'unavailable', label: 'Épuisés' },
+  ];
+  const activeState = stateOptions.find((option) => option.id === stateFilter);
+  const filterMenuOpen = (name) => openFilter === name;
+  const goBack = () => {
+    if (navigation.canGoBack()) navigation.goBack();
+    else navigation.navigate('Client');
+  };
+
   return (
-    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.canvas }}>
-      <View style={s.favSearch}>
-        <Ionicons name="search" size={19} color={colors.muted} />
-        <TextInput
-          style={s.favSearchInput}
-          value={query}
-          onChangeText={setQuery}
-          placeholder="Rechercher dans mes favoris"
-          placeholderTextColor={colors.muted}
-          returnKeyType="search"
-          accessibilityLabel="Rechercher dans mes favoris"
-        />
-        {!!query && <Pressable onPress={() => setQuery('')} accessibilityRole="button" accessibilityLabel="Effacer la recherche"><Ionicons name="close-circle" size={20} color={colors.muted} /></Pressable>}
-      </View>
-      {list.length === 0 || filtered.length === 0 ? (
-        <View style={s.favEmpty}>
-          <EmptyStateIllustration variant={list.length ? 'lost' : 'default'} width={180} height={132} style={{ marginBottom: 8 }} />
-          <Text style={s.favEmptyTitle}>{list.length ? 'Aucun résultat' : 'Pas encore de favoris'}</Text>
-          <Text style={s.favEmptyText}>{list.length ? 'Essayez un autre nom de produit.' : 'Touchez le cœur sur un produit pour le retrouver ici.'}</Text>
-          {!list.length && <Btn t="Découvrir les produits" icon="arrow-forward" onPress={() => navigation.navigate('Category', {})} />}
+    <SafeAreaView edges={['top']} style={s.favRoot}>
+      <View style={s.favHeader}>
+        <Pressable onPress={goBack} style={s.favHeaderAction} accessibilityRole="button" accessibilityLabel="Retour" testID="favorites-back">
+          <Ionicons name="chevron-back" size={25} color={colors.forest} />
+        </Pressable>
+        <View pointerEvents="none" style={s.favHeaderTitleLayer}>
+          <Text style={s.favHeaderTitle}>Liste de souhaits</Text>
         </View>
-      ) : (
-        <FlatList
-          data={filtered}
-          numColumns={2}
-          keyExtractor={(p) => p.id}
-          contentContainerStyle={s.favList}
-          columnWrapperStyle={s.favColumns}
-          showsVerticalScrollIndicator={false}
-          renderItem={({ item }) => <PCard p={item} />}
-        />
-      )}
+        <View style={s.favHeaderActions}>
+          <Pressable
+            onPress={() => setDiscountOnly((active) => !active)}
+            style={s.favHeaderAction}
+            accessibilityRole="button"
+            accessibilityState={{ selected: discountOnly }}
+            accessibilityLabel={discountOnly ? 'Afficher tous les favoris' : 'Afficher les favoris en promotion'}
+            testID="favorites-promo-shortcut"
+          >
+            <Ionicons name={discountOnly ? 'checkbox' : 'list-outline'} size={23} color={colors.forest} />
+          </Pressable>
+          <Pressable onPress={() => navigation.navigate('Cart')} style={s.favHeaderAction} accessibilityRole="button" accessibilityLabel={`Ouvrir le panier${count ? `, ${count} article${count === 1 ? '' : 's'}` : ''}`} testID="favorites-cart">
+            <Ionicons name="cart-outline" size={24} color={colors.forest} />
+            {Number(count) > 0 && <View style={s.favCartBadge}><Text style={s.favCartBadgeText}>{Number(count) > 99 ? '99+' : count}</Text></View>}
+          </Pressable>
+        </View>
+      </View>
+
+      <View style={s.favTabs}>
+        <View style={s.favActiveTab} accessibilityRole="tab" accessibilityState={{ selected: true }} accessibilityLabel={`Articles, ${list.length}`}>
+          <Text style={s.favActiveTabText}>Articles ({list.length})</Text>
+          <View style={s.favTabUnderline} />
+        </View>
+      </View>
+
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={s.favScrollContent}>
+        <View style={s.favTools}>
+          <View style={s.favFilterRow}>
+            <Pressable
+              style={[s.favFilterButton, filterMenuOpen('sort') && s.favFilterButtonActive]}
+              onPress={() => setOpenFilter(filterMenuOpen('sort') ? null : 'sort')}
+              accessibilityRole="button"
+              accessibilityState={{ expanded: filterMenuOpen('sort') }}
+              accessibilityLabel={`Trier${sort !== 'default' ? ` : ${activeSortLabel}` : ''}`}
+              testID="favorites-sort"
+            >
+              <Text numberOfLines={1} style={s.favFilterText}>{activeSortLabel === 'Pertinence' ? 'Trier' : activeSortLabel}</Text>
+              <Ionicons name={filterMenuOpen('sort') ? 'chevron-up' : 'chevron-down'} size={12} color={colors.forest} />
+            </Pressable>
+            <Pressable
+              style={[s.favFilterButton, filterMenuOpen('category') && s.favFilterButtonActive]}
+              onPress={() => setOpenFilter(filterMenuOpen('category') ? null : 'category')}
+              accessibilityRole="button"
+              accessibilityState={{ expanded: filterMenuOpen('category') }}
+              accessibilityLabel={`Catégorie${category !== 'all' ? ` : ${category}` : ''}`}
+              testID="favorites-category-filter"
+            >
+              <Text numberOfLines={1} style={s.favFilterText}>{category === 'all' ? 'Catégorie' : category}</Text>
+              <Ionicons name={filterMenuOpen('category') ? 'chevron-up' : 'chevron-down'} size={12} color={colors.forest} />
+            </Pressable>
+            <Pressable
+              style={[s.favFilterButton, filterMenuOpen('state') && s.favFilterButtonActive]}
+              onPress={() => setOpenFilter(filterMenuOpen('state') ? null : 'state')}
+              accessibilityRole="button"
+              accessibilityState={{ expanded: filterMenuOpen('state') }}
+              accessibilityLabel={`État : ${activeState?.label || 'Tous les articles'}`}
+              testID="favorites-state-filter"
+            >
+              <Text numberOfLines={1} style={s.favFilterText}>{stateFilter === 'all' ? 'État' : activeState.label}</Text>
+              <Ionicons name={filterMenuOpen('state') ? 'chevron-up' : 'chevron-down'} size={12} color={colors.forest} />
+            </Pressable>
+            <Pressable
+              style={[s.favFilterButton, searchOpen && s.favFilterButtonActive]}
+              onPress={() => { setSearchOpen((open) => !open); setOpenFilter(null); }}
+              accessibilityRole="button"
+              accessibilityState={{ expanded: searchOpen }}
+              accessibilityLabel="Filtrer ou rechercher dans les favoris"
+              testID="favorites-filter"
+            >
+              <Text style={s.favFilterText}>Filtre</Text>
+              <Ionicons name={searchOpen ? 'close' : 'funnel-outline'} size={13} color={colors.forest} />
+            </Pressable>
+          </View>
+          {filterMenuOpen('sort') && (
+            <View style={s.favSortMenu}>
+              {sortOptions.map((option) => (
+                <Pressable
+                  key={option.id}
+                  style={s.favSortOption}
+                  onPress={() => { setSort(option.id); setOpenFilter(null); }}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: sort === option.id }}
+                  testID={`favorites-sort-${option.id}`}
+                >
+                  <Text style={[s.favSortOptionText, sort === option.id && s.favSortOptionSelected]}>{option.label}</Text>
+                  {sort === option.id && <Ionicons name="checkmark" size={16} color={colors.forest} />}
+                </Pressable>
+              ))}
+            </View>
+          )}
+          {filterMenuOpen('category') && (
+            <View style={s.favMenuChips}>
+              <Pressable
+                style={[s.favCategoryChip, category === 'all' && s.favCategoryChipSelected]}
+                onPress={() => { setCategory('all'); setOpenFilter(null); }}
+                accessibilityRole="button"
+                accessibilityState={{ selected: category === 'all' }}
+                testID="favorites-category-all"
+              >
+                <Text style={[s.favCategoryText, category === 'all' && s.favCategoryTextSelected]}>Toutes</Text>
+              </Pressable>
+              {categories.map((item) => (
+                <Pressable
+                  key={item}
+                  style={[s.favCategoryChip, category === item && s.favCategoryChipSelected]}
+                  onPress={() => { setCategory(item); setOpenFilter(null); }}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: category === item }}
+                  accessibilityLabel={`Filtrer par catégorie ${item}`}
+                  testID={`favorites-category-${item}`}
+                >
+                  <Text numberOfLines={1} style={[s.favCategoryText, category === item && s.favCategoryTextSelected]}>{item}</Text>
+                </Pressable>
+              ))}
+            </View>
+          )}
+          {filterMenuOpen('state') && (
+            <View style={s.favSortMenu}>
+              {stateOptions.map((option) => (
+                <Pressable
+                  key={option.id}
+                  style={s.favSortOption}
+                  onPress={() => { setStateFilter(option.id); setOpenFilter(null); }}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: stateFilter === option.id }}
+                  testID={`favorites-state-${option.id}`}
+                >
+                  <Text style={[s.favSortOptionText, stateFilter === option.id && s.favSortOptionSelected]}>{option.label}</Text>
+                  {stateFilter === option.id && <Ionicons name="checkmark" size={16} color={colors.forest} />}
+                </Pressable>
+              ))}
+            </View>
+          )}
+          {searchOpen && (
+            <View style={s.favSearch}>
+              <Ionicons name="search" size={16} color={colors.muted} />
+              <TextInput
+                style={s.favSearchInput}
+                value={query}
+                onChangeText={setQuery}
+                placeholder="Rechercher dans mes favoris"
+                placeholderTextColor={colors.muted}
+                returnKeyType="search"
+                accessibilityLabel="Rechercher dans mes favoris"
+                testID="favorites-search"
+              />
+              {!!query && <Pressable onPress={() => setQuery('')} accessibilityRole="button" accessibilityLabel="Effacer la recherche"><Ionicons name="close-circle" size={18} color={colors.muted} /></Pressable>}
+            </View>
+          )}
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.favCategoryList}>
+            <Pressable
+              style={[s.favCategoryChip, discountOnly && s.favSelectedChip]}
+              onPress={() => setDiscountOnly((active) => !active)}
+              accessibilityRole="button"
+              accessibilityState={{ selected: discountOnly }}
+              accessibilityLabel="Filtrer les favoris avec une réduction"
+              testID="favorites-discount-chip"
+            >
+              <Text style={[s.favCategoryText, discountOnly && s.favSelectedChipText]}>Démarqués</Text>
+            </Pressable>
+            <Pressable
+              style={[s.favCategoryChip, lowStockOnly && s.favSelectedChip]}
+              onPress={() => setLowStockOnly((active) => !active)}
+              accessibilityRole="button"
+              accessibilityState={{ selected: lowStockOnly }}
+              accessibilityLabel="Filtrer les produits en stock bas, de 1 à 5 unités"
+              testID="favorites-low-stock-chip"
+            >
+              <Text style={[s.favCategoryText, lowStockOnly && s.favSelectedChipText]}>Stock bas</Text>
+            </Pressable>
+          </ScrollView>
+        </View>
+
+        {list.length === 0 ? (
+          <View style={s.favEmpty}>
+            <View style={s.favEmptyIcon}><Ionicons name="heart-outline" size={27} color={colors.forest} /></View>
+            <Text style={s.favEmptyTitle}>Votre liste commence ici</Text>
+            <Text style={s.favEmptyText}>Touchez le cœur d’un article pour le retrouver facilement.</Text>
+            <Pressable onPress={() => navigation.navigate('Category', {})} style={s.favExploreButton} accessibilityRole="button" testID="favorites-discover">
+              <Text style={s.favExploreText}>Découvrir les produits</Text>
+              <Ionicons name="arrow-forward" size={16} color={colors.white} />
+            </Pressable>
+          </View>
+        ) : filtered.length === 0 ? (
+          <View style={s.favNoResults}>
+            <Ionicons name="search-outline" size={23} color={colors.muted} />
+            <Text style={s.favNoResultsText}>Aucun article ne correspond à votre recherche.</Text>
+          </View>
+        ) : (
+          <View style={s.favProductGrid} testID="favorites-product-list">
+            {filtered.map((product) => <PCard key={String(product.id)} p={product} w="48%" />)}
+          </View>
+        )}
+
+        <View style={s.favRecommendations} testID="favorites-recommendations">
+          <View style={s.favRecommendationHeading}>
+            <View style={s.favHeadingRule} />
+            <View style={s.favRecommendationTitleWrap}>
+              <Text style={s.favRecommendationEyebrow}>À DÉCOUVRIR</Text>
+              <Text style={s.favRecommendationTitle}>Vous aimerez aussi</Text>
+            </View>
+            <View style={s.favHeadingRule} />
+          </View>
+          {recommendations.length ? (
+            <View style={s.favProductGrid}>
+              {recommendations.map((product) => <PCard key={`recommendation-${String(product.id)}`} p={product} w="48%" />)}
+            </View>
+          ) : (
+            <Text style={s.favNoRecommendations}>De nouveaux articles seront bientôt disponibles.</Text>
+          )}
+        </View>
+      </ScrollView>
     </SafeAreaView>
   );
 }
@@ -585,14 +836,54 @@ const s = StyleSheet.create({
   notificationsEmptyTitle: { color: colors.forest, fontSize: 16, fontWeight: '800' },
   notificationsEmptyText: { color: colors.muted, fontSize: 13, lineHeight: 19, textAlign: 'center' },
   c: { flex: 1, alignItems: 'center', justifyContent: 'center' }, h1: { fontSize: 24, fontWeight: '800', padding: 16 },
-  favSearch: { height: 48, marginHorizontal: 16, marginTop: 12, marginBottom: 8, paddingHorizontal: 14, gap: 10, flexDirection: 'row', alignItems: 'center', backgroundColor: colors.white, borderColor: colors.line, borderWidth: 1, borderRadius: 16 },
-  favSearchInput: { flex: 1, minWidth: 0, paddingVertical: 0, color: colors.black, fontSize: 14 },
-  favList: { padding: 16, paddingTop: 10, paddingBottom: 24 },
-  favColumns: { gap: 12 },
-  favEmpty: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 28, paddingBottom: 24 },
-  favEmptyIcon: { width: 78, height: 78, borderRadius: 26, backgroundColor: colors.forest, alignItems: 'center', justifyContent: 'center', marginBottom: 16 },
-  favEmptyTitle: { fontSize: 19, fontWeight: '800', color: colors.black },
-  favEmptyText: { color: colors.muted, textAlign: 'center', lineHeight: 20, marginTop: 7, marginBottom: 16 },
+  favRoot: { flex: 1, backgroundColor: colors.canvas },
+  favHeader: { height: 54, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: colors.white },
+  favHeaderAction: { width: 42, height: 44, alignItems: 'center', justifyContent: 'center', position: 'relative' },
+  favHeaderActions: { flexDirection: 'row', alignItems: 'center' },
+  favHeaderTitleLayer: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
+  favHeaderTitle: { color: colors.forest, fontSize: 18, fontWeight: '800', textAlign: 'center' },
+  favCartBadge: { position: 'absolute', top: 3, right: 2, minWidth: 17, height: 17, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3, borderRadius: 9, backgroundColor: colors.green },
+  favCartBadgeText: { color: colors.forest, fontSize: 9, lineHeight: 12, fontWeight: '900' },
+  favTabs: { height: 53, flexDirection: 'row', justifyContent: 'center', backgroundColor: colors.white, borderBottomWidth: 1, borderBottomColor: colors.line },
+  favActiveTab: { minWidth: 124, alignItems: 'center', justifyContent: 'flex-end' },
+  favActiveTabText: { color: colors.forest, fontSize: 15, fontWeight: '800', paddingBottom: 9 },
+  favTabUnderline: { width: 35, height: 3, borderTopLeftRadius: 3, borderTopRightRadius: 3, backgroundColor: colors.offlineAction },
+  favScrollContent: { paddingBottom: 30 },
+  favTools: { paddingTop: 10, paddingBottom: 9, backgroundColor: colors.white, borderBottomWidth: 1, borderBottomColor: colors.line },
+  favSearch: { height: 39, marginHorizontal: 12, marginBottom: 8, paddingHorizontal: 10, gap: 8, flexDirection: 'row', alignItems: 'center', backgroundColor: colors.surface, borderRadius: 8 },
+  favSearchInput: { flex: 1, minWidth: 0, paddingVertical: 0, color: colors.black, fontSize: 13 },
+  favFilterRow: { height: 34, marginHorizontal: 10, flexDirection: 'row', alignItems: 'center', gap: 3 },
+  favFilterButton: { minWidth: 0, flex: 1, height: 30, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 3, paddingHorizontal: 5, borderRadius: 6, backgroundColor: colors.softGreen },
+  favFilterButtonActive: { backgroundColor: colors.green },
+  favFilterText: { flexShrink: 1, color: colors.forest, fontSize: 10, fontWeight: '700' },
+  favSortMenu: { marginHorizontal: 12, marginBottom: 8, paddingVertical: 3, borderRadius: 9, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
+  favMenuChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginHorizontal: 12, marginBottom: 8 },
+  favSortOption: { minHeight: 36, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  favSortOptionText: { color: colors.black, fontSize: 12 },
+  favSortOptionSelected: { color: colors.forest, fontWeight: '800' },
+  favCategoryList: { gap: 7, paddingHorizontal: 12, paddingTop: 4, paddingBottom: 2 },
+  favCategoryChip: { minHeight: 28, justifyContent: 'center', paddingHorizontal: 10, borderRadius: 6, backgroundColor: colors.surface },
+  favCategoryChipSelected: { backgroundColor: colors.forest },
+  favCategoryText: { color: colors.forest, fontSize: 11, fontWeight: '700' },
+  favCategoryTextSelected: { color: colors.white },
+  favSelectedChip: { backgroundColor: colors.forest },
+  favSelectedChipText: { color: colors.white },
+  favEmpty: { minHeight: 210, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 26, paddingVertical: 24, backgroundColor: colors.canvas },
+  favEmptyIcon: { width: 54, height: 54, borderRadius: 18, backgroundColor: colors.softGreen, alignItems: 'center', justifyContent: 'center', marginBottom: 11 },
+  favEmptyTitle: { fontSize: 17, fontWeight: '800', color: colors.forest },
+  favEmptyText: { maxWidth: 290, color: colors.muted, textAlign: 'center', lineHeight: 19, marginTop: 5, marginBottom: 13, fontSize: 12 },
+  favExploreButton: { minHeight: 38, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 14, borderRadius: 8, backgroundColor: colors.forest },
+  favExploreText: { color: colors.white, fontSize: 12, fontWeight: '800' },
+  favNoResults: { minHeight: 122, alignItems: 'center', justifyContent: 'center', gap: 9, paddingHorizontal: 26 },
+  favNoResultsText: { color: colors.muted, fontSize: 12, textAlign: 'center' },
+  favProductGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12, paddingHorizontal: 8, paddingTop: 9 },
+  favRecommendations: { marginTop: 16, paddingTop: 14, paddingBottom: 5, backgroundColor: colors.surface },
+  favRecommendationHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9, paddingHorizontal: 14, marginBottom: 4 },
+  favHeadingRule: { width: 20, height: 2, borderRadius: 2, backgroundColor: colors.green },
+  favRecommendationTitleWrap: { alignItems: 'center', gap: 2 },
+  favRecommendationEyebrow: { color: colors.muted, fontSize: 8, fontWeight: '900', letterSpacing: 1.2 },
+  favRecommendationTitle: { color: colors.forest, fontSize: 16, fontWeight: '900', textAlign: 'center' },
+  favNoRecommendations: { paddingHorizontal: 18, paddingVertical: 22, color: colors.muted, fontSize: 12, textAlign: 'center' },
   card: { backgroundColor: colors.white, borderRadius: 18, borderWidth: 1, borderColor: colors.line, padding: 14, marginBottom: 10, gap: 6 }, r: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   head: { flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: colors.forest, borderRadius: 22, padding: 18 },
   av: { width: 62, height: 62, borderRadius: 31, overflow: 'hidden', backgroundColor: colors.green, alignItems: 'center', justifyContent: 'center' },

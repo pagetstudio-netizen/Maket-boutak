@@ -9,13 +9,18 @@ const [checkout, result, app] = await Promise.all([
   readFile(new URL('../App.js', import.meta.url), 'utf8'),
 ]);
 
-test('checkout uses the custom three-step header and a fixed payment action', () => {
+test('checkout uses an initial validation step and a dedicated Mobile Money number step', () => {
   assert.match(app, /Stack\.Screen name="Checkout" component=\{CheckoutScreen\} options=\{NH\}/);
   assert.match(checkout, /<Text style=\{s\.checkoutHeaderTitle\}>Paiement<\/Text>/);
   assert.match(checkout, /import \{ BackButton \} from '\.\.\/components\/BackButton'/);
   assert.doesNotMatch(checkout, /name="arrow-back"/);
-  assert.match(checkout, /Étape 3 sur 3/);
+  assert.match(checkout, /Étape 1 sur 3/);
+  assert.match(checkout, /checkoutStep === 'phone'/);
+  assert.match(checkout, /setCheckoutStep\('phone'\)/);
+  assert.match(checkout, /Étape 2 sur 3/);
+  assert.match(checkout, /setCheckoutStep\('checkout'\)/);
   assert.match(checkout, /Payer \$\{fcfa\(payableTotal\)\}/);
+  assert.match(checkout, /t=\{submitting \? 'Initialisation du paiement…' : 'VALIDATION'\}/);
   assert.match(checkout, /setConfirmVisible\(true\)/);
   assert.match(checkout, /order\.deliveryRequired && order\.address && paymentConfirmed/);
 });
@@ -51,6 +56,49 @@ test('phone entry can respond to touch and the keyboard lifts the checkout contr
   assert.match(checkout, /keyboardShouldPersistTaps="always"/);
   assert.match(checkout, /testID="payment-phone-input"/);
   assert.doesNotMatch(checkout, /testID="payment-phone-input"[^>]*disabled/);
+});
+
+test('checkout address sheet selects a default and offers edit/add with return-to-checkout routing', () => {
+  assert.match(checkout, /visible=\{addressSheetVisible\}[\s\S]*Mon adresse/);
+  assert.match(checkout, /onPress=\{\(\) => setAddressSheetVisible\(true\)\}/);
+  const addressRowTestId = checkout.indexOf('testID="checkout-address-row"');
+  const addressRow = checkout.slice(checkout.lastIndexOf('<Pressable', addressRowTestId), checkout.indexOf('</Pressable>', addressRowTestId));
+  assert.match(addressRow, /onPress=\{\(\) => setAddressSheetVisible\(true\)\}/);
+  assert.match(checkout, /saveDeliveryAddresses\(next\)/);
+  assert.match(checkout, /setAddressSheetVisible\(false\)/);
+  assert.match(checkout, /Aucune adresse enregistrée/);
+  assert.match(checkout, /navigation\.navigate\('DeliveryAddresses', \{ returnToCheckout: true, editAddressId: address\.id \}\)/);
+  assert.match(checkout, /navigation\.navigate\('DeliveryAddresses', \{ returnToCheckout: true, openNewAddress: true \}\)/);
+  assert.match(checkout, /checkout-select-address-/);
+  assert.match(checkout, /checkout-edit-address-/);
+});
+
+test('checkout points call-to-action opens the existing LoyaltyWheel route', () => {
+  assert.match(checkout, /navigation\.navigate\('LoyaltyWheel'\)/);
+  assert.match(checkout, /testID="checkout-loyalty-cta"/);
+});
+
+test('Mobile Money number is collected only after first validation and cash skips the number step', () => {
+  assert.match(checkout, /if \(pay !== 'cash' && !fromPhoneStep\)[\s\S]*setCheckoutStep\('phone'\)/);
+  assert.match(checkout, /if \(pay !== 'cash' && num\.trim\(\)\.replace\(\/\\D\/g, ''\)\.length < 8\)/);
+  assert.match(checkout, /paymentPhone: pay === 'cash' \? '' : num\.trim\(\)/);
+  assert.doesNotMatch(checkout, /Carte de crédit|Numéro de carte|CVV|Apple Pay/i);
+  assert.doesNotMatch(checkout, /card-number|cardNumber|card-cvv|cardExpiry/);
+});
+
+test('checkout shows the requested protection terms with the configured fee and matching green icons', () => {
+  assert.match(checkout, /TEKO prélève des frais de protection du paiement de/);
+  assert.match(checkout, /votre argent est en sécurité\. Après le paiement, TEKO le bloque jusqu’à la livraison de votre commande/);
+  assert.match(checkout, /truck-fast-outline/);
+  assert.match(checkout, /shield-check/);
+  assert.match(checkout, /lock-outline/);
+  assert.match(checkout, /headset/);
+});
+
+test('checkout omits the extra payment privacy card while keeping privacy beside phone entry', () => {
+  assert.doesNotMatch(checkout, /Paiement protégé TEKO/);
+  assert.doesNotMatch(checkout, /Le numéro Mobile Money sera demandé à l’étape suivante/);
+  assert.match(checkout, /Votre numéro de paiement reste confidentiel et n’est pas transmis au vendeur/);
 });
 
 test('pending and successful screens show separate, accurate payment states', () => {

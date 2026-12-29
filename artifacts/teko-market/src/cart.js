@@ -29,6 +29,7 @@ import { getLoginErrorMessage } from './authErrorMessages.mjs';
 import { getRateLimitMessage } from './rateLimitMessage.mjs';
 import { getGoogleAuthErrorMessage } from './googleAuthErrors.mjs';
 import { cartLineKey } from './productVariants.mjs';
+import { filterCartItemsByLineKeys, removeOrderedCartQuantities } from './cartSelection.mjs';
 import { createSubmissionId } from './submissionId.mjs';
 const Ctx = createContext(null);
 const DEFAULT_PLATFORM_CONTROLS = {
@@ -635,6 +636,7 @@ export function CartProvider({ children }) {
       return false;
     }
     try {
+      const requestedAddresses = Array.isArray(deliveryAddresses) ? deliveryAddresses : [];
       const response = await tekoApi('/v1/me', {
         method: 'PATCH',
         body: {
@@ -679,11 +681,27 @@ export function CartProvider({ children }) {
           phone: String(user.phone || '').trim(),
           profile: {
             ...(user.profile || {}),
-            deliveryAddresses: Array.isArray(deliveryAddresses) ? deliveryAddresses : [],
+            deliveryAddresses: requestedAddresses,
           },
         },
       });
-      setUser(toAppUser(response.user));
+      const updatedUser = toAppUser(response.user);
+      const savedAddresses = Array.isArray(updatedUser?.deliveryAddresses)
+        ? updatedUser.deliveryAddresses
+        : requestedAddresses;
+      setUser((current) => {
+        const profile = {
+          ...(current?.profile || {}),
+          ...(updatedUser?.profile || {}),
+          deliveryAddresses: savedAddresses,
+        };
+        return {
+          ...current,
+          ...updatedUser,
+          profile,
+          deliveryAddresses: savedAddresses,
+        };
+      });
       return true;
     } catch {
       showActionFeedback(
@@ -1939,15 +1957,17 @@ export function CartProvider({ children }) {
   const remove = async (id, variantKey = '') => {
     const lineKey = cartLineKey(id, variantKey);
     const item = items.find((entry) => cartLineKey(entry.p.id, entry.variantKey || entry.variant?.key) === lineKey);
-    if (!user) return;
+    if (!user) return false;
     try {
       await tekoApi(`/v1/cart/${encodeURIComponent(id)}`, { method: 'DELETE', body: { variantKey } });
       setItems((list) => list.filter((entry) => (
         cartLineKey(entry.p.id, entry.variantKey || entry.variant?.key) !== lineKey
       )));
       showActionFeedback('Article retiré', [item?.p.name, item?.variant?.label].filter(Boolean).join(' · ') || 'Le panier a été mis à jour.', 'trash-outline', 'warning');
+      return true;
     } catch {
       showActionFeedback('Retrait impossible', 'Impossible de mettre à jour le panier. Réessayez.', 'alert-circle-outline', 'error');
+      return false;
     }
   };
   const toggleFav = async (id) => {
@@ -2195,12 +2215,13 @@ export function CartProvider({ children }) {
   };
   const placeOrder = async (info = {}) => {
     if (!user) throw new Error('LOGIN_REQUIRED');
-    if (!items.length) throw new Error('CART_EMPTY');
+    const itemsToOrder = filterCartItemsByLineKeys(items, info.selectedCartLineKeys);
+    if (!itemsToOrder.length) throw new Error('CART_EMPTY');
     const response = await tekoApi('/v1/orders', {
       method: 'POST',
       body: {
         ...(info.clientRequestId ? { clientRequestId: String(info.clientRequestId) } : {}),
-        items: items.map((item) => ({
+        items: itemsToOrder.map((item) => ({
           productId: item.p.id,
           quantity: item.q,
           variantKey: item.variantKey || item.variant?.key || '',
@@ -2241,7 +2262,7 @@ export function CartProvider({ children }) {
     const order = response.order;
     if (!order) throw new Error('ORDER_RESPONSE_INVALID');
     setOrders((list) => [order, ...list.filter((item) => item.id !== order.id)]);
-    setItems([]);
+    setItems((current) => removeOrderedCartQuantities(current, itemsToOrder));
     const automaticPayment = ['gomboplus', 'feexpay'].includes(order.providerId);
     const paymentProviderName = order.providerId === 'feexpay' ? 'FeexPay' : 'Gumbo+';
     const paymentStatus = String(order.paymentStatus || 'pending').toLowerCase();

@@ -144,9 +144,17 @@ export default function DeliveryAddressesScreen({ navigation, route }) {
   const insets = useSafeAreaInsets();
   const { user, saveDeliveryAddresses, showActionFeedback, updateCurrentLocation } = useCart();
   const addresses = Array.isArray(user?.deliveryAddresses) ? user.deliveryAddresses : [];
-  const [mode, setMode] = useState(addresses.length ? 'list' : 'form');
-  const [form, setForm] = useState(() => createEmptyDeliveryAddress(user?.phone));
-  const [editingId, setEditingId] = useState('');
+  const initialEditAddress = addresses.find((address) => String(address.id) === String(route?.params?.editAddressId)) || null;
+  const [mode, setMode] = useState(() => (
+    route?.params?.openNewAddress || initialEditAddress || !addresses.length ? 'form' : 'list'
+  ));
+  const [form, setForm] = useState(() => initialEditAddress
+    ? normalizeDeliveryAddress(initialEditAddress)
+    : {
+      ...createEmptyDeliveryAddress(user?.phone),
+      isDefault: route?.params?.returnToCheckout === true || addresses.length === 0,
+    });
+  const [editingId, setEditingId] = useState(() => String(initialEditAddress?.id || ''));
   const [activePicker, setActivePicker] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -262,7 +270,7 @@ export default function DeliveryAddressesScreen({ navigation, route }) {
       id: editingId || createDeliveryAddressId(),
       country: 'Togo',
       countryCode: 'TG',
-      isDefault: form.isDefault === true || addresses.length === 0,
+      isDefault: returnToCheckout || form.isDefault === true || addresses.length === 0,
     };
     let next = [
       ...addresses.filter((item) => String(item.id) !== address.id),

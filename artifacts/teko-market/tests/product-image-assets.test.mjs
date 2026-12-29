@@ -27,7 +27,8 @@ test('product cards constrain photos to their own card and prefer the product im
   const ui = readFileSync(join(root, 'src/ui.js'), 'utf8');
   assert.match(ui, /const image = p\.images\?\.\[0\] \|\| p\.image \|\| p\.gallery\?\.\[0\]/);
   assert.match(ui, /<View style=\{\[u\.imageFrame, \{ aspectRatio: imageAspectRatio \}\]\}>/);
-  assert.match(ui, /imageFrame: \{ width: '100%', aspectRatio: 1/);
+  assert.match(ui, /card: \{ backgroundColor: colors\.white, borderRadius: 10/);
+  assert.match(ui, /imageFrame: \{ width: '100%', aspectRatio: 1, borderRadius: 8, overflow: 'hidden'/);
   assert.match(ui, /resizeMode="contain" onImageLoad=\{onProductImageLoad\}/);
-  assert.match(ui, /img: \{ width: '100%', height: '100%'/);
+  assert.match(ui, /img: \{ width: '100%', height: '100%', borderRadius: 8, overflow: 'hidden'/);
 });

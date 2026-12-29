@@ -458,8 +458,8 @@ function AppNavigation({ onboardingCompleted, onOnboardingCompleted }) {
           <Stack.Screen name="GoogleComplete" component={GoogleCompleteScreen} options={NH} />
           <Stack.Screen name="Forgot" component={ForgotScreen} options={NH} />
           <Stack.Screen name="Client" component={ClientTabs} options={{ headerShown: false }} />
-          <Stack.Screen name="Cart" component={CartScreen} options={T('Mon panier')} />
-          <Stack.Screen name="Favoris" component={FavoritesScreen} options={T('Mes favoris')} />
+          <Stack.Screen name="Cart" component={CartScreen} options={NH} />
+          <Stack.Screen name="Favoris" component={FavoritesScreen} options={NH} />
           <Stack.Screen name="Category" component={CategoryScreen} options={T('Produits')} />
           <Stack.Screen name="Product" component={ProductScreen} options={T('Détail du produit')} />
           <Stack.Screen name="SellerProfile" component={SellerProfileScreen} options={T('Boutique')} />

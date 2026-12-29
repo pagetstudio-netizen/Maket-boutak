@@ -2,10 +2,11 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
-const [checkout, addressScreen, app] = await Promise.all([
+const [checkout, addressScreen, app, cart] = await Promise.all([
   readFile(new URL('../src/screens/CheckoutScreen.js', import.meta.url), 'utf8'),
   readFile(new URL('../src/screens/DeliveryAddressesScreen.js', import.meta.url), 'utf8'),
   readFile(new URL('../App.js', import.meta.url), 'utf8'),
+  readFile(new URL('../src/cart.js', import.meta.url), 'utf8'),
 ]);
 
 test('checkout no longer interrupts entry with the address popup and routes to the saved-address page', () => {
@@ -18,6 +19,17 @@ test('checkout no longer interrupts entry with the address popup and routes to t
 test('saving a new address opened from checkout returns to the payment screen', () => {
   assert.match(addressScreen, /if \(returnToCheckout\) \{\s*navigation\.goBack\(\);\s*return;\s*\}/);
   assert.match(addressScreen, /isDefault: returnToCheckout \|\| addresses\.length === 0/);
+  assert.match(addressScreen, /isDefault: returnToCheckout \|\| form\.isDefault === true \|\| addresses\.length === 0/);
+  assert.match(addressScreen, /route\?\.params\?\.editAddressId/);
+  assert.match(addressScreen, /normalizeDeliveryAddress\(initialEditAddress\)/);
+});
+
+test('delivery address saves persist through the profile API and remain selected in app state', () => {
+  const saveBlock = cart.slice(cart.indexOf('const saveDeliveryAddresses'), cart.indexOf('const updateCurrentLocation'));
+  assert.match(saveBlock, /tekoApi\('\/v1\/me',\s*\{\s*method: 'PATCH'/);
+  assert.match(saveBlock, /deliveryAddresses: requestedAddresses/);
+  assert.match(saveBlock, /const savedAddresses = Array\.isArray\(updatedUser\?\.deliveryAddresses\)/);
+  assert.match(saveBlock, /deliveryAddresses: savedAddresses/);
 });
 
 test('delivery form offers selection and optional native GPS without free-typing region or city', () => {

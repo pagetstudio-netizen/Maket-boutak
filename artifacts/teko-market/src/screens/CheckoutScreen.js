@@ -3,6 +3,7 @@ import { Image, Keyboard, KeyboardAvoidingView, View, Text, TextInput, ScrollVie
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Pressable } from '../TekoPressable';
 import { Ionicons } from '@expo/vector-icons';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { BackButton } from '../components/BackButton';
 import { useFocusEffect } from '@react-navigation/native';
 import { colors, settingsPalette } from '../theme';
@@ -15,6 +16,7 @@ import { calculatePaymentProtectionFee } from '../paymentProtection.mjs';
 import { getCheckoutErrorMessage, getServiceUnavailableMessage } from '../paymentErrorMessages.mjs';
 import { getCheckoutDeliverySummary, getProductDeliveryDisplayInfo } from '../sellerShopSetup.mjs';
 import { createSubmissionId } from '../submissionId.mjs';
+import { filterCartItemsByLineKeys } from '../cartSelection.mjs';
 import {
   formatDeliveryAddressForDisplay,
   formatDeliveryAddressForOrder,
@@ -32,11 +34,22 @@ export default function CheckoutScreen({ navigation, route }) {
   const topInset = insets.top;
   const bottomInset = insets.bottom;
   const {
-    items, total, placeOrder, updateOrder, sv, showActionFeedback,
+    items: cartItems, placeOrder, updateOrder, sv, showActionFeedback,
     paymentConfig, paymentConfigLoading, paymentConfigError, refreshPaymentConfig,
     platformControls, refreshPlatformControls, user,
-    refreshOrders,
+    refreshOrders, saveDeliveryAddresses,
   } = useCart();
+  const selectedCartLineKeys = Array.isArray(route?.params?.selectedCartLineKeys)
+    ? route.params.selectedCartLineKeys
+    : null;
+  const items = useMemo(
+    () => filterCartItemsByLineKeys(cartItems, selectedCartLineKeys),
+    [cartItems, selectedCartLineKeys],
+  );
+  const total = useMemo(
+    () => items.reduce((sum, item) => sum + (Number(item.p.price) || 0) * (Number(item.q) || 0), 0),
+    [items],
+  );
   const purchaseControl = platformControls?.services?.purchases || { enabled: true, reason: '' };
   const paymentControl = platformControls?.services?.payments || { enabled: true, reason: '' };
   const purchaseUnavailableMessage = getServiceUnavailableMessage(
@@ -54,6 +67,8 @@ export default function CheckoutScreen({ navigation, route }) {
   const orderRequestRef = useRef({ fingerprint: '', clientRequestId: '' });
   const [confirmVisible, setConfirmVisible] = useState(false);
   const [operatorModalVisible, setOperatorModalVisible] = useState(false);
+  const [addressSheetVisible, setAddressSheetVisible] = useState(false);
+  const [checkoutStep, setCheckoutStep] = useState('checkout');
   const digitalItems = items.filter(({ p }) => p.productType === 'digital');
   const deliveryItems = items.filter(({ p }) => p.productType !== 'digital');
   const deliveryAddresses = Array.isArray(user?.deliveryAddresses) ? user.deliveryAddresses : [];
@@ -201,7 +216,7 @@ export default function CheckoutScreen({ navigation, route }) {
       </View>
     );
   }
-  const submit = async () => {
+  const submit = async ({ fromPhoneStep = false } = {}) => {
     if (submitting) return;
     if (!purchaseControl.enabled) return setErr(purchaseUnavailableMessage);
     if (deliveryItems.length > 0 && !selectedAddress) {
@@ -213,7 +228,12 @@ export default function CheckoutScreen({ navigation, route }) {
     if (!paymentConfig || paymentConfigLoading) return setErr('Les moyens de paiement ne sont pas encore chargés. Réessayez.');
     if (!paymentOptions.some((option) => option.key === pay)) return setErr('Aucun moyen de paiement actif n’est disponible pour ce pays.');
     if (digitalItems.length > 0 && pay === 'cash') return setErr('Un paiement électronique est nécessaire pour une commande numérique.');
-    if (pay !== 'cash' && num.trim().length < 8) return setErr('Indiquez un numéro Mobile Money valide.');
+    if (pay !== 'cash' && !fromPhoneStep) {
+      setErr('');
+      setCheckoutStep('phone');
+      return;
+    }
+    if (pay !== 'cash' && num.trim().replace(/\D/g, '').length < 8) return setErr('Indiquez un numéro Mobile Money valide.');
     if (pay !== 'cash' && selectedPaymentOperator) {
       const minimum = selectedPaymentOperator.minPaymentXof;
       const maximum = selectedPaymentOperator.maxPaymentXof;
@@ -236,6 +256,111 @@ export default function CheckoutScreen({ navigation, route }) {
     setErr('');
     setConfirmVisible(true);
   };
+  const selectCheckoutAddress = async (address) => {
+    const next = deliveryAddresses.map((item) => ({
+      ...item,
+      isDefault: String(item.id) === String(address.id),
+    }));
+    if (!await saveDeliveryAddresses(next)) return;
+    setAddressSheetVisible(false);
+  };
+  if (checkoutStep === 'phone') {
+    return (
+      <View style={s.checkoutPage}>
+        <View style={[s.checkoutHeader, { paddingTop: topInset + 8 }]}>
+          <BackButton onPress={() => { setCheckoutStep('checkout'); setErr(''); }} style={s.checkoutBack} color={colors.forest} inset={false} accessibilityLabel="Retour au paiement" />
+          <Text style={s.checkoutHeaderTitle}>Paiement Mobile Money</Text>
+          <Text style={s.checkoutHeaderStep}>Étape 2 sur 3</Text>
+        </View>
+        <KeyboardAvoidingView
+          style={s.phoneStepBody}
+          behavior={Platform.OS === 'ios' ? 'padding' : Platform.OS === 'android' ? 'height' : undefined}
+          keyboardVerticalOffset={0}
+        >
+          <ScrollView
+            contentContainerStyle={[s.phoneStepContent, { paddingBottom: bottomInset + 124 }]}
+            keyboardShouldPersistTaps="always"
+            showsVerticalScrollIndicator={false}
+          >
+            <View style={s.phoneStepBrand}>
+              {selectedPaymentOption?.logo
+                ? <Image source={selectedPaymentOption.logo} style={s.phoneStepLogo} resizeMode="contain" />
+                : <Ionicons name="phone-portrait-outline" size={26} color={settingsPalette.accent} />}
+            </View>
+            <Text style={s.phoneStepTitle}>Votre numéro {selectedPaymentOption?.name || 'Mobile Money'}</Text>
+            <Text style={s.phoneStepIntro}>Saisissez le numéro associé à votre compte Mobile Money pour poursuivre le paiement.</Text>
+            <View style={s.paymentDetailsCard}>
+              <Text style={s.phoneLabel}>Numéro Mobile Money</Text>
+              <View style={s.phoneField}>
+                <Ionicons name="call-outline" size={18} color={colors.muted} />
+                {!!paymentPhonePrefix && <Text style={s.phonePrefix}>{paymentPhonePrefix}</Text>}
+                <TextInput
+                  style={s.phoneInput}
+                  placeholder="90 XX XX XX"
+                  placeholderTextColor={colors.muted}
+                  keyboardType="phone-pad"
+                  textContentType="telephoneNumber"
+                  returnKeyType="done"
+                  value={num}
+                  onChangeText={(value) => { setNum(value); setErr(''); }}
+                  onSubmitEditing={Keyboard.dismiss}
+                  accessibilityLabel="Numéro Mobile Money"
+                  testID="payment-phone-input"
+                />
+              </View>
+              <View style={s.paymentPrivacyNote}>
+                <Ionicons name="lock-closed-outline" size={16} color={settingsPalette.accent} />
+                <Text style={s.paymentPrivacyText}>Votre numéro de paiement reste confidentiel et n’est pas transmis au vendeur.</Text>
+              </View>
+            </View>
+            {!!err && <View style={s.checkoutError} accessibilityRole="alert"><Ionicons name="alert-circle-outline" size={17} color={settingsPalette.danger} /><Text style={s.checkoutErrorText}>{err}</Text></View>}
+          </ScrollView>
+          <View style={[s.checkoutDock, { paddingBottom: bottomInset + 8 }]}>
+            <Btn
+              t={submitting ? 'Initialisation du paiement…' : `VALIDATION · ${fcfa(payableTotal)}`}
+              style={{ backgroundColor: settingsPalette.accent, opacity: submitting || !purchaseControl.enabled ? 0.6 : 1 }}
+              textStyle={{ color: colors.white }}
+              onPress={() => void submit({ fromPhoneStep: true })}
+              disabled={submitting || !purchaseControl.enabled}
+            />
+            <Text style={s.termsText}>Ne vous inquiétez pas : votre argent reste en sécurité chez TEKO jusqu’à la livraison de votre commande.</Text>
+          </View>
+        </KeyboardAvoidingView>
+        <Modal visible={confirmVisible} transparent animationType="fade" onRequestClose={() => setConfirmVisible(false)}>
+          <View style={s.modalBackdrop}>
+            <View style={s.confirmModal}>
+              <View style={s.confirmIcon}><Ionicons name="shield-checkmark" size={28} color={colors.green} /></View>
+              <Text style={s.confirmTitle}>Confirmer votre achat ?</Text>
+              <Text style={s.confirmIntro}>Vérifiez les articles, le montant et le moyen de paiement avant de continuer.</Text>
+              <View style={s.confirmSummary}>
+                {items.slice(0, 3).map((item, index) => (
+                  <View key={`${item.p.id || item.p.name}-${index}`} style={s.confirmRow}>
+                    <View style={s.confirmProductCopy}>
+                      <Text numberOfLines={1} style={s.confirmProduct}>{item.p.name}</Text>
+                      {!!item.variant?.label && <Text style={s.orderPreviewVariant}>{item.variant.label}</Text>}
+                    </View>
+                    <Text style={s.confirmQty}>× {item.q}</Text>
+                  </View>
+                ))}
+                {items.length > 3 && <Text style={s.confirmExtra}>+ {items.length - 3} autre(s) article(s)</Text>}
+                <View style={s.confirmDivider} />
+                <View style={s.confirmRow}><Text>Articles</Text><Text>{fcfa(total)}</Text></View>
+                {negotiationSavings > 0 && <View style={s.confirmRow}><Text>Prix négocié</Text><Text>-{fcfa(negotiationSavings)}</Text></View>}
+                {deliveryFee > 0 && <View style={s.confirmRow}><Text>Frais indiqués par la boutique</Text><Text>{fcfa(deliveryFee)}</Text></View>}
+                {discount > 0 && <View style={s.confirmRow}><Text>Réduction</Text><Text>-{fcfa(discount)}</Text></View>}
+                {protectionFee > 0 && <View style={s.confirmRow}><Text>Protection du paiement ({paymentConfig?.protectionFeePercent ?? 0} %)</Text><Text>{fcfa(protectionFee)}</Text></View>}
+                <View style={s.confirmRow}><Text style={s.confirmTotalLabel}>Total</Text><Text style={s.confirmTotal}>{fcfa(payableTotal)}</Text></View>
+                <Text style={s.confirmMethod}>Moyen choisi : {selectedPaymentOption?.name}</Text>
+              </View>
+              <Btn t={submitting ? 'Préparation…' : `Payer ${fcfa(payableTotal)}`} icon="checkmark-circle-outline" onPress={confirmOrder} disabled={submitting} />
+              <Pressable onPress={() => { setConfirmVisible(false); navigation.navigate('Support'); }} accessibilityRole="button"><Text style={s.supportLink}>Ouvrir l’assistance</Text></Pressable>
+              <Pressable onPress={() => setConfirmVisible(false)} accessibilityRole="button"><Text style={s.cancelConfirm}>Modifier ma commande</Text></Pressable>
+            </View>
+          </View>
+        </Modal>
+      </View>
+    );
+  }
   const confirmOrder = async () => {
     if (submitLockRef.current) return;
     submitLockRef.current = true;
@@ -272,6 +397,7 @@ export default function CheckoutScreen({ navigation, route }) {
       const order = await placeOrder({
         ...orderDetails,
         clientRequestId: orderRequestRef.current.clientRequestId,
+        selectedCartLineKeys,
       });
       orderRequestRef.current = { fingerprint: '', clientRequestId: '' };
       if (order.transactionOnly) {
@@ -320,7 +446,7 @@ export default function CheckoutScreen({ navigation, route }) {
       <View style={[s.checkoutHeader, { paddingTop: topInset + 8 }]}>
         <BackButton onPress={() => navigation.goBack()} style={s.checkoutBack} color={colors.forest} inset={false} />
         <Text style={s.checkoutHeaderTitle}>Paiement</Text>
-        <Text style={s.checkoutHeaderStep}>Étape 3 sur 3</Text>
+        <Text style={s.checkoutHeaderStep}>Étape 1 sur 3</Text>
       </View>
       <KeyboardAvoidingView
         style={s.checkoutBody}
@@ -365,7 +491,7 @@ export default function CheckoutScreen({ navigation, route }) {
           )}
           {protectionFee > 0 && (
             <View style={s.summaryRow}>
-              <Text style={s.summaryLabel}>Protection du paiement</Text>
+              <Text style={s.summaryLabel}>Protection du paiement ({paymentConfig?.protectionFeePercent ?? 0} %)</Text>
               <Text style={s.summaryValue}>{fcfa(protectionFee)}</Text>
             </View>
           )}
@@ -376,7 +502,13 @@ export default function CheckoutScreen({ navigation, route }) {
         </View>
 
         {deliveryItems.length > 0 && (
-          <View style={s.locationSummary}>
+          <Pressable
+            style={s.locationSummary}
+            onPress={() => setAddressSheetVisible(true)}
+            accessibilityRole="button"
+            accessibilityLabel={selectedAddress ? `Adresse de livraison : ${addressLabel}. Choisir une adresse` : 'Ajouter une adresse de livraison'}
+            testID="checkout-address-row"
+          >
             <View style={s.locationSummaryIcon}><Ionicons name="location" size={22} color={settingsPalette.accent} /></View>
             <View style={s.locationSummaryCopy}>
               <Text style={s.locationSummaryTitle}>Adresse de livraison</Text>
@@ -384,15 +516,9 @@ export default function CheckoutScreen({ navigation, route }) {
                 {selectedAddress ? addressLabel : 'Aucune adresse enregistrée'}
               </Text>
             </View>
-            <Pressable
-              onPress={() => navigation.navigate('DeliveryAddresses', { returnToCheckout: true })}
-              accessibilityRole="button"
-              accessibilityLabel={selectedAddress ? 'Modifier l’adresse de livraison' : 'Ajouter une adresse de livraison'}
-              testID="manage-checkout-address"
-            >
-              <Text style={s.locationEdit}>{selectedAddress ? 'Modifier' : 'Ajouter'}</Text>
-            </Pressable>
-          </View>
+            <Text style={s.locationEdit}>{selectedAddress ? 'Changer' : 'Ajouter'}</Text>
+            <Ionicons name="chevron-forward" size={17} color={colors.muted} />
+          </Pressable>
         )}
 
         {deliveryItems.length > 0 && (
@@ -445,7 +571,21 @@ export default function CheckoutScreen({ navigation, route }) {
         </View>}
 
         <View style={s.paymentCard}>
-          <Text style={s.cardTitle}>Moyen de paiement</Text>
+          <Pressable
+            style={s.paymentHeading}
+            onPress={() => setOperatorModalVisible(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Afficher tous les moyens de paiement disponibles"
+          >
+            <View style={s.paymentHeadingIcon}>
+              <Ionicons name="shield-checkmark-outline" size={17} color={settingsPalette.accent} />
+            </View>
+            <Text style={s.cardTitle}>Paiement</Text>
+            <View style={s.paymentHeadingAction}>
+              <Text style={s.paymentHeadingActionText}>Changer</Text>
+              <Ionicons name="chevron-forward" size={16} color={settingsPalette.accent} />
+            </View>
+          </Pressable>
           {availableCountries.length > 1 && (
             <SelectField
               label="Pays du moyen de paiement"
@@ -460,22 +600,34 @@ export default function CheckoutScreen({ navigation, route }) {
               disabled={paymentConfigLoading || !availableCountries.length}
             />
           )}
-          <Pressable
-            style={[s.operatorSelector, (paymentConfigLoading || !paymentOptions.length) && s.operatorOptionDisabled]}
-            onPress={() => setOperatorModalVisible(true)}
-            disabled={paymentConfigLoading || !paymentOptions.length}
-            accessibilityRole="button"
-            accessibilityLabel={`Moyen de paiement : ${selectedPaymentOption?.name || 'aucun'}. Ouvrir la liste.`}
-          >
-            {selectedPaymentOption?.logo
-              ? <Image source={selectedPaymentOption.logo} style={s.operatorLogo} resizeMode="contain" />
-              : <View style={s.operatorIcon}><Ionicons name={selectedPaymentOption?.icon || 'card-outline'} size={20} color={colors.forest} /></View>}
-            <View style={s.operatorCopy}>
-              <Text style={s.operatorName}>{selectedPaymentOption?.name || (paymentConfigLoading ? 'Chargement…' : 'Choisir un moyen de paiement')}</Text>
-              {!!selectedPaymentOption?.subtitle && <Text style={s.operatorSubtitle}>{selectedPaymentOption.subtitle}</Text>}
+          {!!paymentOptions.length && (
+            <View style={s.paymentChoices}>
+              {paymentOptions.map((option) => {
+                const selected = pay === option.key;
+                return (
+                  <Pressable
+                    key={option.key}
+                    style={[s.paymentChoice, selected && s.paymentChoiceSelected]}
+                    onPress={() => { setPay(option.key); setErr(''); }}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected }}
+                    accessibilityLabel={`${option.name}${selected ? ', sélectionné' : ''}`}
+                    testID={`checkout-payment-option-${option.key}`}
+                  >
+                    {option.logo
+                      ? <Image source={option.logo} style={s.paymentChoiceLogo} resizeMode="contain" />
+                      : <View style={s.paymentChoiceIcon}><Ionicons name={option.icon || 'cash-outline'} size={18} color={selected ? settingsPalette.accent : colors.forest} /></View>}
+                    <Text style={s.paymentChoiceName} numberOfLines={1}>{option.name}</Text>
+                    <Ionicons
+                      name={selected ? 'radio-button-on' : 'radio-button-off'}
+                      size={19}
+                      color={selected ? settingsPalette.accent : colors.muted}
+                    />
+                  </Pressable>
+                );
+              })}
             </View>
-            <Ionicons name="chevron-down" size={20} color={colors.muted} />
-          </Pressable>
+          )}
           {maintenanceOperators.length > 0 && <Text style={s.paymentMaintenanceText}>
             {maintenanceOperators.map((operator) => `${operator.name} · maintenance`).join('  |  ')}
           </Text>}
@@ -485,39 +637,52 @@ export default function CheckoutScreen({ navigation, route }) {
           )}
         </View>
 
-        <View style={s.paymentDetailsCard}>
-          <Text style={s.cardTitle}>Informations de paiement</Text>
-          {pay && pay !== 'cash' ? (
-            <>
-              <Text style={s.phoneLabel}>Numéro Mobile Money</Text>
-              <View style={s.phoneField}>
-                <Ionicons name="call-outline" size={17} color={colors.muted} />
-                {!!paymentPhonePrefix && <Text style={s.phonePrefix}>{paymentPhonePrefix}</Text>}
-                <TextInput
-                  style={s.phoneInput}
-                  placeholder="90 XX XX XX"
-                  placeholderTextColor="#9AA69F"
-                  keyboardType="phone-pad"
-                  textContentType="telephoneNumber"
-                  returnKeyType="done"
-                  value={num}
-                  onChangeText={setNum}
-                  onSubmitEditing={Keyboard.dismiss}
-                  accessibilityLabel="Numéro Mobile Money"
-                  testID="payment-phone-input"
-                />
+        <Pressable
+          style={s.pointsCallout}
+          onPress={() => navigation.navigate('LoyaltyWheel')}
+          accessibilityRole="button"
+          accessibilityLabel="Obtenir des points avec la roue de fidélité TEKO"
+          testID="checkout-loyalty-cta"
+        >
+          <View style={s.pointsIcon}><Ionicons name="gift-outline" size={20} color={settingsPalette.accent} /></View>
+          <View style={s.pointsCopy}>
+            <Text style={s.pointsTitle}>Obtenir des points</Text>
+            <Text style={s.pointsSubtitle}>Découvrez votre roue de fidélité TEKO</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={colors.forest} />
+        </Pressable>
+
+        <View style={s.trustCard}>
+          <Text style={s.cardTitle}>Votre achat, en confiance</Text>
+          <View style={s.trustGrid}>
+            {[
+              ['truck-fast-outline', 'Livraison', 'garantie'],
+              ['shield-check', 'Paiement', 'protégé'],
+              ['lock-outline', 'Données', 'privées'],
+              ['headset', 'Assistance', 'clientèle'],
+            ].map(([icon, title, detail]) => (
+              <View style={s.trustItem} key={icon}>
+                <View style={s.trustIcon}><MaterialCommunityIcons name={icon} size={21} color={settingsPalette.accent} /></View>
+                <Text style={s.trustLabel}>{title}{'\n'}{detail}</Text>
               </View>
-              <View style={s.paymentPrivacyNote}>
-                <Ionicons name="lock-closed-outline" size={15} color={colors.muted} />
-                <Text style={s.paymentPrivacyText}>Paiement sécurisé · Votre numéro reste confidentiel vis-à-vis du vendeur.</Text>
-              </View>
-            </>
-          ) : (
-            <View style={s.cashNotice}>
-              <Ionicons name="cash-outline" size={18} color={settingsPalette.accent} />
-              <Text style={s.cashNoticeText}>Le paiement sera effectué à la livraison selon les modalités du vendeur.</Text>
-            </View>
-          )}
+            ))}
+          </View>
+          <View style={s.reassuranceLine}>
+            <Ionicons name="checkmark-circle" size={16} color={settingsPalette.accent} />
+            <Text style={s.reassuranceText}>
+              {pay === 'cash'
+                ? 'Aucun frais de protection Mobile Money ne s’applique au paiement à la livraison.'
+                : `TEKO prélève des frais de protection du paiement de ${Number(paymentConfig?.protectionFeePercent ?? 3)} %, inclus dans le total à régler.`}
+            </Text>
+          </View>
+          <View style={s.reassuranceLine}>
+            <Ionicons name="checkmark-circle" size={16} color={settingsPalette.accent} />
+            <Text style={s.reassuranceText}>
+              {pay === 'cash'
+                ? 'Le paiement à la livraison se fait selon les modalités de la boutique.'
+                : 'Ne vous inquiétez pas : votre argent est en sécurité. Après le paiement, TEKO le bloque jusqu’à la livraison de votre commande.'}
+            </Text>
+          </View>
         </View>
 
         {!!err && (
@@ -530,7 +695,7 @@ export default function CheckoutScreen({ navigation, route }) {
 
       <View style={[s.checkoutDock, { paddingBottom: bottomInset + 8 }]}>
         <Btn
-          t={submitting ? 'Initialisation du paiement…' : pay === 'cash' ? `Confirmer · ${fcfa(payableTotal)}` : `Payer ${fcfa(payableTotal)}`}
+          t={submitting ? 'Initialisation du paiement…' : 'VALIDATION'}
           style={{ backgroundColor: settingsPalette.accent, opacity: submitting || !purchaseControl.enabled ? 0.6 : 1 }}
           textStyle={{ color: colors.white }}
           onPress={submit}
@@ -539,6 +704,118 @@ export default function CheckoutScreen({ navigation, route }) {
         <Text style={s.termsText}>En cliquant, vous acceptez les conditions d’utilisation de TEKO Market.</Text>
       </View>
       </KeyboardAvoidingView>
+      <Modal
+        visible={addressSheetVisible}
+        transparent
+        animationType="slide"
+        statusBarTranslucent
+        onRequestClose={() => setAddressSheetVisible(false)}
+      >
+        <View style={s.operatorPickerBackdrop}>
+          <Pressable
+            style={StyleSheet.absoluteFillObject}
+            onPress={() => setAddressSheetVisible(false)}
+            accessibilityRole="button"
+            accessibilityLabel="Fermer les adresses"
+          />
+          <View
+            style={[
+              s.addressSheet,
+              { height: deliveryAddresses.length ? '58%' : '55%', paddingBottom: Math.max(24, bottomInset + 16) },
+            ]}
+            accessibilityViewIsModal
+          >
+            <View style={s.operatorPickerHandle} />
+            <View style={s.addressSheetHeader}>
+              <Text style={s.addressSheetTitle}>Mon adresse</Text>
+              <Pressable
+                style={s.addressSheetClose}
+                onPress={() => setAddressSheetVisible(false)}
+                accessibilityRole="button"
+                accessibilityLabel="Fermer"
+              >
+                <Ionicons name="close" size={22} color={colors.forest} />
+              </Pressable>
+            </View>
+            <ScrollView
+              style={s.addressSheetScroll}
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={s.addressSheetList}
+            >
+              {!deliveryAddresses.length && (
+                <View style={s.addressSheetEmpty}>
+                  <View style={s.addressSheetEmptyIcon}>
+                    <Ionicons name="location-outline" size={24} color={settingsPalette.accent} />
+                  </View>
+                  <Text style={s.addressSheetEmptyTitle}>Aucune adresse enregistrée</Text>
+                  <Text style={s.addressSheetEmptyText}>Ajoutez une adresse pour la livraison de votre commande.</Text>
+                </View>
+              )}
+              {deliveryAddresses.map((address) => {
+                const isSelected = String(address.id) === String(selectedAddress?.id);
+                const label = formatDeliveryAddressForDisplay(address);
+                return (
+                  <View style={[s.addressSheetItem, isSelected && s.addressSheetItemSelected]} key={String(address.id)}>
+                    <Pressable
+                      style={s.addressSheetSelect}
+                      onPress={() => void selectCheckoutAddress(address)}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: isSelected }}
+                      accessibilityLabel={`Utiliser l’adresse ${label}${isSelected ? ', par défaut' : ''}`}
+                      testID={`checkout-select-address-${address.id}`}
+                    >
+                      <View style={s.addressSheetTop}>
+                        <Text style={s.addressSheetName} numberOfLines={1}>
+                          {[address.firstName, address.lastName].filter(Boolean).join(' ') || 'Adresse enregistrée'}
+                        </Text>
+                        {!!address.phone && (
+                          <Text style={s.addressSheetPhone} numberOfLines={1}>
+                            {address.phone}
+                          </Text>
+                        )}
+                      </View>
+                      <View style={s.addressSheetDetails}>
+                        <Text style={s.addressSheetText} numberOfLines={3}>{label}</Text>
+                        {isSelected
+                          ? <Ionicons name="checkmark-circle" size={22} color={settingsPalette.accent} />
+                          : <Ionicons name="radio-button-off" size={21} color={colors.muted} />}
+                      </View>
+                    </Pressable>
+                    <View style={s.addressSheetFooter}>
+                      <Text style={s.addressSheetDefaultLabel}>{address.isDefault ? 'Défaut' : 'Adresse enregistrée'}</Text>
+                      <Pressable
+                        style={s.addressSheetEdit}
+                        onPress={() => {
+                          setAddressSheetVisible(false);
+                          navigation.navigate('DeliveryAddresses', { returnToCheckout: true, editAddressId: address.id });
+                        }}
+                        accessibilityRole="button"
+                        accessibilityLabel="Modifier cette adresse"
+                        testID={`checkout-edit-address-${address.id}`}
+                      >
+                        <Ionicons name="create-outline" size={19} color={colors.forest} />
+                        <Text style={s.addressSheetEditText}>Modifier</Text>
+                      </Pressable>
+                    </View>
+                  </View>
+                );
+              })}
+            </ScrollView>
+            <Pressable
+              style={s.addressSheetAdd}
+              onPress={() => {
+                setAddressSheetVisible(false);
+                navigation.navigate('DeliveryAddresses', { returnToCheckout: true, openNewAddress: true });
+              }}
+              accessibilityRole="button"
+              testID="checkout-add-address"
+            >
+              <Ionicons name="add" size={21} color={colors.white} />
+              <Text style={s.addressSheetAddText}>Ajouter une adresse de livraison</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
       <Modal
         visible={operatorModalVisible}
         transparent
@@ -669,46 +946,64 @@ const s = StyleSheet.create({
   checkoutHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    minHeight: 55,
+    minHeight: 58,
     paddingHorizontal: 14,
-    paddingBottom: 9,
+    paddingBottom: 7,
     backgroundColor: colors.white,
     borderBottomWidth: 1,
     borderBottomColor: colors.line,
   },
   checkoutBack: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
-  checkoutHeaderTitle: { flex: 1, color: colors.forest, fontSize: 17, fontWeight: '800', textAlign: 'center' },
-  checkoutHeaderStep: { width: 96, color: colors.muted, fontSize: 12, textAlign: 'right' },
+  checkoutHeaderTitle: { flex: 1, color: colors.forest, fontSize: 18, fontWeight: '800', textAlign: 'center' },
+  checkoutHeaderStep: { width: 96, color: colors.muted, fontSize: 11, textAlign: 'right' },
   checkoutBody: { flex: 1 },
+  phoneStepBody: { flex: 1 },
+  phoneStepContent: { flexGrow: 1, paddingHorizontal: 18, paddingTop: 34, gap: 17 },
+  phoneStepBrand: { width: 58, height: 58, borderRadius: 18, backgroundColor: colors.softGreen, alignItems: 'center', justifyContent: 'center', alignSelf: 'center' },
+  phoneStepLogo: { width: 39, height: 30 },
+  phoneStepTitle: { color: colors.forest, fontSize: 22, lineHeight: 28, fontWeight: '900', textAlign: 'center' },
+  phoneStepIntro: { color: colors.muted, fontSize: 14, lineHeight: 21, textAlign: 'center', marginHorizontal: 8 },
   checkoutScroll: { flex: 1 },
-  checkoutContent: { paddingHorizontal: 14, paddingTop: 12, gap: 11 },
-  summaryCard: { gap: 9, padding: 15, borderRadius: 16, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
+  checkoutContent: { paddingHorizontal: 14, paddingTop: 11, gap: 9 },
+  summaryCard: { gap: 7, padding: 14, borderRadius: 17, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
   cardTitle: { color: colors.forest, fontSize: 15, fontWeight: '800', marginBottom: 1 },
   summaryRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-  summaryLabel: { color: colors.muted, fontSize: 11, flex: 1 },
-  summaryValue: { color: colors.forest, fontSize: 11, fontWeight: '700', textAlign: 'right', flexShrink: 1 },
-  checkoutItemRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 8 },
-  checkoutItemName: { color: colors.muted, fontSize: 10, flex: 1 },
-  checkoutItemQuantity: { color: colors.muted, fontSize: 10, fontWeight: '700' },
-  checkoutMoreItems: { color: colors.muted, fontSize: 10, paddingLeft: 8 },
-  discountValue: { color: settingsPalette.accent, fontSize: 11, fontWeight: '700' },
-  summaryTotalRow: { borderTopWidth: 1, borderTopColor: colors.line, paddingTop: 10, marginTop: 2 },
-  summaryTotalLabel: { color: colors.forest, fontSize: 13, fontWeight: '900' },
-  summaryTotalValue: { color: colors.forest, fontSize: 15, fontWeight: '900' },
+  summaryLabel: { color: colors.muted, fontSize: 12, flex: 1 },
+  summaryValue: { color: colors.forest, fontSize: 12, fontWeight: '700', textAlign: 'right', flexShrink: 1 },
+  checkoutItemRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 7 },
+  checkoutItemName: { color: colors.muted, fontSize: 11, flex: 1 },
+  checkoutItemQuantity: { color: colors.muted, fontSize: 11, fontWeight: '700' },
+  checkoutMoreItems: { color: colors.muted, fontSize: 11, paddingLeft: 7 },
+  discountValue: { color: settingsPalette.accent, fontSize: 12, fontWeight: '700' },
+  summaryTotalRow: { borderTopWidth: 1, borderTopColor: colors.line, paddingTop: 8, marginTop: 2 },
+  summaryTotalLabel: { color: colors.forest, fontSize: 14, fontWeight: '900' },
+  summaryTotalValue: { color: colors.forest, fontSize: 17, fontWeight: '900' },
   paymentConfigNotice: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: 12, borderRadius: 12, backgroundColor: '#FFF7E8', borderWidth: 1, borderColor: '#E8D7B4' },
   paymentConfigNoticeText: { flex: 1, color: '#634B20', fontSize: 11, lineHeight: 16, fontWeight: '600' },
   paymentConfigRetry: { color: colors.forest, fontSize: 11, fontWeight: '900' },
   paymentMaintenanceText: { color: '#856522', fontSize: 10, lineHeight: 15, fontWeight: '700' },
-  deliveryTermsCard: { gap: 9, padding: 14, borderRadius: 16, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
+  deliveryTermsCard: { gap: 8, padding: 13, borderRadius: 17, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
   deliveryCard: { gap: 4, padding: 10, borderRadius: 12, backgroundColor: colors.surface },
-  deliveryName: { color: colors.forest, fontSize: 11, fontWeight: '800' },
-  deliveryText: { color: colors.forest, fontSize: 10, lineHeight: 15 },
-  locationSummary: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 14, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
-  locationSummaryIcon: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: colors.softGreen },
-  locationSummaryCopy: { flex: 1, minWidth: 0, gap: 2 },
-  locationSummaryTitle: { color: colors.forest, fontSize: 11, fontWeight: '800' },
-  locationSummaryAddress: { color: colors.muted, fontSize: 10, lineHeight: 14 },
-  locationEdit: { color: settingsPalette.accent, fontSize: 11, fontWeight: '800' },
+  deliveryName: { color: colors.forest, fontSize: 12, fontWeight: '800' },
+  deliveryText: { color: colors.forest, fontSize: 11, lineHeight: 16 },
+  locationSummary: { minHeight: 70, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 16, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
+  locationSummaryIcon: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 13, backgroundColor: colors.softGreen },
+  locationSummaryCopy: { flex: 1, minWidth: 0, gap: 3 },
+  locationSummaryTitle: { color: colors.forest, fontSize: 13, fontWeight: '800' },
+  locationSummaryAddress: { color: colors.muted, fontSize: 11, lineHeight: 15 },
+  locationEdit: { color: settingsPalette.accent, fontSize: 12, fontWeight: '800' },
+  pointsCallout: { minHeight: 58, flexDirection: 'row', alignItems: 'center', gap: 11, paddingHorizontal: 13, paddingVertical: 8, borderRadius: 15, backgroundColor: colors.softGreen, borderWidth: 1, borderColor: colors.line },
+  pointsIcon: { width: 36, height: 36, borderRadius: 12, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center' },
+  pointsCopy: { flex: 1, gap: 3 },
+  pointsTitle: { color: colors.forest, fontSize: 13, fontWeight: '900' },
+  pointsSubtitle: { color: colors.muted, fontSize: 11 },
+  trustCard: { gap: 12, padding: 14, borderRadius: 16, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
+  trustGrid: { flexDirection: 'row', justifyContent: 'space-between', gap: 5 },
+  trustItem: { flex: 1, alignItems: 'center', gap: 5 },
+  trustIcon: { width: 37, height: 37, borderRadius: 12, backgroundColor: colors.softGreen, alignItems: 'center', justifyContent: 'center' },
+  trustLabel: { color: colors.muted, fontSize: 9, lineHeight: 13, textAlign: 'center', fontWeight: '600' },
+  reassuranceLine: { flexDirection: 'row', alignItems: 'flex-start', gap: 7 },
+  reassuranceText: { flex: 1, color: colors.forest, fontSize: 10, lineHeight: 15 },
   promoTrigger: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 47, paddingHorizontal: 13, borderRadius: 13, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
   promoTriggerText: { flex: 1, color: colors.forest, fontSize: 12, fontWeight: '700' },
   unavailableNotice: { gap: 4, padding: 11, borderRadius: 11, backgroundColor: '#FFF2F0' },
@@ -716,8 +1011,17 @@ const s = StyleSheet.create({
   unavailableText: { color: settingsPalette.danger, fontSize: 11, lineHeight: 16 },
   paymentUnavailable: { padding: 11, borderRadius: 11, backgroundColor: '#FFF8E8' },
   paymentUnavailableText: { color: '#775915', fontSize: 11, lineHeight: 16 },
-  paymentCard: { gap: 9, padding: 14, borderRadius: 16, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
-  operatorSelector: { minHeight: 58, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 10, borderRadius: 12, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white },
+  paymentCard: { gap: 9, padding: 13, borderRadius: 17, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
+  paymentHeading: { minHeight: 32, flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 1 },
+  paymentHeadingAction: { marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 3 },
+  paymentHeadingActionText: { color: settingsPalette.accent, fontSize: 11, fontWeight: '700' },
+  paymentHeadingIcon: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center', borderRadius: 9, backgroundColor: colors.softGreen },
+  paymentChoices: { gap: 7 },
+  paymentChoice: { minHeight: 50, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 10, borderRadius: 12, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white },
+  paymentChoiceSelected: { borderColor: settingsPalette.accent, backgroundColor: colors.softGreen },
+  paymentChoiceLogo: { width: 34, height: 26 },
+  paymentChoiceIcon: { width: 34, height: 30, alignItems: 'center', justifyContent: 'center' },
+  paymentChoiceName: { flex: 1, color: colors.forest, fontSize: 12, fontWeight: '700' },
   operatorIcon: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: 11, backgroundColor: colors.softGreen },
   operatorOption: { minHeight: 58, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 10, marginBottom: 8, borderRadius: 12, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white },
   operatorOptionSelected: { borderColor: settingsPalette.accent, backgroundColor: colors.softGreen },
@@ -755,6 +1059,30 @@ const s = StyleSheet.create({
   operatorPickerHandle: { alignSelf: 'center', width: 42, height: 4, borderRadius: 4, backgroundColor: '#D8DCE1' },
   operatorPickerHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingBottom: 3 },
   operatorPickerTitle: { color: colors.forest, fontSize: 16, fontWeight: '900' },
+  addressSheet: { width: '100%', maxWidth: 540, maxHeight: '78%', alignSelf: 'center', gap: 10, paddingHorizontal: 16, paddingTop: 12, borderTopLeftRadius: 25, borderTopRightRadius: 25, backgroundColor: colors.white, elevation: 16 },
+  addressSheetHeader: { minHeight: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', position: 'relative' },
+  addressSheetTitle: { position: 'absolute', left: 40, right: 40, textAlign: 'center', color: colors.forest, fontSize: 17, fontWeight: '800' },
+  addressSheetClose: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  addressSheetScroll: { flex: 1, minHeight: 0 },
+  addressSheetList: { gap: 10, paddingBottom: 3, flexGrow: 1 },
+  addressSheetEmpty: { alignItems: 'center', gap: 8, paddingHorizontal: 20, paddingVertical: 28 },
+  addressSheetEmptyIcon: { width: 48, height: 48, borderRadius: 16, backgroundColor: colors.softGreen, alignItems: 'center', justifyContent: 'center' },
+  addressSheetEmptyTitle: { color: colors.forest, fontSize: 14, fontWeight: '800', textAlign: 'center' },
+  addressSheetEmptyText: { color: colors.muted, fontSize: 12, lineHeight: 17, textAlign: 'center' },
+  addressSheetItem: { borderWidth: 1, borderColor: colors.line, borderRadius: 14, backgroundColor: colors.white, overflow: 'hidden' },
+  addressSheetItemSelected: { borderColor: settingsPalette.accent, backgroundColor: colors.softGreen },
+  addressSheetSelect: { paddingHorizontal: 13, paddingTop: 13, paddingBottom: 11, gap: 8 },
+  addressSheetTop: { minHeight: 24, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  addressSheetName: { flexShrink: 1, color: colors.forest, fontSize: 14, fontWeight: '800' },
+  addressSheetPhone: { maxWidth: '42%', color: colors.muted, fontSize: 12 },
+  addressSheetDetails: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  addressSheetText: { flex: 1, color: colors.muted, fontSize: 13, lineHeight: 19 },
+  addressSheetFooter: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: 13, paddingRight: 7, borderTopWidth: 1, borderTopColor: colors.line, backgroundColor: colors.white },
+  addressSheetDefaultLabel: { paddingHorizontal: 7, paddingVertical: 4, color: colors.muted, backgroundColor: colors.surface, fontSize: 12, borderRadius: 4 },
+  addressSheetEdit: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 10 },
+  addressSheetEditText: { color: colors.forest, fontSize: 12, fontWeight: '700' },
+  addressSheetAdd: { minHeight: 50, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: colors.forest, borderRadius: 12, paddingHorizontal: 12 },
+  addressSheetAddText: { color: colors.white, fontSize: 13, fontWeight: '800' },
   f: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.surface, borderRadius: 14, height: 52, paddingHorizontal: 14 },
   orderPreviewVariant: { color: colors.muted, fontSize: 10 },
   locateButton: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: colors.softGreen, borderRadius: 14, paddingHorizontal: 12 },

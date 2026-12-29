@@ -17,3 +17,4 @@
 - [Prix des négociations TEKO](teko-negotiation-price-storage.md) — normaliser les prix numériques de produit en XOF entier avant de les enregistrer dans une offre.
 - [Déduplication de l’accueil](teko-home-deduplication.md) — ne pas réafficher un même produit ou une même boutique dans plusieurs sections de l’accueil.
 - [Doublons de pièces KYC](teko-kyc-document-deduplication.md) — détecter par empreinte HMAC et ne jamais exposer le numéro de pièce en clair.
+- [Sélection du panier](teko-cart-selection.md) — ne montrer des cases de sélection que si elles filtrent réellement les articles envoyés au paiement.
