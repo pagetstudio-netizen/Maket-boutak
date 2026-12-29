@@ -25,6 +25,10 @@ export default function CartScreen({ navigation, isTabScreen = false }) {
   const { items, setQty, remove, count, catalog } = useCart();
   const onScroll = useClientTabScroll();
   const insets = useSafeAreaInsets();
+  const tabBarClearance = Math.max(14, insets.bottom + 10) + 66;
+  const contentBottomPadding = isTabScreen && items.length === 0
+    ? 132
+    : items.length > 0 ? 22 : 14;
   const [recommendationFilter, setRecommendationFilter] = useState('all');
   const [unselectedLineKeys, setUnselectedLineKeys] = useState(() => new Set());
   const [showSelectedOnly, setShowSelectedOnly] = useState(false);
@@ -201,7 +205,7 @@ export default function CartScreen({ navigation, isTabScreen = false }) {
         contentContainerStyle={[
           s.content,
           items.length === 0 && !recommendations.length && s.emptyContent,
-          items.length > 0 && { paddingBottom: 22 },
+          { paddingBottom: contentBottomPadding },
         ]}
         onScroll={onScroll}
         scrollEventThrottle={16}
@@ -374,7 +378,7 @@ export default function CartScreen({ navigation, isTabScreen = false }) {
       </ScrollView>
 
       {items.length > 0 && (
-        <View style={[s.footer, { paddingBottom: isTabScreen ? 8 : Math.max(10, insets.bottom + 8) }]}>
+        <View style={[s.footer, { paddingBottom: isTabScreen ? tabBarClearance : Math.max(10, insets.bottom + 8) }]}>
           <View style={s.totalRow}>
             <View style={s.totalCopy}>
               <Text style={s.total}>{fcfa(selectedTotal)}</Text>
