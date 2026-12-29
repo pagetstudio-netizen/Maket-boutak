@@ -81,7 +81,7 @@ test('client tabs float above the bottom and keep every destination label visibl
   assert.match(clientTabs, /name="Market" component=\{MarketScreen\} options=\{contentUnderSystemBar\}/);
   assert.match(clientTabs, /initialRouteName="Accueil"/);
   assert.match(appSource, /<Stack\.Screen name="Cart" component=\{CartScreen\}/);
-  assert.match(clientTabs, /name="Panier"[\s\S]*component=\{CustomerCartTab\}/);
+  assert.match(clientTabs, /name="Panier"[\s\S]*component=\{CustomerCartTab\}[\s\S]*\.\.\.contentUnderSystemBar/);
   assert.match(clientTabs, /name="Profil" component=\{CustomerAccountTab\} options=\{contentUnderSystemBar\}/);
   assert.match(clientTabs, /name="Commandes" component=\{CustomerOrdersTab\}/);
   assert.doesNotMatch(clientTabs, /name="Fidélité"/);

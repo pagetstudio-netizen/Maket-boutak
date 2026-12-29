@@ -34,7 +34,8 @@ test('cart shows real eligible recommendations and preserves shopping actions', 
   assert.match(cart, /const tabBarClearance = Math\.max\(14, insets\.bottom \+ 10\) \+ 66/);
   assert.match(cart, /const contentBottomPadding = isTabScreen && items\.length === 0\s*\? 132/);
   assert.match(cart, /\{ paddingBottom: contentBottomPadding \}/);
-  assert.match(cart, /paddingBottom: isTabScreen \? tabBarClearance/);
+  assert.match(cart, /isTabScreen && \{ marginBottom: tabBarClearance \}/);
+  assert.match(cart, /paddingBottom: isTabScreen \? 8 : Math\.max\(10, insets\.bottom \+ 8\)/);
   assert.match(app, /Stack\.Screen name="Cart" component=\{CartScreen\} options=\{NH\}/);
   assert.match(app, /name="Panier"[\s\S]*component=\{CustomerCartTab\}/);
 });

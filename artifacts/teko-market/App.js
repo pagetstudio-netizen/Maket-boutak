@@ -134,6 +134,7 @@ function ClientTabs() {
         name="Panier"
         component={CustomerCartTab}
         options={{
+          ...contentUnderSystemBar,
           tabBarLabel: 'Panier',
           tabBarAccessibilityLabel: 'Panier',
           title: 'Panier',
