@@ -121,12 +121,12 @@ test('delivery-address save scopes its payload correctly and does not reference 
   assert.match(addressSave, /if \(!Array\.isArray\(deliveryAddresses\)\)/);
   assert.match(addressSave, /const requestedAddresses = deliveryAddresses/);
   assert.match(addressSave, /deliveryAddresses: requestedAddresses/);
-  assert.match(addressSave, /const updatedUser = toAppUser\(response\.user\)/);
+  assert.match(addressSave, /let updatedUser = toAppUser\(response\.user\)/);
+  assert.match(addressSave, /if \(!deliveryAddressListsMatch\(requestedAddresses, savedAddresses\)\) \{\s*const verificationResponse = await tekoApi\('\/v1\/auth\/me'\);\s*updatedUser = toAppUser\(verificationResponse\.user\);\s*savedAddresses = updatedUser\?\.deliveryAddresses;\s*\}/);
   assert.match(addressSave, /deliveryAddressListsMatch\(requestedAddresses, savedAddresses\)/);
   assert.doesNotMatch(addressSave, /:\s*requestedAddresses\s*;/);
-  assert.doesNotMatch(addressSave, /tekoApi\('\/v1\/auth\/me'\)/);
   assert.match(addressSave, /tekoApi\('\/v1\/me'/);
-  assert.match(addressSave, /reportDeliveryAddressSaveMismatch\(\s*requestedAddresses\.length,\s*Array\.isArray\(savedAddresses\) \? savedAddresses\.length : null,\s*\)/);
-  assert.match(api, /reportDeliveryAddressSaveMismatch\(requestedCount, savedCount\)[\s\S]*?DELIVERY_ADDRESS_RESPONSE_MISMATCH[\s\S]*?reportClientApiError\('\/v1\/me', 'PATCH', error\)/);
-  assert.match(api, /contained \${returnedCount} delivery addresses; \${expectedCount} were requested/);
+  assert.match(addressSave, /reportDeliveryAddressSaveMismatch\(\s*requestedAddresses\.length,\s*Array\.isArray\(savedAddresses\) \? savedAddresses\.length : null,\s*true,\s*\)/);
+  assert.match(api, /reportDeliveryAddressSaveMismatch\(requestedCount, savedCount, usedProfileRefresh = false\)[\s\S]*?DELIVERY_ADDRESS_PERSISTENCE_MISMATCH[\s\S]*?reportClientApiError\('\/v1\/me', 'PATCH', error\)/);
+  assert.match(api, /authenticated profile reread[\s\S]*?contained \${returnedCount} delivery addresses; \${expectedCount} were requested/);
 });

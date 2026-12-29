@@ -148,14 +148,17 @@ export function reportClientActionError(action, error) {
   void reportClientApiError(`/v1/mobile/${safeAction}`, 'POST', error);
 }
 
-export function reportDeliveryAddressSaveMismatch(requestedCount, savedCount) {
+export function reportDeliveryAddressSaveMismatch(requestedCount, savedCount, usedProfileRefresh = false) {
   const expectedCount = Number.isInteger(requestedCount) ? requestedCount : 0;
   const returnedCount = Number.isInteger(savedCount) ? savedCount : null;
+  const responseLabel = usedProfileRefresh
+    ? 'The authenticated profile reread'
+    : 'The profile update response';
   const error = new TekoApiError(
     returnedCount === null
-      ? `The profile update response contained no delivery-address list; ${expectedCount} addresses were requested.`
-      : `The profile update response contained ${returnedCount} delivery addresses; ${expectedCount} were requested.`,
-    'DELIVERY_ADDRESS_RESPONSE_MISMATCH',
+      ? `${responseLabel} contained no delivery-address list; ${expectedCount} addresses were requested.`
+      : `${responseLabel} contained ${returnedCount} delivery addresses; ${expectedCount} were requested.`,
+    'DELIVERY_ADDRESS_PERSISTENCE_MISMATCH',
     200,
   );
   void reportClientApiError('/v1/me', 'PATCH', error);

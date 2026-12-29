@@ -28,8 +28,9 @@ test('delivery address saves persist through the profile API and remain selected
   const saveBlock = cart.slice(cart.indexOf('const saveDeliveryAddresses'), cart.indexOf('const updateCurrentLocation'));
   assert.match(saveBlock, /tekoApi\('\/v1\/me',\s*\{\s*method: 'PATCH'/);
   assert.match(saveBlock, /deliveryAddresses: requestedAddresses/);
-  assert.match(saveBlock, /const updatedUser = toAppUser\(response\.user\)/);
-  assert.match(saveBlock, /const savedAddresses = updatedUser\?\.deliveryAddresses/);
+  assert.match(saveBlock, /let updatedUser = toAppUser\(response\.user\)/);
+  assert.match(saveBlock, /let savedAddresses = updatedUser\?\.deliveryAddresses/);
+  assert.match(saveBlock, /const verificationResponse = await tekoApi\('\/v1\/auth\/me'\)/);
   assert.match(saveBlock, /deliveryAddressListsMatch\(requestedAddresses, savedAddresses\)/);
   assert.match(saveBlock, /deliveryAddresses: savedAddresses/);
 });

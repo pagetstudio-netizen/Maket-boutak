@@ -294,7 +294,11 @@ test('successful logins and application/API errors request administrator deliver
   assert.ok(clientErrorStart >= 0 && clientErrorEnd > clientErrorStart);
   assert.match(apiServerSource.slice(clientErrorStart, clientErrorEnd), /eventType: 'system\.client_error'[\s\S]*?directTelegram: true/);
   assert.match(apiServerSource, /eventType: 'system\.api_error'[\s\S]*?directTelegram: true/);
-  assert.match(apiServerSource, /eventType: 'user\.login\.failed'[\s\S]*?directTelegram: true/);
+  assert.match(apiServerSource, /const authFailureEvents = \{[\s\S]*?login: 'user\.login\.failed'[\s\S]*?registration: 'user\.registration\.failed'/);
+  assert.match(apiServerSource, /eventType: authFailureEvent[\s\S]*?directTelegram: true/);
+  assert.match(apiServerSource, /req\.authAction = 'registration'/);
+  assert.match(apiServerSource, /req\.authAction = 'login'/);
+  assert.match(apiServerSource, /authenticationEvent: 'registration_success'/);
   assert.match(apiServerSource, /eventType: 'admin\.login\.failed'[\s\S]*?directTelegram: true/);
   assert.match(apiServerSource, /eventType: 'admin\.login\.success'[\s\S]*?directTelegram: true/);
   assert.match(apiServerSource, /eventType: 'user\.login\.success'[\s\S]*?skipTelegram: true,[\s\S]*?returnDetails: true/);

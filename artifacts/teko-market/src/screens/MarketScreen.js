@@ -229,6 +229,7 @@ export default function MarketScreen({ navigation, route }) {
                   <PCard
                     p={product}
                     showShopIdentity
+                    showMarketCardSurface
                     shopIdentity={marketShopsById.get(String(product.shopId || product.shop?.id || '')) || product.shop}
                   />
                 </View>
@@ -266,7 +267,7 @@ export default function MarketScreen({ navigation, route }) {
 
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.black },
-  scroll: { flex: 1, backgroundColor: '#FFFFFF' },
+  scroll: { flex: 1, backgroundColor: colors.canvas },
   sticky: { padding: 0, backgroundColor: '#FFFFFF', borderBottomWidth: 1, borderBottomColor: '#ECEEEC' },
   marketSearchHeader: { minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 9, backgroundColor: colors.black },
   marketLogoFrame: { width: 72, height: 38, flexShrink: 0, alignItems: 'center', justifyContent: 'center' },

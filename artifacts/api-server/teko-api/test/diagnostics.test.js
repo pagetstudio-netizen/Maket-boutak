@@ -8,7 +8,7 @@ const {
   normalizeFailurePath,
   sanitizeDiagnosticText,
 } = require('../teko-diagnostics');
-const { formatSecurityAlert } = require('../teko-telegram');
+const { formatAdminNotification, formatSecurityAlert } = require('../teko-telegram');
 
 test('diagnostic text redacts credentials, email addresses, and phone numbers', () => {
   const text = sanitizeDiagnosticText(
@@ -149,4 +149,45 @@ test('security alerts distinguish approximate IP location from the reported logi
   assert.match(message, /Lieu estimé via IP : Lomé, TG/);
   assert.match(message, /Ville\/région déclarée par l’appareil \(non vérifiée\) : Lomé, Maritime, Togo/);
   assert.doesNotMatch(message, /6\.1725|1\.2314/);
+});
+
+test('Telegram authentication alerts show action, outcome, and matching emoji', () => {
+  const loginSuccess = formatSecurityAlert({
+    eventType: 'user.login.success',
+    severity: 'info',
+    occurredAt: '2026-12-23T22:37:12.000Z',
+  });
+  const loginFailure = formatSecurityAlert({
+    eventType: 'user.login.failed',
+    severity: 'medium',
+    occurredAt: '2026-12-23T22:37:12.000Z',
+  });
+  const registrationFailure = formatSecurityAlert({
+    eventType: 'user.registration.failed',
+    severity: 'medium',
+    occurredAt: '2026-12-23T22:37:12.000Z',
+  });
+  const registrationSuccess = formatAdminNotification({
+    category: 'user',
+    title: 'Nouvelle inscription',
+    data: { authenticationEvent: 'registration_success', role: 'Client' },
+  });
+
+  assert.match(loginSuccess, /✅ 🔐 Connexion réussie/);
+  assert.match(loginFailure, /❌ 🔐 Échec de connexion/);
+  assert.match(registrationSuccess, /✅ 📝 Inscription réussie/);
+  assert.match(registrationFailure, /❌ 📝 Échec d’inscription/);
+});
+
+test('server errors on authentication routes identify the failed action', () => {
+  const registrationFailure = formatSecurityAlert({
+    eventType: 'system.api_error',
+    severity: 'high',
+    data: { category: 'authentication', authAction: 'registration', status: 500 },
+    context: { path: '/v1/auth/register', method: 'POST' },
+    occurredAt: '2026-12-23T22:37:12.000Z',
+  });
+
+  assert.match(registrationFailure, /❌ 📝 Échec d’inscription \(erreur serveur\)/);
+  assert.match(registrationFailure, /Route : POST \/v1\/auth\/register/);
 });

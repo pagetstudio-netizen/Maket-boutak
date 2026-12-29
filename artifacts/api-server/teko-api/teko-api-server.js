@@ -185,7 +185,7 @@ const {
   shouldReportAccessDenied,
 } = require('./teko-security');
 const { assertRateLimit } = require('./teko-rate-limit');
-const { sanitizeSelfProfilePatch } = require('./teko-user-profile');
+const { publicDeliveryAddresses, sanitizeSelfProfilePatch } = require('./teko-user-profile');
 const {
   recordDeviceActivity,
   recordOrderRiskAssessment,
@@ -527,6 +527,7 @@ function publicUser(row) {
     inviteCode: row.invite_code,
     referredBy: row.referred_by,
     profile: row.profile || {},
+    deliveryAddresses: publicDeliveryAddresses(row.profile),
     currentLocation: publicCurrentLocation(row),
     kycStatus: row.profile?.kycStatus || 'unverified',
     createdAt: row.created_at,
@@ -3795,6 +3796,7 @@ async function handleRequest(req, res) {
   }
 
   if (req.method === 'POST' && route === '/v1/auth/register') {
+    req.authAction = 'registration';
     await rateLimitAuth(req, null, 'register');
     const body = await readJson(req);
     const currentLocation = normalizeCurrentLocation(body.location);
@@ -3849,7 +3851,7 @@ async function handleRequest(req, res) {
         body: `Un nouveau compte ${role.toLocaleLowerCase('fr')} a été créé.`,
         entityType: 'user',
         entityId: id,
-        data: { userId: id, userName: fullName, role },
+        data: { userId: id, userName: fullName, role, authenticationEvent: 'registration_success' },
       });
       if (role === 'Vendeur') {
         await client.query(
@@ -3882,6 +3884,7 @@ async function handleRequest(req, res) {
   }
 
   if (req.method === 'POST' && route === '/v1/auth/login') {
+    req.authAction = 'login';
     await rateLimitAuth(req, null, 'login');
     const body = await readJson(req);
     const currentLocation = normalizeCurrentLocation(body.location);
@@ -3895,22 +3898,10 @@ async function handleRequest(req, res) {
     const result = await pool.query('SELECT * FROM teko_users WHERE lower(email) = $1 LIMIT 1', [email]);
     const account = result.rows[0];
     if (!account || account.disabled_at || !(await verifyPassword(password, account.password_hash))) {
-      const locationLabel = currentLocationAlertLabel(currentLocation);
       await recordDeviceActivity(pool, req, {
         device: body.device,
         eventType: 'login_failed',
       }).catch(() => {});
-      await recordSecurityEvent(pool, req, {
-        eventType: 'user.login.failed',
-        severity: 'medium',
-        data: {
-          attemptedEmail: email,
-          errorCode: 'INVALID_CREDENTIALS',
-          status: 401,
-          ...(locationLabel ? { locationLabel } : {}),
-        },
-        directTelegram: true,
-      });
       throw fail(401, 'INVALID_CREDENTIALS', 'Email or password is incorrect.');
     }
     const client = await pool.connect();
@@ -4071,6 +4062,7 @@ async function handleRequest(req, res) {
   }
 
   if (req.method === 'POST' && route === '/v1/auth/google') {
+    req.authAction = 'google';
     await rateLimitAuth(req, null, 'google');
     const body = await readJson(req);
     const currentLocation = normalizeCurrentLocation(body.location);
@@ -4104,6 +4096,7 @@ async function handleRequest(req, res) {
         throw fail(409, 'GOOGLE_ACCOUNT_CONFLICT', 'This Google account cannot be linked to the existing TEKO account.');
       }
       let account = subjectAccount || emailAccount;
+      req.authAction = account ? 'login' : 'registration';
       if (account?.disabled_at) {
         throw fail(403, 'ACCOUNT_DISABLED', 'This account is unavailable.');
       }
@@ -4246,7 +4239,13 @@ async function handleRequest(req, res) {
           body: `Un nouveau compte ${requestedRole.toLocaleLowerCase('fr')} a été créé.`,
           entityType: 'user',
           entityId: id,
-          data: { userId: id, userName: identity.fullName, role: requestedRole, provider: 'google' },
+          data: {
+            userId: id,
+            userName: identity.fullName,
+            role: requestedRole,
+            provider: 'google',
+            authenticationEvent: 'registration_success',
+          },
         });
         if (requestedRole === 'Vendeur') {
           await client.query(
@@ -9384,6 +9383,24 @@ const server = http.createServer(async (req, res) => {
       if (Number.isInteger(error.retryAfterSeconds) && error.retryAfterSeconds > 0) {
         res.setHeader('Retry-After', String(error.retryAfterSeconds));
       }
+      const authFailureEvents = {
+        login: 'user.login.failed',
+        registration: 'user.registration.failed',
+        google: 'user.auth.failed',
+      };
+      const authFailureEvent = authFailureEvents[req.authAction];
+      if (authFailureEvent && status < 500 && status !== 429) {
+        await recordSecurityEvent(pool, req, {
+          eventType: authFailureEvent,
+          severity: 'medium',
+          data: {
+            category: 'authentication',
+            errorCode: String(error.code || 'AUTHENTICATION_FAILED').slice(0, 100),
+            status,
+          },
+          directTelegram: true,
+        }).catch(() => {});
+      }
       if (req.adminActor) {
         await recordSecurityEvent(pool, req, {
           eventType: 'admin.action.failed',
@@ -9411,6 +9428,7 @@ const server = http.createServer(async (req, res) => {
             error.providerDiagnostic ? `Provider: ${error.providerDiagnostic}` : '',
           ].filter(Boolean).join(' · '), 1200),
           errorStack: sanitizeDiagnosticText(error.stack || '', 1600),
+          ...(authFailureEvents[req.authAction] ? { authAction: req.authAction } : {}),
           platform: sanitizeDiagnosticText(req.headers['x-teko-platform'], 20),
           appVersion: sanitizeDiagnosticText(req.headers['x-teko-app-version'], 40),
           appBuild: sanitizeDiagnosticText(req.headers['x-teko-app-build'], 40),

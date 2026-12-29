@@ -44,6 +44,10 @@ function sanitizeDeliveryAddresses(value) {
   }));
 }
 
+function publicDeliveryAddresses(profile) {
+  return sanitizeDeliveryAddresses(profile?.deliveryAddresses);
+}
+
 function sanitizeProfileValue(value, depth = 0) {
   if (depth > 20) return undefined;
   if (Array.isArray(value)) {
@@ -78,4 +82,4 @@ function sanitizeSelfProfilePatch(value) {
   return patch;
 }
 
-module.exports = { sanitizeSelfProfilePatch };
+module.exports = { publicDeliveryAddresses, sanitizeSelfProfilePatch };

@@ -2,7 +2,9 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { sanitizeSelfProfilePatch } = require('../teko-user-profile');
+const { readFileSync } = require('node:fs');
+const { publicDeliveryAddresses, sanitizeSelfProfilePatch } = require('../teko-user-profile');
+const apiServerSource = readFileSync(require.resolve('../teko-api-server'), 'utf8');
 
 test('self-service profile updates retain normal fields but discard role and administrator fields', () => {
   assert.deepEqual(sanitizeSelfProfilePatch({
@@ -91,6 +93,22 @@ test('delivery address lists cap entries and keep a single default', () => {
   assert.equal(saved.length, 20);
   assert.equal(saved.filter((address) => address.isDefault).length, 1);
   assert.equal(saved[1].isDefault, true);
+});
+
+test('public self-profile response exposes the sanitized saved address list directly', () => {
+  const addresses = sanitizeSelfProfilePatch({
+    deliveryAddresses: [{
+      id: 'address-1',
+      firstName: 'Ama',
+      phone: '+228 90 12 34 56',
+      isDefault: true,
+      paymentPhone: 'must-not-be-kept',
+    }],
+  }).deliveryAddresses;
+
+  assert.deepEqual(publicDeliveryAddresses({ deliveryAddresses: addresses }), addresses);
+  assert.deepEqual(publicDeliveryAddresses({}), []);
+  assert.match(apiServerSource, /deliveryAddresses: publicDeliveryAddresses\(row\.profile\)/);
 });
 
 test('delivery address single-line location accepts the merged legacy address length', () => {

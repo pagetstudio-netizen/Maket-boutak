@@ -173,7 +173,10 @@ function formatAdminNotification({ category, title, entityType, entityId, data =
     shopName: 'Boutique',
     durationDays: 'Durée',
   };
-  const lines = [`[TEKO] ${safeText(title, 180)}`, `Catégorie : ${safeText(category, 50)}`];
+  const notificationTitle = data.authenticationEvent === 'registration_success'
+    ? '✅ 📝 Inscription réussie'
+    : safeText(title, 180);
+  const lines = [`[TEKO] ${notificationTitle}`, `Catégorie : ${safeText(category, 50)}`];
   if (entityType || entityId) lines.push(`Référence : ${safeText(`${entityType || ''} ${entityId || ''}`, 180)}`);
   for (const key of allowedFields) {
     if (data[key] === undefined || data[key] === null || data[key] === '') continue;
@@ -187,8 +190,10 @@ function formatAdminNotification({ category, title, entityType, entityId, data =
 
 function formatSecurityAlert({ eventType, severity, actorName, data = {}, context = {}, occurredAt = new Date() }) {
   const labels = {
-    'user.login.success': 'Connexion utilisateur',
-    'user.login.failed': 'Échec de connexion utilisateur',
+    'user.login.success': '✅ 🔐 Connexion réussie',
+    'user.login.failed': '❌ 🔐 Échec de connexion',
+    'user.registration.failed': '❌ 📝 Échec d’inscription',
+    'user.auth.failed': '❌ 🔐 Échec d’authentification Google',
     'admin.login.success': 'Connexion administrateur',
     'admin.login.failed': 'Tentative de connexion administrateur refusée',
     'admin.action.failed': 'Action administrateur refusée',
@@ -200,9 +205,17 @@ function formatSecurityAlert({ eventType, severity, actorName, data = {}, contex
     'request.origin_denied': 'Origine web refusée',
     'telegram.command.unauthorized': 'Commande Telegram refusée',
   };
+  const authFailureLabels = {
+    login: '❌ 🔐 Échec de connexion (erreur serveur)',
+    registration: '❌ 📝 Échec d’inscription (erreur serveur)',
+    google: '❌ 🔐 Échec d’authentification Google (erreur serveur)',
+  };
+  const alertTitle = eventType === 'system.api_error' && data.category === 'authentication'
+    ? authFailureLabels[data.authAction] || '❌ Échec d’authentification (erreur serveur)'
+    : labels[eventType] || safeText(eventType, 100);
   const lines = [
     `[TEKO · SÉCURITÉ · ${safeText(severity, 20).toUpperCase()}]`,
-    labels[eventType] || safeText(eventType, 100),
+    alertTitle,
     `Date/heure de l’événement : ${formatSecurityTimestamp(occurredAt)} (heure du Togo, UTC+00:00)`,
   ];
   if (actorName) lines.push(`Compte : ${safeText(actorName, 160)}`);

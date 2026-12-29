@@ -697,12 +697,18 @@ export function CartProvider({ children }) {
           },
         },
       });
-      const updatedUser = toAppUser(response.user);
-      const savedAddresses = updatedUser?.deliveryAddresses;
+      let updatedUser = toAppUser(response.user);
+      let savedAddresses = updatedUser?.deliveryAddresses;
+      if (!deliveryAddressListsMatch(requestedAddresses, savedAddresses)) {
+        const verificationResponse = await tekoApi('/v1/auth/me');
+        updatedUser = toAppUser(verificationResponse.user);
+        savedAddresses = updatedUser?.deliveryAddresses;
+      }
       if (!deliveryAddressListsMatch(requestedAddresses, savedAddresses)) {
         reportDeliveryAddressSaveMismatch(
           requestedAddresses.length,
           Array.isArray(savedAddresses) ? savedAddresses.length : null,
+          true,
         );
         showActionFeedback(
           'Adresses non confirmées',

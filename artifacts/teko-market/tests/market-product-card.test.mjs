@@ -4,6 +4,7 @@ import test from 'node:test';
 
 const ui = readFileSync(new URL('../src/ui.js', import.meta.url), 'utf8');
 const home = readFileSync(new URL('../src/screens/HomeScreen.js', import.meta.url), 'utf8');
+const market = readFileSync(new URL('../src/screens/MarketScreen.js', import.meta.url), 'utf8');
 const sponsored = readFileSync(new URL('../src/components/SponsoredProductsSection.js', import.meta.url), 'utf8');
 
 test('Market product cards show product brands without showing shop names', () => {
@@ -24,6 +25,10 @@ test('Home and Market discovery cards share the reference-style product presenta
   assert.match(home, /const homeShopsById = new Map\(\(catalog\.shops \|\| \[\]\)\.map/);
   assert.match(home, /<PCard p=\{item\} w=\{160\} showShopIdentity shopIdentity=\{getProductShop\(item\)\} \/>/);
   assert.match(home, /<PCard key=\{p\.id\} p=\{p\} w="48%" showShopIdentity shopIdentity=\{getProductShop\(p\)\} \/>/);
+  assert.match(market, /<PCard[\s\S]*?showShopIdentity[\s\S]*?showMarketCardSurface/);
+  assert.match(market, /scroll: \{ flex: 1, backgroundColor: colors\.canvas \}/);
+  assert.match(ui, /showMarketCardSurface && u\.marketCardSurface/);
+  assert.match(ui, /marketCardSurface: \{ backgroundColor: colors\.white, borderWidth: 1, borderColor: colors\.line/);
   assert.match(sponsored, /<PCard p=\{item\} w=\{160\} showShopIdentity \/>/);
 });
 

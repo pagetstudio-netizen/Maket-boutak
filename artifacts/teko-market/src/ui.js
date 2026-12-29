@@ -321,7 +321,7 @@ export function SelectField({
     </>
   );
 }
-export function PCard({ p, w, showShopIdentity = false, shopIdentity }) {
+export function PCard({ p, w, showShopIdentity = false, showMarketCardSurface = false, shopIdentity }) {
   const nav = useNavigation();
   const { favs, toggleFav, add, sv } = useCart();
   const f = favs.includes(p.id);
@@ -352,7 +352,12 @@ export function PCard({ p, w, showShopIdentity = false, shopIdentity }) {
   const shopDelivery = p.productType === 'digital' ? { areas: [], rates: [] } : getProductDeliveryDisplayInfo(p, displayShop);
   return (
     <Pressable
-      style={[u.card, showShopIdentity && u.marketCard, w ? { width: w } : { flex: 1 }]}
+      style={[
+        u.card,
+        showShopIdentity && u.marketCard,
+        showMarketCardSurface && u.marketCardSurface,
+        w ? { width: w } : { flex: 1 },
+      ]}
       onPress={() => nav.navigate('Product', { id: p.id })}
       accessibilityLabel={`Voir ${p.name}`}
     >
@@ -457,6 +462,7 @@ const u = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 16, borderBottomWidth: 1, borderColor: colors.line },
   card: { backgroundColor: colors.white, borderRadius: 10, padding: 10, marginBottom: 12, borderWidth: 1, borderColor: colors.line, elevation: 2, shadowColor: '#294B3D', shadowOpacity: 0.07, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } },
   marketCard: { padding: 0, borderWidth: 0, borderRadius: 9, marginBottom: 2, overflow: 'hidden', elevation: 0, shadowOpacity: 0 },
+  marketCardSurface: { backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 12, elevation: 1, shadowColor: colors.forest, shadowOpacity: 0.07, shadowRadius: 7, shadowOffset: { width: 0, height: 3 } },
   promo: { position: 'absolute', left: 6, top: 6, backgroundColor: accent.coral, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 3 }, promoT: { color: colors.white, fontSize: 11, fontWeight: '800' },
   ad: { position: 'absolute', left: 6, bottom: 6, backgroundColor: accent.gold, borderRadius: 8, paddingHorizontal: 7, paddingVertical: 2, zIndex: 2 },
   old: { color: colors.muted, fontSize: 11, textDecorationLine: 'line-through' },

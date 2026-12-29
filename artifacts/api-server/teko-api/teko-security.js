@@ -23,6 +23,8 @@ const FIVE_MINUTE_DEDUPE_EVENTS = new Set([
   'system.api_error',
   'system.client_error',
   'user.login.failed',
+  'user.registration.failed',
+  'user.auth.failed',
 ]);
 
 function redactEmailValues(value, key = '') {
