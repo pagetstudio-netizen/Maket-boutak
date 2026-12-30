@@ -1556,6 +1556,14 @@ export interface SellerAdsPricingResponse {
   config: SellerAdsConfig;
 }
 
+export type AdminSellerAdTargetType = typeof AdminSellerAdTargetType[keyof typeof AdminSellerAdTargetType];
+
+
+export const AdminSellerAdTargetType = {
+  product: 'product',
+  shop: 'shop',
+} as const;
+
 export interface AdminSellerAd {
   id: string;
   ownerId: string;
@@ -1563,7 +1571,9 @@ export interface AdminSellerAd {
   ownerEmail: string;
   shopId: string;
   shopName: string;
-  productId: string;
+  targetType: AdminSellerAdTargetType;
+  /** @nullable */
+  productId: string | null;
   productName: string;
   durationDays: number;
   priceXof: number;

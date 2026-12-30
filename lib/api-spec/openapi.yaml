@@ -3426,7 +3426,8 @@ components:
         ownerEmail: { type: string }
         shopId: { type: string }
         shopName: { type: string }
-        productId: { type: string }
+        targetType: { type: string, enum: [product, shop] }
+        productId: { type: ["string", "null"] }
         productName: { type: string }
         durationDays: { type: integer }
         priceXof: { type: integer }
@@ -3439,7 +3440,7 @@ components:
         endsAt: { type: ["string", "null"], format: date-time }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
-      required: [id, ownerId, ownerName, ownerEmail, shopId, shopName, productId, productName, durationDays, priceXof, paymentOperator, payerPhone, paymentStatus, reviewNote, status, startsAt, endsAt, createdAt, updatedAt]
+      required: [id, ownerId, ownerName, ownerEmail, shopId, shopName, targetType, productId, productName, durationDays, priceXof, paymentOperator, payerPhone, paymentStatus, reviewNote, status, startsAt, endsAt, createdAt, updatedAt]
     AdminSellerAdPage:
       allOf:
         - $ref: "#/components/schemas/AdminPageInfo"

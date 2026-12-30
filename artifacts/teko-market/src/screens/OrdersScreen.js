@@ -196,7 +196,7 @@ function EmptyState({ hasOrders, onDiscover, onReset }) {
 export function OrdersScreen({ navigation }) {
   const onScroll = useClientTabScroll();
   const insets = useSafeAreaInsets();
-  const { orders, refreshOrders, submitOrderReport, user, confirmReceipt } = useCart();
+  const { orders, refreshOrders, submitOrderReport, user, confirmReceipt, count } = useCart();
   const buyerId = getBuyerIdentity(user);
   useFocusEffect(useCallback(() => {
     void refreshOrders();
@@ -231,7 +231,6 @@ export function OrdersScreen({ navigation }) {
     });
   }, [activeFilter, customerOrders, search]);
 
-  const activeCount = customerOrders.filter((order) => !['delivered', 'cancelled'].includes(statusTone(order.status))).length;
   const resetFilters = () => { setSearch(''); setActiveFilter('Toutes'); };
   const openReport = (order) => {
     setReportOrder(order);
@@ -265,18 +264,32 @@ export function OrdersScreen({ navigation }) {
   return (
     <SafeAreaView edges={['top']} style={s.root}>
       <View style={s.header}>
-        <View style={{ flex: 1 }}>
-        <Text style={s.eyebrow}>MES ACHATS</Text>
-          <Text style={s.title}>Mes commandes</Text>
-          <Text style={s.subtitle}>
-          {customerOrders.length
-              ? `${customerOrders.length} commande${customerOrders.length === 1 ? '' : 's'} · ${activeCount} en cours`
-              : 'Retrouvez ici vos commandes et leur état.'}
-          </Text>
+        <View style={s.headerOrderIcon} accessibilityElementsHidden>
+          <Ionicons name="receipt-outline" size={23} color={colors.forest} />
+          {customerOrders.length > 0 && (
+            <View style={s.headerOrderBadge}>
+              <Text style={s.headerOrderBadgeText}>{customerOrders.length > 99 ? '99+' : customerOrders.length}</Text>
+            </View>
+          )}
         </View>
-        <View style={s.countBadge}>
-          <Ionicons name="receipt-outline" size={17} color={colors.green} />
-          <Text style={s.countText}>{customerOrders.length}</Text>
+        <View pointerEvents="none" style={s.headerTitleLayer}>
+          <Text style={s.headerTitle}>Mes commandes</Text>
+        </View>
+        <View style={s.headerActions}>
+          <Pressable
+            onPress={() => navigation.navigate('Client', { screen: 'Panier' })}
+            style={s.headerAction}
+            accessibilityRole="button"
+            accessibilityLabel={`Ouvrir le panier${count ? `, ${count} article${count === 1 ? '' : 's'}` : ''}`}
+            testID="orders-cart"
+          >
+            <Ionicons name="cart-outline" size={24} color={colors.forest} />
+            {Number(count) > 0 && (
+              <View style={s.cartBadge}>
+                <Text style={s.cartBadgeText}>{Number(count) > 99 ? '99+' : count}</Text>
+              </View>
+            )}
+          </Pressable>
         </View>
       </View>
 
@@ -421,12 +434,16 @@ export function OrdersScreen({ navigation }) {
 
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.canvas },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingHorizontal: 18, paddingTop: 12, paddingBottom: 17 },
-  eyebrow: { color: colors.muted, fontSize: 10, fontWeight: '800', letterSpacing: 1.1 },
-  title: { color: colors.forest, fontSize: 28, fontWeight: '900', marginTop: 4 },
-  subtitle: { color: colors.muted, fontSize: 12, lineHeight: 17, marginTop: 5 },
-  countBadge: { minWidth: 48, height: 42, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 10, borderRadius: 14, backgroundColor: colors.forest },
-  countText: { color: colors.white, fontSize: 14, fontWeight: '800' },
+  header: { height: 54, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: colors.white },
+  headerOrderIcon: { width: 42, height: 44, alignItems: 'center', justifyContent: 'center', position: 'relative' },
+  headerOrderBadge: { position: 'absolute', top: 3, right: 2, minWidth: 17, height: 17, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3, borderRadius: 9, backgroundColor: colors.green },
+  headerOrderBadgeText: { color: colors.forest, fontSize: 9, lineHeight: 12, fontWeight: '900' },
+  headerTitleLayer: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
+  headerTitle: { color: colors.forest, fontSize: 18, fontWeight: '800', textAlign: 'center' },
+  headerActions: { flexDirection: 'row', alignItems: 'center' },
+  headerAction: { width: 42, height: 44, alignItems: 'center', justifyContent: 'center', position: 'relative' },
+  cartBadge: { position: 'absolute', top: 3, right: 2, minWidth: 17, height: 17, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3, borderRadius: 9, backgroundColor: colors.green },
+  cartBadgeText: { color: colors.forest, fontSize: 9, lineHeight: 12, fontWeight: '900' },
   tools: { paddingHorizontal: 16, paddingBottom: 8 },
   searchBox: { height: 46, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 13, borderRadius: 14, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white },
   searchInput: { flex: 1, minWidth: 0, paddingVertical: 0, color: colors.forest, fontSize: 14 },

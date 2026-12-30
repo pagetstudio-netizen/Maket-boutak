@@ -39,6 +39,6 @@ test('Google profile tokens remain in memory and are not sent through navigation
   ]);
   assert.match(cart, /pendingGoogleRegistration, setPendingGoogleRegistration/);
   assert.match(auth, /setPendingGoogleRegistration\(\{ idToken, profile: result\.profile \|\| \{\} \}\)/);
-  assert.match(roleScreen, /navigation\.navigate\('GoogleComplete', \{ role, returnTo:/);
+  assert.match(roleScreen, /navigation\.navigate\('GoogleComplete', \{\s*role,\s*returnTo: route\?\.params\?\.returnTo,\s*returnParams: route\?\.params\?\.returnParams/);
   assert.doesNotMatch(roleScreen, /navigation\.navigate\('GoogleComplete', \{[^}]*idToken/);
 });

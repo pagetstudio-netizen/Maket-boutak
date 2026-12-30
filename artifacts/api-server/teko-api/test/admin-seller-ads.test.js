@@ -7,7 +7,7 @@ const { createAdminRouteHandler } = require('../teko-admin-routes');
 const admin = { id: 'admin-1', full_name: 'Admin TEKO', admin_role: 'super_admin' };
 const updatedAt = '2026-12-17T10:00:00.000Z';
 
-function createHarness() {
+function createHarness({ targetType = 'product' } = {}) {
   const calls = [];
   const permissions = [];
   let stored = null;
@@ -46,7 +46,10 @@ function createHarness() {
       return {
         rows: [{
           id: 'ad-1', owner_id: 'seller-1', owner_name: 'Vendeur TEKO', owner_email: 'seller@example.test',
-          shop_id: 'shop-1', shop_name: 'Boutique TEKO', product_id: 'product-1', product_name: 'Produit',
+          shop_id: 'shop-1', shop_name: 'Boutique TEKO',
+          product_id: targetType === 'shop' ? null : 'product-1',
+          product_name: targetType === 'shop' ? 'Boutique entière' : 'Produit',
+          target_type: targetType,
           status: 'pending_payment', data: { days: 7, price: 4000, paymentStatus: 'pending_manual_review' },
           starts_at: null, ends_at: null, created_at: updatedAt, updated_at: updatedAt,
         }],
@@ -93,9 +96,20 @@ test('admin can read pricing and pending campaigns from the real API data', asyn
   const ads = await harness.run('GET', '/v1/admin/seller-ads?status=pending_payment');
   assert.equal(ads.statusCode, 200);
   assert.equal(ads.body.items[0].ownerName, 'Vendeur TEKO');
+  assert.equal(ads.body.items[0].targetType, 'product');
   assert.equal(ads.body.items[0].priceXof, 4000);
   assert.equal(ads.body.items[0].durationDays, 7);
   assert.deepEqual(harness.permissions, ['finance.read', 'finance.read']);
+});
+
+test('admin can review complete-shop campaigns without a product row', async () => {
+  const harness = createHarness({ targetType: 'shop' });
+  const ads = await harness.run('GET', '/v1/admin/seller-ads?status=pending_payment');
+  assert.equal(ads.statusCode, 200);
+  assert.equal(ads.body.items[0].targetType, 'shop');
+  assert.equal(ads.body.items[0].productId, null);
+  assert.equal(ads.body.items[0].productName, 'Boutique entière');
+  assert.ok(harness.calls.some(({ sql }) => sql.includes('LEFT JOIN teko_products')));
 });
 
 test('admin price updates are versioned, audited, and stored in runtime settings', async () => {

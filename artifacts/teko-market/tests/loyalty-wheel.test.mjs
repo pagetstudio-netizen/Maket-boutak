@@ -16,6 +16,7 @@ const referralWalletSource = readFileSync(new URL('../src/screens/ReferralWallet
 test('estimateTekoCoinsXof computes F CFA equivalent from active conversion rate', () => {
   assert.equal(estimateTekoCoinsXof(75, 75, 105), 105);
   assert.equal(estimateTekoCoinsXof(185, 75, 105), 259);
+  assert.equal(estimateTekoCoinsXof(77, 75, 105), 107);
   assert.equal(estimateTekoCoinsXof(0, 75, 105), 0);
 });
 
@@ -49,7 +50,7 @@ test('the loyalty wheel uses the real TEKO Market logo at its center', () => {
 });
 
 test('the loyalty wheel stays registered as a stack destination outside the tab bar', () => {
-  assert.match(appSource, /name="LoyaltyWheel" component=\{LoyaltyWheelRoute\}/);
+  assert.match(appSource, /name="LoyaltyWheel" component=\{CustomerLoyaltyWheelRoute\}/);
   assert.doesNotMatch(appSource, /Tab\.Screen name="Fidélité"/);
   assert.match(screenSource, /const handleBack = \(\) => goBackOrNavigate\(navigation, 'Client'\)/);
   assert.match(screenSource, /const safeAreaEdges = \['top', 'bottom'\]/);

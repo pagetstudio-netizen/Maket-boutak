@@ -4,6 +4,7 @@ import test from 'node:test';
 
 const checkoutSource = readFileSync(new URL('../src/screens/CheckoutScreen.js', import.meta.url), 'utf8');
 const productSource = readFileSync(new URL('../src/screens/ProductScreen.js', import.meta.url), 'utf8');
+const cartScreenSource = readFileSync(new URL('../src/screens/CartScreen.js', import.meta.url), 'utf8');
 const sellerCodesSource = readFileSync(new URL('../src/screens/SellerCodesScreen.js', import.meta.url), 'utf8');
 const couponSource = readFileSync(new URL('../src/coupons.js', import.meta.url), 'utf8');
 const paymentConfigSource = readFileSync(new URL('../../api-server/teko-api/teko-payment-config.js', import.meta.url), 'utf8');
@@ -22,7 +23,9 @@ test('only active seller codes for the current product can be displayed and appl
   assert.match(couponSource, /coupon\.status !== 'active'/);
   assert.match(couponSource, /coupon\.scope === 'products'/);
   assert.match(productSource, /eligibleCouponsForProduct\(sv\.sellerCodes, p\)/);
-  assert.match(productSource, /promoCode: productCoupon\.code, openPromo: true/);
+  assert.match(productSource, /screen: 'Panier',\s*params: \{ promoCode: productCoupon\.code, openPromo: true \}/);
+  assert.doesNotMatch(productSource, /navigation\.navigate\('Checkout'/);
+  assert.match(cartScreenSource, /promoCode: productPromoCode, openPromo: true/);
   assert.match(sellerCodesSource, /status: coupon\.status === 'active' \? 'draft' : 'active'/);
 });
 

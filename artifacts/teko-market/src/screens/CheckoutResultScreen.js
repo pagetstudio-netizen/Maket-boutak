@@ -69,7 +69,6 @@ export default function CheckoutResultScreen({
   const [receiptBusy, setReceiptBusy] = useState(false);
   const providerId = String(done.providerId || done.paymentProviderId || '').toLowerCase();
   const automaticPayment = ['gomboplus', 'feexpay'].includes(providerId);
-  const providerName = providerId === 'feexpay' ? 'FeexPay' : 'Gumbo+';
   const paymentStatus = String(done.paymentStatus || 'pending').toLowerCase();
   const providerStatus = String(done.providerStatus || '').toLowerCase();
   const paymentFailed = automaticPayment && paymentStatus === 'failed';
@@ -98,25 +97,25 @@ export default function CheckoutResultScreen({
     ? stockReview
       ? 'Paiement confirmé · traitement nécessaire'
       : paymentStatus === 'paid'
-        ? `Paiement confirmé par ${providerName}`
+        ? 'Paiement confirmé'
         : paymentStatus === 'failed'
           ? 'Paiement non confirmé'
           : paymentRefunded
             ? 'Paiement remboursé'
-            : `Vérification ${providerName} en cours`
+            : 'Vérification du paiement en cours'
     : 'Paiement en attente de vérification';
   const paymentNoticeText = automaticPayment
     ? stockReview
       ? 'Le paiement a été confirmé, mais la quantité disponible a changé pendant la validation. Aucune commande n’a été créée; TEKO vérifie la suite de la transaction.'
-      : paymentStatus === 'paid'
-        ? `${providerName} a confirmé le paiement. Référence prestataire : ${done.providerReference || done.paymentReference || '—'}.`
+        : paymentStatus === 'paid'
+          ? `Le paiement a été confirmé. Référence : ${done.providerReference || done.paymentReference || '—'}.`
         : paymentStatus === 'failed'
-          ? `${providerName} a signalé un échec. Gardez la référence ${done.providerReference || done.paymentReference || done.id} et ne relancez pas le paiement sans vérification.`
+            ? `Le paiement n’a pas été confirmé. Gardez la référence ${done.providerReference || done.paymentReference || done.id} et ne relancez pas le paiement sans vérification.`
           : paymentRefunded
             ? 'Cette transaction a été remboursée. Consultez son état dans l’historique des transactions.'
             : providerStatus === 'unknown' || providerStatus === 'submitting'
-              ? `La réponse du prestataire est incertaine. Ne payez pas une seconde fois ; TEKO peut vérifier cette transaction avec la référence ${done.providerReference || done.paymentReference || done.id}.`
-              : `La demande a été envoyée à ${providerName}. Attendez la confirmation et ne payez pas une seconde fois. Référence : ${done.providerReference || done.paymentReference || '—'}.`
+                ? `La confirmation du paiement est incertaine. Ne payez pas une seconde fois ; TEKO peut vérifier cette transaction avec la référence ${done.providerReference || done.paymentReference || done.id}.`
+                : `La demande de paiement a été envoyée. Attendez la confirmation et ne payez pas une seconde fois. Référence : ${done.providerReference || done.paymentReference || '—'}.`
     : 'TEKO vérifie les règlements manuellement. Le vendeur ne recevra la commande qu’après confirmation du paiement.';
   const paymentNoticeIcon = paymentFailed
     ? 'close-circle-outline'
@@ -190,7 +189,7 @@ export default function CheckoutResultScreen({
     const pendingDescription = stockReview
       ? 'Le fournisseur a confirmé le paiement, mais la quantité disponible a changé. Aucune commande n’a été créée; TEKO vérifie la transaction.'
       : paymentFailed
-        ? 'Le fournisseur n’a pas confirmé le paiement. Aucune commande n’a été créée; cette tentative reste dans votre historique.'
+        ? 'Le paiement n’a pas été confirmé. Aucune commande n’a été créée; cette tentative sera conservée dans votre historique des transactions.'
         : paymentRefunded
           ? 'La transaction a été remboursée. Consultez son état dans l’historique des transactions.'
           : 'Si l’opérateur affiche une demande sur votre téléphone, confirmez-la selon ses instructions. Ne communiquez jamais votre code secret à TEKO.';
@@ -238,10 +237,10 @@ export default function CheckoutResultScreen({
           </View>
           <View style={s.processingRow}>
             <Text style={s.processingLabel}>Opérateur</Text>
-            <Text style={s.processingValue}>{paymentName || providerName}</Text>
+            <Text style={s.processingValue}>{paymentName || (automaticPayment ? 'Paiement mobile' : 'Paiement à la livraison')}</Text>
           </View>
           <ResultMetaRow label="Réf. paiement" value={getPaymentReference(done)} />
-          {done.providerReference && <ResultMetaRow label={`Réf. ${providerName}`} value={done.providerReference} />}
+          {done.providerReference && <ResultMetaRow label="Réf. transaction" value={done.providerReference} />}
           {paymentPending && (
             <>
               <View style={s.progressTrack}><View style={s.progressFill} /><View style={s.progressDot} /></View>
@@ -261,16 +260,14 @@ export default function CheckoutResultScreen({
           <Ionicons name="shield-checkmark" size={15} color={settingsPalette.accent} />
           <Text style={s.secureBadgeText}>Transaction sécurisée par TEKO Market</Text>
         </View>
-        <Btn
-          light
-          t="Voir l’historique des transactions"
-          icon="card-outline"
-          onPress={() => navigation.navigate('ClientTransactions')}
-        />
         <Pressable
           style={s.continueLink}
-          onPress={() => navigation.reset({ index: 0, routes: [{ name: 'Client' }] })}
+          onPress={() => navigation.reset({
+            index: 0,
+            routes: [{ name: 'Client', params: { screen: 'Panier' } }],
+          })}
           accessibilityRole="button"
+          testID="checkout-result-continue-cart"
         >
           <Text style={s.continueLinkText}>Continuer mes achats</Text>
         </Pressable>
@@ -404,8 +401,12 @@ export default function CheckoutResultScreen({
       />
       <Pressable
         style={s.continueLink}
-        onPress={() => navigation.reset({ index: 0, routes: [{ name: 'Client' }] })}
+        onPress={() => navigation.reset({
+          index: 0,
+          routes: [{ name: 'Client', params: { screen: 'Panier' } }],
+        })}
         accessibilityRole="button"
+        testID="checkout-result-continue-cart"
       >
         <Text style={s.continueLinkText}>Continuer mes achats</Text>
       </Pressable>

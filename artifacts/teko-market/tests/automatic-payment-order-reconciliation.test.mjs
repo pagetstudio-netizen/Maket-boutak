@@ -2,12 +2,13 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
-const [cart, checkout, result, clientOrders, sellerOrders] = await Promise.all([
+const [cart, checkout, result, clientOrders, sellerOrders, transactions] = await Promise.all([
   readFile(new URL('../src/cart.js', import.meta.url), 'utf8'),
   readFile(new URL('../src/screens/CheckoutScreen.js', import.meta.url), 'utf8'),
   readFile(new URL('../src/screens/CheckoutResultScreen.js', import.meta.url), 'utf8'),
   readFile(new URL('../src/screens/OrdersScreen.js', import.meta.url), 'utf8'),
   readFile(new URL('../src/screens/SellerFinanceScreens.js', import.meta.url), 'utf8'),
+  readFile(new URL('../src/screens/ClientTransactionsScreen.js', import.meta.url), 'utf8'),
 ]);
 
 test('client order history refetches on focus and after an uncertain checkout error', () => {
@@ -35,4 +36,15 @@ test('checkout identifies failed and pending payments instead of showing order s
 test('post-submit feedback does not describe a failed or pending automatic payment as a completed order', () => {
   assert.match(cart, /automaticPayment && paymentStatus === 'failed'\s*\?\s*'Paiement non confirmé'/);
   assert.match(cart, /automaticPayment\s*\?\s*'Paiement en vérification'/);
+});
+
+test('customer payment screens and history never display the technical gateway name', () => {
+  for (const customerSurface of [cart, result, transactions]) {
+    assert.doesNotMatch(customerSurface, /FeexPay|Gumbo\+/);
+  }
+  assert.match(result, /paymentName \|\| \(automaticPayment \? 'Paiement mobile'/);
+  assert.match(result, /Réf\. transaction/);
+  assert.match(transactions, /order\?\.pay,[\s\S]*order\?\.payment\?\.provider/);
+  assert.match(transactions, /return candidates\.some\(Boolean\) \? 'Paiement mobile' : 'Non renseigné'/);
+  assert.match(cart, /const automaticPayment = \['gomboplus', 'feexpay'\]\.includes\(order\.providerId\)/);
 });

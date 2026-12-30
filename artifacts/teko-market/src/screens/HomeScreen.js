@@ -15,6 +15,7 @@ import { getNextCategoryScrollOffset, isCategoryScrollAtEnd } from '../categoryS
 import { getHomePopularProducts, getHomeProductCatalog, hasUnshownProducts, takeUniqueProducts, takeUniqueShopCards } from '../homeProducts.mjs';
 import { getSponsoredShopCards } from '../sponsoredShops.mjs';
 import { getSponsoredProducts } from '../sponsoredProducts.mjs';
+import { prioritizeProducts } from '../productPriority.mjs';
 import { chunkSponsoredItems } from '../sponsoredCarousel.mjs';
 import SponsoredShopsSection from '../components/SponsoredShopsSection';
 import SponsoredProductsSection from '../components/SponsoredProductsSection';
@@ -75,16 +76,6 @@ export default function HomeScreen({ navigation }) {
   const getProductShop = (product) => homeShopsById.get(String(product.shopId || product.shop?.id || '')) || product.shop;
   const homeProductsById = new Map(homeProducts.map((product) => [String(product.id), product]));
   const selectedProductIds = new Set();
-  const recentlyViewedProducts = takeUniqueProducts(
-    (recentlyViewedIds || []).map((id) => homeProductsById.get(String(id))).filter(Boolean),
-    selectedProductIds,
-    8,
-  );
-  const followedProducts = takeUniqueProducts(
-    homeProducts.filter((product) => followedIds.includes(product.seller) || followedIds.includes(product.shopId)),
-    selectedProductIds,
-    5,
-  );
   const sponsoredShopCards = getSponsoredShopCards({
     campaigns: catalog.ads || [],
     demoProducts: catalog.products || [],
@@ -96,22 +87,32 @@ export default function HomeScreen({ navigation }) {
     new Set(),
     selectedProductIds,
   );
+  const recentlyViewedProducts = takeUniqueProducts(
+    (recentlyViewedIds || []).map((id) => homeProductsById.get(String(id))).filter(Boolean),
+    selectedProductIds,
+    8,
+  );
+  const followedProducts = prioritizeProducts(takeUniqueProducts(
+    homeProducts.filter((product) => followedIds.includes(product.seller) || followedIds.includes(product.shopId)),
+    selectedProductIds,
+    5,
+  ), catalog.shops || []);
   const sponsoredProducts = takeUniqueProducts(getSponsoredProducts({
     campaigns: catalog.ads || [],
     demoProducts: catalog.products || [],
     sellerShops: catalog.shops || [],
-  }), selectedProductIds, 6);
+  }), selectedProductIds);
   const sponsoredShopBatches = chunkSponsoredItems(sponsoredShops);
   const sponsoredProductBatches = chunkSponsoredItems(sponsoredProducts);
-  const popularProducts = getHomePopularProducts(
+  const popularProducts = prioritizeProducts(getHomePopularProducts(
     [...homeProducts].sort((a, b) => (Number(b.rating) || 0) - (Number(a.rating) || 0)),
     recentlyViewedProducts,
     selectedProductIds,
     8,
-  );
+  ), catalog.shops || []);
   const selectedHomeProductCount = selectedProductIds.size;
   const remainingProducts = takeUniqueProducts(
-    [...homeProducts].reverse(),
+    prioritizeProducts([...homeProducts].reverse(), catalog.shops || []),
     selectedProductIds,
     MAX_HOME_PRODUCTS - selectedHomeProductCount,
   );
@@ -264,6 +265,7 @@ export default function HomeScreen({ navigation }) {
           shops={sponsoredShopBatches[0] || []}
           onOpenShop={(id) => navigation.navigate('SellerProfile', { id })}
         />
+        <SponsoredProductsSection products={sponsoredProductBatches[0] || []} />
         {followedProducts.length > 0 && (
           <>
             <H t="Produits de vos boutiques suivies" />
@@ -271,7 +273,6 @@ export default function HomeScreen({ navigation }) {
               ItemSeparatorComponent={() => <View style={{ width: 12 }} />} renderItem={({ item }) => <PCard p={item} w={160} showShopIdentity shopIdentity={getProductShop(item)} />} />
           </>
         )}
-        <SponsoredProductsSection products={sponsoredProductBatches[0] || []} />
         <H t="Produits populaires" onPress={() => go({})} />
         <FlatList horizontal data={popularProducts} keyExtractor={(p) => String(p.id)} showsHorizontalScrollIndicator={false}
           ItemSeparatorComponent={() => <View style={{ width: 12 }} />} renderItem={({ item }) => <PCard p={item} w={160} showShopIdentity shopIdentity={getProductShop(item)} />} />
@@ -307,12 +308,12 @@ export default function HomeScreen({ navigation }) {
 }
 const s = StyleSheet.create({
   tile: { width: 70, height: 70, borderRadius: 24, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.line }, ic: { width: 42, height: 42 },
-  categoryHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 24, marginBottom: 11, paddingBottom: 8 },
+  categoryHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 14, marginBottom: 7, paddingBottom: 4 },
   categoryHeaderTitle: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   categoryScrollButton: { minHeight: 30, flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 9, borderRadius: 15, backgroundColor: colors.softGreen },
   categoryScrollButtonText: { color: colors.forest, fontSize: 10, fontWeight: '800' },
   categoryStrip: { flexGrow: 0 },
-  categoryItem: { minHeight: 95, alignItems: 'center', paddingHorizontal: 2 },
+  categoryItem: { minHeight: 88, alignItems: 'center', paddingHorizontal: 2 },
   categoryTile: { width: 52, height: 52, borderRadius: 18, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.line },
   marketCategoryTile: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#EEF0ED', backgroundColor: '#F4F5F3' },
   marketCategoryPhoto: { width: 48, height: 48 },
@@ -336,7 +337,7 @@ const s = StyleSheet.create({
   menuItem: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 52, borderBottomWidth: 1, borderBottomColor: '#EEF0F3' },
   menuLabel: { flex: 1, fontSize: 15, fontWeight: '600', color: colors.black },
   menuAccount: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 52, marginTop: 12, paddingHorizontal: 12, backgroundColor: colors.softGreen, borderRadius: 14 },
-  hr: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 24, marginBottom: 13 }, h2: { fontSize: 19, fontWeight: '800', color: colors.forest },
+  hr: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 16, marginBottom: 10 }, h2: { fontSize: 19, fontWeight: '800', color: colors.forest },
   cat: { width: 60, height: 60, borderRadius: 30, backgroundColor: colors.black, alignItems: 'center', justifyContent: 'center' },
   seller: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.surface, borderRadius: 16, padding: 12, marginBottom: 10 },
   av: { width: 48, height: 48, borderRadius: 24, backgroundColor: colors.black, alignItems: 'center', justifyContent: 'center' },

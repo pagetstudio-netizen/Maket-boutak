@@ -495,10 +495,13 @@ export function SellerAds({ navigation }) {
   const pendingAds = (sv.ads || []).filter((ad) => ['pending_payment', 'pending_review'].includes(ad.status) && (
     String(ad.shopId || sv.shop?.id) === String(sv.shop?.id)
   ));
+  const [targetType, setTargetType] = useState('product');
   const [pid, setPid] = useState(null); const [planDays, setPlanDays] = useState(null); const [m, setM] = useState('T-Money'); const [n, setN] = useState('');
   useEffect(() => { void refreshSellerAdsPricing(); }, [refreshSellerAdsPricing]);
   const plans = sellerAdsPricing?.plans || [];
   const selectedPlan = plans.find((item) => item.days === planDays) || plans[0] || null;
+  const shopPromotionReady = mine.length >= 3;
+  const targetReady = targetType === 'shop' ? shopPromotionReady : Boolean(pid);
   if (!sv.shop) return (
     <Page navigation={navigation}>
       <SellerNotice title="Boutique requise" tone="warning">Créez votre boutique avant de préparer une campagne.</SellerNotice>
@@ -507,7 +510,7 @@ export function SellerAds({ navigation }) {
   );
   return (
     <Page navigation={navigation}>
-      <View style={[s.hero, s.adsHero]}><Ionicons name="megaphone" size={34} color="#F0B36D" /><Text style={{ color: colors.white, fontSize: 20, fontWeight: '800' }}>TEKO Ads</Text><Text style={{ color: '#DDE9E1', textAlign: 'center' }}>Mettez vos produits en avant sur l'accueil.</Text></View>
+      <View style={[s.hero, s.adsHero]}><Ionicons name="megaphone" size={34} color="#F0B36D" /><Text style={{ color: colors.white, fontSize: 20, fontWeight: '800' }}>TEKO Ads</Text><Text style={{ color: '#DDE9E1', textAlign: 'center' }}>Mettez une boutique entière ou un produit en avant.</Text></View>
       {pendingAds.length > 0 && <View style={[s.card, { borderColor: '#E9C878', backgroundColor: '#FFF9E9' }]}>
         <Text style={{ color: colors.forest, fontWeight: '800', fontSize: 14 }}>Demandes en vérification</Text>
         <Text style={{ color: colors.muted, fontSize: 11, lineHeight: 17 }}>L’équipe TEKO vérifie manuellement le paiement avant de publier chaque campagne.</Text>
@@ -522,7 +525,22 @@ export function SellerAds({ navigation }) {
         : mine.length === 0
           ? <View style={{ alignItems: 'center', gap: 8 }}><EmptyStateIllustration variant="default" width={160} height={120} /><Note t="Publiez d'abord un produit pour le promouvoir." /></View>
           : <>
-        <SelectField label="Produit à promouvoir" value={pid} options={mine.map((product) => ({ value: product.id, label: product.name }))} onChange={setPid} placeholder="Choisir un produit" searchable />
+         <SelectField
+           label="Que souhaitez-vous promouvoir ?"
+           value={targetType}
+           options={[
+             { value: 'product', label: 'Un produit', description: 'Une fiche produit précise' },
+             { value: 'shop', label: 'Toute la boutique', description: 'Une carte boutique avec trois produits publiés' },
+           ]}
+           onChange={(value) => setTargetType(String(value))}
+         />
+         {targetType === 'product'
+           ? <SelectField label="Produit à promouvoir" value={pid} options={mine.map((product) => ({ value: product.id, label: product.name }))} onChange={setPid} placeholder="Choisir un produit" searchable />
+           : <SellerNotice title={shopPromotionReady ? 'Votre boutique sera présentée avec trois produits' : 'Trois produits publiés sont nécessaires'} tone={shopPromotionReady ? 'info' : 'warning'}>
+             {shopPromotionReady
+               ? 'La carte publicitaire affichera votre boutique et trois produits publiés.'
+               : 'Publiez au moins trois produits dans cette boutique pour lancer sa publicité.'}
+           </SellerNotice>}
          {sellerAdsPricingLoading
            ? <Note t="Chargement des tarifs de publicité…" />
            : sellerAdsPricingError
@@ -532,7 +550,17 @@ export function SellerAds({ navigation }) {
                : <>
                  <SelectField label="Durée de la campagne" value={selectedPlan?.days} options={plans.map((item) => ({ value: item.days, label: `${item.days} jours`, description: fcfa(item.priceXof) }))} onChange={(value) => setPlanDays(Number(value))} />
         <Pay m={m} setM={setM} n={n} setN={setN} />
-                  <Btn tone="orange" t={`Soumettre après paiement · ${fcfa(selectedPlan?.priceXof || 0)}`} icon="rocket-outline" style={{ opacity: pid && n.length >= 8 && selectedPlan ? 1 : 0.4 }} onPress={() => pid && n.length >= 8 && selectedPlan && promote(pid, selectedPlan.days, selectedPlan.priceXof, m, n)} />
+                   <Btn
+                     tone="orange"
+                     t={`Soumettre après paiement · ${fcfa(selectedPlan?.priceXof || 0)}`}
+                     icon="rocket-outline"
+                     disabled={!targetReady || n.length < 8 || !selectedPlan}
+                     onPress={() => targetReady && n.length >= 8 && selectedPlan && promote({
+                       targetType,
+                       productId: targetType === 'product' ? pid : null,
+                       shopId: sv.shop.id,
+                     }, selectedPlan.days, selectedPlan.priceXof, m, n)}
+                   />
                </>}
          </>}
       {activeAds.length > 0 && <Text style={s.lab}>Campagnes actives</Text>}

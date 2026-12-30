@@ -5,6 +5,7 @@
  * TEKO workspace API and secure administrator proxy
  * OpenAPI spec version: 0.2.0
  */
+import type { AdminSellerAdTargetType } from './adminSellerAdTargetType';
 
 export interface AdminSellerAd {
   id: string;
@@ -13,7 +14,9 @@ export interface AdminSellerAd {
   ownerEmail: string;
   shopId: string;
   shopName: string;
-  productId: string;
+  targetType: AdminSellerAdTargetType;
+  /** @nullable */
+  productId: string | null;
   productName: string;
   durationDays: number;
   priceXof: number;

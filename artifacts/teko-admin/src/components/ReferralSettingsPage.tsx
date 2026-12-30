@@ -114,18 +114,19 @@ export default function ReferralSettingsPage({ canManage }: { canManage: boolean
             <span className="support-input-wrap"><Gift size={14} /><input id="referral-reward-coins" className="field" type="number" min={1} max={1_000_000} step={1} value={draft.rewardCoins} disabled={!canManage || mutation.isPending} onChange={(event) => setField('rewardCoins', event.target.value)} data-testid="input-referral-reward-coins" /></span>
             <small>Nombre de Teko coins crédités après la première commande éligible de la personne invitée.</small>
           </label>
-          <label className="form-label" htmlFor="referral-conversion-coins">Coins nécessaires à une conversion
+          <label className="form-label" htmlFor="referral-conversion-coins">Minimum de coins par conversion
             <span className="support-input-wrap"><Gift size={14} /><input id="referral-conversion-coins" className="field" type="number" min={1} max={1_000_000} step={1} value={draft.conversionCoins} disabled={!canManage || mutation.isPending} onChange={(event) => setField('conversionCoins', event.target.value)} data-testid="input-referral-conversion-coins" /></span>
+            <small>Nombre minimum de Teko coins que la personne peut convertir en une opération.</small>
           </label>
-          <label className="form-label" htmlFor="referral-conversion-xof">Montant reçu à la conversion
+          <label className="form-label" htmlFor="referral-conversion-xof">Montant de référence en FCFA
             <span className="support-input-wrap"><span aria-hidden="true">F</span><input id="referral-conversion-xof" className="field" type="number" min={1} max={1_000_000_000} step={1} value={draft.conversionXof} disabled={!canManage || mutation.isPending} onChange={(event) => setField('conversionXof', event.target.value)} data-testid="input-referral-conversion-xof" /></span>
-            <small>Montant en FCFA crédité au wallet de parrainage à chaque conversion.</small>
+            <small>Montant versé pour le minimum configuré; les montants choisis sont calculés au prorata et arrondis au FCFA inférieur.</small>
           </label>
         </div>
 
         <div className="setup-checks" aria-live="polite">
           <span className="setup-check setup-check-ready"><span>✓</span>Prime actuelle : {formatNumber(parsed.rewardCoins)} coins</span>
-          <span className="setup-check setup-check-ready"><span>✓</span>{formatNumber(parsed.conversionCoins)} coins = {formatNumber(parsed.conversionXof)} FCFA</span>
+          <span className="setup-check setup-check-ready"><span>✓</span>Taux de référence : {formatNumber(parsed.conversionCoins)} coins = {formatNumber(parsed.conversionXof)} FCFA</span>
         </div>
         {invalid && <div className="support-settings-error" role="alert">Saisissez des nombres entiers positifs dans les limites indiquées.</div>}
         {notice && <div className="support-settings-success" role="status"><Check size={15} />{notice}</div>}

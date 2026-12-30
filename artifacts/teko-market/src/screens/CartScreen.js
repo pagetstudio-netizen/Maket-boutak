@@ -21,7 +21,7 @@ const cartItemLineKey = (item) => cartLineKey(
   item.variantKey || item.variant?.key || '',
 );
 
-export default function CartScreen({ navigation, isTabScreen = false }) {
+export default function CartScreen({ navigation, route, isTabScreen = false }) {
   const { items, setQty, remove, count, catalog } = useCart();
   const onScroll = useClientTabScroll();
   const insets = useSafeAreaInsets();
@@ -40,6 +40,16 @@ export default function CartScreen({ navigation, isTabScreen = false }) {
     () => selectedItems.map(cartItemLineKey),
     [selectedItems],
   );
+  const productPromoCode = route?.params?.promoCode;
+  const negotiationOffer = route?.params?.negotiationOffer;
+  const effectiveUnitPrice = (product) => {
+    const negotiatedPrice = Number(negotiationOffer?.proposedPrice) || 0;
+    return negotiationOffer?.id
+      && String(product.id) === String(negotiationOffer.productId)
+      && negotiatedPrice > 0
+      ? negotiatedPrice
+      : Number(product.price) || 0;
+  };
   const cartLineKeys = useMemo(
     () => new Set(items.map(cartItemLineKey)),
     [items],
@@ -52,7 +62,7 @@ export default function CartScreen({ navigation, isTabScreen = false }) {
   }, [cartLineKeys]);
   const selectedCount = selectedItems.reduce((sum, item) => sum + (Number(item.q) || 0), 0);
   const selectedTotal = selectedItems.reduce(
-    (sum, item) => sum + (Number(item.p.price) || 0) * (Number(item.q) || 0),
+    (sum, item) => sum + effectiveUnitPrice(item.p) * (Number(item.q) || 0),
     0,
   );
   const allSelected = items.length > 0 && selectedItems.length === items.length;
@@ -240,6 +250,7 @@ export default function CartScreen({ navigation, isTabScreen = false }) {
             <View style={s.itemList}>
               {cartItemRows.map(({ item, shopName, shopId, showShopHeading }) => {
                 const { p, q, variantKey = '', variant } = item;
+                const unitPrice = effectiveUnitPrice(p);
                 const lineKey = cartItemLineKey(item);
                 const selected = !unselectedLineKeys.has(lineKey);
                 const ShopHeading = shopId ? Pressable : View;
@@ -287,7 +298,7 @@ export default function CartScreen({ navigation, isTabScreen = false }) {
                             <Text style={s.productName} numberOfLines={2}>{p.name}</Text>
                             {!!variant?.label && <Text style={s.variant}>{variant.label}</Text>}
                             {p.productType === 'digital' && <Text style={s.digitalTag}>Produit numérique</Text>}
-                            <Text style={s.unitPrice}>{fcfa(p.price)} <Text style={s.perUnit}>/ unité</Text></Text>
+                             <Text style={s.unitPrice}>{fcfa(unitPrice)} <Text style={s.perUnit}>/ unité</Text></Text>
                           </View>
                           <Pressable
                             style={s.removeButton}
@@ -316,7 +327,7 @@ export default function CartScreen({ navigation, isTabScreen = false }) {
                               testID={`cart-qty-plus-${cartLineKey(p.id, variantKey)}`}
                             />
                           </View>
-                          <Text style={s.lineTotal}>{fcfa(p.price * q)}</Text>
+                           <Text style={s.lineTotal}>{fcfa(unitPrice * q)}</Text>
                         </View>
                       </View>
                     </View>
@@ -392,7 +403,11 @@ export default function CartScreen({ navigation, isTabScreen = false }) {
             </View>
             <Pressable
               style={[s.checkoutButton, selectedCount === 0 && s.checkoutButtonDisabled]}
-              onPress={() => navigation.navigate('Checkout', { selectedCartLineKeys: selectedLineKeys })}
+              onPress={() => navigation.navigate('Checkout', {
+                selectedCartLineKeys: selectedLineKeys,
+                ...(productPromoCode ? { promoCode: productPromoCode, openPromo: true } : {}),
+                ...(negotiationOffer ? { negotiationOffer } : {}),
+              })}
               disabled={selectedCount === 0}
               accessibilityRole="button"
               accessibilityState={{ disabled: selectedCount === 0 }}

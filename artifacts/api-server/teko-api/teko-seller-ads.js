@@ -76,10 +76,33 @@ function resolveSellerAdQuote(config, days, quotedPriceXof) {
   return plan;
 }
 
+function normalizeSellerAdTarget(input = {}) {
+  const targetType = input.targetType == null || input.targetType === ''
+    ? 'product'
+    : String(input.targetType).trim();
+  if (!['product', 'shop'].includes(targetType)) {
+    throw sellerAdsError('Choose a product or a complete shop to promote.', 'INVALID_AD_CAMPAIGN');
+  }
+  const productId = String(input.productId || '').trim();
+  const shopId = String(input.shopId || '').trim();
+  if (targetType === 'product' && !productId) {
+    throw sellerAdsError('Choose a product to promote.', 'INVALID_AD_CAMPAIGN');
+  }
+  if (targetType === 'shop' && !shopId) {
+    throw sellerAdsError('Choose a shop to promote.', 'INVALID_AD_CAMPAIGN');
+  }
+  return {
+    targetType,
+    productId: targetType === 'product' ? productId : null,
+    shopId,
+  };
+}
+
 module.exports = {
   ALLOWED_DURATIONS,
   getDefaultSellerAdsConfig,
   normalizeSellerAdsConfig,
   readSellerAdsConfig,
   resolveSellerAdQuote,
+  normalizeSellerAdTarget,
 };

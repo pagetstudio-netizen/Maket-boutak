@@ -15,6 +15,7 @@ import { APP_DOWNLOAD_LINK, buildReferralShareMessage } from '../src/referralSha
 
 const cartSource = readFileSync(new URL('../src/cart.js', import.meta.url), 'utf8');
 const walletSource = readFileSync(new URL('../src/screens/ReferralWalletScreen.js', import.meta.url), 'utf8');
+const loyaltyWheelSource = readFileSync(new URL('../src/screens/LoyaltyWheelScreen.js', import.meta.url), 'utf8');
 const authSource = readFileSync(new URL('../src/screens/AuthScreens.js', import.meta.url), 'utf8');
 const referralModuleSource = readFileSync(new URL('../src/referrals.mjs', import.meta.url), 'utf8');
 const appSource = readFileSync(new URL('../App.js', import.meta.url), 'utf8');
@@ -101,18 +102,28 @@ test('referral rewards and conversion copy use the centrally managed API configu
   assert.match(cartSource, /data\.referralTransactions[\s\S]*?userId: transaction\.userId \?\? accountId/);
   assert.match(cartSource, /setInterval\(\(\) => \{[\s\S]*?refreshReferralProgramConfig\(\)/);
   assert.match(apiSource, /referralProgram\.rewardCoins/);
-  assert.match(apiSource, /coinsDelta: -referralProgram\.conversionCoins/);
+  assert.match(apiSource, /calculateReferralConversion\([\s\S]*?body\?\.coins === undefined \? referralProgram\.conversionCoins : body\.coins/);
+  assert.match(apiSource, /coinsDelta: -conversion\.coins/);
+  assert.match(apiSource, /xofDelta: conversion\.xof/);
+  assert.match(cartSource, /body: \{ coins: requestedCoins \}/);
   assert.match(apiSource, /referralTransactions: referrals\.rows\.map\(\(row\) => \(\{ \.\.\.row\.data, id: row\.id, userId: user\.id/);
   assert.match(walletSource, /referralProgramConfig\.rewardCoins/);
   assert.match(walletSource, /referralProgramConfig\.conversionCoins/);
   assert.match(walletSource, /referralProgramConfig\.conversionXof/);
+  assert.match(walletSource, /Nombre de coins à convertir/);
+  assert.match(walletSource, /testID="referral-conversion-coins-input"/);
+  assert.match(walletSource, /convertReferralCoins\(requestedConversionCoins\)/);
+  assert.match(walletSource, /conversionEstimatedXof/);
+  assert.match(loyaltyWheelSource, /testID="loyalty-conversion-coins-input"/);
+  assert.match(loyaltyWheelSource, /convertReferralCoins\(requestedConversionCoins\)/);
+  assert.match(loyaltyWheelSource, /conversionEstimatedXof/);
   const supportSource = readFileSync(new URL('../src/screens/SupportScreen.js', import.meta.url), 'utf8');
   assert.match(supportSource, /referralProgramConfig\.conversionCoins/);
   assert.match(supportSource, /referralProgramConfig\.conversionXof/);
 });
 
 test('invite shortcuts open the wallet directly without an intermediate invite page', () => {
-  assert.match(appSource, /name="ReferralWallet" component=\{ReferralWalletRoute\}/);
+  assert.match(appSource, /name="ReferralWallet" component=\{CustomerReferralWalletRoute\}/);
   assert.doesNotMatch(appSource, /name="Invite"/);
   assert.match(homeSource, /'Inviter des amis',\s*\(\) => runAuthenticatedMenuAction\('referrals',\s*\(\) => navigation\.getParent\(\)\?\.navigate\('ReferralWallet'\)\)/);
   assert.match(sellerMenuSource, /Inviter des amis', 'ReferralWallet'/);
@@ -125,8 +136,8 @@ test('invite shortcuts open the wallet directly without an intermediate invite p
   assert.match(walletSource, /Partager mon code de parrainage/);
   assert.match(walletSource, /image_1796990289884\.png/);
   assert.match(walletSource, /buildReferralShareMessage\(code\)/);
-  assert.match(walletSource, /const result = await convertReferralCoins\(\)/);
-  assert.match(walletSource, /disabled=\{!canConvert \|\| !referralControl\.enabled\}/);
+  assert.match(walletSource, /const result = await convertReferralCoins\(requestedConversionCoins\)/);
+  assert.match(walletSource, /disabled=\{!conversionAmountValid \|\| !referralControl\.enabled\}/);
   assert.match(walletSource, /referralControl\.reason \|\| 'Le service de parrainage est temporairement suspendu\.'/);
   assert.match(walletSource, /Convertir maintenant/);
   assert.match(walletSource, /Retrait maintenant/);

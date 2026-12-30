@@ -10,7 +10,9 @@ test('help center shows referral rules, code setup, wallet conversion, and withd
   assert.match(support, /paiement est vérifié et qu’il confirme avoir reçu sa commande/);
   assert.match(support, /code de parrainage est ajouté automatiquement/);
   assert.match(support, /Ouvrez directement le Wallet TEKO/);
-  assert.match(support, /\{\{conversionCoins\}\} Teko coins en \{\{conversionXof\}\} FCFA/);
+  assert.match(support, /choisissez le nombre de coins à convertir/);
+  assert.match(support, /minimum est \{\{conversionCoins\}\} Teko coins/);
+  assert.match(support, /\{\{conversionCoins\}\} coins = \{\{conversionXof\}\} FCFA/);
   assert.ok(support.includes('.replace(/\\{\\{rewardCoins\\}\\}/g'));
   assert.ok(support.includes('.replace(/\\{\\{conversionXof\\}\\}/g'));
   assert.match(support, /aucun transfert automatique d’argent n’est connecté/);

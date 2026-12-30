@@ -18,6 +18,7 @@ import AppUpdateGate from './src/components/AppUpdateGate';
 import AdminNotificationPopup from './src/components/AdminNotificationPopup';
 import { primeAppUpdatePolicy } from './src/appUpdateManager.mjs';
 import { getAuthStartRoute } from './src/authStartRoute.mjs';
+import { registerAuthRedirectHandler } from './src/authNavigation.mjs';
 import { ClientTabScrollProvider } from './src/clientTabScroll';
 import ClientTabBar from './src/ClientTabBar';
 import { startupImageSources } from './src/startupImages';
@@ -60,6 +61,7 @@ import NegotiationsInboxScreen from './src/screens/NegotiationsInboxScreen';
 import { FavoritesScreen, OrdersScreen, NotificationsScreen, SettingsScreen, ChangePasswordScreen, ProfileEditScreen, LegalInfoScreen, ProfileScreen } from './src/screens/InfoScreens';
 import CustomerAuthRequiredScreen from './src/screens/CustomerAuthRequiredScreen';
 import OnboardingScreen from './src/screens/OnboardingScreen';
+import ConnectedDevicesScreen from './src/screens/ConnectedDevicesScreen';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -81,6 +83,29 @@ function LoyaltyWheelRoute(props) {
   );
 }
 
+function CustomerProtectedRoute({ component: Component, target, ...props }) {
+  const { user } = useCart();
+  return user?.id
+    ? <Component {...props} />
+    : <CustomerAuthRequiredScreen {...props} target={target} />;
+}
+
+const CustomerCartStackRoute = (props) => <CustomerProtectedRoute {...props} component={CartScreen} target="Panier" />;
+const CustomerFavoritesRoute = (props) => <CustomerProtectedRoute {...props} component={FavoritesScreen} target="Favoris" />;
+const CustomerCheckoutRoute = (props) => <CustomerProtectedRoute {...props} component={CheckoutScreen} target="Checkout" />;
+const CustomerAddressesRoute = (props) => <CustomerProtectedRoute {...props} component={DeliveryAddressesScreen} target="DeliveryAddresses" />;
+const CustomerTrackingRoute = (props) => <CustomerProtectedRoute {...props} component={TrackingScreen} target="Tracking" />;
+const CustomerNotificationsRoute = (props) => <CustomerProtectedRoute {...props} component={NotificationsScreen} target="Notifications" />;
+const CustomerTransactionsRoute = (props) => <CustomerProtectedRoute {...props} component={ClientTransactionsScreen} target="ClientTransactions" />;
+const CustomerConnectedDevicesRoute = (props) => <CustomerProtectedRoute {...props} component={ConnectedDevicesScreen} target="ConnectedDevices" />;
+const CustomerSettingsRoute = (props) => <CustomerProtectedRoute {...props} component={SettingsScreen} target="Settings" />;
+const CustomerChangePasswordRoute = (props) => <CustomerProtectedRoute {...props} component={ChangePasswordScreen} target="ChangePassword" />;
+const CustomerProfileEditRoute = (props) => <CustomerProtectedRoute {...props} component={ProfileEditScreen} target="ProfileEdit" />;
+const CustomerReferralWalletRoute = (props) => <CustomerProtectedRoute {...props} component={ReferralWalletRoute} target="ReferralWallet" />;
+const CustomerLoyaltyWheelRoute = (props) => <CustomerProtectedRoute {...props} component={LoyaltyWheelRoute} target="LoyaltyWheel" />;
+const CustomerNegotiationsInboxRoute = (props) => <CustomerProtectedRoute {...props} component={NegotiationsInboxScreen} target="NegotiationsInbox" />;
+const CustomerNegotiationChatRoute = (props) => <CustomerProtectedRoute {...props} component={NegotiationChatScreen} target="NegotiationChat" />;
+
 function CustomerOrdersTab(props) {
   const { user } = useCart();
   return user?.id
@@ -96,7 +121,10 @@ function CustomerAccountTab(props) {
 }
 
 function CustomerCartTab(props) {
-  return <CartScreen {...props} isTabScreen />;
+  const { user } = useCart();
+  return user?.id
+    ? <CartScreen {...props} isTabScreen />
+    : <CustomerAuthRequiredScreen {...props} target="Panier" />;
 }
 
 function ClientTabs() {
@@ -275,6 +303,9 @@ function AppNavigation({ onboardingCompleted, onOnboardingCompleted }) {
     claimNextNotificationPopup,
     notifs,
   } = useCart();
+  useEffect(() => registerAuthRedirectHandler((params) => {
+    if (navigationRef.isReady()) navigationRef.navigate('Login', params);
+  }), []);
   const initialRouteName = getAuthStartRoute(user);
   const sessionKey = user?.id ? `user-${user.id}` : 'anonymous';
   const locationGateRef = useRef(null);
@@ -457,26 +488,27 @@ function AppNavigation({ onboardingCompleted, onOnboardingCompleted }) {
           <Stack.Screen name="GoogleComplete" component={GoogleCompleteScreen} options={NH} />
           <Stack.Screen name="Forgot" component={ForgotScreen} options={NH} />
           <Stack.Screen name="Client" component={ClientTabs} options={{ headerShown: false }} />
-          <Stack.Screen name="Cart" component={CartScreen} options={NH} />
-          <Stack.Screen name="Favoris" component={FavoritesScreen} options={NH} />
+          <Stack.Screen name="Cart" component={CustomerCartStackRoute} options={NH} />
+          <Stack.Screen name="Favoris" component={CustomerFavoritesRoute} options={NH} />
           <Stack.Screen name="Category" component={CategoryScreen} options={T('Produits')} />
           <Stack.Screen name="Product" component={ProductScreen} options={T('Détail du produit')} />
           <Stack.Screen name="SellerProfile" component={SellerProfileScreen} options={T('Boutique')} />
           <Stack.Screen name="Certification" component={SellerCert} options={T('Certification')} />
-          <Stack.Screen name="Checkout" component={CheckoutScreen} options={NH} />
-          <Stack.Screen name="DeliveryAddresses" component={DeliveryAddressesScreen} options={NH} />
-          <Stack.Screen name="Tracking" component={TrackingScreen} options={T('Suivi de livraison')} />
-          <Stack.Screen name="Notifications" component={NotificationsScreen} options={T('Notifications')} />
-          <Stack.Screen name="ClientTransactions" component={ClientTransactionsScreen} options={NH} />
+          <Stack.Screen name="Checkout" component={CustomerCheckoutRoute} options={NH} />
+          <Stack.Screen name="DeliveryAddresses" component={CustomerAddressesRoute} options={NH} />
+          <Stack.Screen name="Tracking" component={CustomerTrackingRoute} options={T('Suivi de livraison')} />
+          <Stack.Screen name="Notifications" component={CustomerNotificationsRoute} options={T('Notifications')} />
+          <Stack.Screen name="ClientTransactions" component={CustomerTransactionsRoute} options={NH} />
+          <Stack.Screen name="ConnectedDevices" component={CustomerConnectedDevicesRoute} options={NH} />
           <Stack.Screen name="Support" component={SupportScreen} options={T('Assistance')} />
-          <Stack.Screen name="Settings" component={SettingsScreen} options={NH} />
-          <Stack.Screen name="ChangePassword" component={ChangePasswordScreen} options={NH} />
-          <Stack.Screen name="ProfileEdit" component={ProfileEditScreen} options={NH} />
+          <Stack.Screen name="Settings" component={CustomerSettingsRoute} options={NH} />
+          <Stack.Screen name="ChangePassword" component={CustomerChangePasswordRoute} options={NH} />
+          <Stack.Screen name="ProfileEdit" component={CustomerProfileEditRoute} options={NH} />
           <Stack.Screen name="LegalInfo" component={LegalInfoScreen} options={({ route }) => T(route.params?.type === 'terms' ? 'Conditions d’utilisation' : route.params?.type === 'privacy' ? 'Politique de confidentialité' : 'À propos de TEKO')} />
-          <Stack.Screen name="ReferralWallet" component={ReferralWalletRoute} options={NH} />
-          <Stack.Screen name="LoyaltyWheel" component={LoyaltyWheelRoute} options={NH} />
-          <Stack.Screen name="NegotiationsInbox" component={NegotiationsInboxScreen} options={NH} />
-          <Stack.Screen name="NegotiationChat" component={NegotiationChatScreen} options={NH} />
+          <Stack.Screen name="ReferralWallet" component={CustomerReferralWalletRoute} options={NH} />
+          <Stack.Screen name="LoyaltyWheel" component={CustomerLoyaltyWheelRoute} options={NH} />
+          <Stack.Screen name="NegotiationsInbox" component={CustomerNegotiationsInboxRoute} options={NH} />
+          <Stack.Screen name="NegotiationChat" component={CustomerNegotiationChatRoute} options={NH} />
           <Stack.Screen name="Contact" component={ContactScreen} options={T('Aide et Assistance')} />
           <Stack.Screen name="Vendeur" component={SellerScreen} options={{ headerShown: false }} />
           <Stack.Screen name="SellerKyc" component={SellerKyc} options={NH} />

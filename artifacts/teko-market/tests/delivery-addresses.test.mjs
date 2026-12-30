@@ -108,6 +108,18 @@ test('delivery form uses one full-address field and explains seller delivery acc
   assert.doesNotMatch(source, /reste privé|n’est pas transmis au vendeur|n’est pas communiqué au vendeur/);
 });
 
+test('delivery-address save button has rounded corners', async () => {
+  const source = await readFile(new URL('../src/screens/DeliveryAddressesScreen.js', import.meta.url), 'utf8');
+  assert.match(source, /saveButton: \{[^}]*borderRadius: 12/);
+});
+
+test('delivery-address privacy and cookies link opens the in-app privacy policy', async () => {
+  const source = await readFile(new URL('../src/screens/DeliveryAddressesScreen.js', import.meta.url), 'utf8');
+  assert.match(source, /navigation\.navigate\('LegalInfo', \{ type: 'privacy' \}\)/);
+  assert.match(source, /accessibilityLabel="Ouvrir la politique de confidentialité"/);
+  assert.match(source, /testID="delivery-privacy-policy"/);
+});
+
 test('delivery-address save scopes its payload correctly and does not reference it from profile editing', async () => {
   const cart = await readFile(new URL('../src/cart.js', import.meta.url), 'utf8');
   const api = await readFile(new URL('../src/tekoApi.js', import.meta.url), 'utf8');

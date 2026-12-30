@@ -11,7 +11,7 @@ const appSource = readFileSync(new URL('../App.js', import.meta.url), 'utf8');
 test('client and seller personal information use the same profile screen', () => {
   assert.match(clientSource, /return <PersonalInfoScreen navigation=\{navigation\} fallbackRoute="Client" \/>/);
   assert.match(sellerSource, /return <PersonalInfoScreen navigation=\{navigation\} fallbackRoute="Vendeur" \/>/);
-  assert.match(appSource, /name="ProfileEdit" component=\{ProfileEditScreen\} options=\{NH\}/);
+  assert.match(appSource, /name="ProfileEdit" component=\{CustomerProfileEditRoute\} options=\{NH\}/);
   assert.match(appSource, /name="SellerPersonalInfo" component=\{SellerPersonalInfoScreen\} options=\{NH\}/);
   assert.match(personalInfoSource, /Mes informations personnelles/);
   assert.match(personalInfoSource, /numberOfLines=\{1\}[\s\S]*?minimumFontScale=\{0\.82\}/);

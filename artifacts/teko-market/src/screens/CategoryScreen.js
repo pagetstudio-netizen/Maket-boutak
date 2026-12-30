@@ -6,6 +6,8 @@ import { colors } from '../theme';
 import { categories } from '../demo';
 import { useCart } from '../cart';
 import { EmptyStateIllustration, PCard, SelectField } from '../ui';
+import { getSponsoredProducts } from '../sponsoredProducts.mjs';
+import { prioritizeProducts } from '../productPriority.mjs';
 
 const sorts = [['pop', 'Populaires'], ['asc', 'Prix croissant'], ['desc', 'Prix décroissant']];
 const prices = [['all', 'Tous les prix', 0, 1e9], ['a', 'Moins de 5 000', 0, 5000], ['b', '5 000 à 20 000', 5000, 20000], ['c', 'Plus de 20 000', 20000, 1e9]];
@@ -19,6 +21,11 @@ export default function CategoryScreen({ route, navigation }) {
   const searchTerm = normalizeSearch(q);
   const publicSellerProducts = Array.isArray(catalog.products) ? catalog.products : [];
   const publicSellerShops = Array.isArray(catalog.shops) ? catalog.shops : [];
+  const sponsoredProductIds = new Set(getSponsoredProducts({
+    campaigns: catalog.ads || [],
+    demoProducts: publicSellerProducts,
+    sellerShops: publicSellerShops,
+  }).map((product) => String(product.id)));
   const shopResults = searchTerm
     ? publicSellerShops.filter((shop) => normalizeSearch([
       shop.name,
@@ -35,7 +42,14 @@ export default function CategoryScreen({ route, navigation }) {
     && (!top || p.rating >= 4.6)
   ));
   if (certOnly) list = list.filter((p) => publicSellerShops.find((shop) => String(shop.id) === String(p.shopId))?.cert);
-  list = [...list].sort((a, b) => sort === 'asc' ? a.price - b.price : sort === 'desc' ? b.price - a.price : b.rating - a.rating);
+  list = prioritizeProducts(
+    list.map((product) => ({
+      ...product,
+      sponsored: product.sponsored === true || sponsoredProductIds.has(String(product.id)),
+    })),
+    publicSellerShops,
+    (a, b) => sort === 'asc' ? a.price - b.price : sort === 'desc' ? b.price - a.price : (Number(b.rating) || 0) - (Number(a.rating) || 0),
+  );
   const nF = (cat ? 1 : 0) + (certOnly ? 1 : 0) + (top ? 1 : 0) + (pr !== 'all' ? 1 : 0);
   const reset = () => { setCat(null); setCertOnly(false); setTop(false); setPr('all'); };
   return (

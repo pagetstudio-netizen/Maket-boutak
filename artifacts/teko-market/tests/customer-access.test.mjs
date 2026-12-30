@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { customerActionRequiresAuth } from '../src/customerAccess.mjs';
+import { redirectToLogin, registerAuthRedirectHandler } from '../src/authNavigation.mjs';
 
 test('category exploration, product filters, and assistance stay public', () => {
   for (const action of ['categories', 'filters', 'support']) {
@@ -31,7 +32,7 @@ test('unknown customer actions fail closed for guests', () => {
   assert.equal(customerActionRequiresAuth('unknown', false), true);
 });
 
-test('guest orders and profile tabs show an access page and can return after authentication', async () => {
+test('guest orders, cart, and profile tabs redirect to Login and preserve the requested destination', async () => {
   const [app, gate, auth] = await Promise.all([
     readFile(new URL('../App.js', import.meta.url), 'utf8'),
     readFile(new URL('../src/screens/CustomerAuthRequiredScreen.js', import.meta.url), 'utf8'),
@@ -41,13 +42,51 @@ test('guest orders and profile tabs show an access page and can return after aut
   assert.match(app, /component=\{CustomerAccountTab\}/);
   assert.match(app, /name="Panier"[\s\S]*component=\{CustomerCartTab\}/);
   assert.doesNotMatch(app, /ClientLoyaltyTab|Tab\.Screen name="Fidélité"/);
-  assert.match(gate, /Compte requis/);
-  assert.match(gate, /Se connecter/);
-  assert.match(gate, /Créer un compte/);
-  assert.match(gate, /onPress=\{\(\) => openAuth\('Role'\)\}/);
-  assert.doesNotMatch(gate, /role:\s*'Client'/);
-  assert.match(gate, /testID="guest-sign-up"/);
-  assert.match(gate, /navigate\(screen, params\)/);
-  assert.match(auth, /route\?\.params\?\.returnTo/);
-  assert.match(auth, /route\.params = \{ screen: returnTo \}/);
+  assert.match(app, /function CustomerCartTab[\s\S]*CustomerAuthRequiredScreen[\s\S]*target="Panier"/);
+  assert.match(gate, /rootNavigation\.navigate\('Login',[\s\S]*returnTo: target/);
+  assert.match(gate, /return null/);
+  assert.doesNotMatch(gate, /Compte requis|guest-sign-up|Créer un compte/);
+  assert.match(auth, /clientTabRoutes\.has\(returnTo\)/);
+  assert.match(auth, /clientStackRoutes\.has\(returnTo\)/);
+});
+
+test('account-only pages and referral tools redirect unauthenticated visitors to Login', async () => {
+  const app = await readFile(new URL('../App.js', import.meta.url), 'utf8');
+  for (const [route, component] of [
+    ['Favoris', 'CustomerFavoritesRoute'],
+    ['Checkout', 'CustomerCheckoutRoute'],
+    ['DeliveryAddresses', 'CustomerAddressesRoute'],
+    ['Notifications', 'CustomerNotificationsRoute'],
+    ['ClientTransactions', 'CustomerTransactionsRoute'],
+    ['ConnectedDevices', 'CustomerConnectedDevicesRoute'],
+    ['Settings', 'CustomerSettingsRoute'],
+    ['ReferralWallet', 'CustomerReferralWalletRoute'],
+    ['LoyaltyWheel', 'CustomerLoyaltyWheelRoute'],
+    ['NegotiationsInbox', 'CustomerNegotiationsInboxRoute'],
+    ['NegotiationChat', 'CustomerNegotiationChatRoute'],
+  ]) {
+    assert.match(app, new RegExp(`name="${route}" component=\\{${component}\\}`));
+  }
+});
+
+test('account-required feedback redirects to Login instead of showing an authentication toast', async () => {
+  const [app, cart, authNavigation] = await Promise.all([
+    readFile(new URL('../App.js', import.meta.url), 'utf8'),
+    readFile(new URL('../src/cart.js', import.meta.url), 'utf8'),
+    readFile(new URL('../src/authNavigation.mjs', import.meta.url), 'utf8'),
+  ]);
+  assert.match(app, /registerAuthRedirectHandler\(\(params\) => \{\s*if \(navigationRef\.isReady\(\)\) navigationRef\.navigate\('Login', params\)/);
+  assert.match(cart, /if \(!user\?\.id && \['Connexion requise', 'Boutique requise'\]\.includes\(title\)\) \{\s*redirectToLogin\(\);\s*return;\s*\}/);
+  assert.match(authNavigation, /export function redirectToLogin/);
+});
+
+test('auth navigation carries the requested route and parameters to Login', () => {
+  const calls = [];
+  const cleanup = registerAuthRedirectHandler((params) => calls.push(params));
+  try {
+    assert.equal(redirectToLogin({ returnTo: 'Checkout', returnParams: { orderId: 'order-1' } }), true);
+    assert.deepEqual(calls, [{ returnTo: 'Checkout', returnParams: { orderId: 'order-1' } }]);
+  } finally {
+    cleanup();
+  }
 });

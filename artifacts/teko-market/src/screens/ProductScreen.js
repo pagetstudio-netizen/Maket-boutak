@@ -258,11 +258,15 @@ export default function ProductScreen({ route, navigation }) {
                 style={s.promoCodeButton}
                 onPress={async () => {
                   const added = await add(p, { incrementExisting: false, variant: selectedVariant });
-                  if (added) navigation.navigate('Checkout', { promoCode: productCoupon.code, openPromo: true });
+                  if (added) navigation.navigate('Client', {
+                    screen: 'Panier',
+                    params: { promoCode: productCoupon.code, openPromo: true },
+                  });
                 }}
                 disabled={!canAddProduct}
                 accessibilityRole="button"
                 accessibilityLabel={`Utiliser le code ${productCoupon.code}`}
+                testID="product-coupon-add-to-cart"
               >
                 <Text style={s.promoCodeButtonText}>Utiliser</Text>
                 <Ionicons name="arrow-forward" size={16} color={colors.white} />
@@ -490,26 +494,41 @@ export default function ProductScreen({ route, navigation }) {
       <View style={s.bar}>
         <Btn
           light
-          t="Ajouter"
-          icon="cart-outline"
+          t={f ? 'Retirer des favoris' : 'Ajouter aux favoris'}
+          icon={f ? 'heart' : 'heart-outline'}
           vertical
+          numberOfLines={1}
+          textStyle={s.favoriteActionText}
           style={s.addButton}
-          disabled={!canAddProduct}
-          onPress={async () => {
-            const added = await add(p, { variant: selectedVariant });
-            if (added) navigation.navigate('Client', { screen: 'Panier' });
+          accessibilityLabel={f ? 'Retirer des favoris' : 'Ajouter aux favoris'}
+          testID="product-favorite-action"
+          onPress={() => {
+            if (f) {
+              confirmAction({
+                title: 'Retirer des favoris ?',
+                message: p.name,
+                confirmLabel: 'Retirer',
+                icon: 'heart-dislike-outline',
+                onConfirm: () => toggleFav(p.id),
+              });
+              return;
+            }
+            toggleFav(p.id);
           }}
         />
         <Btn
           tone="red"
-          t="Commander maintenant"
+          t="Ajouter au panier"
+          icon="cart-outline"
           numberOfLines={1}
           textStyle={s.purchaseButtonText}
           style={s.purchaseButton}
           disabled={!canAddProduct}
+          accessibilityLabel="Ajouter le produit au panier"
+          testID="product-add-to-cart"
           onPress={async () => {
             const added = await add(p, { variant: selectedVariant });
-            if (added) navigation.navigate('Checkout');
+            if (added) navigation.navigate('Client', { screen: 'Panier' });
           }}
         />
       </View>
@@ -593,7 +612,8 @@ const s = StyleSheet.create({
   reviewStars: { flexDirection: 'row', justifyContent: 'center', gap: 10, paddingVertical: 3 },
   reviewInput: { minHeight: 92, maxHeight: 150, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: colors.line, color: colors.forest, fontSize: 13, backgroundColor: colors.white },
   reviewLimit: { alignSelf: 'flex-end', marginTop: -8, color: colors.muted, fontSize: 10 },
-  addButton: { flex: 0.82, height: 50, borderRadius: 22, paddingHorizontal: 4 },
+  addButton: { flex: 1, height: 50, borderRadius: 22, paddingHorizontal: 4 },
+  favoriteActionText: { fontSize: 10, lineHeight: 12, textAlign: 'center' },
   purchaseButton: { flex: 1.5, height: 46, borderRadius: 22, paddingHorizontal: 7 },
   purchaseButtonText: { flexShrink: 1, fontSize: 12, lineHeight: 15, textAlign: 'center' },
   bar: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 12, backgroundColor: colors.white, borderTopWidth: 1, borderColor: colors.line },

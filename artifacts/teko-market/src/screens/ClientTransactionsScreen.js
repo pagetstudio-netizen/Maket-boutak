@@ -33,8 +33,15 @@ const paymentMethods = {
 };
 
 function paymentMethod(order) {
-  const provider = String(order?.payment?.provider || order?.pay || '').toLowerCase();
-  return paymentMethods[provider] || order?.payment?.provider || 'Non renseigné';
+  const candidates = [
+    order?.pay,
+    order?.payment?.operator,
+    order?.payment?.method,
+    order?.payment?.provider,
+  ].map((value) => String(value || '').toLowerCase());
+  const knownMethod = candidates.find((candidate) => paymentMethods[candidate]);
+  if (knownMethod) return paymentMethods[knownMethod];
+  return candidates.some(Boolean) ? 'Paiement mobile' : 'Non renseigné';
 }
 
 function paymentDate(order) {

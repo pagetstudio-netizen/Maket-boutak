@@ -11,7 +11,7 @@ const [checkout, result, app, cart] = await Promise.all([
 ]);
 
 test('checkout uses an initial validation step and a dedicated Mobile Money number step', () => {
-  assert.match(app, /Stack\.Screen name="Checkout" component=\{CheckoutScreen\} options=\{NH\}/);
+  assert.match(app, /Stack\.Screen name="Checkout" component=\{CustomerCheckoutRoute\} options=\{NH\}/);
   assert.match(checkout, /<View pointerEvents="none" style=\{\[s\.checkoutHeaderTitle, \{ top: topInset \+ 3 \}\]\}>[\s\S]*?<Text style=\{s\.checkoutHeaderTitleText\}>PAYER\(\{itemCount\}\)<\/Text>/);
   assert.match(checkout, /import \{ BackButton \} from '\.\.\/components\/BackButton'/);
   assert.doesNotMatch(checkout, /name="arrow-back"/);
@@ -37,6 +37,18 @@ test('payment submission shows a full-screen spinner instead of replacing the bu
 test('checkout titles are positioned below the device safe area and centered in the header', () => {
   assert.match(checkout, /style=\{\[s\.checkoutHeaderTitle, \{ top: topInset \+ 3 \}\]\}/);
   assert.match(checkout, /checkoutHeaderTitle: \{ position: 'absolute', left: 48, right: 48, height: 38, alignItems: 'center', justifyContent: 'center' \}/);
+});
+
+test('Mobile Money payment step keeps a responsive header and explains TEKO payment protection', () => {
+  assert.match(checkout, /s\.checkoutPhoneHeader,[\s\S]*Paiement Mobile Money[\s\S]*Étape 2 sur 3/);
+  assert.match(checkout, /checkoutPhoneHeaderCopy: \{ flex: 1, minWidth: 0/);
+  assert.match(checkout, /numberOfLines=\{1\} adjustsFontSizeToFit minimumFontScale=\{0\.8\}/);
+  assert.match(checkout, /name="shield-checkmark-outline"/);
+  assert.match(checkout, /Votre paiement est conservé par TEKO jusqu’à la livraison de votre commande\./);
+  assert.match(checkout, /vous pouvez demander un remboursement/);
+  assert.doesNotMatch(checkout, /Votre numéro de paiement reste confidentiel et n’est pas transmis au vendeur/);
+  assert.doesNotMatch(checkout, /Ne vous inquiétez pas : votre argent reste en sécurité chez TEKO jusqu’à la livraison/);
+  assert.match(checkout, /t=\{`VALIDATION · \$\{fcfa\(payableTotal\)\}`\}[\s\S]*backgroundColor: colors\.forest/);
 });
 
 test('checkout confirmation handler is hoisted before the phone-step early return', () => {
@@ -129,6 +141,8 @@ test('checkout address sheet selects a default and offers edit/add with return-t
 test('checkout points call-to-action opens the existing LoyaltyWheel route', () => {
   assert.match(checkout, /navigation\.navigate\('LoyaltyWheel'\)/);
   assert.match(checkout, /testID="checkout-loyalty-cta"/);
+  assert.match(checkout, /compactActionTitle, s\.compactActionStackedTitle/);
+  assert.match(checkout, /compactActionStackedTitle: \{ flex: 0 \}/);
 });
 
 test('Mobile Money number is collected only after first validation and cash skips the number step', () => {
@@ -148,10 +162,11 @@ test('checkout shows the requested protection terms with the configured fee and 
   assert.match(checkout, /headset/);
 });
 
-test('checkout omits the extra payment privacy card while keeping privacy beside phone entry', () => {
+test('checkout omits the extra payment privacy card and shows the security message on phone entry', () => {
   assert.doesNotMatch(checkout, /Paiement protégé TEKO/);
   assert.doesNotMatch(checkout, /Le numéro Mobile Money sera demandé à l’étape suivante/);
-  assert.match(checkout, /Votre numéro de paiement reste confidentiel et n’est pas transmis au vendeur/);
+  assert.match(checkout, /Votre paiement est conservé par TEKO jusqu’à la livraison de votre commande/);
+  assert.doesNotMatch(checkout, /Votre numéro de paiement reste confidentiel et n’est pas transmis au vendeur/);
 });
 
 test('pending and successful screens show separate, accurate payment states', () => {

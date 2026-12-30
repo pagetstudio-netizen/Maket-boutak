@@ -28,7 +28,7 @@ export default function SponsoredProductsSection({ products = [] }) {
 }
 
 const s = StyleSheet.create({
-  section: { marginTop: 24 },
+  section: { marginTop: 16 },
   heading: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
   icon: { width: 22, height: 22, alignItems: 'center', justifyContent: 'center', borderRadius: 7, backgroundColor: colors.forest },
   title: { color: colors.forest, fontSize: 18, fontWeight: '800' },

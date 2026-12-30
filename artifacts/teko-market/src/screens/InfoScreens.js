@@ -518,6 +518,15 @@ export function SettingsScreen({ navigation }) {
               onPress={() => navigation.navigate('ChangePassword')}
             />
             <View style={s.settingsDivider} />
+            {['Client', 'Vendeur'].includes(user.role) && <>
+              <SettingsNavigationRow
+                icon="phone-portrait-outline"
+                title="Appareils connectés"
+                onPress={() => navigation.navigate('ConnectedDevices')}
+                testID="settings-connected-devices"
+              />
+              <View style={s.settingsDivider} />
+            </>}
             <SettingsUnavailableRow
               icon="shield-checkmark-outline"
               title="Vérification en deux étapes"
@@ -541,6 +550,15 @@ export function SettingsScreen({ navigation }) {
 
         <Text style={s.settingsSection}>PRÉFÉRENCES</Text>
         <View style={s.settingsGroup}>
+          {user?.role === 'Client' && <>
+            <SettingsNavigationRow
+              icon="notifications-outline"
+              title="Notification"
+              onPress={() => navigation.navigate('Notifications')}
+              testID="settings-client-notifications"
+            />
+            <View style={s.settingsDivider} />
+          </>}
           <SettingsToggleRow
             icon="notifications-outline"
             title="Notifications push"
@@ -604,9 +622,9 @@ export function SettingsScreen({ navigation }) {
   );
 }
 
-function SettingsNavigationRow({ icon, title, onPress }) {
+function SettingsNavigationRow({ icon, title, onPress, testID }) {
   return (
-    <Pressable onPress={onPress} style={s.settingsRow} accessibilityRole="button" accessibilityLabel={title}>
+    <Pressable onPress={onPress} style={s.settingsRow} accessibilityRole="button" accessibilityLabel={title} testID={testID}>
       <Ionicons name={icon} size={24} color={colors.black} style={s.settingsRowIcon} />
       <View style={s.settingsCopy}>
         <Text style={s.settingsTitle}>{title}</Text>

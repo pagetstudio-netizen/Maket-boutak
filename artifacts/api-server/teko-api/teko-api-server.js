@@ -60,7 +60,7 @@ const {
   recordShareMetric,
 } = require('./teko-share');
 const { publicSupportContact, readSupportContact } = require('./teko-support-contact');
-const { publicReferralConfig, readReferralConfig } = require('./teko-referral-config');
+const { calculateReferralConversion, publicReferralConfig, readReferralConfig } = require('./teko-referral-config');
 const { generateUniqueReferralCode } = require('./teko-referral-code');
 const { getProductVariant, normalizeProductVariantInventory } = require('./teko-product-variants');
 const { validateProductDeliveryAreas } = require('./teko-product-delivery');
@@ -123,7 +123,7 @@ const {
   findPaymentProvider,
   readPaymentProviderConfig,
 } = require('./teko-payment-providers');
-const { readSellerAdsConfig, resolveSellerAdQuote } = require('./teko-seller-ads');
+const { readSellerAdsConfig, resolveSellerAdQuote, normalizeSellerAdTarget } = require('./teko-seller-ads');
 const {
   documentNumberFingerprint,
   normalizeKycDateOfBirth,
@@ -187,6 +187,8 @@ const {
 const { assertRateLimit } = require('./teko-rate-limit');
 const { publicDeliveryAddresses, sanitizeSelfProfilePatch } = require('./teko-user-profile');
 const {
+  canManageOtherDevices,
+  legacyDeviceSessionReference,
   recordDeviceActivity,
   recordOrderRiskAssessment,
   touchSessionDevice,
@@ -313,10 +315,15 @@ function sellerWithdrawalResponse(row) {
   };
 }
 
+function sellerAdTargetType(row) {
+  return row.data?.targetType || (row.product_id ? 'product' : 'shop');
+}
+
 function sellerAdResponse(row) {
   return {
     ...(row.data || {}),
     id: row.id,
+    targetType: sellerAdTargetType(row),
     shopId: row.shop_id,
     ownerId: row.owner_id,
     productId: row.product_id,
@@ -662,7 +669,9 @@ async function authenticatedUser(req) {
   const userSessionQuery = `SELECT u.*, s.token_hash, 'user'::text AS session_scope,
                NULL::text AS admin_role, NULL::jsonb AS admin_custom_permissions,
                s.expires_at AS session_expires_at,
-               s.device_id AS session_device_id
+               s.device_id AS session_device_id,
+               s.created_at AS session_created_at,
+               s.last_seen_at AS session_last_seen_at
           FROM teko_sessions s
           JOIN teko_users u ON u.id = s.user_id
          WHERE s.token_hash = $1
@@ -716,6 +725,14 @@ function ensureAuth(user) {
 function ensureSeller(user) {
   ensureAuth(user);
   if (!['Vendeur', 'Admin'].includes(user.role)) throw fail(403, 'SELLER_REQUIRED', 'Seller access is required.');
+  return user;
+}
+
+function ensureDeviceManagementAccess(user) {
+  ensureAuth(user);
+  if (!['Client', 'Vendeur'].includes(user.role)) {
+    throw fail(403, 'DEVICE_MANAGEMENT_FORBIDDEN', 'Account device management is not available for this role.');
+  }
   return user;
 }
 
@@ -2924,6 +2941,76 @@ async function listPaymentAttempts(user) {
   return result.rows.map((row) => asPaymentAttempt(row));
 }
 
+async function listConnectedDevices(user) {
+  const [registeredDevices, unidentifiedSessions] = await Promise.all([
+    pool.query(
+      `SELECT d.id AS device_id,
+              d.platform,
+              d.manufacturer,
+              d.brand,
+              d.model_name,
+              d.os_version,
+              d.app_version,
+              l.first_seen_at,
+              MAX(GREATEST(s.last_seen_at, l.last_seen_at)) AS last_seen_at,
+              l.trusted_at,
+              BOOL_OR(s.token_hash = $2) AS is_current,
+              COUNT(s.token_hash)::int AS active_session_count
+         FROM teko_device_user_links l
+         JOIN teko_device_installations d ON d.id = l.device_id
+         JOIN teko_sessions s
+           ON s.user_id = l.user_id
+          AND s.device_id = l.device_id
+          AND s.expires_at > now()
+        WHERE l.user_id = $1
+        GROUP BY d.id, d.platform, d.manufacturer, d.brand, d.model_name,
+                 d.os_version, d.app_version, l.first_seen_at, l.last_seen_at, l.trusted_at
+        ORDER BY MAX(GREATEST(s.last_seen_at, l.last_seen_at)) DESC`,
+      [user.id, user.token_hash],
+    ),
+    pool.query(
+      `SELECT token_hash, created_at, last_seen_at
+         FROM teko_sessions
+        WHERE user_id = $1 AND device_id IS NULL AND expires_at > now()
+        ORDER BY last_seen_at DESC`,
+      [user.id],
+    ),
+  ]);
+  const devices = registeredDevices.rows.map((row) => ({
+    deviceId: row.device_id,
+    platform: row.platform,
+    manufacturer: row.manufacturer,
+    brand: row.brand,
+    modelName: row.model_name,
+    osVersion: row.os_version,
+    appVersion: row.app_version,
+    firstSeenAt: row.first_seen_at,
+    lastSeenAt: row.last_seen_at,
+    trusted: Boolean(row.trusted_at),
+    isCurrent: Boolean(row.is_current),
+    canTrust: true,
+    activeSessionCount: Number(row.active_session_count) || 0,
+  }));
+  for (const row of unidentifiedSessions.rows) {
+    devices.push({
+      deviceId: legacyDeviceSessionReference(user.id, row.token_hash),
+      platform: null,
+      manufacturer: null,
+      brand: null,
+      modelName: 'Appareil non identifié',
+      osVersion: null,
+      appVersion: null,
+      firstSeenAt: row.created_at,
+      lastSeenAt: row.last_seen_at,
+      trusted: false,
+      isCurrent: row.token_hash === user.token_hash,
+      canTrust: false,
+      activeSessionCount: 1,
+    });
+  }
+  return devices.sort((a, b) => new Date(b.lastSeenAt || 0).getTime() - new Date(a.lastSeenAt || 0).getTime());
+}
+
 async function createOrderFromPaymentAttempt(client, attempt) {
   const attemptData = attempt.data || {};
   const itemLines = Array.isArray(attemptData.items) ? attemptData.items : [];
@@ -3664,7 +3751,7 @@ async function handleRequest(req, res) {
     return sendJson(res, 200, {
       shops: shops.rows.map(asShop),
       products: catalogProducts,
-      ads: ads.rows.map((row) => ({ ...(row.data || {}), id: row.id, shopId: row.shop_id, ownerId: row.owner_id, productId: row.product_id, startsAt: row.starts_at, endsAt: row.ends_at, status: 'active' })),
+      ads: ads.rows.map((row) => ({ ...(row.data || {}), id: row.id, targetType: sellerAdTargetType(row), shopId: row.shop_id, ownerId: row.owner_id, productId: row.product_id, startsAt: row.starts_at, endsAt: row.ends_at, status: 'active' })),
     });
   }
 
@@ -4490,6 +4577,125 @@ async function handleRequest(req, res) {
     return sendJson(res, 200, { ok: true, registered: Boolean(deviceActivity.deviceId) });
   }
 
+  if (req.method === 'GET' && route === '/v1/me/devices') {
+    ensureDeviceManagementAccess(user);
+    return sendJson(res, 200, { devices: await listConnectedDevices(user) });
+  }
+
+  const connectedDeviceTrustMatch = route.match(/^\/v1\/me\/devices\/([A-Za-z0-9_-]{1,180})\/trust$/);
+  if (connectedDeviceTrustMatch && req.method === 'PATCH') {
+    ensureDeviceManagementAccess(user);
+    const deviceId = connectedDeviceTrustMatch[1];
+    const body = await readJson(req);
+    if (typeof body.trusted !== 'boolean') {
+      throw fail(400, 'DEVICE_TRUST_VALUE_REQUIRED', 'Choose whether this device is trusted.');
+    }
+    if (deviceId.startsWith('legacy-session-')) {
+      throw fail(404, 'DEVICE_NOT_FOUND', 'This device is not available for trust settings.');
+    }
+    const updated = await pool.query(
+      `UPDATE teko_device_user_links
+          SET trusted_at = CASE
+            WHEN $3 THEN COALESCE(trusted_at, now())
+            ELSE NULL
+          END
+        WHERE user_id = $1
+          AND device_id = $2
+          AND EXISTS (
+            SELECT 1 FROM teko_sessions
+             WHERE user_id = $1
+               AND device_id = $2
+               AND expires_at > now()
+          )`,
+      [user.id, deviceId, body.trusted],
+    );
+    if (!updated.rowCount) throw fail(404, 'DEVICE_NOT_FOUND', 'This device is not connected to the account.');
+    return sendJson(res, 200, { ok: true, devices: await listConnectedDevices(user) });
+  }
+
+  const connectedDeviceDisconnectMatch = route.match(/^\/v1\/me\/devices\/([A-Za-z0-9_-]{1,180})$/);
+  if (connectedDeviceDisconnectMatch && req.method === 'DELETE') {
+    ensureDeviceManagementAccess(user);
+    if (!canManageOtherDevices(user.session_created_at)) {
+      throw fail(
+        403,
+        'DEVICE_MANAGEMENT_UNAVAILABLE',
+        'Pour des raisons de sécurité, cette action n’est pas disponible pour le moment.',
+      );
+    }
+    const deviceId = connectedDeviceDisconnectMatch[1];
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      let revokedCount = 0;
+      if (deviceId.startsWith('legacy-session-')) {
+        const legacySessions = await client.query(
+          `SELECT token_hash
+             FROM teko_sessions
+            WHERE user_id = $1 AND device_id IS NULL AND expires_at > now()`,
+          [user.id],
+        );
+        const session = legacySessions.rows.find(
+          (row) => legacyDeviceSessionReference(user.id, row.token_hash) === deviceId,
+        );
+        if (!session) throw fail(404, 'DEVICE_NOT_FOUND', 'This device is not connected to the account.');
+        if (session.token_hash === user.token_hash) {
+          throw fail(409, 'CURRENT_DEVICE_CANNOT_BE_DISCONNECTED', 'Déconnectez-vous de cet appareil depuis le compte.');
+        }
+        const deleted = await client.query(
+          'DELETE FROM teko_sessions WHERE user_id = $1 AND token_hash = $2 AND device_id IS NULL',
+          [user.id, session.token_hash],
+        );
+        revokedCount = deleted.rowCount;
+      } else {
+        const linkedDevice = await client.query(
+          `SELECT 1
+             FROM teko_device_user_links l
+            WHERE l.user_id = $1
+              AND l.device_id = $2
+              AND EXISTS (
+                SELECT 1 FROM teko_sessions
+                 WHERE user_id = $1
+                   AND device_id = $2
+                   AND expires_at > now()
+              )
+            LIMIT 1`,
+          [user.id, deviceId],
+        );
+        if (!linkedDevice.rowCount) throw fail(404, 'DEVICE_NOT_FOUND', 'This device is not connected to the account.');
+        const currentDevice = await client.query(
+          `SELECT 1
+             FROM teko_sessions
+            WHERE user_id = $1 AND device_id = $2
+              AND token_hash = $3 AND expires_at > now()
+            LIMIT 1`,
+          [user.id, deviceId, user.token_hash],
+        );
+        if (currentDevice.rowCount) {
+          throw fail(409, 'CURRENT_DEVICE_CANNOT_BE_DISCONNECTED', 'Déconnectez-vous de cet appareil depuis le compte.');
+        }
+        const deleted = await client.query(
+          `DELETE FROM teko_sessions
+            WHERE user_id = $1 AND device_id = $2 AND expires_at > now()`,
+          [user.id, deviceId],
+        );
+        revokedCount = deleted.rowCount;
+        await client.query(
+          'DELETE FROM teko_push_tokens WHERE user_id = $1 AND device_id = $2',
+          [user.id, deviceId],
+        );
+      }
+      if (!revokedCount) throw fail(404, 'DEVICE_NOT_FOUND', 'This device is not connected to the account.');
+      await client.query('COMMIT');
+      return sendJson(res, 200, { ok: true, revokedSessions: revokedCount });
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
   if (req.method === 'POST' && route === '/v1/seller/ai/product-content') {
     ensureSeller(user);
     const body = await readJson(req);
@@ -4736,7 +4942,7 @@ async function handleRequest(req, res) {
       orderReports: reports.rows,
       referralTransactions: referrals.rows.map((row) => ({ ...row.data, id: row.id, userId: user.id, type: row.type, coinsDelta: row.coins_delta, xofDelta: Number(row.amount_xof), status: row.status, createdAt: row.created_at })),
       sellerCodes: codes,
-      ads: ads.rows.map((row) => ({ ...row.data, id: row.id, shopId: row.shop_id, productId: row.product_id, status: row.status, startsAt: row.starts_at, endsAt: row.ends_at, createdAt: row.created_at, updatedAt: row.updated_at })),
+      ads: ads.rows.map((row) => ({ ...row.data, id: row.id, targetType: sellerAdTargetType(row), shopId: row.shop_id, productId: row.product_id, status: row.status, startsAt: row.starts_at, endsAt: row.ends_at, createdAt: row.created_at, updatedAt: row.updated_at })),
       withdrawalAccounts: withdrawalAccounts.rows.map((row) => ({ ...row.data, id: row.id, shopId: row.shop_id, operatorId: row.operator_id, ownerName: row.owner_name, phone: row.phone, createdAt: row.created_at, updatedAt: row.updated_at })),
       withdrawals: withdrawals.rows.map((row) => ({ ...row.data, id: row.id, shopId: row.shop_id, accountId: row.account_id, amount: Number(row.amount), feeAmount: Number(row.fee_amount), payoutAmount: Number(row.payout_amount), status: row.status, createdAt: row.created_at, updatedAt: row.updated_at })),
     });
@@ -7467,25 +7673,37 @@ async function handleRequest(req, res) {
   }
   if (route === '/v1/referrals/convert' && req.method === 'POST') {
     ensureAuth(user);
+    const body = await readJson(req);
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
       const referralError = serviceUnavailableError(await readPlatformControls(client), 'referrals');
       if (referralError) throw referralError;
       const referralProgram = (await readReferralConfig(client)).config;
+      const conversion = calculateReferralConversion(
+        body?.coins === undefined ? referralProgram.conversionCoins : body.coins,
+        referralProgram,
+      );
+      if (!conversion) {
+        throw fail(
+          400,
+          'INVALID_REFERRAL_CONVERSION_AMOUNT',
+          `Saisissez un nombre entier de coins compris entre ${referralProgram.conversionCoins} et 1 000 000.`,
+        );
+      }
       await client.query('SELECT id FROM teko_users WHERE id = $1 FOR UPDATE', [user.id]);
       const balance = await client.query(
         `SELECT COALESCE(SUM(coins_delta), 0)::int AS coins FROM teko_referral_transactions WHERE user_id = $1`,
         [user.id],
       );
-      if (balance.rows[0].coins < referralProgram.conversionCoins) {
-        throw fail(409, 'INSUFFICIENT_REFERRAL_COINS', `At least ${referralProgram.conversionCoins} Teko coins are required.`);
+      if (balance.rows[0].coins < conversion.coins) {
+        throw fail(409, 'INSUFFICIENT_REFERRAL_COINS', 'Le solde de Teko coins est insuffisant pour ce montant.');
       }
       const transaction = {
         id: `referral-conversion-${randomUUID()}`,
         type: 'conversion',
-        coinsDelta: -referralProgram.conversionCoins,
-        xofDelta: referralProgram.conversionXof,
+        coinsDelta: -conversion.coins,
+        xofDelta: conversion.xof,
         status: 'available',
         createdAt: new Date().toISOString(),
       };
@@ -7500,13 +7718,15 @@ async function handleRequest(req, res) {
           JSON.stringify({
             conversionCoins: referralProgram.conversionCoins,
             conversionXof: referralProgram.conversionXof,
+            requestedCoins: conversion.coins,
+            appliedXof: conversion.xof,
           }),
         ],
       );
       await enqueueTelegramMessage(
         client,
         'referral.conversion',
-        `[TEKO] Conversion de parrainage\nCompte : ${user.id}\nMontant : ${referralProgram.conversionXof.toLocaleString('fr-FR')} F CFA\nCoins utilisés : ${referralProgram.conversionCoins}\nRéférence : ${transaction.id}`,
+        `[TEKO] Conversion de parrainage\nCompte : ${user.id}\nMontant : ${conversion.xof.toLocaleString('fr-FR')} F CFA\nCoins utilisés : ${conversion.coins}\nRéférence : ${transaction.id}`,
         `referral-transaction:${transaction.id}`,
       );
       await client.query('COMMIT');
@@ -8393,14 +8613,16 @@ async function handleRequest(req, res) {
   if (route === '/v1/seller/ads' && req.method === 'POST') {
     ensureSeller(user);
     const body = await readJson(req);
-    const productId = String(body.productId || '').trim();
+    const { targetType, productId, shopId: requestedShopId } = normalizeSellerAdTarget(body);
     const days = Number(body.days);
     const paymentOperator = String(body.paymentOperator || '').trim();
     const payerPhone = String(body.payerPhone || '').replace(/\D/g, '').slice(0, 15);
     const clientRequestId = normalizeIdempotencyKey(body.clientRequestId);
     const requestFingerprint = clientRequestId
       ? fingerprintPayload({
+        targetType,
         productId,
+        shopId: requestedShopId,
         days,
         quotedPriceXof: body.quotedPriceXof ?? body.price,
         paymentOperator,
@@ -8428,19 +8650,41 @@ async function handleRequest(req, res) {
     if (hasPaymentDetails && (!['T-Money', 'Flooz'].includes(paymentOperator) || payerPhone.length < 8)) {
       throw fail(400, 'INVALID_AD_PAYMENT_DETAILS', 'Select a payment operator and enter the phone number used for the transfer.');
     }
-    const product = await pool.query(
-      `SELECT p.id, p.name AS product_name, p.shop_id, s.name AS shop_name, s.data AS shop_data
-         FROM teko_products p JOIN teko_shops s ON s.id = p.shop_id
-         JOIN teko_users u ON u.id = s.owner_id
-        WHERE p.id = $1 AND p.owner_id = $2 AND p.status = 'published'
-          AND s.status = 'published'
-          AND (u.profile->>'kycStatus' = 'approved' OR EXISTS (
-            SELECT 1 FROM teko_seller_kyc_submissions k
-             WHERE k.owner_id = u.id AND k.status = 'approved'
-          ))`,
-      [productId, user.id],
-    );
-    if (!product.rowCount) throw fail(403, 'AD_NOT_AVAILABLE', 'A published product and approved shop are required.');
+    const targetResult = targetType === 'shop'
+      ? await pool.query(
+        `SELECT s.id AS shop_id, s.name AS shop_name, count(p.id)::int AS published_product_count
+           FROM teko_shops s
+           JOIN teko_users u ON u.id = s.owner_id
+           LEFT JOIN teko_products p ON p.shop_id = s.id AND p.status = 'published'
+          WHERE s.id = $1 AND s.owner_id = $2 AND s.status = 'published' AND s.visibility <> 'private'
+            AND (u.profile->>'kycStatus' = 'approved' OR EXISTS (
+              SELECT 1 FROM teko_seller_kyc_submissions k
+               WHERE k.owner_id = u.id AND k.status = 'approved'
+            ))
+          GROUP BY s.id`,
+        [requestedShopId, user.id],
+      )
+      : await pool.query(
+        `SELECT p.id, p.name AS product_name, p.shop_id, s.name AS shop_name
+           FROM teko_products p JOIN teko_shops s ON s.id = p.shop_id
+           JOIN teko_users u ON u.id = s.owner_id
+          WHERE p.id = $1 AND p.owner_id = $2 AND p.status = 'published'
+            AND s.status = 'published' AND s.visibility <> 'private'
+            AND (u.profile->>'kycStatus' = 'approved' OR EXISTS (
+              SELECT 1 FROM teko_seller_kyc_submissions k
+               WHERE k.owner_id = u.id AND k.status = 'approved'
+            ))`,
+        [productId, user.id],
+      );
+    if (!targetResult.rowCount) throw fail(403, 'AD_NOT_AVAILABLE', 'A published shop, product, and approved KYC are required.');
+    const targetRecord = targetResult.rows[0];
+    if (targetType === 'shop' && Number(targetRecord.published_product_count) < 3) {
+      throw fail(400, 'AD_SHOP_PRODUCTS_REQUIRED', 'Publish at least three products before promoting a complete shop.');
+    }
+    const shopId = targetRecord.shop_id;
+    const campaignName = targetType === 'shop'
+      ? `Boutique entière · ${targetRecord.shop_name}`
+      : targetRecord.product_name;
     const id = `ad-${randomUUID()}`;
     const client = await pool.connect();
     try {
@@ -8465,11 +8709,13 @@ async function handleRequest(req, res) {
         `INSERT INTO teko_ads (id, shop_id, owner_id, product_id, status, data)
          VALUES ($1, $2, $3, $4, 'pending_payment', $5::jsonb)
          RETURNING id, shop_id, owner_id, product_id, status, data, created_at`,
-        [id, product.rows[0].shop_id, user.id, productId, JSON.stringify({
+        [id, shopId, user.id, productId, JSON.stringify({
           ...(clientRequestId ? {
             clientRequestId,
             clientRequestFingerprint: requestFingerprint,
           } : {}),
+          targetType,
+          name: campaignName,
           days,
           price,
           paymentStatus: 'pending_manual_review',
@@ -8480,16 +8726,18 @@ async function handleRequest(req, res) {
       await createAdminNotification(client, {
         category: 'advertising',
         title: 'Nouvelle demande de publicité',
-        body: `Demande de publicité pour « ${product.rows[0].product_name} » dans la boutique « ${product.rows[0].shop_name} ». Paiement manuel à vérifier avant traitement.`,
+        body: `Demande de publicité ${targetType === 'shop' ? 'pour toute la boutique' : `pour « ${targetRecord.product_name} »`} dans la boutique « ${targetRecord.shop_name} ». Paiement manuel à vérifier avant traitement.`,
         entityType: 'ad',
         entityId: id,
         data: {
           ownerId: user.id,
           ownerName: user.full_name,
-          shopId: product.rows[0].shop_id,
-          shopName: product.rows[0].shop_name,
+          targetType,
+          shopId,
+          shopName: targetRecord.shop_name,
           productId,
-          productName: product.rows[0].product_name,
+          productName: targetType === 'shop' ? null : targetRecord.product_name,
+          campaignName,
           amountXof: price,
           durationDays: days,
           paymentMethod: paymentOperator,
@@ -8497,7 +8745,7 @@ async function handleRequest(req, res) {
         },
       });
       await client.query('COMMIT');
-      return sendJson(res, 201, { ad: { ...result.rows[0].data, id: result.rows[0].id, shopId: result.rows[0].shop_id, ownerId: result.rows[0].owner_id, productId: result.rows[0].product_id, status: result.rows[0].status, createdAt: result.rows[0].created_at } });
+      return sendJson(res, 201, { ad: { ...result.rows[0].data, id: result.rows[0].id, targetType, shopId: result.rows[0].shop_id, ownerId: result.rows[0].owner_id, productId: result.rows[0].product_id, status: result.rows[0].status, createdAt: result.rows[0].created_at } });
     } catch (error) {
       await client.query('ROLLBACK').catch(() => {});
       throw error;
@@ -9180,11 +9428,15 @@ async function handleRequest(req, res) {
       const platform = String(body.platform || '');
       if (!['ios', 'android'].includes(platform)) throw fail(400, 'INVALID_PUSH_PLATFORM', 'Unsupported push platform.');
       await pool.query(
-        `INSERT INTO teko_push_tokens (token, user_id, platform, enabled)
-         VALUES ($1, $2, $3, true)
+        `INSERT INTO teko_push_tokens (token, user_id, platform, enabled, device_id)
+         VALUES ($1, $2, $3, true, $4)
          ON CONFLICT (token) DO UPDATE
-           SET user_id = EXCLUDED.user_id, platform = EXCLUDED.platform, enabled = true, updated_at = now()`,
-        [token, user.id, platform],
+           SET user_id = EXCLUDED.user_id,
+               platform = EXCLUDED.platform,
+               enabled = true,
+               device_id = EXCLUDED.device_id,
+               updated_at = now()`,
+        [token, user.id, platform, user.session_device_id || null],
       );
       return sendJson(res, 200, { ok: true });
     }

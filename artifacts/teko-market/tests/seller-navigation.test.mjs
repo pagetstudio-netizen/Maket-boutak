@@ -39,6 +39,18 @@ test('seller pages keep the side drawer without a bottom seller navigation bar',
   assert.doesNotMatch(sellerPage, /SellerMenu|sellerBottomNav|sellerTabBar/);
 });
 
+test('customer orders use the favorites-style header and a direct cart shortcut', () => {
+  const header = ordersScreenSource.match(/<View style=\{s\.header\}>[\s\S]*?<\/View>\n\n      \{customerOrders\.length/)?.[0] || '';
+
+  assert.match(header, /name="receipt-outline"/);
+  assert.match(header, /headerTitleLayer/);
+  assert.match(header, /Mes commandes/);
+  assert.match(header, /testID="orders-cart"/);
+  assert.match(header, /navigation\.navigate\('Client', \{ screen: 'Panier' \}\)/);
+  assert.match(header, /name="cart-outline"/);
+  assert.match(ordersScreenSource, /header: \{ height: 54,[^}]*backgroundColor: colors\.white \}/);
+});
+
 test('seller headers show a neutral account shortcut except on analytics', () => {
   assert.match(sellerSharedSource, /showSellerAccountMenu = true/);
   assert.match(sellerSharedSource, /navigation\.setOptions\(\{\s*headerRight:/);
@@ -80,12 +92,12 @@ test('client tabs float above the bottom and keep every destination label visibl
   assert.match(clientTabs, /name="Accueil" component=\{HomeScreen\} options=\{contentUnderSystemBar\}/);
   assert.match(clientTabs, /name="Market" component=\{MarketScreen\} options=\{contentUnderSystemBar\}/);
   assert.match(clientTabs, /initialRouteName="Accueil"/);
-  assert.match(appSource, /<Stack\.Screen name="Cart" component=\{CartScreen\}/);
+  assert.match(appSource, /<Stack\.Screen name="Cart" component=\{CustomerCartStackRoute\}/);
   assert.match(clientTabs, /name="Panier"[\s\S]*component=\{CustomerCartTab\}[\s\S]*\.\.\.contentUnderSystemBar/);
   assert.match(clientTabs, /name="Profil" component=\{CustomerAccountTab\} options=\{contentUnderSystemBar\}/);
   assert.match(clientTabs, /name="Commandes" component=\{CustomerOrdersTab\}/);
   assert.doesNotMatch(clientTabs, /name="Fidélité"/);
-  assert.match(clientTabBarSource, /Panier: 'cart-outline'/);
+  assert.match(clientTabBarSource, /Panier: 'cart'/);
   assert.match(homeSource, /contentContainerStyle=\{\{ paddingHorizontal: 16, paddingBottom: 132 \}\}/);
   assert.match(profileScreenSource, /contentContainerStyle=\{\{ padding: 16, paddingBottom: 132 \}\}/);
   assert.match(appConfigSource, /"expo-navigation-bar"[\s\S]*"enforceContrast": false[\s\S]*"style": "light"/);
@@ -98,9 +110,14 @@ test('client tabs float above the bottom and keep every destination label visibl
 test('floating client tab capsule is light, inset and shrinks while a tab screen scrolls', () => {
   assert.match(clientTabBarSource, /left: 22/);
   assert.match(clientTabBarSource, /right: 22/);
+  assert.match(clientTabBarSource, /Platform\.OS === 'ios'[\s\S]*Math\.max\(22, insets\.bottom \+ 18\)/);
   assert.match(clientTabBarSource, /backgroundColor: '#F5F5EF'/);
   assert.match(clientTabBarSource, /color: colors\.black/);
-  assert.match(clientTabBarSource, /<Text numberOfLines=\{1\} style=\{\[styles\.label, focused && styles\.activeLabel\]\}>/);
+  assert.match(clientTabBarSource, /adjustsFontSizeToFit[\s\S]*minimumFontScale=\{0\.88\}/);
+  for (const icon of ["Accueil: 'home'", "Market: 'storefront'", "Commandes: 'receipt'", "Panier: 'cart'", "Profil: 'person'"]) {
+    assert.ok(clientTabBarSource.includes(icon), `${icon} should use a filled icon`);
+  }
+  assert.match(clientTabBarSource, /<Text[\s\S]*numberOfLines=\{1\}[\s\S]*style=\{\[styles\.label, focused && styles\.activeLabel\]\}/);
   assert.match(clientTabBarSource, /toValue: compact \? 0\.74 : 1/);
   assert.match(clientTabBarSource, /duration: 280/);
   assert.match(clientTabBarSource, /Easing\.out\(Easing\.cubic\)/);

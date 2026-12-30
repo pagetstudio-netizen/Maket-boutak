@@ -1,4 +1,4 @@
--- TEKO API schema v30. Additive only; existing records and internal IDs are preserved.
+-- TEKO API schema v32. Additive only; existing records and internal IDs are preserved.
 
 CREATE TABLE IF NOT EXISTS teko_schema_migrations (
   version integer PRIMARY KEY,
@@ -81,6 +81,8 @@ CREATE INDEX IF NOT EXISTS teko_device_user_links_user_idx
   ON teko_device_user_links (user_id, last_seen_at DESC);
 CREATE INDEX IF NOT EXISTS teko_device_user_links_device_idx
   ON teko_device_user_links (device_id, first_seen_at DESC);
+ALTER TABLE teko_device_user_links
+  ADD COLUMN IF NOT EXISTS trusted_at timestamptz;
 
 CREATE TABLE IF NOT EXISTS teko_device_events (
   id text PRIMARY KEY,
@@ -361,11 +363,14 @@ CREATE INDEX IF NOT EXISTS teko_seller_cert_reminder_retry_idx
 CREATE TABLE IF NOT EXISTS teko_push_tokens (
   token text PRIMARY KEY,
   user_id text NOT NULL REFERENCES teko_users(id) ON DELETE CASCADE,
+  device_id text REFERENCES teko_device_installations(id) ON DELETE SET NULL,
   platform text NOT NULL CHECK (platform IN ('ios', 'android')),
   enabled boolean NOT NULL DEFAULT true,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
+ALTER TABLE teko_push_tokens
+  ADD COLUMN IF NOT EXISTS device_id text REFERENCES teko_device_installations(id) ON DELETE SET NULL;
 CREATE INDEX IF NOT EXISTS teko_push_tokens_user_idx
   ON teko_push_tokens (user_id, enabled);
 
@@ -448,7 +453,7 @@ CREATE TABLE IF NOT EXISTS teko_ads (
   id text PRIMARY KEY,
   shop_id text NOT NULL REFERENCES teko_shops(id) ON DELETE CASCADE,
   owner_id text NOT NULL REFERENCES teko_users(id) ON DELETE CASCADE,
-  product_id text NOT NULL REFERENCES teko_products(id) ON DELETE CASCADE,
+  product_id text REFERENCES teko_products(id) ON DELETE CASCADE,
   status text NOT NULL DEFAULT 'draft',
   starts_at timestamptz,
   ends_at timestamptz,
@@ -456,6 +461,7 @@ CREATE TABLE IF NOT EXISTS teko_ads (
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
+ALTER TABLE teko_ads ALTER COLUMN product_id DROP NOT NULL;
 
 CREATE TABLE IF NOT EXISTS teko_media_assets (
   id text PRIMARY KEY,

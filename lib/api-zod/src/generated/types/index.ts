@@ -171,6 +171,7 @@ export * from './adminSellerAdActivationResponse';
 export * from './adminSellerAdPage';
 export * from './adminSellerAdsPricingInput';
 export * from './adminSellerAdsPricingResponse';
+export * from './adminSellerAdTargetType';
 export * from './adminSellerBalanceAdjustmentInput';
 export * from './adminSellerBalanceAdjustmentResponse';
 export * from './adminSeriesPoint';

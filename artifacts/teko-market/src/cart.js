@@ -32,6 +32,7 @@ import {
 import { getDeviceRegistrationPayload } from './deviceSecurity.mjs';
 import { getOptionalCurrentLocationPayload } from './currentLocation';
 import { getLoginErrorMessage } from './authErrorMessages.mjs';
+import { redirectToLogin } from './authNavigation.mjs';
 import { getRateLimitMessage } from './rateLimitMessage.mjs';
 import { getGoogleAuthErrorMessage } from './googleAuthErrors.mjs';
 import { cartLineKey } from './productVariants.mjs';
@@ -464,6 +465,10 @@ export function CartProvider({ children }) {
     setActionToast(null);
   };
   const showActionFeedback = (title, message, icon = 'checkmark-circle-outline', tone = 'success', buttonLabel = 'Super !') => {
+    if (!user?.id && ['Connexion requise', 'Boutique requise'].includes(title)) {
+      redirectToLogin();
+      return;
+    }
     showActionToast({ title, message, icon, tone, buttonLabel });
   };
   const showActionModal = (title, message, icon = 'information-circle-outline', tone = 'warning', buttonLabel = 'Compris', variant = null) => {
@@ -1024,15 +1029,23 @@ export function CartProvider({ children }) {
           : 'Le code n’a pas pu être enregistré.' };
     }
   };
-  const convertReferralCoins = async () => {
+  const convertReferralCoins = async (coinsToConvert) => {
     if (!user || referralActionLock.current) return { ok: false, error: 'Réessayez dans un instant.' };
+    const requestedCoins = Number(coinsToConvert);
+    if (
+      !Number.isSafeInteger(requestedCoins)
+      || requestedCoins < referralProgramConfig.conversionCoins
+      || requestedCoins > 1_000_000
+    ) {
+      return { ok: false, error: `Saisissez au moins ${referralProgramConfig.conversionCoins} coins et au plus 1 000 000 par conversion.` };
+    }
     const balance = getReferralWalletSummary(referralTransactions, user.id).coins;
-    if (balance < referralProgramConfig.conversionCoins) {
-      return { ok: false, error: `Il faut ${referralProgramConfig.conversionCoins} Teko coins pour convertir.` };
+    if (balance < requestedCoins) {
+      return { ok: false, error: 'Votre solde de Teko coins ne suffit pas pour ce montant.' };
     }
     referralActionLock.current = true;
     try {
-      const response = await tekoApi('/v1/referrals/convert', { method: 'POST', body: {} });
+      const response = await tekoApi('/v1/referrals/convert', { method: 'POST', body: { coins: requestedCoins } });
       const transaction = {
         ...response.transaction,
         userId: user.id,
@@ -1040,20 +1053,25 @@ export function CartProvider({ children }) {
         createdAt: response.transaction.createdAt || new Date().toISOString(),
       };
       setReferralTransactions((list) => [transaction, ...list]);
-      const coinsUsed = Math.abs(Number(transaction.coinsDelta) || referralProgramConfig.conversionCoins);
-      const amountReceived = Number(transaction.xofDelta) || referralProgramConfig.conversionXof;
+      const coinsUsed = Math.abs(Number(transaction.coinsDelta) || requestedCoins);
+      const amountReceived = Number(transaction.xofDelta ?? transaction.amountXof);
       showActionFeedback('Conversion enregistrée', `${coinsUsed} Teko coins convertis en ${amountReceived.toLocaleString('fr-FR')} FCFA.`, 'swap-horizontal-outline');
       return { ok: true };
     } catch (error) {
-      const currentConfig = error.code === 'INSUFFICIENT_REFERRAL_COINS'
-        ? await refreshReferralProgramConfig()
-        : null;
-      const requiredCoins = currentConfig?.conversionCoins || referralProgramConfig.conversionCoins;
-      return { ok: false, error: getRateLimitMessage(error) || (error.code === 'INSUFFICIENT_REFERRAL_COINS'
-        ? `Il faut ${requiredCoins} Teko coins pour convertir.`
-        : error.code === 'REFERRALS_DISABLED'
-          ? error.message
-          : 'La conversion n’a pas pu être enregistrée.') };
+      const rateLimitMessage = getRateLimitMessage(error);
+      if (rateLimitMessage) return { ok: false, error: rateLimitMessage };
+      if (error.code === 'INSUFFICIENT_REFERRAL_COINS') {
+        return { ok: false, error: 'Votre solde a changé. Rouvrez le wallet et choisissez un montant inférieur.' };
+      }
+      if (error.code === 'INVALID_REFERRAL_CONVERSION_AMOUNT') {
+        const currentConfig = await refreshReferralProgramConfig();
+        return {
+          ok: false,
+          error: `Le minimum de conversion est ${currentConfig?.conversionCoins || referralProgramConfig.conversionCoins} coins. Vérifiez aussi le taux affiché.`,
+        };
+      }
+      if (error.code === 'REFERRALS_DISABLED') return { ok: false, error: error.message };
+      return { ok: false, error: 'La conversion n’a pas pu être enregistrée.' };
     } finally {
       referralActionLock.current = false;
     }
@@ -1616,24 +1634,44 @@ export function CartProvider({ children }) {
       return false;
     }
   };
-  const promote = async (id, days, quotedPriceXof, paymentOperator, payerPhone) => {
-    const sellerProduct = sv.products.find((item) => String(item.id) === String(id));
+  const promote = async (targetInput, days, quotedPriceXof, paymentOperator, payerPhone) => {
+    const target = targetInput && typeof targetInput === 'object'
+      ? targetInput
+      : { targetType: 'product', productId: targetInput };
+    const targetType = target.targetType === 'shop' ? 'shop' : 'product';
+    const productId = targetType === 'product' ? String(target.productId || '').trim() : '';
+    const requestedShopId = String(target.shopId || (targetType === 'shop' ? sv.shop?.id : '') || '');
+    const sellerProduct = targetType === 'product'
+      ? sv.products.find((item) => String(item.id) === productId)
+      : null;
     const product = sellerProduct;
-    if (!product) return false;
-    const shopId = sellerProduct.shopId || sv.shop?.id;
+    if (targetType === 'product' && !product) return false;
+    const shopId = targetType === 'shop' ? requestedShopId : sellerProduct.shopId || sv.shop?.id;
     const shop = sv.shops.find((item) => String(item.id) === String(shopId))
       || (String(sv.shop?.id) === String(shopId) ? sv.shop : null);
-    if (sellerProduct && (!hasVerifiedKyc || shop?.status !== 'published' || sellerProduct.status !== 'published')) {
+    const publishedShopProducts = sv.products.filter((item) => (
+      String(item.shopId || sv.shop?.id || '') === String(shopId) && item.status === 'published'
+    ));
+    if (
+      !hasVerifiedKyc
+      || shop?.status !== 'published'
+      || (targetType === 'product' && sellerProduct.status !== 'published')
+      || (targetType === 'shop' && publishedShopProducts.length < 3)
+    ) {
       showActionFeedback(
         'Publicité indisponible',
-        'La boutique doit être publique et le KYC approuvé avant de sponsoriser ses produits.',
+        targetType === 'shop' && publishedShopProducts.length < 3
+          ? 'Publiez au moins trois produits dans cette boutique pour lancer sa publicité.'
+          : 'La boutique doit être publique et le KYC approuvé avant de lancer une publicité.',
         'shield-checkmark-outline',
         'warning',
       );
       return false;
     }
     const requestSignature = JSON.stringify([
-      String(id),
+      targetType,
+      String(productId),
+      String(shopId || ''),
       Number(days),
       Number(quotedPriceXof),
       String(paymentOperator || ''),
@@ -1648,14 +1686,19 @@ export function CartProvider({ children }) {
         method: 'POST',
         body: {
           clientRequestId,
-          productId: String(id),
+          targetType,
+          shopId: String(shopId || ''),
+          ...(productId ? { productId } : {}),
           days: Number(days),
           quotedPriceXof: Number(quotedPriceXof),
           paymentOperator: String(paymentOperator || ''),
           payerPhone: String(payerPhone || ''),
         },
       });
-      const campaign = { ...response.ad, name: product.name };
+      const campaign = {
+        ...response.ad,
+        name: response.ad?.name || product?.name || `Boutique entière · ${shop?.name || 'TEKO'}`,
+      };
       setSv((current) => ({ ...current, ads: [campaign, ...current.ads.filter((ad) => ad.id !== campaign.id)] }));
       sellerAdRequestIdsRef.current.delete(requestSignature);
       showActionFeedback('Demande publicitaire enregistrée', 'La campagne attend la vérification manuelle du paiement.', 'megaphone-outline', 'warning');
@@ -1898,13 +1941,12 @@ export function CartProvider({ children }) {
     }
     if (!suppressFeedback) {
       const automatic = ['gomboplus', 'feexpay'].includes(withdrawal.providerId);
-      const providerName = withdrawal.providerId === 'feexpay' ? 'FeexPay' : 'Gumbo+';
       const message = automatic
         ? withdrawal.status === 'pending_review'
           ? 'Le retrait attend une vérification administrateur. Le montant reste réservé ; ne créez pas une seconde demande.'
           : withdrawal.status === 'completed'
-            ? `${providerName} a confirmé le versement.`
-            : `La demande a été transmise à ${providerName}. Le statut sera vérifié automatiquement.`
+            ? 'Le versement a été confirmé.'
+            : 'La demande de versement a été transmise. Le statut sera vérifié automatiquement.'
         : 'La demande est enregistrée. Le versement sera traité manuellement.';
       showActionFeedback(
         automatic && withdrawal.status === 'completed' ? 'Retrait effectué' : 'Demande enregistrée',
@@ -2279,15 +2321,14 @@ export function CartProvider({ children }) {
       setPaymentAttempts((list) => [attempt, ...list.filter((item) => item.id !== attempt.id)]);
       const paymentStatus = String(attempt.paymentStatus || 'pending').toLowerCase();
       const stockReview = attempt.fulfillmentStatus === 'stock_unavailable';
-      const providerName = attempt.providerId === 'feexpay' ? 'FeexPay' : 'Gumbo+';
       const title = stockReview
         ? 'Paiement à traiter'
         : paymentStatus === 'failed' ? 'Paiement non confirmé' : 'Paiement en vérification';
       const message = stockReview
         ? 'Le paiement est confirmé, mais le stock a changé. TEKO vérifie la suite de la transaction.'
         : paymentStatus === 'failed'
-          ? `${providerName} n’a pas confirmé le paiement. Aucune commande n’a été créée. Conservez la référence ${attempt.paymentReference || attempt.id}.`
-          : `La demande a été transmise à ${providerName}. Aucune commande n’est créée avant confirmation du paiement. Référence : ${attempt.paymentReference || attempt.id}.`;
+          ? `Le paiement n’a pas été confirmé. Aucune commande n’a été créée. Conservez la référence ${attempt.paymentReference || attempt.id}.`
+          : `La demande de paiement a été transmise. Aucune commande n’est créée avant confirmation. Référence : ${attempt.paymentReference || attempt.id}.`;
       showActionFeedback(
         title,
         message,
@@ -2301,14 +2342,13 @@ export function CartProvider({ children }) {
     setOrders((list) => [order, ...list.filter((item) => item.id !== order.id)]);
     setItems((current) => removeOrderedCartQuantities(current, itemsToOrder));
     const automaticPayment = ['gomboplus', 'feexpay'].includes(order.providerId);
-    const paymentProviderName = order.providerId === 'feexpay' ? 'FeexPay' : 'Gumbo+';
     const paymentStatus = String(order.paymentStatus || 'pending').toLowerCase();
     const paymentMessage = automaticPayment
       ? paymentStatus === 'paid'
-        ? `${paymentProviderName} a confirmé le paiement de la commande ${order.orderReference || order.id}.`
+        ? `Le paiement de la commande ${order.orderReference || order.id} a été confirmé.`
         : paymentStatus === 'failed'
-          ? `${paymentProviderName} n’a pas confirmé le paiement. Conservez la référence ${order.paymentReference || order.id} et ne relancez pas la transaction sans vérification.`
-          : `La demande a été transmise à ${paymentProviderName}. Gardez la référence ${order.paymentReference || order.id} et ne payez pas une seconde fois pendant la vérification.`
+          ? `Le paiement n’a pas été confirmé. Conservez la référence ${order.paymentReference || order.id} et ne relancez pas la transaction sans vérification.`
+          : `La demande de paiement a été transmise. Gardez la référence ${order.paymentReference || order.id} et ne payez pas une seconde fois pendant la vérification.`
       : `La commande ${order.id} est enregistrée. Le paiement reste en attente de vérification manuelle.`;
     showActionFeedback(
       automaticPayment && paymentStatus === 'paid'

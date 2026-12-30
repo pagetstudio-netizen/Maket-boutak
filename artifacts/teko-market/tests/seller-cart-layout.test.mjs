@@ -17,7 +17,7 @@ test('cart shows real eligible recommendations and preserves shopping actions', 
   assert.match(cart, /setQty\(p\.id, 1, variantKey\)/);
   assert.match(cart, /const cartItemLineKey = \(item\) => cartLineKey\(/);
   assert.match(cart, /const lineKey = cartItemLineKey\(item\)/);
-  assert.match(cart, /navigation\.navigate\('Checkout', \{ selectedCartLineKeys: selectedLineKeys \}\)/);
+  assert.match(cart, /navigation\.navigate\('Checkout', \{\s*selectedCartLineKeys: selectedLineKeys,[\s\S]*productPromoCode/);
   assert.match(cart, /navigation\.navigate\('DeliveryAddresses'\)/);
   assert.match(cart, /navigation\.navigate\('Category', \{\}\)/);
   assert.match(cart, /<Text style=\{s\.title\}>Panier/);
@@ -36,6 +36,6 @@ test('cart shows real eligible recommendations and preserves shopping actions', 
   assert.match(cart, /\{ paddingBottom: contentBottomPadding \}/);
   assert.match(cart, /isTabScreen && \{ marginBottom: tabBarClearance \}/);
   assert.match(cart, /paddingBottom: isTabScreen \? 8 : Math\.max\(10, insets\.bottom \+ 8\)/);
-  assert.match(app, /Stack\.Screen name="Cart" component=\{CartScreen\} options=\{NH\}/);
+  assert.match(app, /Stack\.Screen name="Cart" component=\{CustomerCartStackRoute\} options=\{NH\}/);
   assert.match(app, /name="Panier"[\s\S]*component=\{CustomerCartTab\}/);
 });

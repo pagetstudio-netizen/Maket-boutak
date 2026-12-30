@@ -57,10 +57,12 @@ test('only active campaigns from published seller shops and products are display
       { id: 'live-1', shopId: 'live-shop', status: 'published' },
       { id: 'live-2', shopId: 'live-shop', status: 'published' },
       { id: 'live-3', shopId: 'live-shop', status: 'published' },
+      { id: 'live-4', shopId: 'live-shop', status: 'published' },
       { id: 'draft-product', shopId: 'draft-shop', status: 'draft' },
     ],
     campaigns: [
-      { id: 'live-1', shopId: 'live-shop', status: 'active', startedAt: '2026-12-01T12:00:00.000Z', days: 7 },
+      { id: 'shop-campaign', shopId: 'live-shop', targetType: 'shop', status: 'active', startedAt: '2026-12-01T12:00:00.000Z', days: 7 },
+      { id: 'live-1', shopId: 'live-shop', targetType: 'product', status: 'active', startedAt: '2026-12-01T12:00:00.000Z', days: 7 },
       { id: 'draft-product', shopId: 'draft-shop', status: 'active', days: 7 },
       { id: 'expired', productId: 'live-2', shopId: 'live-shop', status: 'active', startedAt: '2026-11-01T12:00:00.000Z', days: 2 },
       { id: 'paused', productId: 'live-3', shopId: 'live-shop', status: 'paused', days: 7 },
@@ -69,6 +71,7 @@ test('only active campaigns from published seller shops and products are display
 
   assert.equal(cards.length, 1);
   assert.equal(cards[0].shop.name, 'Boutique publique');
+  assert.equal(cards[0].isShopSponsored, true);
   assert.deepEqual(cards[0].products.map((product) => product.id), ['live-1', 'live-2', 'live-3']);
 });
 
@@ -94,6 +97,19 @@ test('home renders its sponsored-shop carousel as a distinct section', () => {
   const shopNameStyle = section.match(/shopName: \{([^}]+)\}/)?.[1] || '';
   assert.match(shopNameStyle, /flexShrink: 1/);
   assert.doesNotMatch(shopNameStyle, /flex: 1/);
+});
+
+test('home keeps sponsored shops conditional while tightening category-to-product spacing', () => {
+  const home = readFileSync(new URL('../src/screens/HomeScreen.js', import.meta.url), 'utf8');
+  const shops = readFileSync(new URL('../src/components/SponsoredShopsSection.js', import.meta.url), 'utf8');
+  const products = readFileSync(new URL('../src/components/SponsoredProductsSection.js', import.meta.url), 'utf8');
+
+  assert.match(home, /categoryHeader: \{[^}]*marginTop: 14,[^}]*marginBottom: 7,[^}]*paddingBottom: 4/);
+  assert.match(home, /categoryItem: \{ minHeight: 88/);
+  assert.match(home, /hr: \{[^}]*marginTop: 16, marginBottom: 10/);
+  assert.match(shops, /if \(!shops\.length\) return null/);
+  assert.match(shops, /section: \{ marginTop: 16 \}/);
+  assert.match(products, /section: \{ marginTop: 16 \}/);
 });
 
 test('sponsored shop arrow advances right until the end, then moves left to go back', () => {

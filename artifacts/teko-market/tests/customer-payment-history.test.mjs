@@ -70,6 +70,20 @@ test('payment history includes unpaid attempts without duplicating attempts link
   );
 });
 
+test('payment history matches raw API buyer IDs with the app identity prefix', () => {
+  const entries = getCustomerPaymentEntries(
+    [],
+    'id:buyer-1',
+    [
+      { id: 'failed-own', buyerId: 'buyer-1', paymentStatus: 'failed' },
+      { id: 'failed-other', buyerId: 'buyer-2', paymentStatus: 'failed' },
+      { id: 'failed-prefixed', buyerId: 'id:buyer-1', paymentStatus: 'failed' },
+    ],
+  );
+  assert.deepEqual(entries.map((entry) => entry.id), ['failed-own', 'failed-prefixed']);
+  assert.equal(getCustomerPaymentStatus(entries[0]), 'Échoué');
+});
+
 test('payment search matches references and amount uses the full order total', () => {
   const order = {
     id: 'internal-order-uuid',
@@ -96,14 +110,21 @@ test('client account links to a registered payment history screen', async () => 
     readFile(new URL('../../api-server/teko-api/teko-api-server.js', import.meta.url), 'utf8'),
   ]);
   assert.match(profile, /user\?\.role === 'Client' && <Row icon="card-outline" t="Historique des transactions" onPress=\{go\('ClientTransactions'\)\}/);
-  assert.match(app, /name="ClientTransactions" component=\{ClientTransactionsScreen\}/);
-  assert.match(helper, /order\.buyerId === buyerId/);
+  assert.match(app, /name="ClientTransactions" component=\{CustomerTransactionsRoute\}/);
+  assert.match(helper, /comparableBuyerId\(order\.buyerId\) === normalizedBuyerId/);
   assert.match(screen, /Référence du paiement/);
   assert.match(screen, /Statut du paiement/);
   assert.match(screen, /Montant total/);
   assert.match(screen, /Copier la référence/);
+  assert.match(screen, /getCustomerPaymentEntries\(orders, buyerId, paymentAttempts\)/);
+  assert.doesNotMatch(await readFile(new URL('../src/screens/CheckoutResultScreen.js', import.meta.url), 'utf8'), /Voir l’historique des transactions/);
+  const checkoutResult = await readFile(new URL('../src/screens/CheckoutResultScreen.js', import.meta.url), 'utf8');
+  assert.match(checkoutResult, /name: 'Client', params: \{ screen: 'Panier' \}/);
+  assert.match(checkoutResult, /checkout-result-continue-cart/);
   assert.match(cart, /tekoApi\('\/v1\/orders'/);
   assert.match(api, /orderReference: row\.order_reference/);
   assert.match(api, /transactionReference: row\.transaction_reference/);
   assert.match(api, /paymentReference: row\.payment_reference/);
+  assert.match(api, /async function listPaymentAttempts\(user\)[\s\S]*?WHERE a\.buyer_id = \$1[\s\S]*?LIMIT 200/);
+  assert.match(api, /route === '\/v1\/orders' && req\.method === 'GET'[\s\S]*?listPaymentAttempts\(user\)[\s\S]*?paymentAttempts/);
 });

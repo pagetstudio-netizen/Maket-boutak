@@ -11,6 +11,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, G, Path, Polygon, Text as SvgText } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
@@ -25,6 +26,7 @@ import {
   computeTargetWheelRotation,
   DEFAULT_LOYALTY_WHEEL_SEGMENTS,
   estimateTekoCoinsXof,
+  MAX_REFERRAL_CONVERSION_COINS,
 } from '../loyaltyWheel.mjs';
 
 const WHEEL_SIZE = 248;
@@ -81,6 +83,7 @@ export default function LoyaltyWheelScreen({ navigation }) {
   const [showAllHistory, setShowAllHistory] = useState(false);
   const [infoVisible, setInfoVisible] = useState(false);
   const [convertVisible, setConvertVisible] = useState(false);
+  const [conversionCoinsInput, setConversionCoinsInput] = useState('');
   const [withdrawVisible, setWithdrawVisible] = useState(false);
   const [phone, setPhone] = useState(user?.phone || '');
   const [error, setError] = useState('');
@@ -113,6 +116,17 @@ export default function LoyaltyWheelScreen({ navigation }) {
 
   const canConvert = summary.coins >= referralProgramConfig.conversionCoins;
   const hasAvailableBalance = summary.commissionXof > 0;
+  const requestedConversionCoins = Number(conversionCoinsInput);
+  const conversionMaxCoins = Math.min(summary.coins, MAX_REFERRAL_CONVERSION_COINS);
+  const conversionEstimatedXof = estimateTekoCoinsXof(
+    requestedConversionCoins,
+    referralProgramConfig.conversionCoins,
+    referralProgramConfig.conversionXof,
+  );
+  const conversionAmountValid = conversionCoinsInput !== ''
+    && Number.isSafeInteger(requestedConversionCoins)
+    && requestedConversionCoins >= referralProgramConfig.conversionCoins
+    && requestedConversionCoins <= conversionMaxCoins;
   const canSpin = wheelEnabled && availableSpinsCount > 0 && !spinning;
   const safeAreaEdges = ['top', 'bottom'];
   const handleBack = () => goBackOrNavigate(navigation, 'Client');
@@ -180,16 +194,22 @@ export default function LoyaltyWheelScreen({ navigation }) {
 
   const openConversion = () => {
     setError('');
+    setConversionCoinsInput('');
     setConvertVisible(true);
   };
 
   const confirmConversion = async () => {
-    const result = await convertReferralCoins();
+    if (!conversionAmountValid) {
+      setError(`Saisissez un montant entre ${referralProgramConfig.conversionCoins} et ${conversionMaxCoins} coins.`);
+      return;
+    }
+    const result = await convertReferralCoins(requestedConversionCoins);
     if (!result.ok) {
       setError(result.error || 'La conversion n’a pas pu être effectuée.');
       return;
     }
     setError('');
+    setConversionCoinsInput('');
     setConvertVisible(false);
   };
 
@@ -197,6 +217,7 @@ export default function LoyaltyWheelScreen({ navigation }) {
     setPhone(user?.phone || '');
     setError('');
     if (!hasAvailableBalance) {
+      setConversionCoinsInput('');
       setConvertVisible(true);
       return;
     }
@@ -428,7 +449,7 @@ export default function LoyaltyWheelScreen({ navigation }) {
             <Text style={s.ruleText}>2. Chaque commande confirmée débloque automatiquement 1 tour de roue.</Text>
             <Text style={s.ruleText}>3. Les Teko coins gagnés s’ajoutent directement à votre portefeuille Teko coins.</Text>
             <Text style={s.ruleText}>
-              4. Dès {referralProgramConfig.conversionCoins} Teko coins, convertissez-les en {fcfa(referralProgramConfig.conversionXof)} puis demandez un retrait mobile money.
+              4. Convertissez au minimum {referralProgramConfig.conversionCoins} Teko coins. Le montant en FCFA suit le taux affiché; vous pouvez ensuite demander un retrait mobile money.
             </Text>
             <Pressable onPress={() => setInfoVisible(false)} style={s.modalPrimary} accessibilityRole="button">
               <Text style={s.modalPrimaryText}>Compris</Text>
@@ -438,56 +459,83 @@ export default function LoyaltyWheelScreen({ navigation }) {
       </Modal>
 
       <Modal visible={convertVisible} transparent animationType="slide" onRequestClose={() => setConvertVisible(false)}>
-        <View style={s.modalOverlay}>
-          <Pressable style={StyleSheet.absoluteFillObject} onPress={() => setConvertVisible(false)} accessibilityRole="button" accessibilityLabel="Fermer la conversion" />
-          <View style={[s.sheet, { paddingBottom: 0 }]}>
-            <ScrollView
-              style={s.sheetScroll}
-              contentContainerStyle={[s.sheetContent, { paddingBottom: Math.max(14, insets.bottom + 12) }]}
-              keyboardShouldPersistTaps="handled"
-              showsVerticalScrollIndicator={false}
-            >
-              <View style={s.handle} />
-              <View style={s.sheetHeader}>
-                <View style={{ flex: 1 }}>
-                  <Text style={s.sheetTitle}>Convertir mes Teko coins</Text>
-                  <Text style={s.mutedSmall}>Votre solde : {summary.coins} Teko coins</Text>
-                </View>
-                <Pressable onPress={() => setConvertVisible(false)} style={s.closeButton} accessibilityRole="button" accessibilityLabel="Fermer">
-                  <Ionicons name="close" size={20} color={colors.black} />
-                </Pressable>
-              </View>
-              <View style={s.conversionCard}>
-                <View style={s.conversionColumn}>
-                  <Text style={s.conversionLabel}>Vous convertissez</Text>
-                  <Text style={s.conversionValue}>{referralProgramConfig.conversionCoins} coins</Text>
-                </View>
-                <Ionicons name="arrow-forward" size={20} color={colors.forest} />
-                <View style={s.conversionColumn}>
-                  <Text style={s.conversionLabel}>Vous recevez</Text>
-                  <Text style={s.conversionValue}>{fcfa(referralProgramConfig.conversionXof)}</Text>
-                </View>
-              </View>
-              {!canConvert && (
-                <Text style={s.helperText}>
-                  Il vous manque {referralProgramConfig.conversionCoins - summary.coins} Teko coins pour convertir.
-                </Text>
-              )}
-              {!!error && <Text style={s.error}>{error}</Text>}
-              <Pressable
-                onPress={confirmConversion}
-                disabled={!canConvert || !referralControl.enabled}
-                style={[s.modalPrimary, (!canConvert || !referralControl.enabled) && s.disabledModalPrimary]}
-                accessibilityRole="button"
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" keyboardVerticalOffset={0}>
+          <View style={s.modalOverlay}>
+            <Pressable style={StyleSheet.absoluteFillObject} onPress={() => setConvertVisible(false)} accessibilityRole="button" accessibilityLabel="Fermer la conversion" />
+            <View style={[s.sheet, { paddingBottom: 0 }]}>
+              <ScrollView
+                style={s.sheetScroll}
+                contentContainerStyle={[s.sheetContent, { paddingBottom: Math.max(14, insets.bottom + 12) }]}
+                keyboardShouldPersistTaps="handled"
+                showsVerticalScrollIndicator={false}
               >
-                <Text style={[s.modalPrimaryText, (!canConvert || !referralControl.enabled) && s.disabledModalPrimaryText]}>Convertir</Text>
-              </Pressable>
-              <Pressable onPress={() => setConvertVisible(false)} style={s.modalSecondary} accessibilityRole="button">
-                <Text style={s.modalSecondaryText}>Annuler</Text>
-              </Pressable>
-            </ScrollView>
+                <View style={s.handle} />
+                <View style={s.sheetHeader}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={s.sheetTitle}>Convertir mes Teko coins</Text>
+                    <Text style={s.mutedSmall}>Votre solde : {summary.coins} Teko coins</Text>
+                  </View>
+                  <Pressable onPress={() => setConvertVisible(false)} style={s.closeButton} accessibilityRole="button" accessibilityLabel="Fermer">
+                    <Ionicons name="close" size={20} color={colors.black} />
+                  </Pressable>
+                </View>
+                <Text style={s.fieldLabel}>Nombre de coins à convertir</Text>
+                <TextInput
+                  value={conversionCoinsInput}
+                  onChangeText={(value) => {
+                    setConversionCoinsInput(value.replace(/\D/g, '').slice(0, 7));
+                    setError('');
+                  }}
+                  keyboardType="number-pad"
+                  maxLength={7}
+                  placeholder={`Minimum ${referralProgramConfig.conversionCoins}`}
+                  placeholderTextColor="#52635B"
+                  style={s.input}
+                  accessibilityLabel="Nombre de Teko coins à convertir"
+                  testID="loyalty-conversion-coins-input"
+                />
+                <Text style={s.helperText}>
+                  {!canConvert
+                    ? `Il vous manque ${referralProgramConfig.conversionCoins - summary.coins} Teko coins pour convertir.`
+                    : conversionCoinsInput === ''
+                      ? `Choisissez un montant entre ${referralProgramConfig.conversionCoins} et ${conversionMaxCoins} coins.`
+                      : requestedConversionCoins < referralProgramConfig.conversionCoins
+                        ? `Le minimum est ${referralProgramConfig.conversionCoins} coins.`
+                        : requestedConversionCoins > conversionMaxCoins
+                          ? `Vous pouvez convertir au maximum ${conversionMaxCoins} coins avec votre solde.`
+                          : `Taux : ${referralProgramConfig.conversionCoins} coins = ${fcfa(referralProgramConfig.conversionXof)}. Le FCFA est arrondi à l’entier inférieur.`}
+                </Text>
+                <View style={s.conversionCard}>
+                  <View style={s.conversionColumn}>
+                    <Text style={s.conversionLabel}>Vous convertissez</Text>
+                    <Text style={s.conversionValue}>
+                      {conversionCoinsInput ? `${requestedConversionCoins.toLocaleString('fr-FR')} coins` : '— coins'}
+                    </Text>
+                  </View>
+                  <Ionicons name="arrow-forward" size={20} color={colors.forest} />
+                  <View style={s.conversionColumn}>
+                    <Text style={s.conversionLabel}>Vous recevez</Text>
+                    <Text style={s.conversionValue}>
+                      {conversionCoinsInput ? fcfa(conversionEstimatedXof) : '— FCFA'}
+                    </Text>
+                  </View>
+                </View>
+                {!!error && <Text style={s.error}>{error}</Text>}
+                <Pressable
+                  onPress={confirmConversion}
+                  disabled={!conversionAmountValid || !referralControl.enabled}
+                  style={[s.modalPrimary, (!conversionAmountValid || !referralControl.enabled) && s.disabledModalPrimary]}
+                  accessibilityRole="button"
+                >
+                  <Text style={[s.modalPrimaryText, (!conversionAmountValid || !referralControl.enabled) && s.disabledModalPrimaryText]}>Convertir</Text>
+                </Pressable>
+                <Pressable onPress={() => setConvertVisible(false)} style={s.modalSecondary} accessibilityRole="button">
+                  <Text style={s.modalSecondaryText}>Annuler</Text>
+                </Pressable>
+              </ScrollView>
+            </View>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       <Modal visible={withdrawVisible} transparent animationType="slide" onRequestClose={() => setWithdrawVisible(false)}>

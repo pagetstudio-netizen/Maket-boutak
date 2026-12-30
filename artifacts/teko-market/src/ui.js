@@ -114,7 +114,7 @@ const buttonTones = {
   violet: { solid: '#716194', solidText: colors.white, light: '#EEE9F5', lightText: '#5D4D7B' },
 };
 
-export const Btn = ({ t, onPress, light, icon, style, tone, vertical = false, numberOfLines, textStyle, disabled = false }) => {
+export const Btn = ({ t, onPress, light, icon, style, tone, vertical = false, numberOfLines, textStyle, disabled = false, accessibilityLabel, testID }) => {
   const palette = buttonTones[tone];
   const foreground = palette ? (light ? palette.lightText : palette.solidText) : light ? colors.black : colors.green;
   return (
@@ -122,7 +122,9 @@ export const Btn = ({ t, onPress, light, icon, style, tone, vertical = false, nu
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel || t}
       accessibilityState={{ disabled }}
+      testID={testID}
       style={[
         u.btn,
         light && u.light,
@@ -323,9 +325,10 @@ export function SelectField({
 }
 export function PCard({ p, w, showShopIdentity = false, showMarketCardSurface = false, shopIdentity }) {
   const nav = useNavigation();
-  const { favs, toggleFav, add, sv } = useCart();
+  const { favs, toggleFav, add, sv, catalog } = useCart();
   const f = favs.includes(p.id);
   const image = p.images?.[0] || p.image || p.gallery?.[0];
+  const requiresVariant = Array.isArray(p?.variants?.inventory) && p.variants.inventory.length > 0;
   const [loadedImageAspectRatio, setLoadedImageAspectRatio] = useState(() => getProductImageAspectRatio(p));
   useEffect(() => {
     setLoadedImageAspectRatio(getProductImageAspectRatio(p));
@@ -337,12 +340,15 @@ export function PCard({ p, w, showShopIdentity = false, showMarketCardSurface = 
     if (ratio) setLoadedImageAspectRatio(ratio);
   };
   const sellerShops = sv?.shops?.length ? sv.shops : sv?.shop ? [sv.shop] : [];
+  const productShopId = String(p.shopId || p.shop?.id || (p.seller === 'me' ? '' : p.seller) || '');
+  const catalogShop = (catalog.shops || []).find((shop) => String(shop.id) === productShopId);
   const productShop = p.seller === 'me'
     ? sellerShops.find((shop) => String(shop.id) === String(p.shopId || sv.shop?.id))
       || (sellerShops.length === 1 ? sellerShops[0] : null)
-    : null;
+    : catalogShop;
   const displayShop = shopIdentity || productShop || p.shop || null;
-  const isCertifiedShop = displayShop?.cert === true;
+  const isCertifiedShop = displayShop?.cert === true || p.shop?.cert === true;
+  const displayShopName = String(displayShop?.name || p.shopName || p.sellerName || '').trim();
   const productBrand = typeof p.brand === 'string' ? p.brand.trim() : '';
   const marketIdentityName = productBrand;
   const marketIdentityKind = 'Marque';
@@ -396,6 +402,12 @@ export function PCard({ p, w, showShopIdentity = false, showMarketCardSurface = 
         )}
       </View>
       <Text numberOfLines={showShopIdentity ? 1 : 2} style={[u.productName, showShopIdentity && u.marketProductName]}>{p.name}</Text>
+      {!!displayShopName && (
+        <View style={u.productShopRow} accessibilityLabel={`${isCertifiedShop ? 'Boutique certifiée : ' : 'Boutique : '}${displayShopName}`}>
+          {isCertifiedShop && <MaterialIcons name="verified" size={13} color={accent.blue} accessibilityLabel="Boutique certifiée" />}
+          <Text numberOfLines={1} style={u.productShopName}>{displayShopName}</Text>
+        </View>
+      )}
       {showShopIdentity && !!productCategory && (
         <View style={u.marketCategoryRow} testID="market-product-category">
           <Ionicons name="pricetag-outline" size={11} color={colors.muted} />
@@ -428,10 +440,15 @@ export function PCard({ p, w, showShopIdentity = false, showMarketCardSurface = 
           style={[u.add, showShopIdentity && u.marketAdd]}
           onPress={(event) => {
             event.stopPropagation();
+            if (requiresVariant) {
+              nav.navigate('Product', { id: p.id });
+              return;
+            }
             add(p);
           }}
           accessibilityRole="button"
-          accessibilityLabel="Ajouter au panier"
+          accessibilityLabel={requiresVariant ? `Choisir une variante pour ${p.name}` : 'Ajouter au panier'}
+          testID={`product-card-add-${p.id}`}
           hitSlop={6}
         >
           {showShopIdentity ? (
@@ -478,6 +495,8 @@ const u = StyleSheet.create({
   marketIdentityText: { flexShrink: 1, color: colors.forest, fontSize: 10, lineHeight: 12, fontWeight: '800' },
   productName: { fontWeight: '700', marginTop: 8 },
   marketProductName: { marginTop: 7, paddingHorizontal: 7, color: colors.forest, fontSize: 12, lineHeight: 16, fontWeight: '700' },
+  productShopRow: { minHeight: 14, marginTop: 2, paddingHorizontal: 7, flexDirection: 'row', alignItems: 'center', gap: 3 },
+  productShopName: { flexShrink: 1, color: colors.muted, fontSize: 10, lineHeight: 13, fontWeight: '600' },
   marketCategoryRow: { minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2, paddingHorizontal: 7 },
   marketCategoryLabel: { color: colors.muted, fontSize: 9, lineHeight: 13 },
   marketCategoryName: { flex: 1, minWidth: 0, color: colors.forest, fontSize: 9, lineHeight: 13, fontWeight: '700' },

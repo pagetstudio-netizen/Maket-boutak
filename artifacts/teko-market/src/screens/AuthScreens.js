@@ -146,12 +146,40 @@ const Wrap = ({ title, sub, children, eyebrow, subtitleStyle, contentStyle, back
   );
 };
 
-const home = (nav, role, returnTo) => {
-  const route = { name: role };
-  if (role === 'Client' && ['Commandes', 'Profil'].includes(returnTo)) {
-    route.params = { screen: returnTo };
+const clientTabRoutes = new Set(['Accueil', 'Market', 'Commandes', 'Panier', 'Profil']);
+const clientStackRoutes = new Set([
+  'Cart',
+  'Favoris',
+  'Checkout',
+  'DeliveryAddresses',
+  'Tracking',
+  'Notifications',
+  'ClientTransactions',
+  'ConnectedDevices',
+  'Settings',
+  'ChangePassword',
+  'ProfileEdit',
+  'ReferralWallet',
+  'LoyaltyWheel',
+  'NegotiationsInbox',
+  'NegotiationChat',
+]);
+const home = (nav, role, returnTo, returnParams) => {
+  if (role === 'Client' && clientTabRoutes.has(returnTo)) {
+    nav.reset({ index: 0, routes: [{ name: 'Client', params: { screen: returnTo } }] });
+    return;
   }
-  nav.reset({ index: 0, routes: [route] });
+  if (role === 'Client' && clientStackRoutes.has(returnTo)) {
+    nav.reset({
+      index: 1,
+      routes: [
+        { name: 'Client' },
+        { name: returnTo, params: returnParams || undefined },
+      ],
+    });
+    return;
+  }
+  nav.reset({ index: 0, routes: [{ name: role }] });
 };
 
 const Divider = ({ style }) => {
@@ -176,7 +204,7 @@ const Strength = ({ pass }) => {
   ) : null;
 };
 
-function GoogleButton({ imageMode = false, style, navigation, role, returnTo }) {
+function GoogleButton({ imageMode = false, style, navigation, role, returnTo, returnParams }) {
   const {
     loginGoogle,
     setPendingGoogleRegistration,
@@ -190,14 +218,14 @@ function GoogleButton({ imageMode = false, style, navigation, role, returnTo }) 
         setPendingGoogleRegistration({ idToken, profile: result.profile || {} });
         const completionRole = role || result.profile?.role;
         if (completionRole) {
-          navigation.navigate('GoogleComplete', { role: completionRole, returnTo });
+          navigation.navigate('GoogleComplete', { role: completionRole, returnTo, returnParams });
         } else {
-          navigation.navigate('Role', { returnTo });
+          navigation.navigate('Role', { returnTo, returnParams });
         }
         return;
       }
       setPendingGoogleRegistration(null);
-      if (result?.role) home(navigation, result.role, returnTo);
+      if (result?.role) home(navigation, result.role, returnTo, returnParams);
     } catch {
       // The cart context shows a safe, localized message for API failures.
     }
@@ -377,7 +405,7 @@ export function LoginScreen({ navigation, route }) {
     setSubmitting(true);
     try {
       const user = await login(normalizedEmail, pass);
-      if (user) home(navigation, user.role, route?.params?.returnTo);
+      if (user) home(navigation, user.role, route?.params?.returnTo, route?.params?.returnParams);
     } catch {
       // The shared login action displays the server's safe error message.
     } finally {
@@ -520,6 +548,7 @@ export function LoginScreen({ navigation, route }) {
               s.loginGoogleButton,
               { height: Math.max(52, height * 0.07), borderRadius: 20 * scale },
             ]}
+            returnParams={route?.params?.returnParams}
           />
 
           <Pressable
@@ -534,7 +563,10 @@ export function LoginScreen({ navigation, route }) {
 
           <Pressable
             style={s.loginSignup}
-            onPress={() => navigation.navigate('Role')}
+            onPress={() => navigation.navigate('Role', {
+              returnTo: route?.params?.returnTo,
+              returnParams: route?.params?.returnParams,
+            })}
             accessibilityRole="button"
             accessibilityLabel="Pas de compte ? S’inscrire"
           >
@@ -577,9 +609,11 @@ export function RegisterScreen({ navigation, route }) {
   const referralRef = useRef(null);
   useEffect(() => {
     if (hasChosenRole) return;
-    const params = route?.params?.returnTo ? { returnTo: route.params.returnTo } : {};
+    const params = route?.params?.returnTo
+      ? { returnTo: route.params.returnTo, returnParams: route.params.returnParams }
+      : {};
     navigation.replace('Role', params);
-  }, [hasChosenRole, navigation, route?.params?.returnTo]);
+  }, [hasChosenRole, navigation, route?.params?.returnParams, route?.params?.returnTo]);
 
   if (!hasChosenRole) return null;
 
@@ -775,10 +809,10 @@ export function RegisterScreen({ navigation, route }) {
         <AuthButton
           t="Accéder à TEKO"
           icon="arrow-forward"
-          onPress={() => home(navigation, role, route?.params?.returnTo)}
+          onPress={() => home(navigation, role, route?.params?.returnTo, route?.params?.returnParams)}
         />
       )}
-      {step === 0 && <><Divider /><GoogleButton navigation={navigation} role={role} returnTo={route?.params?.returnTo} /></>}
+      {step === 0 && <><Divider /><GoogleButton navigation={navigation} role={role} returnTo={route?.params?.returnTo} returnParams={route?.params?.returnParams} /></>}
     </Wrap>
   );
 }
@@ -792,6 +826,7 @@ export function GoogleCompleteScreen({ navigation, route }) {
   } = useCart();
   const role = route?.params?.role === 'Vendeur' ? 'Vendeur' : route?.params?.role === 'Client' ? 'Client' : null;
   const returnTo = route?.params?.returnTo;
+  const returnParams = route?.params?.returnParams;
   const compact = useCompactAuth();
   const [phone, setPhone] = useState('');
   const [phoneCountry, setPhoneCountry] = useState(DEFAULT_PHONE_COUNTRY);
@@ -827,7 +862,7 @@ export function GoogleCompleteScreen({ navigation, route }) {
         navigation.reset({ index: 0, routes: [{ name: 'SellerKyc', params: { entry: 'signup' } }] });
         return;
       }
-      home(navigation, account.role, returnTo);
+      home(navigation, account.role, returnTo, returnParams);
     } catch {
       // The cart context displays the safe error message.
     } finally {

@@ -72,7 +72,7 @@ function ReviewCard({
     <div className="ads-review-top">
       <div className="ads-review-mark"><Megaphone size={16} /></div>
       <div className="ads-review-ident">
-        <strong data-testid={`text-product-${ad.id}`}>{ad.productName}</strong>
+        <strong data-testid={`text-product-${ad.id}`}>{ad.targetType === 'shop' ? 'Boutique entière' : ad.productName}</strong>
         <span>{ad.shopName} <span className="ads-separator">/</span> {ad.ownerName}</span>
       </div>
       <StatusPill value={ad.status} />
@@ -206,7 +206,9 @@ export default function SellerAdsManagementPage({ canManage }: Props) {
     setActivatingId(ad.id);
     activateAd.mutate({ id: ad.id, data: { paymentVerified: true, note } }, {
       onSuccess: async () => {
-        setActivationMessage({ type: 'success', text: `Campagne de ${ad.productName} activée.` });
+        setActivationMessage({ type: 'success', text: ad.targetType === 'shop'
+          ? `Campagne de la boutique ${ad.shopName} activée.`
+          : `Campagne de ${ad.productName} activée.` });
         setActivatingId(null);
         await Promise.all([
           refreshLists(),
@@ -456,11 +458,14 @@ export default function SellerAdsManagementPage({ canManage }: Props) {
       </div> : list.data?.items?.length ? <>
         <div className="ads-table-wrap">
           <table className="ads-table">
-            <thead><tr><th>Vendeur / boutique</th><th>Produit</th><th>Durée</th><th>Montant</th><th>Paiement</th><th>Campagne</th><th>Date de demande</th></tr></thead>
+           <thead><tr><th>Vendeur / boutique</th><th>Cible</th><th>Durée</th><th>Montant</th><th>Paiement</th><th>Campagne</th><th>Date de demande</th></tr></thead>
             <tbody>
               {list.data.items.map((ad) => <tr key={ad.id} data-testid={`row-ad-${ad.id}`}>
                 <td><span className="ads-cell-main" data-testid={`text-seller-${ad.id}`}>{ad.ownerName}</span><span className="ads-cell-sub">{ad.shopName} · {ad.ownerEmail}</span></td>
-                <td><span className="ads-cell-main">{ad.productName}</span><span className="ads-cell-sub">Réf. {ad.productId}</span></td>
+                <td>
+                  <span className="ads-cell-main">{ad.targetType === 'shop' ? 'Boutique entière' : ad.productName}</span>
+                  <span className="ads-cell-sub">{ad.productId ? `Réf. ${ad.productId}` : 'Campagne boutique · 3 produits'}</span>
+                </td>
                 <td>{ad.durationDays} jours</td>
                 <td><span className="ads-cell-main" data-testid={`text-amount-${ad.id}`}>{money(ad.priceXof)}</span></td>
        <td>

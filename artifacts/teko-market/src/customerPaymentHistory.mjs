@@ -86,12 +86,18 @@ function paymentTimestamp(order = {}) {
   return new Date(Number(frenchDate[3]), Number(frenchDate[2]) - 1, Number(frenchDate[1])).getTime();
 }
 
+function comparableBuyerId(value) {
+  const identity = String(value || '').trim();
+  return identity.startsWith('id:') ? identity.slice(3).trim() : identity;
+}
+
 export function getCustomerPaymentEntries(orders = [], buyerId, paymentAttempts = []) {
-  if (!buyerId) return [];
+  const normalizedBuyerId = comparableBuyerId(buyerId);
+  if (!normalizedBuyerId) return [];
   const orderList = Array.isArray(orders) ? orders : [];
   const orderIds = new Set(orderList.map((order) => String(order.id || '')));
   return [...orderList, ...(Array.isArray(paymentAttempts) ? paymentAttempts : [])]
-    .filter((order) => order.buyerId === buyerId)
+    .filter((order) => comparableBuyerId(order.buyerId) === normalizedBuyerId)
     .filter((entry) => !entry.orderId || !orderIds.has(String(entry.orderId)))
     .sort((a, b) => paymentTimestamp(b) - paymentTimestamp(a));
 }

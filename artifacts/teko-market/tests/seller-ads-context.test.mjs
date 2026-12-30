@@ -11,3 +11,12 @@ test('seller Ads receives the pricing refresh action from the cart context', () 
   assert.match(sellerScreensSource, /sellerAdsPricingError, refreshSellerAdsPricing/);
   assert.match(sellerScreensSource, /useEffect\(\(\) => \{ void refreshSellerAdsPricing\(\); \}, \[refreshSellerAdsPricing\]\)/);
 });
+
+test('seller Ads supports complete-shop campaigns only with three published products', () => {
+  assert.match(sellerScreensSource, /label="Que souhaitez-vous promouvoir \?"/);
+  assert.match(sellerScreensSource, /value: 'product', label: 'Un produit'/);
+  assert.match(sellerScreensSource, /value: 'shop', label: 'Toute la boutique'/);
+  assert.match(sellerScreensSource, /const shopPromotionReady = mine\.length >= 3/);
+  assert.match(sellerScreensSource, /targetType,\s*productId: targetType === 'product' \? pid : null,\s*shopId: sv\.shop\.id/);
+  assert.match(cartSource, /body: \{\s*clientRequestId,\s*targetType,\s*shopId: String\(shopId \|\| ''\),\s*\.\.\.\(productId \? \{ productId \} : \{\}\)/);
+});

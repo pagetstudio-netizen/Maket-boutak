@@ -275,7 +275,7 @@ const pageMeta: Record<string, { title: string; subtitle: string; kicker: string
   '/visual-identity': { title: 'Identité visuelle', subtitle: 'Contrôler les icônes natives et les éléments visuels distribués à distance.', kicker: 'Configuration de la marque TEKO' },
   '/platform-controls': { title: 'Contrôle de la plateforme', subtitle: 'Suspendre temporairement une fonction et communiquer le motif aux utilisateurs.', kicker: 'Disponibilité des services TEKO' },
   '/support-settings': { title: 'Service client', subtitle: 'Modifier les coordonnées publiques et les moyens de contact proposés aux clients.', kicker: 'Assistance TEKO' },
-  '/referral-settings': { title: 'Parrainage et récompenses', subtitle: 'Modifier la prime en Teko coins et le montant des conversions en FCFA.', kicker: 'Programme de parrainage TEKO' },
+  '/referral-settings': { title: 'Parrainage et récompenses', subtitle: 'Modifier la prime en Teko coins, le minimum de conversion et son taux en FCFA.', kicker: 'Programme de parrainage TEKO' },
   '/referral-wallets': { title: 'Wallets de parrainage', subtitle: 'Consulter et ajuster les soldes en Teko coins et en FCFA des clients et vendeurs.', kicker: 'Soldes de parrainage' },
   '/payments': { title: 'Pays, opérateurs et frais', subtitle: 'Configurer les moyens déclarés, leurs limites et les frais de la marketplace.', kicker: 'Configuration des paiements' },
   '/payment-providers': { title: 'Prestataires de paiement', subtitle: 'Choisir le routage par opérateur et vérifier les références des transactions.', kicker: 'Routage des paiements' },

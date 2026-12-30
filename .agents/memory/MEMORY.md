@@ -18,3 +18,7 @@
 - [Déduplication de l’accueil](teko-home-deduplication.md) — ne pas réafficher un même produit ou une même boutique dans plusieurs sections de l’accueil.
 - [Doublons de pièces KYC](teko-kyc-document-deduplication.md) — détecter par empreinte HMAC et ne jamais exposer le numéro de pièce en clair.
 - [Sélection du panier](teko-cart-selection.md) — ne montrer des cases de sélection que si elles filtrent réellement les articles envoyés au paiement.
+- [Taux de conversion des Teko coins](teko-coin-conversion-rate.md) — saisir un nombre entier au-dessus du minimum configuré et calculer le FCFA au prorata, arrondi inférieur.
+- [Noms des passerelles de paiement](teko-payment-gateway-visibility.md) — cacher FeexPay/Gombo+ aux clients; conserver les noms des opérateurs choisis et les identifiants internes.
+- [Gestion des appareils connectés](teko-connected-device-security.md) — seule une session âgée d’au moins cinq jours peut déconnecter d’autres appareils; le refus reste générique.
+- [Priorité des produits TEKO](teko-product-promotion-ranking.md) — classer les produits sponsorisés avant les boutiques certifiées, puis les produits ordinaires; afficher le badge certifié.

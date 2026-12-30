@@ -11,7 +11,7 @@ test('role screen uses supplied artwork and sends buyer and seller selections to
   assert.match(screen, /Je souhaite acheter/);
   assert.match(screen, /Je suis un vendeur/);
   assert.match(screen, /En continuant, vous acceptez nos conditions d’utilisation et notre politique de confidentialité\./);
-  assert.match(screen, /navigation\.navigate\('Register', \{[\s\S]*role,[\s\S]*roleSelected: true,[\s\S]*returnTo: route\?\.params\?\.returnTo/);
+  assert.match(screen, /navigation\.navigate\('Register', \{[\s\S]*role,[\s\S]*roleSelected: true,[\s\S]*returnTo: route\?\.params\?\.returnTo,[\s\S]*returnParams: route\?\.params\?\.returnParams/);
   assert.match(screen, /testID=\{`signup-role-\$\{role\.toLowerCase\(\)\}`\}/);
   assert.match(screen, /accessibilityRole="button"/);
 });
@@ -22,7 +22,7 @@ test('profile and login signup entry points open the role choice first', async (
     source('../src/screens/AuthScreens.js'),
   ]);
   assert.match(profile, /t="Créer un compte"[^>]*onPress=\{go\('Role'\)\}/);
-  assert.match(auth, /onPress=\{\(\) => navigation\.navigate\('Role'\)\}/);
+  assert.match(auth, /onPress=\{\(\) => navigation\.navigate\('Role', \{\s*returnTo: route\?\.params\?\.returnTo,\s*returnParams: route\?\.params\?\.returnParams/);
 });
 
 test('registration starts with information form and takes the selected role through Google and account creation', async () => {
@@ -39,7 +39,7 @@ test('registration starts with information form and takes the selected role thro
   assert.doesNotMatch(auth, /Qui êtes-vous \?|const roles = \[/);
   assert.doesNotMatch(informationStep, /Code de parrainage/);
   assert.match(passwordStep, /Code de parrainage \(facultatif\)/);
-  assert.match(auth, /<GoogleButton navigation=\{navigation\} role=\{role\} returnTo=\{route\?\.params\?\.returnTo\} \/>/);
+  assert.match(auth, /<GoogleButton navigation=\{navigation\} role=\{role\} returnTo=\{route\?\.params\?\.returnTo\} returnParams=\{route\?\.params\?\.returnParams\} \/>/);
   assert.match(cart, /role: account\.role === 'Vendeur' \? 'Vendeur' : 'Client'/);
   assert.match(cart, /tekoApi\('\/v1\/auth\/register'/);
   assert.match(cart, /setApiSessionToken\(response\.token\)/);

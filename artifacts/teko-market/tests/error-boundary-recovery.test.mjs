@@ -14,8 +14,8 @@ test('root error boundary reports render failures to the existing diagnostics en
 test('referral and loyalty render errors are reported with their screen names', () => {
   assert.match(app, /function ReferralWalletRoute\(props\)[\s\S]*?reportClientRenderError\(error, stack, 'referral-wallet'\)/);
   assert.match(app, /function LoyaltyWheelRoute\(props\)[\s\S]*?reportClientRenderError\(error, stack, 'loyalty-wheel'\)/);
-  assert.match(app, /name="ReferralWallet" component=\{ReferralWalletRoute\}/);
-  assert.match(app, /name="LoyaltyWheel" component=\{LoyaltyWheelRoute\}/);
+  assert.match(app, /name="ReferralWallet" component=\{CustomerReferralWalletRoute\}/);
+  assert.match(app, /name="LoyaltyWheel" component=\{CustomerLoyaltyWheelRoute\}/);
   assert.doesNotMatch(app, /LoyaltyWheelRoute \{\.\.\.props\} isTabScreen/);
 });
 

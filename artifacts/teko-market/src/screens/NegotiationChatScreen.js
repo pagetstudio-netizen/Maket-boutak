@@ -251,12 +251,15 @@ export default function NegotiationChatScreen({ navigation, route }) {
       shopName: conversation.shop?.name,
     };
     add(productForCart);
-    navigation.navigate('Checkout', {
-      negotiationOffer: {
-        id: offer.id,
-        productId: offer.productId,
-        proposedPrice: offer.proposedPrice,
-        originalPrice: offer.originalPrice,
+    navigation.navigate('Client', {
+      screen: 'Panier',
+      params: {
+        negotiationOffer: {
+          id: offer.id,
+          productId: offer.productId,
+          proposedPrice: offer.proposedPrice,
+          originalPrice: offer.originalPrice,
+        },
       },
     });
   };

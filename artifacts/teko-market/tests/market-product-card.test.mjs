@@ -7,11 +7,14 @@ const home = readFileSync(new URL('../src/screens/HomeScreen.js', import.meta.ur
 const market = readFileSync(new URL('../src/screens/MarketScreen.js', import.meta.url), 'utf8');
 const sponsored = readFileSync(new URL('../src/components/SponsoredProductsSection.js', import.meta.url), 'utf8');
 
-test('Market product cards show product brands without showing shop names', () => {
+test('product cards keep product brands separate from the seller shop identity', () => {
   assert.match(ui, /const productBrand = typeof p\.brand === 'string' \? p\.brand\.trim\(\) : ''/);
   assert.match(ui, /const marketIdentityName = productBrand/);
   assert.match(ui, /const marketIdentityKind = 'Marque'/);
-  assert.doesNotMatch(ui, /displayShopName|marketIdentityName = [^;]*sellerName|marketIdentityName = [^;]*shopName/);
+  assert.match(ui, /const displayShopName = String\(displayShop\?\.name \|\| p\.shopName \|\| p\.sellerName \|\| ''\)\.trim\(\)/);
+  assert.match(ui, /isCertifiedShop && <MaterialIcons name="verified" size=\{13\}/);
+  assert.match(ui, /<Text numberOfLines=\{1\} style=\{u\.productShopName\}>\{displayShopName\}<\/Text>/);
+  assert.doesNotMatch(ui, /marketIdentityName = [^;]*sellerName|marketIdentityName = [^;]*shopName/);
   assert.match(ui, /const productCategory = \(typeof p\.cat === 'string' && p\.cat\.trim\(\)\)[\s\S]*?p\.category/);
   assert.match(ui, /testID="market-product-category"/);
   assert.match(ui, /<Text style=\{u\.marketCategoryLabel\}>Catégorie<\/Text>/);
@@ -34,12 +37,14 @@ test('Home and Market discovery cards share the reference-style product presenta
   assert.match(sponsored, /<PCard p=\{item\} w=\{160\} showShopIdentity \/>/);
 });
 
-test('favorite and add-to-cart actions do not trigger product navigation', () => {
+test('favorite actions stay on the card and variant-required add actions open product details', () => {
   assert.match(ui, /!showShopIdentity && \(\s*<Pressable/);
   assert.match(ui, /onPress=\{\(event\) => \{\s*event\.stopPropagation\(\);\s*if \(f\)/);
-  assert.match(ui, /onPress=\{\(event\) => \{\s*event\.stopPropagation\(\);\s*add\(p\);/);
+  assert.match(ui, /const requiresVariant = Array\.isArray\(p\?\.variants\?\.inventory\) && p\.variants\.inventory\.length > 0/);
+  assert.match(ui, /if \(requiresVariant\) \{\s*nav\.navigate\('Product', \{ id: p\.id \}\);\s*return;\s*\}\s*add\(p\);/);
+  assert.match(ui, /accessibilityLabel=\{requiresVariant \? `Choisir une variante pour \$\{p\.name\}` : 'Ajouter au panier'\}/);
+  assert.match(ui, /testID=\{`product-card-add-\$\{p\.id\}`\}/);
   assert.match(ui, /onPress=\{\(\) => nav\.navigate\('Product', \{ id: p\.id \}\)\}/);
-  assert.match(ui, /accessibilityLabel="Ajouter au panier"/);
 });
 
 test('Market add action is an icon-only control with no fabricated sales copy', () => {

@@ -535,7 +535,14 @@ export default function DeliveryAddressesScreen({ navigation, route }) {
             >
               <Text style={styles.saveButtonText}>{saving ? 'Enregistrement…' : 'Conserver'}</Text>
             </Pressable>
-            <Text style={styles.policyText}>Politique de confidentialité et cookies</Text>
+            <Pressable
+              onPress={() => navigation.navigate('LegalInfo', { type: 'privacy' })}
+              accessibilityRole="button"
+              accessibilityLabel="Ouvrir la politique de confidentialité"
+              testID="delivery-privacy-policy"
+            >
+              <Text style={styles.policyText}>Politique de confidentialité et cookies</Text>
+            </Pressable>
           </View>
         </KeyboardAvoidingView>
       )}
@@ -637,7 +644,7 @@ const styles = {
   privacyHeading: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   formError: { color: settingsPalette.danger, marginHorizontal: 16, marginTop: 11, fontSize: 13, lineHeight: 18 },
   saveFooter: { backgroundColor: colors.surface, paddingHorizontal: 15, paddingTop: 12, borderTopWidth: 1, borderTopColor: colors.line, alignItems: 'stretch' },
-  saveButton: { minHeight: 55, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.forest },
+  saveButton: { minHeight: 55, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.forest, borderRadius: 12 },
   saveButtonDisabled: { opacity: 0.65 },
   saveButtonText: { color: colors.white, fontSize: 17, fontWeight: '700' },
   policyText: { color: colors.muted, fontSize: 13, textAlign: 'center', textDecorationLine: 'underline', marginTop: 13 },

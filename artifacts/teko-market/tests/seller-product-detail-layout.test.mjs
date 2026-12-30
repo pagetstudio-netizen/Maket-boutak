@@ -4,18 +4,32 @@ import test from 'node:test';
 
 const screen = await readFile(new URL('../src/screens/ProductScreen.js', import.meta.url), 'utf8');
 const ui = await readFile(new URL('../src/ui.js', import.meta.url), 'utf8');
+const cart = await readFile(new URL('../src/screens/CartScreen.js', import.meta.url), 'utf8');
+const negotiation = await readFile(new URL('../src/screens/NegotiationChatScreen.js', import.meta.url), 'utf8');
 
-test('product details keep the reference layout and its existing purchase actions', () => {
+test('product details add favorites or cart items without starting payment', () => {
   assert.match(screen, /Text style=\{s\.h\}>Description<\/Text>/);
   assert.match(screen, /Text style=\{s\.h\}>Caractéristiques<\/Text>/);
   assert.match(screen, /p\.description \|\| p\.desc/);
-  assert.match(screen, /t="Ajouter"[\s\S]*?icon="cart-outline"[\s\S]*?disabled=\{!canAddProduct\}/);
-  assert.match(screen, /t="Commander maintenant"[\s\S]*?numberOfLines=\{1\}[\s\S]*?disabled=\{!canAddProduct\}/);
+  assert.match(screen, /t=\{f \? 'Retirer des favoris' : 'Ajouter aux favoris'\}[\s\S]*?icon=\{f \? 'heart' : 'heart-outline'\}[\s\S]*?testID="product-favorite-action"/);
+  assert.match(screen, /tone="red"[\s\S]*?t="Ajouter au panier"[\s\S]*?disabled=\{!canAddProduct\}[\s\S]*?testID="product-add-to-cart"/);
+  assert.match(screen, /if \(added\) navigation\.navigate\('Client', \{ screen: 'Panier' \}\)/);
+  assert.doesNotMatch(screen, /navigation\.navigate\('Checkout'/);
+  assert.match(cart, /navigation\.navigate\('Checkout', \{[\s\S]*selectedCartLineKeys: selectedLineKeys/);
   assert.match(screen, /Choisissez une variante/);
   assert.match(screen, /getProductVariantOptions\(p\)/);
   assert.match(screen, /purchaseButton: \{ flex: 1\.5/);
   assert.match(ui, /btnVertical: \{ flexDirection: 'column'/);
-  assert.match(screen, /navigation\.navigate\('Checkout'\)/);
+  assert.match(ui, /accessibilityLabel=\{accessibilityLabel \|\| t\}/);
+});
+
+test('checkout starts from the cart tab for product, promotion, and accepted-negotiation flows', () => {
+  assert.doesNotMatch(screen, /navigation\.navigate\('Checkout'/);
+  assert.doesNotMatch(negotiation, /navigation\.navigate\('Checkout'/);
+  assert.match(negotiation, /screen: 'Panier',[\s\S]*negotiationOffer:/);
+  assert.match(cart, /navigation\.navigate\('Checkout'/);
+  assert.match(cart, /\.\.\.\(negotiationOffer \? \{ negotiationOffer \} : \{\}\)/);
+  assert.match(cart, /effectiveUnitPrice/);
 });
 
 test('product cards and product details show shop delivery zones and entered tariffs', () => {

@@ -19,6 +19,8 @@ export const DEFAULT_LOYALTY_WHEEL_STATE = Object.freeze({
   totalCoinsWon: 0,
 });
 
+export const MAX_REFERRAL_CONVERSION_COINS = 1_000_000;
+
 /**
  * Estimates the F CFA equivalent of Teko coins using the active conversion rate.
  */
@@ -26,7 +28,7 @@ export function estimateTekoCoinsXof(coins, conversionCoins = 75, conversionXof 
   const safeCoins = Math.max(0, Number(coins) || 0);
   const safeRateCoins = Math.max(1, Number(conversionCoins) || 75);
   const safeRateXof = Math.max(1, Number(conversionXof) || 105);
-  return Math.round((safeCoins / safeRateCoins) * safeRateXof);
+  return Math.floor((safeCoins * safeRateXof) / safeRateCoins);
 }
 
 /**

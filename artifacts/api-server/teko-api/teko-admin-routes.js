@@ -1839,19 +1839,21 @@ function createAdminRouteHandler({
            FROM teko_ads a
            JOIN teko_users owner ON owner.id = a.owner_id
            JOIN teko_shops shop ON shop.id = a.shop_id
-           JOIN teko_products product ON product.id = a.product_id
+            LEFT JOIN teko_products product ON product.id = a.product_id
           ${where}`,
         params,
       );
       const rows = await pool.query(
         `SELECT a.id, a.owner_id, owner.full_name AS owner_name, COALESCE(owner.email, '') AS owner_email,
-                a.shop_id, shop.name AS shop_name, a.product_id, product.name AS product_name,
+                 a.shop_id, shop.name AS shop_name, a.product_id,
+                 COALESCE(product.name, 'Boutique entière') AS product_name,
                 a.data->>'paymentOperator' AS payment_operator, a.data->>'payerPhone' AS payer_phone,
+                 COALESCE(a.data->>'targetType', CASE WHEN a.product_id IS NULL THEN 'shop' ELSE 'product' END) AS target_type,
                 a.status, a.data, a.starts_at, a.ends_at, a.created_at, a.updated_at
            FROM teko_ads a
            JOIN teko_users owner ON owner.id = a.owner_id
            JOIN teko_shops shop ON shop.id = a.shop_id
-           JOIN teko_products product ON product.id = a.product_id
+            LEFT JOIN teko_products product ON product.id = a.product_id
           ${where}
           ORDER BY CASE WHEN a.status IN ('pending_payment', 'pending_review') THEN 0 ELSE 1 END,
                    a.created_at DESC
@@ -1866,6 +1868,7 @@ function createAdminRouteHandler({
         shopId: row.shop_id,
         shopName: row.shop_name,
         productId: row.product_id,
+        targetType: row.target_type,
         productName: row.product_name,
         paymentOperator: String(row.payment_operator || ''),
         payerPhone: String(row.payer_phone || ''),

@@ -18,6 +18,12 @@ test('client and seller share the same settings layout and real destinations', (
   assert.match(settings, /ASSISTANCE ET MENTIONS LÉGALES/);
   assert.match(settings, /title="Information personnelle"/);
   assert.match(settings, /title="Modification de mot de passe"/);
+  assert.match(settings, /\['Client', 'Vendeur'\]\.includes\(user\.role\)[\s\S]*?title="Appareils connectés"[\s\S]*?navigation\.navigate\('ConnectedDevices'\)/);
+  assert.match(settingsSource, /testID="settings-connected-devices"/);
+  assert.match(appSource, /name="ConnectedDevices" component=\{CustomerConnectedDevicesRoute\}/);
+  assert.match(settings, /user\?\.role === 'Client'[\s\S]*?title="Notification"[\s\S]*?navigation\.navigate\('Notifications'\)/);
+  assert.match(settingsSource, /testID="settings-client-notifications"/);
+  assert.match(appSource, /name="Notifications" component=\{CustomerNotificationsRoute\}/);
   assert.match(settings, /title="Notifications push"/);
   assert.match(settings, /onValueChange=\{togglePushNotifications\}/);
   assert.match(settingsSource, /const togglePushNotifications = async \(enabled\)/);
@@ -50,7 +56,7 @@ test('password screen requires the current password and matching eight-character
   assert.match(settingsSource, /currentPassword/);
   assert.match(settingsSource, /password\.length < 8/);
   assert.match(settingsSource, /password !== confirmation/);
-  assert.match(appSource, /name="ChangePassword" component={ChangePasswordScreen}/);
+  assert.match(appSource, /name="ChangePassword" component={CustomerChangePasswordRoute}/);
 });
 
 test('password change is submitted to the authenticated API', () => {

@@ -45,6 +45,14 @@ export function getSponsoredShopCards({
   const productsById = new Map(availableProducts.map((entry) => [String(entry.product.id), entry]));
   const grouped = new Map();
 
+  const getGroup = (shopId, shopRecord) => grouped.get(shopId) || {
+    shopId,
+    shop: shopRecord.shop,
+    isSellerShop: shopRecord.isSellerShop,
+    featuredProductIds: [],
+    isShopSponsored: false,
+  };
+
   const addCampaign = (entry, campaign) => {
     const shopId = String(campaign.shopId || entry.shopId || '');
     if (campaign.shopId && entry.shopId && String(campaign.shopId) !== String(entry.shopId)) return;
@@ -53,16 +61,10 @@ export function getSponsoredShopCards({
     if (shopRecord.isSellerShop && !isShopPublic(shopRecord.shop)) return;
     if (entry.isSellerProduct && entry.product.status !== 'published') return;
 
-    const key = shopId;
-    const group = grouped.get(key) || {
-      shopId,
-      shop: shopRecord.shop,
-      isSellerShop: shopRecord.isSellerShop,
-      featuredProductIds: [],
-    };
+    const group = getGroup(shopId, shopRecord);
     const productId = String(entry.product.id);
     if (!group.featuredProductIds.includes(productId)) group.featuredProductIds.push(productId);
-    grouped.set(key, group);
+    grouped.set(shopId, group);
   };
 
   for (const entry of availableProducts) {
@@ -73,7 +75,25 @@ export function getSponsoredShopCards({
 
   for (const campaign of campaigns) {
     if (!isSponsoredCampaignActive(campaign, now)) continue;
+    const targetType = campaign.targetType || 'product';
+    if (targetType !== 'shop') continue;
+    const shopId = String(campaign.shopId || '');
+    const shopRecord = shopsById.get(shopId);
+    if (!shopId || !shopRecord || (shopRecord.isSellerShop && !isShopPublic(shopRecord.shop))) continue;
+    for (const entry of availableProducts) {
+      if (String(entry.shopId || '') === shopId && (!entry.isSellerProduct || entry.product.status === 'published')) {
+        addCampaign(entry, { shopId });
+      }
+    }
+    const group = grouped.get(shopId);
+    if (group) group.isShopSponsored = true;
+  }
+
+  for (const campaign of campaigns) {
+    if (!isSponsoredCampaignActive(campaign, now)) continue;
     const productId = campaign.productId || campaign.id;
+    const targetType = campaign.targetType || 'product';
+    if (targetType !== 'product') continue;
     const entry = productsById.get(String(productId));
     if (entry) addCampaign(entry, campaign);
   }

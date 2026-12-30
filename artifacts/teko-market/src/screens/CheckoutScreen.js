@@ -414,12 +414,13 @@ export default function CheckoutScreen({ navigation, route }) {
   if (checkoutStep === 'phone') {
     return (
       <View style={s.checkoutPage}>
-        <View style={[s.checkoutHeader, { paddingTop: topInset + 8 }]}>
+        <View style={[s.checkoutHeader, s.checkoutPhoneHeader, { paddingTop: topInset + 8 }]}>
           <BackButton onPress={() => { setCheckoutStep('checkout'); setErr(''); }} style={s.checkoutBack} color={colors.forest} inset={false} accessibilityLabel="Retour au paiement" />
-          <View pointerEvents="none" style={[s.checkoutHeaderTitle, { top: topInset + 8 }]}>
-            <Text style={s.checkoutHeaderTitleText}>Paiement Mobile Money</Text>
+          <View style={s.checkoutPhoneHeaderCopy}>
+            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={s.checkoutHeaderTitleText}>Paiement Mobile Money</Text>
+            <Text style={s.checkoutPhoneHeaderStep}>Étape 2 sur 3</Text>
           </View>
-          <Text style={s.checkoutHeaderStep}>Étape 2 sur 3</Text>
+          <View style={s.checkoutHeaderSide} />
         </View>
         <KeyboardAvoidingView
           style={s.phoneStepBody}
@@ -457,9 +458,9 @@ export default function CheckoutScreen({ navigation, route }) {
                   testID="payment-phone-input"
                 />
               </View>
-              <View style={s.paymentPrivacyNote}>
-                <Ionicons name="lock-closed-outline" size={16} color={settingsPalette.accent} />
-                <Text style={s.paymentPrivacyText}>Votre numéro de paiement reste confidentiel et n’est pas transmis au vendeur.</Text>
+              <View style={s.paymentSecurityNote}>
+                <Ionicons name="shield-checkmark-outline" size={17} color={colors.forest} />
+                <Text style={s.paymentSecurityText}>Votre paiement est conservé par TEKO jusqu’à la livraison de votre commande. Si vous ne recevez pas votre colis, vous pouvez demander un remboursement.</Text>
               </View>
             </View>
             {!!err && <View style={s.checkoutError} accessibilityRole="alert"><Ionicons name="alert-circle-outline" size={17} color={settingsPalette.danger} /><Text style={s.checkoutErrorText}>{err}</Text></View>}
@@ -467,12 +468,11 @@ export default function CheckoutScreen({ navigation, route }) {
           <View style={[s.checkoutDock, { paddingBottom: bottomInset + 8 }]}>
             <Btn
               t={`VALIDATION · ${fcfa(payableTotal)}`}
-              style={{ backgroundColor: settingsPalette.accent, opacity: submitting || !purchaseControl.enabled ? 0.6 : 1 }}
+              style={{ backgroundColor: colors.forest, opacity: submitting || !purchaseControl.enabled ? 0.6 : 1 }}
               textStyle={{ color: colors.white }}
               onPress={() => void submit({ fromPhoneStep: true })}
               disabled={submitting || !purchaseControl.enabled}
             />
-            <Text style={s.termsText}>Ne vous inquiétez pas : votre argent reste en sécurité chez TEKO jusqu’à la livraison de votre commande.</Text>
           </View>
         </KeyboardAvoidingView>
         <Modal visible={confirmVisible} transparent animationType="fade" onRequestClose={() => setConfirmVisible(false)}>
@@ -727,7 +727,7 @@ export default function CheckoutScreen({ navigation, route }) {
           >
             <Ionicons name="gift-outline" size={19} color={settingsPalette.accent} />
             <View style={s.compactActionCopy}>
-              <Text style={s.compactActionTitle}>Points TEKO</Text>
+              <Text style={[s.compactActionTitle, s.compactActionStackedTitle]}>Points TEKO</Text>
               <Text style={s.compactActionSubtitle}>Découvrir la roue de fidélité</Text>
             </View>
             <Ionicons name="chevron-forward" size={17} color={colors.muted} />
@@ -1137,9 +1137,12 @@ const s = StyleSheet.create({
     position: 'relative',
   },
   checkoutBack: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
+  checkoutPhoneHeader: { minHeight: 68, paddingBottom: 7 },
+  checkoutPhoneHeaderCopy: { flex: 1, minWidth: 0, alignItems: 'center', justifyContent: 'center', gap: 2 },
   checkoutHeaderTitle: { position: 'absolute', left: 48, right: 48, height: 38, alignItems: 'center', justifyContent: 'center' },
   checkoutHeaderTitleText: { color: colors.forest, fontSize: 16, fontWeight: '900', textAlign: 'center' },
   checkoutHeaderSide: { width: 38, height: 38 },
+  checkoutPhoneHeaderStep: { color: colors.muted, fontSize: 11, textAlign: 'center' },
   checkoutHeaderStep: { width: 96, color: colors.muted, fontSize: 11, textAlign: 'right' },
   paymentInitializationBackdrop: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
   paymentInitializationScrim: { backgroundColor: colors.forest, opacity: 0.28 },
@@ -1194,6 +1197,7 @@ const s = StyleSheet.create({
   compactActionRow: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 11, paddingHorizontal: 15, borderBottomWidth: 1, borderBottomColor: colors.line, backgroundColor: colors.white },
   compactActionCopy: { flex: 1, gap: 2 },
   compactActionTitle: { flex: 1, color: colors.forest, fontSize: 13, fontWeight: '700' },
+  compactActionStackedTitle: { flex: 0 },
   compactActionSubtitle: { color: colors.muted, fontSize: 10 },
   totalSection: { gap: 10, paddingHorizontal: 15, paddingVertical: 13, backgroundColor: colors.white },
   securityTrigger: { minHeight: 62, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 15, borderTopWidth: 1, borderTopColor: colors.line, backgroundColor: colors.white },
@@ -1259,8 +1263,8 @@ const s = StyleSheet.create({
   phoneField: { minHeight: 46, flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 11, borderRadius: 11, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white },
   phonePrefix: { color: colors.forest, fontSize: 12, fontWeight: '700', paddingRight: 8, borderRightWidth: 1, borderRightColor: colors.line },
   phoneInput: { flex: 1, color: colors.forest, fontSize: 13, paddingVertical: 8 },
-  paymentPrivacyNote: { flexDirection: 'row', alignItems: 'flex-start', gap: 7 },
-  paymentPrivacyText: { flex: 1, color: colors.muted, fontSize: 10, lineHeight: 15 },
+  paymentSecurityNote: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+  paymentSecurityText: { flex: 1, color: colors.muted, fontSize: 11, lineHeight: 16 },
   cashNotice: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, padding: 10, borderRadius: 11, backgroundColor: colors.softGreen },
   cashNoticeText: { flex: 1, color: colors.forest, fontSize: 11, lineHeight: 16 },
   checkoutError: { flexDirection: 'row', alignItems: 'flex-start', gap: 7, padding: 11, borderRadius: 11, backgroundColor: '#FFF0EE' },

@@ -162,7 +162,7 @@ export default function SponsoredShopsSection({ shops, onOpenShop }) {
 }
 
 const s = StyleSheet.create({
-  section: { marginTop: 24 },
+  section: { marginTop: 16 },
   sectionHeading: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
   sectionIcon: { width: 22, height: 22, borderRadius: 7, backgroundColor: colors.forest, alignItems: 'center', justifyContent: 'center' },
   sectionTitle: { color: colors.forest, fontSize: 18, fontWeight: '800' },

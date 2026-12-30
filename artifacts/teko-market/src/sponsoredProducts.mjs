@@ -47,6 +47,8 @@ export function getSponsoredProducts({
 
   for (const campaign of campaigns) {
     if (!isSponsoredCampaignActive(campaign, now)) continue;
+    const targetType = campaign.targetType || 'product';
+    if (targetType !== 'product') continue;
     const productId = campaign.productId || campaign.id;
     addProduct(productsById.get(String(productId)), campaign.shopId);
   }

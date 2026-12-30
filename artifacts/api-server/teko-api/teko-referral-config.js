@@ -7,6 +7,7 @@ const DEFAULT_REFERRAL_CONFIG = Object.freeze({
   conversionCoins: 75,
   conversionXof: 105,
 });
+const MAX_REFERRAL_CONVERSION_COINS = 1_000_000;
 
 function referralConfigError(field) {
   return Object.assign(new Error(`Le paramètre « ${field} » doit être un entier positif valide.`), {
@@ -73,9 +74,30 @@ function publicReferralConfig(value) {
   return normalizeReferralConfig({ ...DEFAULT_REFERRAL_CONFIG, ...source });
 }
 
+function calculateReferralConversion(coins, config) {
+  const requestedCoins = Number(coins);
+  const minimumCoins = Number(config?.conversionCoins);
+  const rateXof = Number(config?.conversionXof);
+  if (
+    !Number.isSafeInteger(requestedCoins)
+    || requestedCoins < minimumCoins
+    || requestedCoins > MAX_REFERRAL_CONVERSION_COINS
+    || !Number.isSafeInteger(minimumCoins)
+    || minimumCoins < 1
+    || !Number.isSafeInteger(rateXof)
+    || rateXof < 1
+  ) return null;
+
+  const amountXof = Math.floor((requestedCoins * rateXof) / minimumCoins);
+  if (!Number.isSafeInteger(amountXof) || amountXof < 1) return null;
+  return { coins: requestedCoins, xof: amountXof };
+}
+
 module.exports = {
   DEFAULT_REFERRAL_CONFIG,
+  MAX_REFERRAL_CONVERSION_COINS,
   REFERRAL_CONFIG_SETTING_KEY,
+  calculateReferralConversion,
   normalizeReferralConfig,
   publicReferralConfig,
   readReferralConfig,

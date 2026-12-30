@@ -13,7 +13,7 @@ test('checkout no longer interrupts entry with the address popup and routes to t
   assert.doesNotMatch(checkout, /locationModalVisible/);
   assert.match(checkout, /navigation\.navigate\('DeliveryAddresses', \{ returnToCheckout: true \}\)/);
   assert.match(checkout, /if \(deliveryItems\.length > 0 && !selectedAddress\) \{\s*setErr\(''\);\s*navigation\.navigate\('DeliveryAddresses', \{ returnToCheckout: true \}\);\s*return;\s*\}/);
-  assert.match(app, /Stack\.Screen name="DeliveryAddresses" component=\{DeliveryAddressesScreen\} options=\{NH\}/);
+  assert.match(app, /Stack\.Screen name="DeliveryAddresses" component=\{CustomerAddressesRoute\} options=\{NH\}/);
 });
 
 test('saving a new address opened from checkout returns to the payment screen', () => {

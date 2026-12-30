@@ -20,10 +20,12 @@ test('sponsored products include active seller campaigns and exclude unpublished
       { id: 'live-product', shopId: 'public-shop', status: 'published' },
       { id: 'private-product', shopId: 'private-shop', status: 'published' },
       { id: 'draft-product', shopId: 'draft-shop', status: 'published' },
+      { id: 'shop-campaign-product', shopId: 'public-shop', status: 'published' },
       { id: 'unpublished-product', shopId: 'public-shop', status: 'draft' },
     ],
     campaigns: [
       { id: 'live-product', shopId: 'public-shop', status: 'active', startedAt: '2026-12-10T12:00:00.000Z', days: 7 },
+      { id: 'shop-campaign', shopId: 'public-shop', targetType: 'shop', status: 'active', days: 7 },
       { id: 'private-product', shopId: 'private-shop', status: 'active', days: 7 },
       { id: 'draft-product', shopId: 'draft-shop', status: 'active', days: 7 },
       { id: 'unpublished-product', shopId: 'public-shop', status: 'active', days: 7 },

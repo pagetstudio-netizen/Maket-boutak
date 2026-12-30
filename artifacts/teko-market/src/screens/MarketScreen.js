@@ -26,10 +26,13 @@ import {
 import { chunkSponsoredItems } from '../sponsoredCarousel.mjs';
 import SponsoredShopsSection from '../components/SponsoredShopsSection';
 import { getSponsoredShopCards } from '../sponsoredShops.mjs';
+import { getSponsoredProducts } from '../sponsoredProducts.mjs';
+import SponsoredProductsSection from '../components/SponsoredProductsSection';
 import { useClientTabScroll } from '../clientTabScroll';
 import { EmptyStateIllustration, PCard } from '../ui';
 import { getHomeProductCatalog } from '../homeProducts.mjs';
 import { filterMarketProducts } from '../marketProducts.mjs';
+import { prioritizeProducts } from '../productPriority.mjs';
 
 const allCategories = ['Tout', ...categories.map((item) => item.name)];
 const marketLogo = require('../../assets/teko-auth-logo.png');
@@ -80,6 +83,20 @@ export default function MarketScreen({ navigation, route }) {
   const visibleProducts = useMemo(
     () => filterMarketProducts(products, { query, category: activeProductCategory }),
     [products, query, activeProductCategory],
+  );
+  const sponsoredProducts = useMemo(() => getSponsoredProducts({
+    campaigns: catalog.ads || [],
+    demoProducts: catalog.products || [],
+    sellerShops: catalog.shops || [],
+  }), [catalog.ads, catalog.products, catalog.shops]);
+  const visibleSponsoredProducts = useMemo(
+    () => filterMarketProducts(sponsoredProducts, { query, category: activeProductCategory }),
+    [sponsoredProducts, query, activeProductCategory],
+  );
+  const visibleSponsoredProductIds = new Set(visibleSponsoredProducts.map((product) => String(product.id)));
+  const regularVisibleProducts = prioritizeProducts(
+    visibleProducts.filter((product) => !visibleSponsoredProductIds.has(String(product.id))),
+    catalog.shops || [],
   );
   const shopList = useMemo(() => getMarketShops({
     demoSellers: [],
@@ -218,13 +235,14 @@ export default function MarketScreen({ navigation, route }) {
             shops={sponsoredShopBatches[0] || []}
             onOpenShop={(id) => navigation.navigate('SellerProfile', { id })}
           />
+          <SponsoredProductsSection products={visibleSponsoredProducts} />
           <View style={s.productsHeading}>
             <Text style={s.productsTitle}>Produits à découvrir</Text>
             <Text style={s.productCount}>{visibleProducts.length} produit{visibleProducts.length === 1 ? '' : 's'}</Text>
           </View>
-          {visibleProducts.length > 0 && (
+          {regularVisibleProducts.length > 0 && (
             <View style={s.productGrid}>
-              {visibleProducts.map((product) => (
+              {regularVisibleProducts.map((product) => (
                 <View key={String(product.id)} style={[s.productCell, { width: (width - 44) / 2 }]}>
                   <PCard
                     p={product}

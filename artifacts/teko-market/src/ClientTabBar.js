@@ -5,11 +5,11 @@ import { Pressable } from './TekoPressable';
 import { colors } from './theme';
 
 const icons = {
-  Accueil: 'home-outline',
-  Market: 'storefront-outline',
-  Commandes: 'receipt-outline',
-  Panier: 'cart-outline',
-  Profil: 'person-outline',
+  Accueil: 'home',
+  Market: 'storefront',
+  Commandes: 'receipt',
+  Panier: 'cart',
+  Profil: 'person',
 };
 
 export default function ClientTabBar({ state, descriptors, navigation, insets, compact }) {
@@ -39,11 +39,14 @@ export default function ClientTabBar({ state, descriptors, navigation, insets, c
   }, [compact, scale]);
 
   if (keyboardVisible) return null;
+  const bottomOffset = Platform.OS === 'ios'
+    ? Math.max(22, insets.bottom + 18)
+    : Math.max(14, insets.bottom + 10);
 
   return (
     <View
       pointerEvents="box-none"
-      style={[styles.positioner, { bottom: Math.max(14, insets.bottom + 10) }]}
+      style={[styles.positioner, { bottom: bottomOffset }]}
     >
       <Animated.View style={[styles.capsule, { transform: [{ scale }] }]}>
         {state.routes.map((route, index) => {
@@ -80,11 +83,18 @@ export default function ClientTabBar({ state, descriptors, navigation, insets, c
               <View style={[styles.iconWrap, focused && styles.activeIcon]}>
                 <Ionicons
                   name={icons[route.name] || 'ellipse-outline'}
-                  size={focused ? 27 : 21}
+                  size={focused ? 27 : 22}
                   color={colors.black}
                 />
               </View>
-              <Text numberOfLines={1} style={[styles.label, focused && styles.activeLabel]}>{labelText}</Text>
+              <Text
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.88}
+                style={[styles.label, focused && styles.activeLabel]}
+              >
+                {labelText}
+              </Text>
               {badge !== undefined && badge !== null && badge !== false && (
                 <View style={styles.badge}>
                   <Text numberOfLines={1} style={styles.badgeText}>{badge}</Text>
@@ -148,7 +158,7 @@ const styles = StyleSheet.create({
     color: colors.black,
     fontSize: 10,
     fontWeight: '700',
-    lineHeight: 12,
+    lineHeight: 14,
     textAlign: 'center',
   },
   activeLabel: {

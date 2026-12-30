@@ -36,13 +36,18 @@ export default function RoleScreen({ navigation, route }) {
   const artworkHeight = artworkWidth * 788 / 1400;
   const onChooseRole = (role) => {
     if (pendingGoogleRegistration?.idToken) {
-      navigation.navigate('GoogleComplete', { role, returnTo: route?.params?.returnTo });
+      navigation.navigate('GoogleComplete', {
+        role,
+        returnTo: route?.params?.returnTo,
+        returnParams: route?.params?.returnParams,
+      });
       return;
     }
     navigation.navigate('Register', {
       role,
       roleSelected: true,
       returnTo: route?.params?.returnTo,
+      returnParams: route?.params?.returnParams,
     });
   };
 
