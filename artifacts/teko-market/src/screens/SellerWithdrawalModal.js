@@ -9,7 +9,6 @@ import { getShopRecords } from '../sellerShops.mjs';
 import { SellerSectionTitle } from './SellerShared';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import ActionFeedbackToast from '../ActionFeedbackToast';
-import { ACTION_TOAST_DURATION_MS } from '../actionFeedback';
 import { createSubmissionId } from '../submissionId.mjs';
 
 const operatorLogos = {
@@ -76,12 +75,6 @@ export function SellerWithdrawalModal({ navigation, visible, onClose }) {
       void refreshPlatformControls();
     }
   }, [visible, refreshPaymentConfig, refreshPlatformControls]);
-
-  useEffect(() => {
-    if (!modalToast) return undefined;
-    const timeout = setTimeout(() => setModalToast(null), ACTION_TOAST_DURATION_MS);
-    return () => clearTimeout(timeout);
-  }, [modalToast?.id]);
 
   const close = () => {
     if (submitLockRef.current) return;
@@ -270,7 +263,7 @@ export function SellerWithdrawalModal({ navigation, visible, onClose }) {
           <ActionFeedbackToast
             toast={modalToast}
             onDismiss={() => setModalToast(null)}
-            style={{ top: Math.max(insets.top + 12, 24), left: 14, right: 14, zIndex: 1000, elevation: 30 }}
+            nativeModal={false}
           />
         </View>
       </Modal>

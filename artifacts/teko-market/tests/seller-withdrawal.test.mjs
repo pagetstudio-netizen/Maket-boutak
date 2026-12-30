@@ -175,7 +175,8 @@ test('withdrawal modal selects a saved account and requests only the amount', as
   assert.match(modal, /if \(visible\) \{\s*setAmount\(''\);/);
   assert.match(modal, /placeholder=\{minimumAmount == null \? 'Montant' : String\(minimumAmount\)\}/);
   assert.doesNotMatch(modal, /setAmount\(String\(SELLER_WITHDRAWAL_MIN_AMOUNT\)\)/);
-  assert.match(modal, /<ActionFeedbackToast[\s\S]*?style=\{\{ top: Math\.max\(insets\.top \+ 12, 24\)/);
+  assert.match(modal, /<ActionFeedbackToast[\s\S]*?nativeModal=\{false\}/);
+  assert.doesNotMatch(modal, /ACTION_TOAST_DURATION_MS|setTimeout\(\(\) => setModalToast/);
   assert.match(cart, /const addWithdrawal = async \(\{ amount, accountId, clientRequestId \}, \{ suppressFeedback = false \} = \{\}\) =>/);
   assert.match(cart, /getRateLimitMessage\(error\) \|\|/);
   assert.match(cart, /if \(!suppressFeedback\) showActionFeedback\('Demande de retrait impossible'/);

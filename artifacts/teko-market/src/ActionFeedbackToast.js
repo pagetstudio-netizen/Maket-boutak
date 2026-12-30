@@ -1,77 +1,63 @@
-import React, { useEffect, useRef } from 'react';
-import { Animated, StyleSheet, Text, View } from 'react-native';
+import React from 'react';
+import { Modal, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Pressable } from './TekoPressable';
-import { ACTION_TOAST_DURATION_MS } from './actionFeedback';
+import { accent, colors, settingsPalette } from './theme';
 
 const statusStyles = {
-  success: { label: 'Succès', icon: 'checkmark-circle', color: '#20B65A' },
-  error: { label: 'Erreur', icon: 'close-circle', color: '#D8494F' },
-  warning: { label: 'Avertissement', icon: 'warning', color: '#D4AE16' },
-  info: { label: 'Info', icon: 'information-circle', color: '#2796C8' },
+  success: { label: 'Succès', icon: 'checkmark-circle-outline', color: colors.offlineAction },
+  error: { label: 'Erreur', icon: 'alert-circle-outline', color: settingsPalette.danger },
+  warning: { label: 'Attention', icon: 'warning-outline', color: accent.gold },
+  info: { label: 'Information', icon: 'information-circle-outline', color: accent.blue },
 };
 
-export default function ActionFeedbackToast({ toast, onDismiss, style }) {
-  const progress = useRef(new Animated.Value(1)).current;
-
-  useEffect(() => {
-    if (!toast) {
-      progress.setValue(1);
-      return undefined;
-    }
-    progress.setValue(1);
-    const animation = Animated.timing(progress, {
-      toValue: 0,
-      duration: ACTION_TOAST_DURATION_MS,
-      useNativeDriver: false,
-    });
-    animation.start();
-    return () => animation.stop();
-  }, [toast?.id, progress]);
-
+export default function ActionFeedbackToast({ toast, onDismiss, nativeModal = true }) {
   if (!toast) return null;
-  const status = statusStyles[toast.tone] || statusStyles.success;
-  const progressWidth = progress.interpolate({
-    inputRange: [0, 1],
-    outputRange: ['0%', '100%'],
-  });
 
-  return (
-    <View pointerEvents="box-none" style={[s.position, style]}>
-      <View style={s.card} accessibilityRole="alert" accessibilityLiveRegion="polite">
-        <View style={s.content}>
-          <Ionicons name={status.icon} size={21} color={status.color} />
-          <Text style={s.message}>
-            <Text style={s.statusLabel}>{status.label}: </Text>
-            <Text style={s.messageText}>
-              {toast.title}{toast.message ? ` — ${toast.message}` : ''}
-            </Text>
-          </Text>
-          <Pressable
-            onPress={onDismiss}
-            style={s.closeButton}
-            accessibilityRole="button"
-            accessibilityLabel="Fermer la notification"
-          >
-            <Ionicons name="close" size={17} color="#737B83" />
-          </Pressable>
+  const status = statusStyles[toast.tone] || statusStyles.success;
+  const content = (
+    <View style={s.overlay} accessibilityViewIsModal>
+      <View style={s.card} accessibilityRole="alert">
+        <View style={[s.iconBox, { borderColor: status.color }]}>
+          <Ionicons name={toast.icon || status.icon} size={47} color={status.color} />
         </View>
-        <View style={s.progressTrack}>
-          <Animated.View style={[s.progressBar, { width: progressWidth, backgroundColor: status.color }]} />
-        </View>
+        <Text style={s.title}>{toast.title || status.label}</Text>
+        {!!toast.message && <Text style={s.message}>{toast.message}</Text>}
+        <Pressable
+          onPress={onDismiss}
+          style={s.primaryButton}
+          accessibilityRole="button"
+          accessibilityLabel={toast.buttonLabel || (toast.tone === 'success' ? 'OK' : 'Compris')}
+        >
+          <Text style={s.primaryText}>{toast.buttonLabel || (toast.tone === 'success' ? 'OK' : 'Compris')}</Text>
+        </Pressable>
       </View>
     </View>
+  );
+
+  if (!nativeModal) {
+    return <View style={StyleSheet.absoluteFillObject}>{content}</View>;
+  }
+
+  return (
+    <Modal
+      visible
+      transparent
+      animationType="fade"
+      statusBarTranslucent
+      onRequestClose={onDismiss}
+    >
+      {content}
+    </Modal>
   );
 }
 
 const s = StyleSheet.create({
-  position: { position: 'absolute', top: 88, left: 14, right: 14, alignItems: 'flex-end', zIndex: 1000, elevation: 20 },
-  card: { width: '100%', maxWidth: 360, borderRadius: 4, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E5E7EA', overflow: 'hidden', shadowColor: '#182230', shadowOpacity: 0.16, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } },
-  content: { minHeight: 46, flexDirection: 'row', alignItems: 'flex-start', gap: 9, paddingLeft: 11, paddingRight: 4, paddingVertical: 9 },
-  message: { flex: 1, minWidth: 0, flexShrink: 1, color: '#39434D', fontSize: 12, lineHeight: 18 },
-  statusLabel: { color: '#303943', fontWeight: '800' },
-  messageText: { color: '#39434D', fontWeight: '400' },
-  closeButton: { width: 28, height: 30, alignItems: 'center', justifyContent: 'center', marginTop: -5 },
-  progressTrack: { height: 3, backgroundColor: '#E7E9EC' },
-  progressBar: { height: '100%' },
+  overlay: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 20, backgroundColor: 'rgba(12, 20, 36, 0.48)' },
+  card: { width: '100%', maxWidth: 430, alignItems: 'center', paddingHorizontal: 26, paddingTop: 30, paddingBottom: 25, borderRadius: 18, backgroundColor: colors.white, elevation: 16, shadowColor: '#101828', shadowOpacity: 0.22, shadowRadius: 24, shadowOffset: { width: 0, height: 12 } },
+  iconBox: { width: 58, height: 58, borderWidth: 2, borderRadius: 29, alignItems: 'center', justifyContent: 'center', marginBottom: 19 },
+  title: { color: colors.forest, fontSize: 19, lineHeight: 25, fontWeight: '800', textAlign: 'center' },
+  message: { color: colors.muted, fontSize: 15, lineHeight: 22, textAlign: 'center', marginTop: 9, maxWidth: 340 },
+  primaryButton: { minWidth: 64, minHeight: 48, paddingHorizontal: 24, marginTop: 24, borderRadius: 10, backgroundColor: colors.offlineAction, alignItems: 'center', justifyContent: 'center' },
+  primaryText: { color: colors.white, fontSize: 15, fontWeight: '800', textAlign: 'center' },
 });

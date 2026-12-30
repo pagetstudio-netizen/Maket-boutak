@@ -12,7 +12,7 @@ const profileSource = readFileSync(new URL('../src/screens/SellerProfileScreen.j
 const sellerManagementSource = readFileSync(new URL('../src/screens/SellerManagementScreens.js', import.meta.url), 'utf8');
 const sellerFinanceSource = readFileSync(new URL('../src/screens/SellerFinanceScreens.js', import.meta.url), 'utf8');
 
-test('success, error, warning, and info feedback use dismissible status toasts', () => {
+test('success, error, warning, and info feedback use fixed, dismissible dialogs', () => {
   assert.match(cartSource, /<ActionFeedbackModal/);
   assert.match(cartSource, /<ActionFeedbackToast toast=\{actionToast\} onDismiss=\{dismissActionToast\}/);
   assert.match(cartSource, /if \(dialog\.kind === 'confirm'\)/);
@@ -21,19 +21,17 @@ test('success, error, warning, and info feedback use dismissible status toasts',
   assert.match(cartSource, /showActionFeedback\('Quantité mise à jour'/);
   assert.match(cartSource, /showActionFeedback\(adding \? 'Ajouté aux favoris'/);
   assert.match(modalSource, /dialog\.icon/);
-  assert.match(toastSource, /pointerEvents="box-none"/);
-  assert.match(toastSource, /ActionFeedbackToast\(\{ toast, onDismiss, style \}\)/);
-  assert.match(toastSource, /\[s\.position, style\]/);
-  assert.match(toastSource, /position: \{ position: 'absolute', top: 88/);
-  assert.match(toastSource, /accessibilityLabel="Fermer la notification"/);
+  assert.match(toastSource, /<Modal[\s\S]*?transparent[\s\S]*?onRequestClose=\{onDismiss\}/);
+  assert.match(toastSource, /accessibilityViewIsModal/);
+  assert.match(toastSource, /nativeModal = true/);
   assert.match(toastSource, /success: \{ label: 'Succès'/);
   assert.match(toastSource, /error: \{ label: 'Erreur'/);
-  assert.match(toastSource, /warning: \{ label: 'Avertissement'/);
-  assert.match(toastSource, /info: \{ label: 'Info'/);
-  assert.match(toastSource, /progressBar/);
-  assert.match(busSource, /ACTION_TOAST_DURATION_MS = 5000/);
-  assert.doesNotMatch(toastSource, /<Text style=\{s\.message\} numberOfLines=/);
-  assert.match(toastSource, /message: \{ flex: 1, minWidth: 0, flexShrink: 1/);
+  assert.match(toastSource, /warning: \{ label: 'Attention'/);
+  assert.match(toastSource, /info: \{ label: 'Information'/);
+  assert.match(toastSource, /toast\.buttonLabel \|\| \(toast\.tone === 'success' \? 'OK' : 'Compris'\)/);
+  assert.doesNotMatch(cartSource, /ACTION_TOAST_DURATION_MS|toastTimer/);
+  assert.doesNotMatch(toastSource, /progressBar/);
+  assert.doesNotMatch(busSource, /ACTION_TOAST_DURATION_MS/);
   const addBlock = cartSource.match(/const add = async \(p, \{ incrementExisting = true, variant = null \} = \{\}\) => \{[\s\S]*?\n  \};/);
   assert.ok(addBlock, 'cart add action should remain available');
   assert.match(addBlock[0], /showActionFeedback\('Ajouté au panier', \[p\.name, variant\?\.label\]\.filter\(Boolean\)\.join\(' · '\), 'cart-outline'\)/);

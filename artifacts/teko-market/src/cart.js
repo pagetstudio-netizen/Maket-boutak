@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { AppState, Platform, View } from 'react-native';
-import { ACTION_TOAST_DURATION_MS, isRepeatedActionResult, registerActionFeedbackHandler } from './actionFeedback';
+import { isRepeatedActionResult, registerActionFeedbackHandler } from './actionFeedback';
 import ActionFeedbackModal from './ActionFeedbackModal';
 import ActionFeedbackToast from './ActionFeedbackToast';
 import { canConfirmReceipt, getBuyerIdentity, getEligibleReviewOrder } from './productReviews.mjs';
@@ -156,7 +156,6 @@ export function CartProvider({ children }) {
   const [settings, setSettings] = useState({ notifications: true, promotions: true });
   const [actionDialog, setActionDialog] = useState(null);
   const [actionToast, setActionToast] = useState(null);
-  const toastTimer = useRef(null);
   const unpaidOrderReminderSentRef = useRef('');
   const toastSequence = useRef(0);
   const referralActionLock = useRef(false);
@@ -453,18 +452,11 @@ export function CartProvider({ children }) {
     if (isRepeatedActionResult(dialog)) return;
     const id = ++toastSequence.current;
     setActionToast({ ...dialog, id });
-    if (toastTimer.current) clearTimeout(toastTimer.current);
-    toastTimer.current = setTimeout(() => {
-      setActionToast((current) => current?.id === id ? null : current);
-      toastTimer.current = null;
-    }, ACTION_TOAST_DURATION_MS);
   };
   const dismissActionToast = () => {
-    if (toastTimer.current) clearTimeout(toastTimer.current);
-    toastTimer.current = null;
     setActionToast(null);
   };
-  const showActionFeedback = (title, message, icon = 'checkmark-circle-outline', tone = 'success', buttonLabel = 'Super !') => {
+  const showActionFeedback = (title, message, icon = 'checkmark-circle-outline', tone = 'success', buttonLabel = null) => {
     if (!user?.id && ['Connexion requise', 'Boutique requise'].includes(title)) {
       redirectToLogin();
       return;
@@ -484,7 +476,6 @@ export function CartProvider({ children }) {
     });
     return () => {
       unregister();
-      if (toastTimer.current) clearTimeout(toastTimer.current);
     };
   }, []);
   useEffect(() => {

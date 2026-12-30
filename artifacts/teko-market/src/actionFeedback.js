@@ -1,5 +1,3 @@
-export const ACTION_TOAST_DURATION_MS = 5000;
-
 let activeHandler = null;
 const pendingDialogs = [];
 let lastResultSignature = '';
