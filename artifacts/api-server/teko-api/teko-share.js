@@ -221,17 +221,17 @@ function publicShopFromRow(row) {
     bannerUrl,
     imageUrl,
     themeColor: publicThemeColor(data.theme?.primaryColor),
-    certified: row.active_certification === true,
+    certified: row.active_certification === true || row.admin_certified_at != null,
   };
 }
 
 async function getPublicShareShop(pool, shopId) {
   const result = await pool.query(
-    `SELECT s.id, s.name, s.city, s.data,
-            EXISTS (
+    `SELECT s.id, s.name, s.city, s.data, s.admin_certified_at,
+            (s.admin_certified_at IS NOT NULL OR EXISTS (
               SELECT 1 FROM teko_seller_certification_subscriptions c
                WHERE c.shop_id = s.id AND c.status = 'active' AND c.expires_at > now()
-            ) AS active_certification
+            )) AS active_certification
        FROM teko_shops s
       WHERE s.id = $1 AND s.status = 'published' AND s.visibility = 'public'
       LIMIT 1`,

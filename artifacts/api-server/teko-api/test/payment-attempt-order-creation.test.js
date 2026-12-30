@@ -57,5 +57,5 @@ test('payment attempts and provider-status events have additive schema migration
   assert.match(schema, /CREATE TABLE IF NOT EXISTS teko_payment_attempt_events/);
   assert.match(schema, /UNIQUE INDEX IF NOT EXISTS teko_payment_attempts_request_uq/);
   assert.match(schema, /ALTER TABLE teko_payment_attempts ENABLE ROW LEVEL SECURITY/);
-  assert.match(migration, /const MIGRATION_VERSION = 32/);
+  assert.match(migration, /const MIGRATION_VERSION = 33/);
 });

@@ -1,4 +1,4 @@
--- TEKO API schema v32. Additive only; existing records and internal IDs are preserved.
+-- TEKO API schema v33. Additive only; existing records and internal IDs are preserved.
 
 CREATE TABLE IF NOT EXISTS teko_schema_migrations (
   version integer PRIMARY KEY,
@@ -145,9 +145,17 @@ CREATE TABLE IF NOT EXISTS teko_shops (
   visibility text NOT NULL DEFAULT 'private',
   city text,
   data jsonb NOT NULL DEFAULT '{}'::jsonb,
+  admin_certified_at timestamptz,
+  admin_certified_by text REFERENCES teko_users(id) ON DELETE SET NULL,
+  admin_private_at timestamptz,
+  admin_private_by text REFERENCES teko_users(id) ON DELETE SET NULL,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
+ALTER TABLE teko_shops ADD COLUMN IF NOT EXISTS admin_certified_at timestamptz;
+ALTER TABLE teko_shops ADD COLUMN IF NOT EXISTS admin_certified_by text REFERENCES teko_users(id) ON DELETE SET NULL;
+ALTER TABLE teko_shops ADD COLUMN IF NOT EXISTS admin_private_at timestamptz;
+ALTER TABLE teko_shops ADD COLUMN IF NOT EXISTS admin_private_by text REFERENCES teko_users(id) ON DELETE SET NULL;
 CREATE INDEX IF NOT EXISTS teko_shops_public_idx ON teko_shops (status, visibility, updated_at DESC);
 CREATE INDEX IF NOT EXISTS teko_shops_owner_idx ON teko_shops (owner_id, updated_at DESC);
 

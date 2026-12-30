@@ -157,7 +157,15 @@ import {
   AdjustAdminReferralWalletBody,
   AdjustAdminReferralWalletResponse,
   SetAdminShopStatusBody,
+  GetAdminShopParams,
+  GetAdminShopResponse,
+  UpdateAdminShopParams,
+  UpdateAdminShopBody,
+  UpdateAdminShopResponse,
   SetAdminProductStatusBody,
+  RemoveAdminProductParams,
+  RemoveAdminProductBody,
+  RemoveAdminProductResponse,
   SetAdminOrderPaymentBody,
   ExecuteAdminRefundPayoutBody,
   ExecuteAdminRefundPayoutParams,
@@ -206,6 +214,7 @@ const queryAllowlist = new Set([
   "fromDate",
   "toDate",
   "search",
+  "shopId",
   "userId",
   "role",
   "status",
@@ -936,6 +945,37 @@ router.get(
     }
   },
 );
+router.get(
+  "/admin-proxy/shops/:id",
+  (req, res, next) => {
+    try {
+      const { id } = GetAdminShopParams.parse(req.params);
+      void proxyRequest(req, res, {
+        method: "GET",
+        upstreamPath: `/v1/admin/shops/${validatedId(id)}`,
+        responseSchema: GetAdminShopResponse,
+      }).catch(next);
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+router.patch(
+  "/admin-proxy/shops/:id",
+  (req, res, next) => {
+    try {
+      const { id } = UpdateAdminShopParams.parse(req.params);
+      void proxyRequest(req, res, {
+        method: "PATCH",
+        upstreamPath: `/v1/admin/shops/${validatedId(id)}`,
+        bodySchema: UpdateAdminShopBody,
+        responseSchema: UpdateAdminShopResponse,
+      }).catch(next);
+    } catch (error) {
+      next(error);
+    }
+  },
+);
 router.post(
   "/admin-proxy/shops/:id/status",
   (req, res, next) => {
@@ -971,6 +1011,22 @@ router.post(
         method: "POST",
         upstreamPath: `/v1/admin/products/${validatedId(id)}/status`,
         bodySchema: SetAdminProductStatusBody,
+      }).catch(next);
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+router.post(
+  "/admin-proxy/products/:id/remove",
+  (req, res, next) => {
+    try {
+      const { id } = RemoveAdminProductParams.parse(req.params);
+      void proxyRequest(req, res, {
+        method: "POST",
+        upstreamPath: `/v1/admin/products/${validatedId(id)}/remove`,
+        bodySchema: RemoveAdminProductBody,
+        responseSchema: RemoveAdminProductResponse,
       }).catch(next);
     } catch (error) {
       next(error);

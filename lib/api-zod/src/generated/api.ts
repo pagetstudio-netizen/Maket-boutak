@@ -943,16 +943,27 @@ export const ListAdminShopsResponse = zod.object({
   "items": zod.array(zod.object({
   "id": zod.string(),
   "name": zod.string(),
+  "description": zod.string(),
   "ownerId": zod.string(),
   "ownerName": zod.string(),
   "ownerEmail": zod.string(),
+  "ownerPhone": zod.string(),
   "status": zod.string(),
   "visibility": zod.string(),
+  "adminPrivate": zod.boolean(),
+  "adminPrivateAt": zod.coerce.date().nullish(),
+  "adminPrivateByName": zod.string().nullish(),
   "city": zod.string(),
   "kycStatus": zod.string(),
   "productCount": zod.int(),
   "contactSummary": zod.string().optional(),
-  "createdAt": zod.coerce.date()
+  "adminCertified": zod.boolean(),
+  "adminCertifiedAt": zod.coerce.date().nullish(),
+  "adminCertifiedByName": zod.string().nullish(),
+  "paidCertificationActive": zod.boolean(),
+  "certificationExpiresAt": zod.coerce.date().nullish(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
 }))
 }))
 
@@ -989,9 +1000,107 @@ export const SetAdminShopStatusResponse = zod.object({
 
 
 /**
+ * @summary View an administrator shop record
+ */
+export const getAdminShopPathIdMin = 1;
+export const getAdminShopPathIdMax = 100;
+
+
+
+export const GetAdminShopParams = zod.object({
+  "id": zod.coerce.string().min(getAdminShopPathIdMin).max(getAdminShopPathIdMax)
+})
+
+export const GetAdminShopResponse = zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "description": zod.string(),
+  "ownerId": zod.string(),
+  "ownerName": zod.string(),
+  "ownerEmail": zod.string(),
+  "ownerPhone": zod.string(),
+  "status": zod.string(),
+  "visibility": zod.string(),
+  "adminPrivate": zod.boolean(),
+  "adminPrivateAt": zod.coerce.date().nullish(),
+  "adminPrivateByName": zod.string().nullish(),
+  "city": zod.string(),
+  "kycStatus": zod.string(),
+  "productCount": zod.int(),
+  "contactSummary": zod.string().optional(),
+  "adminCertified": zod.boolean(),
+  "adminCertifiedAt": zod.coerce.date().nullish(),
+  "adminCertifiedByName": zod.string().nullish(),
+  "paidCertificationActive": zod.boolean(),
+  "certificationExpiresAt": zod.coerce.date().nullish(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Update a shop's profile, visibility, or manual certification
+ */
+export const updateAdminShopPathIdMin = 1;
+export const updateAdminShopPathIdMax = 100;
+
+
+
+export const UpdateAdminShopParams = zod.object({
+  "id": zod.coerce.string().min(updateAdminShopPathIdMin).max(updateAdminShopPathIdMax)
+})
+
+export const updateAdminShopBodyNameMin = 2;
+export const updateAdminShopBodyNameMax = 120;
+
+export const updateAdminShopBodyDescriptionMax = 2000;
+
+export const updateAdminShopBodyNoteMin = 5;
+export const updateAdminShopBodyNoteMax = 500;
+
+
+
+export const UpdateAdminShopBody = zod.object({
+  "name": zod.string().min(updateAdminShopBodyNameMin).max(updateAdminShopBodyNameMax).optional(),
+  "description": zod.string().max(updateAdminShopBodyDescriptionMax).optional(),
+  "visibility": zod.enum(['public', 'private']).optional(),
+  "adminCertified": zod.boolean().optional(),
+  "note": zod.string().min(updateAdminShopBodyNoteMin).max(updateAdminShopBodyNoteMax)
+})
+
+export const UpdateAdminShopResponse = zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "description": zod.string(),
+  "ownerId": zod.string(),
+  "ownerName": zod.string(),
+  "ownerEmail": zod.string(),
+  "ownerPhone": zod.string(),
+  "status": zod.string(),
+  "visibility": zod.string(),
+  "adminPrivate": zod.boolean(),
+  "adminPrivateAt": zod.coerce.date().nullish(),
+  "adminPrivateByName": zod.string().nullish(),
+  "city": zod.string(),
+  "kycStatus": zod.string(),
+  "productCount": zod.int(),
+  "contactSummary": zod.string().optional(),
+  "adminCertified": zod.boolean(),
+  "adminCertifiedAt": zod.coerce.date().nullish(),
+  "adminCertifiedByName": zod.string().nullish(),
+  "paidCertificationActive": zod.boolean(),
+  "certificationExpiresAt": zod.coerce.date().nullish(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})
+
+
+/**
  * @summary Review marketplace products
  */
 export const listAdminProductsQuerySearchMax = 120;
+
+export const listAdminProductsQueryShopIdMax = 100;
 
 export const listAdminProductsQueryPageDefault = 1;
 export const listAdminProductsQueryPageMin = 1;
@@ -1005,6 +1114,7 @@ export const listAdminProductsQueryPageSizeMax = 100;
 export const ListAdminProductsQueryParams = zod.object({
   "search": zod.coerce.string().max(listAdminProductsQuerySearchMax).optional(),
   "status": zod.enum(['all', 'draft', 'pending', 'published', 'rejected', 'paused']).optional(),
+  "shopId": zod.coerce.string().max(listAdminProductsQueryShopIdMax).optional(),
   "page": zod.coerce.number().int().min(listAdminProductsQueryPageMin).default(listAdminProductsQueryPageDefault),
   "pageSize": zod.coerce.number().int().min(listAdminProductsQueryPageSizeMin).max(listAdminProductsQueryPageSizeMax).default(listAdminProductsQueryPageSizeDefault)
 })
@@ -3415,6 +3525,34 @@ export const UploadAdminAppUpdateBannerResponse = zod.object({
   "mimeType": zod.enum(['image/jpeg', 'image/png', 'image/webp']),
   "byteSize": zod.int()
 })
+})
+
+
+/**
+ * @summary Remove a product from the marketplace without erasing order history
+ */
+export const removeAdminProductPathIdMin = 1;
+export const removeAdminProductPathIdMax = 100;
+
+
+
+export const RemoveAdminProductParams = zod.object({
+  "id": zod.coerce.string().min(removeAdminProductPathIdMin).max(removeAdminProductPathIdMax)
+})
+
+export const removeAdminProductBodyNoteMin = 5;
+export const removeAdminProductBodyNoteMax = 500;
+
+
+
+export const RemoveAdminProductBody = zod.object({
+  "note": zod.string().min(removeAdminProductBodyNoteMin).max(removeAdminProductBodyNoteMax)
+})
+
+export const RemoveAdminProductResponse = zod.object({
+  "id": zod.string(),
+  "status": zod.enum(['removed']),
+  "updatedAt": zod.coerce.date()
 })
 
 

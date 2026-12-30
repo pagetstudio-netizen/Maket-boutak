@@ -46,7 +46,7 @@ test('client profile asks for confirmation before logging out', () => {
   assert.match(profileScreen, /confirmAction\(\{/);
   assert.match(profileScreen, /confirmLabel: 'Déconnexion'/);
   assert.match(profileScreen, /cancelLabel: 'Annuler'/);
-  assert.match(profileScreen, /onPress=\{signOut\}/);
+  assert.match(profileScreen, /onPress: signOut/);
   assert.match(profileScreen, /void logout\(\)/);
 });
 

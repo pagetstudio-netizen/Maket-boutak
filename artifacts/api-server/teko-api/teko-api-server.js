@@ -849,7 +849,8 @@ const handleAdminRoute = createAdminRouteHandler({
 
 function asShop(row) {
   const data = sanitizeShopDataForNonAdmin(row.data || {});
-  data.cert = row.active_certification === true;
+  data.cert = row.active_certification === true || row.admin_certified_at != null;
+  data.adminCertified = row.admin_certified_at != null;
   data.certificationExpiresAt = row.active_certification_expires_at || null;
   data.kycStatus = row.seller_kyc_status || 'unverified';
   return {
@@ -868,10 +869,10 @@ function asShop(row) {
 async function getShopWithCertification(db, shopId) {
   const result = await db.query(
     `SELECT s.*, u.profile->>'kycStatus' AS seller_kyc_status,
-            EXISTS (
-              SELECT 1 FROM teko_seller_certification_subscriptions c
-               WHERE c.shop_id = s.id AND c.status = 'active' AND c.expires_at > now()
-            ) AS active_certification,
+            (s.admin_certified_at IS NOT NULL OR EXISTS (
+               SELECT 1 FROM teko_seller_certification_subscriptions c
+                WHERE c.shop_id = s.id AND c.status = 'active' AND c.expires_at > now()
+            )) AS active_certification,
             (
               SELECT max(c.expires_at) FROM teko_seller_certification_subscriptions c
                WHERE c.shop_id = s.id AND c.status = 'active' AND c.expires_at > now()
@@ -3706,12 +3707,12 @@ async function handleRequest(req, res) {
   if (req.method === 'GET' && route === '/v1/catalog') {
     const [shops, products, ads] = await Promise.all([
       pool.query(
-        `SELECT s.id, s.owner_id, s.name, s.status, s.visibility, s.city, s.data, s.created_at, s.updated_at,
+        `SELECT s.id, s.owner_id, s.name, s.status, s.visibility, s.city, s.data, s.admin_certified_at, s.created_at, s.updated_at,
                 u.profile->>'kycStatus' AS seller_kyc_status,
-                EXISTS (
-                  SELECT 1 FROM teko_seller_certification_subscriptions c
-                   WHERE c.shop_id = s.id AND c.status = 'active' AND c.expires_at > now()
-                ) AS active_certification,
+                (s.admin_certified_at IS NOT NULL OR EXISTS (
+                   SELECT 1 FROM teko_seller_certification_subscriptions c
+                    WHERE c.shop_id = s.id AND c.status = 'active' AND c.expires_at > now()
+                )) AS active_certification,
                 (
                   SELECT max(c.expires_at) FROM teko_seller_certification_subscriptions c
                    WHERE c.shop_id = s.id AND c.status = 'active' AND c.expires_at > now()
@@ -5218,6 +5219,9 @@ async function handleRequest(req, res) {
       : String(requestedVisibility);
     if (!['public', 'private'].includes(visibility)) throw fail(400, 'INVALID_SHOP_VISIBILITY', 'Shop visibility must be public or private.');
     if (visibility === 'public') {
+      if (row.admin_private_at != null) {
+        throw fail(409, 'SHOP_PRIVATE_BY_ADMIN', 'This shop is private following an administrator review. Contact TEKO support for assistance.');
+      }
       if (['paused', 'rejected'].includes(status)) {
         throw fail(409, 'SHOP_NOT_AVAILABLE', 'This shop cannot be made public in its current status.');
       }
@@ -7365,7 +7369,8 @@ async function handleRequest(req, res) {
       if (!approvedKyc) throw fail(403, 'KYC_REQUIRED', 'An approved seller identity verification is required before publishing.');
       const result = await client.query(
         `UPDATE teko_shops
-            SET status = 'published', visibility = 'public', updated_at = now()
+            SET status = 'published', visibility = 'public',
+                admin_private_at = NULL, admin_private_by = NULL, updated_at = now()
           WHERE id = $1 RETURNING id, owner_id`,
         [adminShopPublish[1]],
       );
@@ -7838,6 +7843,7 @@ async function handleRequest(req, res) {
                           WHERE k.owner_id = c.seller_id AND k.status = 'approved')
                  OR EXISTS (SELECT 1 FROM teko_seller_certification_subscriptions cs
                              WHERE cs.shop_id = s.id AND cs.status = 'active' AND cs.expires_at > now())
+                 OR s.admin_certified_at IS NOT NULL
                ) AS shop_verified,
               buyer.full_name AS buyer_name,
               seller.full_name AS seller_name,
@@ -7974,6 +7980,7 @@ async function handleRequest(req, res) {
                          WHERE k.owner_id = c.seller_id AND k.status = 'approved')
                 OR EXISTS (SELECT 1 FROM teko_seller_certification_subscriptions cs
                             WHERE cs.shop_id = s.id AND cs.status = 'active' AND cs.expires_at > now())
+                OR s.admin_certified_at IS NOT NULL
               ) AS shop_verified,
               buyer.full_name AS buyer_name,
               seller.full_name AS seller_name

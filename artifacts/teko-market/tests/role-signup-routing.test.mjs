@@ -21,7 +21,7 @@ test('profile and login signup entry points open the role choice first', async (
     source('../src/screens/InfoScreens.js'),
     source('../src/screens/AuthScreens.js'),
   ]);
-  assert.match(profile, /t="Créer un compte"[^>]*onPress=\{go\('Role'\)\}/);
+  assert.match(profile, /id: 'signup', icon: 'person-add-outline', label: 'Créer un compte', onPress: go\('Role'\)/);
   assert.match(auth, /onPress=\{\(\) => navigation\.navigate\('Role', \{\s*returnTo: route\?\.params\?\.returnTo,\s*returnParams: route\?\.params\?\.returnParams/);
 });
 

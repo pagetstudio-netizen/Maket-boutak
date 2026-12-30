@@ -111,7 +111,7 @@ test('public share payload excludes private fields and rejects unsafe image URLs
   assert.equal(shop.certified, false);
 });
 
-test('public share certification comes from an active server subscription', () => {
+test('public share certification comes from an active subscription or manual administrator marker', () => {
   const shop = publicShopFromRow({
     id: 'shop-123',
     name: 'Boutique Démo',
@@ -120,6 +120,15 @@ test('public share certification comes from an active server subscription', () =
     data: { cert: false },
   });
   assert.equal(shop.certified, true);
+  const manuallyCertified = publicShopFromRow({
+    id: 'shop-456',
+    name: 'Boutique Certifiée',
+    city: 'Lomé',
+    active_certification: false,
+    admin_certified_at: '2026-12-30T10:00:00.000Z',
+    data: { cert: false },
+  });
+  assert.equal(manuallyCertified.certified, true);
 });
 
 test('share page shows the cover, seller theme, certified badge, store actions, and app deep link', () => {

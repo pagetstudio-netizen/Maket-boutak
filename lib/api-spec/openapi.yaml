@@ -654,6 +654,52 @@ paths:
         "403":
           $ref: "#/components/responses/ApiError"
 
+  /admin-proxy/shops/{id}:
+    get:
+      operationId: getAdminShop
+      tags: [admin]
+      summary: View an administrator shop record
+      parameters:
+        - $ref: "#/components/parameters/EntityId"
+      responses:
+        "200":
+          description: Shop details and seller account
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminShop"
+        "403":
+          $ref: "#/components/responses/ApiError"
+        "404":
+          $ref: "#/components/responses/ApiError"
+    patch:
+      operationId: updateAdminShop
+      tags: [admin]
+      summary: Update a shop's profile, visibility, or manual certification
+      parameters:
+        - $ref: "#/components/parameters/EntityId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminShopUpdateInput"
+      responses:
+        "200":
+          description: Shop updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminShop"
+        "400":
+          $ref: "#/components/responses/ApiError"
+        "403":
+          $ref: "#/components/responses/ApiError"
+        "404":
+          $ref: "#/components/responses/ApiError"
+        "409":
+          $ref: "#/components/responses/ApiError"
+
   /admin-proxy/products:
     get:
       operationId: listAdminProducts
@@ -662,6 +708,12 @@ paths:
       parameters:
         - $ref: "#/components/parameters/Search"
         - $ref: "#/components/parameters/ContentStatus"
+        - name: shopId
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 100
         - $ref: "#/components/parameters/Page"
         - $ref: "#/components/parameters/PageSize"
       responses:
@@ -1590,6 +1642,33 @@ paths:
         "400":
           $ref: "#/components/responses/ApiError"
 
+  /admin-proxy/products/{id}/remove:
+    post:
+      operationId: removeAdminProduct
+      tags: [admin]
+      summary: Remove a product from the marketplace without erasing order history
+      parameters:
+        - $ref: "#/components/parameters/EntityId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminProductRemovalInput"
+      responses:
+        "200":
+          description: Product removed from public listings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminProductRemovalResponse"
+        "400":
+          $ref: "#/components/responses/ApiError"
+        "403":
+          $ref: "#/components/responses/ApiError"
+        "404":
+          $ref: "#/components/responses/ApiError"
+
   /admin-proxy/visual-identity:
     get:
       operationId: getAdminVisualIdentity
@@ -2440,17 +2519,51 @@ components:
       properties:
         id: { type: string }
         name: { type: string }
+        description: { type: string }
         ownerId: { type: string }
         ownerName: { type: string }
         ownerEmail: { type: string }
+        ownerPhone: { type: string }
         status: { type: string }
         visibility: { type: string }
+        adminPrivate: { type: boolean }
+        adminPrivateAt: { type: ["string", "null"], format: date-time }
+        adminPrivateByName: { type: ["string", "null"] }
         city: { type: string }
         kycStatus: { type: string }
         productCount: { type: integer }
         contactSummary: { type: string }
+        adminCertified: { type: boolean }
+        adminCertifiedAt: { type: ["string", "null"], format: date-time }
+        adminCertifiedByName: { type: ["string", "null"] }
+        paidCertificationActive: { type: boolean }
+        certificationExpiresAt: { type: ["string", "null"], format: date-time }
         createdAt: { type: string, format: date-time }
-      required: [id, name, ownerId, ownerName, ownerEmail, status, visibility, city, kycStatus, productCount, createdAt]
+        updatedAt: { type: string, format: date-time }
+      required: [id, name, description, ownerId, ownerName, ownerEmail, ownerPhone, status, visibility, adminPrivate, city, kycStatus, productCount, adminCertified, paidCertificationActive, createdAt, updatedAt]
+    AdminShopUpdateInput:
+      type: object
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 2, maxLength: 120 }
+        description: { type: string, maxLength: 2000 }
+        visibility: { type: string, enum: [public, private] }
+        adminCertified: { type: boolean }
+        note: { type: string, minLength: 5, maxLength: 500 }
+      required: [note]
+    AdminProductRemovalInput:
+      type: object
+      additionalProperties: false
+      properties:
+        note: { type: string, minLength: 5, maxLength: 500 }
+      required: [note]
+    AdminProductRemovalResponse:
+      type: object
+      properties:
+        id: { type: string }
+        status: { type: string, enum: [removed] }
+        updatedAt: { type: string, format: date-time }
+      required: [id, status, updatedAt]
     AdminProduct:
       type: object
       properties:

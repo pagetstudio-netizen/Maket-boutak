@@ -22,3 +22,4 @@
 - [Noms des passerelles de paiement](teko-payment-gateway-visibility.md) — cacher FeexPay/Gombo+ aux clients; conserver les noms des opérateurs choisis et les identifiants internes.
 - [Gestion des appareils connectés](teko-connected-device-security.md) — seule une session âgée d’au moins cinq jours peut déconnecter d’autres appareils; le refus reste générique.
 - [Priorité des produits TEKO](teko-product-promotion-ranking.md) — classer les produits sponsorisés avant les boutiques certifiées, puis les produits ordinaires; afficher le badge certifié.
+- [Certification manuelle des boutiques](teko-shop-manual-certification.md) — distinguer la certification administrateur de l’abonnement payant et empêcher un vendeur de lever seul une mise en privé admin.

@@ -14,6 +14,8 @@ export type ListAdminProductsParams = {
   /** @maxLength 120 */
   search?: SearchParameter;
   status?: ContentStatusParameter;
+  /** @maxLength 100 */
+  shopId?: string;
   /** @minimum 1 */
   page?: PageParameter;
   /**

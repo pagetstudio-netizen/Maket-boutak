@@ -74,6 +74,8 @@ import type {
   AdminPlatformControls,
   AdminPlatformControlsInput,
   AdminProductPage,
+  AdminProductRemovalInput,
+  AdminProductRemovalResponse,
   AdminProviderTransactionCheckResponse,
   AdminProviderTransactionPage,
   AdminReferralConfigInput,
@@ -100,7 +102,9 @@ import type {
   AdminShareConfigInput,
   AdminShareConfigResponse,
   AdminShareStats,
+  AdminShop,
   AdminShopPage,
+  AdminShopUpdateInput,
   AdminSupportContactInput,
   AdminSupportContactResponse,
   AdminTransactionCheckResponse,
@@ -2880,6 +2884,180 @@ export const useSetAdminShopStatus = <TError = ErrorType<ApiErrorResponse>,
         TContext
       > => {
       return useMutation(getSetAdminShopStatusMutationOptions(options), queryClient);
+    }
+
+export const getGetAdminShopUrl = (id: string,) => {
+
+
+
+
+  return `/api/admin-proxy/shops/${id}`
+}
+
+/**
+ * @summary View an administrator shop record
+ */
+export const getAdminShop = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<AdminShop> => {
+
+  return customFetch<AdminShop>(getGetAdminShopUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminShopQueryKey = (id: string,) => {
+    return [
+    `/api/admin-proxy/shops/${id}`
+    ] as const;
+    }
+
+
+export const getGetAdminShopQueryOptions = <TData = Awaited<ReturnType<typeof getAdminShop>>, TError = ErrorType<ApiErrorResponse>>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminShop>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminShopQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminShop>>> = ({ signal }) => getAdminShop(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminShop>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAdminShopQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminShop>>>
+export type GetAdminShopQueryError = ErrorType<ApiErrorResponse>
+
+
+/** @summary View an administrator shop record */
+export function useGetAdminShop<TData = Awaited<ReturnType<typeof getAdminShop>>, TError = ErrorType<ApiErrorResponse>>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminShop>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminShop>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminShop>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary View an administrator shop record */
+export function useGetAdminShop<TData = Awaited<ReturnType<typeof getAdminShop>>, TError = ErrorType<ApiErrorResponse>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminShop>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminShop>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminShop>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary View an administrator shop record */
+export function useGetAdminShop<TData = Awaited<ReturnType<typeof getAdminShop>>, TError = ErrorType<ApiErrorResponse>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminShop>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary View an administrator shop record */
+export function useGetAdminShop<TData = Awaited<ReturnType<typeof getAdminShop>>, TError = ErrorType<ApiErrorResponse>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminShop>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetAdminShopQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUpdateAdminShopUrl = (id: string,) => {
+
+
+
+
+  return `/api/admin-proxy/shops/${id}`
+}
+
+/**
+ * @summary Update a shop's profile, visibility, or manual certification
+ */
+export const updateAdminShop = async (id: string,
+    adminShopUpdateInput: AdminShopUpdateInput, options?: Parameters<typeof customFetch>[1]): Promise<AdminShop> => {
+
+  return customFetch<AdminShop>(getUpdateAdminShopUrl(id),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(adminShopUpdateInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateAdminShopMutationKey = () => ['updateAdminShop'] as const;
+
+export const getUpdateAdminShopMutationOptions = <TError = ErrorType<ApiErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAdminShop>>, TError,UpdateAdminShopMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateAdminShop>>, TError,UpdateAdminShopMutationVariables, TContext> => {
+
+const mutationKey = getUpdateAdminShopMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateAdminShop>>, UpdateAdminShopMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  updateAdminShop(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateAdminShopMutationResult = NonNullable<Awaited<ReturnType<typeof updateAdminShop>>>
+    export type UpdateAdminShopMutationBody = BodyType<AdminShopUpdateInput>
+    export type UpdateAdminShopMutationError = ErrorType<ApiErrorResponse>
+    export type UpdateAdminShopMutationVariables = {id: string;data: BodyType<AdminShopUpdateInput>}
+
+    /** @summary Update a shop's profile, visibility, or manual certification */
+export const useUpdateAdminShop = <TError = ErrorType<ApiErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAdminShop>>, TError,UpdateAdminShopMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateAdminShop>>,
+        TError,
+        UpdateAdminShopMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateAdminShopMutationOptions(options), queryClient);
     }
 
 export const getListAdminProductsUrl = (params?: ListAdminProductsParams,) => {
@@ -7403,6 +7581,79 @@ export const useUploadAdminAppUpdateBanner = <TError = ErrorType<ApiErrorRespons
         TContext
       > => {
       return useMutation(getUploadAdminAppUpdateBannerMutationOptions(options), queryClient);
+    }
+
+export const getRemoveAdminProductUrl = (id: string,) => {
+
+
+
+
+  return `/api/admin-proxy/products/${id}/remove`
+}
+
+/**
+ * @summary Remove a product from the marketplace without erasing order history
+ */
+export const removeAdminProduct = async (id: string,
+    adminProductRemovalInput: AdminProductRemovalInput, options?: Parameters<typeof customFetch>[1]): Promise<AdminProductRemovalResponse> => {
+
+  return customFetch<AdminProductRemovalResponse>(getRemoveAdminProductUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(adminProductRemovalInput)
+  }
+);}
+
+
+
+
+
+export const getRemoveAdminProductMutationKey = () => ['removeAdminProduct'] as const;
+
+export const getRemoveAdminProductMutationOptions = <TError = ErrorType<ApiErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeAdminProduct>>, TError,RemoveAdminProductMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof removeAdminProduct>>, TError,RemoveAdminProductMutationVariables, TContext> => {
+
+const mutationKey = getRemoveAdminProductMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof removeAdminProduct>>, RemoveAdminProductMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  removeAdminProduct(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RemoveAdminProductMutationResult = NonNullable<Awaited<ReturnType<typeof removeAdminProduct>>>
+    export type RemoveAdminProductMutationBody = BodyType<AdminProductRemovalInput>
+    export type RemoveAdminProductMutationError = ErrorType<ApiErrorResponse>
+    export type RemoveAdminProductMutationVariables = {id: string;data: BodyType<AdminProductRemovalInput>}
+
+    /** @summary Remove a product from the marketplace without erasing order history */
+export const useRemoveAdminProduct = <TError = ErrorType<ApiErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeAdminProduct>>, TError,RemoveAdminProductMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof removeAdminProduct>>,
+        TError,
+        RemoveAdminProductMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRemoveAdminProductMutationOptions(options), queryClient);
     }
 
 export const getGetAdminVisualIdentityUrl = () => {

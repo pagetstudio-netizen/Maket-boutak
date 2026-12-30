@@ -280,16 +280,78 @@ export interface AdminUserPermanentDeleteResponse {
 export interface AdminShop {
   id: string;
   name: string;
+  description: string;
   ownerId: string;
   ownerName: string;
   ownerEmail: string;
+  ownerPhone: string;
   status: string;
   visibility: string;
+  adminPrivate: boolean;
+  /** @nullable */
+  adminPrivateAt?: string | null;
+  /** @nullable */
+  adminPrivateByName?: string | null;
   city: string;
   kycStatus: string;
   productCount: number;
   contactSummary?: string;
+  adminCertified: boolean;
+  /** @nullable */
+  adminCertifiedAt?: string | null;
+  /** @nullable */
+  adminCertifiedByName?: string | null;
+  paidCertificationActive: boolean;
+  /** @nullable */
+  certificationExpiresAt?: string | null;
   createdAt: string;
+  updatedAt: string;
+}
+
+export type AdminShopUpdateInputVisibility = typeof AdminShopUpdateInputVisibility[keyof typeof AdminShopUpdateInputVisibility];
+
+
+export const AdminShopUpdateInputVisibility = {
+  public: 'public',
+  private: 'private',
+} as const;
+
+export interface AdminShopUpdateInput {
+  /**
+     * @minLength 2
+     * @maxLength 120
+     */
+  name?: string;
+  /** @maxLength 2000 */
+  description?: string;
+  visibility?: AdminShopUpdateInputVisibility;
+  adminCertified?: boolean;
+  /**
+     * @minLength 5
+     * @maxLength 500
+     */
+  note: string;
+}
+
+export interface AdminProductRemovalInput {
+  /**
+     * @minLength 5
+     * @maxLength 500
+     */
+  note: string;
+}
+
+export type AdminProductRemovalResponseStatus = typeof AdminProductRemovalResponseStatus[keyof typeof AdminProductRemovalResponseStatus];
+
+
+export const AdminProductRemovalResponseStatus = {
+  removed: 'removed',
+} as const;
+
+export interface AdminProductRemovalResponse {
+  id: string;
+  status: AdminProductRemovalResponseStatus;
+  updatedAt: string;
 }
 
 export interface AdminProduct {
@@ -3160,6 +3222,8 @@ export type ListAdminProductsParams = {
   /** @maxLength 120 */
   search?: SearchParameter;
   status?: ContentStatusParameter;
+  /** @maxLength 100 */
+  shopId?: string;
   /** @minimum 1 */
   page?: PageParameter;
   /**

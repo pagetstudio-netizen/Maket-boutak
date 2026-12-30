@@ -26,6 +26,11 @@ test('custom access is resolved from the requested API section and HTTP method',
   assert.equal(customAdminPermissionForRoute('/v1/admin/seller-kyc/submission-1', 'GET', 'kyc.manage'), 'kyc.manage');
   assert.equal(customAdminPermissionForRoute('/v1/admin/seller-kyc/submission-1/files/documentFront', 'GET', 'kyc.manage'), 'kyc.manage');
   assert.equal(customAdminPermissionForRoute('/v1/admin/kyc/submission-1', 'POST'), 'kyc.manage');
+  assert.equal(customAdminPermissionForRoute('/v1/admin/shops', 'GET'), 'shops.read');
+  assert.equal(customAdminPermissionForRoute('/v1/admin/shops/shop-1', 'GET'), 'shops.read');
+  assert.equal(customAdminPermissionForRoute('/v1/admin/shops/shop-1', 'PATCH'), 'shops.manage');
+  assert.equal(customAdminPermissionForRoute('/v1/admin/products', 'GET'), 'products.read');
+  assert.equal(customAdminPermissionForRoute('/v1/admin/products/product-1/remove', 'POST'), 'products.manage');
   assert.equal(customAdminPermissionForRoute('/v1/admin/refunds', 'GET'), 'refunds.read');
   assert.equal(customAdminPermissionForRoute('/v1/admin/refunds/order-1/payout', 'POST'), 'refunds.manage');
   assert.equal(customAdminPermissionForRoute('/v1/admin/transactions', 'GET'), 'finance.read');

@@ -109,7 +109,7 @@ test('client account links to a registered payment history screen', async () => 
     readFile(new URL('../src/customerPaymentHistory.mjs', import.meta.url), 'utf8'),
     readFile(new URL('../../api-server/teko-api/teko-api-server.js', import.meta.url), 'utf8'),
   ]);
-  assert.match(profile, /user\?\.role === 'Client' && <Row icon="card-outline" t="Historique des transactions" onPress=\{go\('ClientTransactions'\)\}/);
+  assert.match(profile, /id: 'transactions', icon: 'card-outline', label: 'Historique des transactions', onPress: go\('ClientTransactions'\)/);
   assert.match(app, /name="ClientTransactions" component=\{CustomerTransactionsRoute\}/);
   assert.match(helper, /comparableBuyerId\(order\.buyerId\) === normalizedBuyerId/);
   assert.match(screen, /Référence du paiement/);

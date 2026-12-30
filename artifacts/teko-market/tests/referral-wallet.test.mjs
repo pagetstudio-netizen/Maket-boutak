@@ -129,7 +129,7 @@ test('invite shortcuts open the wallet directly without an intermediate invite p
   assert.match(sellerMenuSource, /Inviter des amis', 'ReferralWallet'/);
   assert.match(sellerMenuSource, /navigation\?\.navigate\('ReferralWallet'\)/);
   assert.match(sellerToolsSource, /\['Inviter des amis', 'person-add-outline', 'ReferralWallet'\]/);
-  assert.match(profileSource, /t="Inviter des amis" onPress=\{go\('ReferralWallet'\)\}/);
+  assert.match(profileSource, /id: 'referrals', icon: 'share-social-outline', label: 'Inviter des amis', onPress: go\('ReferralWallet'\)/);
   assert.equal(APP_DOWNLOAD_LINK, 'https://myteko.africa/app/teko.html');
   assert.doesNotMatch(homeSource, /goRoot\('Invite'\)/);
   assert.doesNotMatch(sellerMenuSource, /navigate\('Invite'\)/);

@@ -94,13 +94,11 @@ test('shop create and update routes sanitize seller-controlled data before persi
   assert.match(serverSource, /sanitizeShopDataForNonAdmin\(row\.data \|\| \{\}\)/);
 });
 
-test('private contact summary is returned only by the admin shops list route', () => {
-  const adminShopRouteStart = adminRoutesSource.indexOf("route === '/v1/admin/shops'");
-  const adminShopRouteEnd = adminRoutesSource.indexOf("const shopStatusMatch", adminShopRouteStart);
-  const adminShopRoute = adminRoutesSource.slice(adminShopRouteStart, adminShopRouteEnd);
-  assert.match(adminShopRoute, /ensureAdmin\(user, 'shops\.read'\)/);
-  assert.match(adminShopRoute, /s\.data/);
-  assert.match(adminShopRoute, /contactSummary: adminShopContactSummary\(row\.data\)/);
+test('private contact summary is available only through administrator shop records', () => {
+  assert.match(adminRoutesSource, /function adminShopRecord\(row\)[\s\S]*contactSummary: adminShopContactSummary\(row\.data\)/);
+  assert.match(adminRoutesSource, /if \(req\.method === 'GET' && shopDetailMatch\)[\s\S]*ensureAdmin\(user, 'shops\.read'\)/);
+  assert.match(adminRoutesSource, /route === '\/v1\/admin\/shops'\)[\s\S]*ensureAdmin\(user, 'shops\.read'\)/);
+  assert.match(serverSource, /sanitizeShopDataForNonAdmin\(row\.data \|\| \{\}\)/);
 });
 
 test('shop approval gates use KYC records or the server-controlled account profile', () => {
@@ -117,5 +115,15 @@ test('seller can self-publish a draft shop after approved KYC without admin revi
   assert.match(shopPatchRoute, /if \(\['paused', 'rejected'\]\.includes\(status\)\)/);
   assert.match(shopPatchRoute, /sellerHasApprovedKyc\(pool, user\.id, user\.profile\)/);
   assert.match(shopPatchRoute, /status = 'published'/);
+  assert.match(shopPatchRoute, /row\.admin_private_at != null/);
+  assert.match(shopPatchRoute, /SHOP_PRIVATE_BY_ADMIN/);
   assert.doesNotMatch(shopPatchRoute, /SHOP_REVIEW_REQUIRED/);
+});
+
+test('manual shop certification is public trust metadata and admin visibility locks can be lifted only by admin', () => {
+  assert.match(serverSource, /row\.active_certification === true \|\| row\.admin_certified_at != null/);
+  assert.match(adminRoutesSource, /admin_certified_at = NULL/);
+  assert.match(adminRoutesSource, /admin_certified_by = NULL/);
+  assert.match(adminRoutesSource, /admin_private_at = NULL/);
+  assert.match(adminRoutesSource, /admin_private_by = NULL/);
 });

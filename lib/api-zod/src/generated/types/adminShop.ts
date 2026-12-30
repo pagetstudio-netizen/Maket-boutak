@@ -9,14 +9,30 @@
 export interface AdminShop {
   id: string;
   name: string;
+  description: string;
   ownerId: string;
   ownerName: string;
   ownerEmail: string;
+  ownerPhone: string;
   status: string;
   visibility: string;
+  adminPrivate: boolean;
+  /** @nullable */
+  adminPrivateAt?: Date | null;
+  /** @nullable */
+  adminPrivateByName?: string | null;
   city: string;
   kycStatus: string;
   productCount: number;
   contactSummary?: string;
+  adminCertified: boolean;
+  /** @nullable */
+  adminCertifiedAt?: Date | null;
+  /** @nullable */
+  adminCertifiedByName?: string | null;
+  paidCertificationActive: boolean;
+  /** @nullable */
+  certificationExpiresAt?: Date | null;
   createdAt: Date;
+  updatedAt: Date;
 }

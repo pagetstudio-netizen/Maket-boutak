@@ -31,6 +31,17 @@ test('other admin proxy routes keep their existing upstream path', () => {
   );
 });
 
+test('shop detail and product removal routes reach the protected admin API paths', () => {
+  assert.equal(
+    mapAdminProxyRoute('/api/admin-proxy/shops/shop-123'),
+    '/v1/admin/shops/shop-123',
+  );
+  assert.equal(
+    mapAdminProxyRoute('/api/admin-proxy/products/product-123/remove'),
+    '/v1/admin/products/product-123/remove',
+  );
+});
+
 test('transaction list, details, and provider reconciliation stay inside the admin API', () => {
   assert.equal(
     mapAdminProxyRoute('/api/admin-proxy/transactions'),

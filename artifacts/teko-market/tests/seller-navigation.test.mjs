@@ -133,13 +133,15 @@ test('account removes the tracking shortcut and offers one clear contact action'
 
   assert.ok(profile, 'ProfileScreen should be present');
   assert.doesNotMatch(profile, /Suivre une livraison/);
-  assert.match(profile, /t="Contacter nous" onPress=\{go\('Contact'\)\}/);
+  assert.match(profile, /id: 'contact', icon: 'logo-whatsapp', label: 'Contacter nous', onPress: go\('Contact'\)/);
+  assert.match(profile, /<View style=\{s\.profileActionGrid\}>[\s\S]*actions\.map/);
+  assert.match(profileScreenSource, /profileActionTile: \{[\s\S]*?width: '48%'/);
 });
 
 test('customer help shortcuts use Centre d’aide in the home menu and account', () => {
   const profile = profileScreenSource.match(/export function ProfileScreen\([\s\S]*?\n}\n/)?.[0] || '';
 
-  assert.match(profile, /icon="help-circle-outline" t="Centre d’aide" onPress=\{go\('Support'\)\}/);
+  assert.match(profile, /id: 'support', icon: 'help-circle-outline', label: 'Centre d’aide', onPress: go\('Support'\)/);
   assert.match(homeSource, /\['help-circle-outline', 'Centre d’aide', \(\) => goRoot\('Support'\)\]/);
 });
 
@@ -147,11 +149,11 @@ test('account and customer home provide a loyalty shortcut', () => {
   const profile = profileScreenSource.match(/export function ProfileScreen\([\s\S]*?\n}\n/)?.[0] || '';
 
   assert.ok(profile, 'ProfileScreen should be present');
-  assert.match(profile, /user\?\.role === 'Client' && <Row icon="gift-outline" t="Fidélité TEKO" onPress=\{go\('LoyaltyWheel'\)\}/);
+  assert.match(profile, /id: 'loyalty', icon: 'gift-outline', label: 'Fidélité TEKO', onPress: go\('LoyaltyWheel'\)/);
   assert.match(homeSource, /\['gift-outline', 'Fidélité TEKO'/);
-  assert.match(profile, /t="Mes discussions et négociation" onPress=\{go\('NegotiationsInbox'\)\}/);
+  assert.match(profile, /id: 'discussions', icon: 'chatbubbles-outline', label: 'Mes discussions et négociation', onPress: go\('NegotiationsInbox'\)/);
   assert.ok(
-    profile.indexOf('t="Mes discussions et négociation"') < profile.indexOf('t="Contacter nous"'),
+    profile.indexOf("id: 'discussions'") < profile.indexOf("id: 'contact'"),
     'discussions should appear before general contact and settings actions',
   );
 });

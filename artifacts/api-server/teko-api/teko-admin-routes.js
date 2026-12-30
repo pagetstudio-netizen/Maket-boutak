@@ -74,6 +74,57 @@ const { sanitizeProviderPayload } = require('./teko-provider-diagnostics');
 
 const NATIVE_SHARE_DOMAIN = 'share.myteko.africa';
 const DASHBOARD_ANALYTICS_SETTING_KEY = 'dashboard_analytics';
+const ADMIN_SHOP_DETAIL_QUERY = `
+  SELECT s.id, s.name, s.owner_id, s.data, s.status, s.visibility,
+         COALESCE(s.city, '') AS city, s.admin_certified_at,
+         cert_admin.full_name AS admin_certified_by_name,
+         s.admin_private_at, private_admin.full_name AS admin_private_by_name,
+         u.full_name AS owner_name, u.email AS owner_email, COALESCE(u.phone, '') AS owner_phone,
+         COALESCE((SELECT k.status FROM teko_seller_kyc_submissions k
+                    WHERE k.owner_id = s.owner_id ORDER BY k.created_at DESC LIMIT 1),
+                  u.profile->>'kycStatus', 'unverified') AS kyc_status,
+         (SELECT count(*)::int FROM teko_products p
+           WHERE p.shop_id = s.id AND p.status <> 'removed') AS product_count,
+         EXISTS (
+           SELECT 1 FROM teko_seller_certification_subscriptions c
+            WHERE c.shop_id = s.id AND c.status = 'active' AND c.expires_at > now()
+         ) AS paid_certification_active,
+         (SELECT max(c.expires_at) FROM teko_seller_certification_subscriptions c
+           WHERE c.shop_id = s.id AND c.status = 'active' AND c.expires_at > now()) AS certification_expires_at,
+         s.created_at, s.updated_at
+    FROM teko_shops s
+    JOIN teko_users u ON u.id = s.owner_id
+    LEFT JOIN teko_users cert_admin ON cert_admin.id = s.admin_certified_by
+    LEFT JOIN teko_users private_admin ON private_admin.id = s.admin_private_by
+   WHERE s.id = $1`;
+
+function adminShopRecord(row) {
+  return {
+    id: row.id,
+    name: row.name,
+    description: String(row.data?.description || ''),
+    ownerId: row.owner_id,
+    ownerName: row.owner_name,
+    ownerEmail: row.owner_email,
+    ownerPhone: row.owner_phone || '',
+    status: row.status,
+    visibility: row.visibility,
+    adminPrivate: row.admin_private_at != null,
+    adminPrivateAt: row.admin_private_at || null,
+    adminPrivateByName: row.admin_private_by_name || null,
+    city: row.city || '',
+    kycStatus: row.kyc_status || 'unverified',
+    productCount: Number(row.product_count) || 0,
+    contactSummary: adminShopContactSummary(row.data),
+    adminCertified: row.admin_certified_at != null,
+    adminCertifiedAt: row.admin_certified_at || null,
+    adminCertifiedByName: row.admin_certified_by_name || null,
+    paidCertificationActive: row.paid_certification_active === true,
+    certificationExpiresAt: row.certification_expires_at || null,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
 
 function dashboardDateInput(value, fieldName, fail) {
   if (!value) return null;
@@ -4281,24 +4332,153 @@ function createAdminRouteHandler({
       );
       const rows = await pool.query(
         `SELECT s.id, s.name, s.owner_id, s.data, u.full_name AS owner_name, u.email AS owner_email,
-                s.status, s.visibility, COALESCE(s.city, '') AS city,
+                COALESCE(u.phone, '') AS owner_phone, s.status, s.visibility, COALESCE(s.city, '') AS city,
+                s.admin_certified_at, cert_admin.full_name AS admin_certified_by_name,
+                s.admin_private_at, private_admin.full_name AS admin_private_by_name,
                  COALESCE((SELECT k.status FROM teko_seller_kyc_submissions k
                     WHERE k.owner_id = s.owner_id ORDER BY k.created_at DESC LIMIT 1),
                     u.profile->>'kycStatus', 'unverified') AS kyc_status,
-                (SELECT count(*)::int FROM teko_products p WHERE p.shop_id = s.id) AS product_count,
-                s.created_at
-           FROM teko_shops s JOIN teko_users u ON u.id = s.owner_id ${where}
+                (SELECT count(*)::int FROM teko_products p WHERE p.shop_id = s.id AND p.status <> 'removed') AS product_count,
+                EXISTS (
+                  SELECT 1 FROM teko_seller_certification_subscriptions c
+                   WHERE c.shop_id = s.id AND c.status = 'active' AND c.expires_at > now()
+                ) AS paid_certification_active,
+                (SELECT max(c.expires_at) FROM teko_seller_certification_subscriptions c
+                  WHERE c.shop_id = s.id AND c.status = 'active' AND c.expires_at > now()) AS certification_expires_at,
+                s.created_at, s.updated_at
+           FROM teko_shops s JOIN teko_users u ON u.id = s.owner_id
+           LEFT JOIN teko_users cert_admin ON cert_admin.id = s.admin_certified_by
+           LEFT JOIN teko_users private_admin ON private_admin.id = s.admin_private_by
+           ${where}
           ORDER BY s.created_at DESC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
         [...params, options.pageSize, (options.page - 1) * options.pageSize],
       );
-      const items = rows.rows.map((row) => ({
-        id: row.id, name: row.name, ownerId: row.owner_id, ownerName: row.owner_name,
-        ownerEmail: row.owner_email, status: row.status, visibility: row.visibility,
-        city: row.city, kycStatus: row.kyc_status || 'unverified',
-        productCount: Number(row.product_count) || 0, createdAt: row.created_at,
-        contactSummary: adminShopContactSummary(row.data),
-      }));
+      const items = rows.rows.map(adminShopRecord);
       return sendJson(res, 200, pagedResponse(items, count.rows[0]?.total, options));
+    }
+
+    const shopDetailMatch = route.match(/^\/v1\/admin\/shops\/([A-Za-z0-9_-]{1,100})$/);
+    if (req.method === 'GET' && shopDetailMatch) {
+      ensureAdmin(user, 'shops.read');
+      const result = await pool.query(ADMIN_SHOP_DETAIL_QUERY, [shopDetailMatch[1]]);
+      if (!result.rowCount) throw fail(404, 'SHOP_NOT_FOUND', 'Shop not found.');
+      return sendJson(res, 200, adminShopRecord(result.rows[0]));
+    }
+
+    if (req.method === 'PATCH' && shopDetailMatch) {
+      ensureAdmin(user, 'shops.manage');
+      const body = await readJson(req);
+      if (!body || typeof body !== 'object' || Array.isArray(body)) {
+        throw fail(400, 'INVALID_SHOP_UPDATE', 'Provide shop fields and a review note.');
+      }
+      const allowedFields = new Set(['name', 'description', 'visibility', 'adminCertified', 'note']);
+      if (Object.keys(body).some((key) => !allowedFields.has(key))) {
+        throw fail(400, 'INVALID_SHOP_UPDATE', 'The shop update contains unsupported fields.');
+      }
+      const note = String(body.note || '').trim().slice(0, 500);
+      if (note.length < 5) throw fail(400, 'REVIEW_NOTE_REQUIRED', 'Record an administrator review note of at least five characters.');
+      const changedFields = [];
+      const updates = [];
+      const values = [shopDetailMatch[1]];
+      const addValue = (column, value) => {
+        values.push(value);
+        updates.push(`${column} = $${values.length}`);
+      };
+      if (Object.prototype.hasOwnProperty.call(body, 'name')) {
+        const nextName = typeof body.name === 'string' ? body.name.trim() : '';
+        if (nextName.length < 2 || nextName.length > 120) {
+          throw fail(400, 'INVALID_SHOP_NAME', 'Enter a shop name between two and 120 characters.');
+        }
+        addValue('name', nextName);
+        changedFields.push('name');
+      }
+      if (Object.prototype.hasOwnProperty.call(body, 'description')) {
+        if (typeof body.description !== 'string' || body.description.length > 2000) {
+          throw fail(400, 'INVALID_SHOP_DESCRIPTION', 'The shop description must be text of at most 2000 characters.');
+        }
+        values.push(body.description.trim());
+        updates.push(`data = COALESCE(data, '{}'::jsonb) || jsonb_build_object('description', $${values.length})`);
+        changedFields.push('description');
+      }
+      let nextVisibility;
+      if (Object.prototype.hasOwnProperty.call(body, 'visibility')) {
+        nextVisibility = String(body.visibility || '');
+        if (!['public', 'private'].includes(nextVisibility)) {
+          throw fail(400, 'INVALID_SHOP_VISIBILITY', 'Choose public or private visibility.');
+        }
+        addValue('visibility', nextVisibility);
+        if (nextVisibility === 'private') {
+          updates.push('admin_private_at = now()');
+          values.push(user.id);
+          updates.push(`admin_private_by = $${values.length}`);
+        } else {
+          updates.push('admin_private_at = NULL', 'admin_private_by = NULL');
+        }
+        changedFields.push('visibility');
+      }
+      let nextAdminCertified;
+      if (Object.prototype.hasOwnProperty.call(body, 'adminCertified')) {
+        if (typeof body.adminCertified !== 'boolean') {
+          throw fail(400, 'INVALID_SHOP_CERTIFICATION', 'Choose whether the shop has manual administrator certification.');
+        }
+        nextAdminCertified = body.adminCertified;
+        if (nextAdminCertified) {
+          updates.push('admin_certified_at = now()');
+          values.push(user.id);
+          updates.push(`admin_certified_by = $${values.length}`);
+        } else {
+          updates.push('admin_certified_at = NULL', 'admin_certified_by = NULL');
+        }
+        changedFields.push('adminCertified');
+      }
+      if (!changedFields.length) throw fail(400, 'EMPTY_SHOP_UPDATE', 'Choose at least one shop field to update.');
+
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const current = await client.query(
+          `SELECT s.id, s.status, s.owner_id, u.profile,
+                  EXISTS (SELECT 1 FROM teko_seller_kyc_submissions k
+                           WHERE k.owner_id = s.owner_id AND k.status = 'approved') AS has_approved_kyc
+             FROM teko_shops s JOIN teko_users u ON u.id = s.owner_id
+            WHERE s.id = $1 FOR UPDATE OF s`,
+          [shopDetailMatch[1]],
+        );
+        if (!current.rowCount) throw fail(404, 'SHOP_NOT_FOUND', 'Shop not found.');
+        const sellerVerified = current.rows[0].profile?.kycStatus === 'approved'
+          || current.rows[0].has_approved_kyc === true;
+        if (nextVisibility === 'public' && (current.rows[0].status !== 'published' || !sellerVerified)) {
+          throw fail(409, 'SHOP_NOT_READY', 'The shop must be published and seller verification approved before it can be made public.');
+        }
+        if (nextAdminCertified === true && !sellerVerified) {
+          throw fail(409, 'KYC_REQUIRED', 'Approved seller verification is required before manual shop certification.');
+        }
+        updates.push('updated_at = now()');
+        await client.query(`UPDATE teko_shops SET ${updates.join(', ')} WHERE id = $1`, values);
+        if (changedFields.includes('name') || changedFields.includes('description')) {
+          await writeAdminAudit(client, user.id, 'shop_profile_updated', 'shop', shopDetailMatch[1], {
+            changedFields: changedFields.filter((field) => field === 'name' || field === 'description'),
+            note,
+          });
+        }
+        if (changedFields.includes('visibility')) {
+          await writeAdminAudit(client, user.id, 'shop_visibility_updated', 'shop', shopDetailMatch[1], { visibility: nextVisibility, note });
+        }
+        if (changedFields.includes('adminCertified')) {
+          await writeAdminAudit(client, user.id, 'shop_manual_certification_updated', 'shop', shopDetailMatch[1], {
+            adminCertified: nextAdminCertified,
+            note,
+          });
+        }
+        const result = await client.query(ADMIN_SHOP_DETAIL_QUERY, [shopDetailMatch[1]]);
+        await client.query('COMMIT');
+        return sendJson(res, 200, adminShopRecord(result.rows[0]));
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw error;
+      } finally {
+        client.release();
+      }
     }
 
     const shopStatusMatch = route.match(/^\/v1\/admin\/shops\/([A-Za-z0-9_-]{1,100})\/status$/);
@@ -4374,6 +4554,14 @@ function createAdminRouteHandler({
         params.push(options.status);
         where += ` AND p.status = $${params.length}`;
       }
+      const shopIdFilter = String(url.searchParams.get('shopId') || '').trim();
+      if (shopIdFilter) {
+        if (!/^[A-Za-z0-9_-]{1,100}$/.test(shopIdFilter)) {
+          throw fail(400, 'INVALID_SHOP_ID', 'Choose a valid shop.');
+        }
+        params.push(shopIdFilter);
+        where += ` AND p.shop_id = $${params.length}`;
+      }
       const count = await pool.query(
         `SELECT count(*)::int AS total FROM teko_products p JOIN teko_shops s ON s.id = p.shop_id JOIN teko_users u ON u.id = p.owner_id ${where}`,
         params,
@@ -4445,6 +4633,64 @@ function createAdminRouteHandler({
         await client.query('COMMIT');
         dispatchPushNotification?.(sellerNotification.userId, sellerNotification);
         return sendJson(res, 200, { id: result.rows[0].id, status: result.rows[0].status, updatedAt: result.rows[0].updated_at });
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw error;
+      } finally {
+        client.release();
+      }
+    }
+
+    const productRemoveMatch = route.match(/^\/v1\/admin\/products\/([A-Za-z0-9_-]{1,100})\/remove$/);
+    if (req.method === 'POST' && productRemoveMatch) {
+      ensureAdmin(user, 'products.manage');
+      const body = await readJson(req);
+      const note = String(body?.note || '').trim().slice(0, 500);
+      if (note.length < 5) throw fail(400, 'REVIEW_NOTE_REQUIRED', 'Record a removal reason of at least five characters.');
+      const client = await pool.connect();
+      let sellerNotification;
+      try {
+        await client.query('BEGIN');
+        const current = await client.query(
+          `SELECT id, name, shop_id, owner_id, status
+             FROM teko_products WHERE id = $1 FOR UPDATE`,
+          [productRemoveMatch[1]],
+        );
+        if (!current.rowCount) throw fail(404, 'PRODUCT_NOT_FOUND', 'Product not found.');
+        if (current.rows[0].status === 'removed') throw fail(409, 'PRODUCT_ALREADY_REMOVED', 'This product has already been removed.');
+        const product = current.rows[0];
+        const result = await client.query(
+          `UPDATE teko_products SET status = 'removed', updated_at = now()
+            WHERE id = $1 RETURNING id, status, updated_at`,
+          [product.id],
+        );
+        const carts = await client.query('DELETE FROM teko_cart_items WHERE product_id = $1', [product.id]);
+        const favorites = await client.query('DELETE FROM teko_favorites WHERE product_id = $1', [product.id]);
+        sellerNotification = await persistSellerNotification(client, {
+          userId: product.owner_id,
+          title: 'Produit retiré du catalogue',
+          body: `Votre produit « ${product.name} » a été retiré par TEKO. Motif : ${note}`,
+          data: {
+            type: 'seller_product_status_updated',
+            route: 'SellerProducts',
+            productId: product.id,
+            shopId: product.shop_id,
+            status: 'removed',
+          },
+        });
+        await writeAdminAudit(client, user.id, 'product_removed', 'product', product.id, {
+          shopId: product.shop_id,
+          note,
+          removedCartLines: Number(carts.rowCount) || 0,
+          removedFavorites: Number(favorites.rowCount) || 0,
+        });
+        await client.query('COMMIT');
+        dispatchPushNotification?.(sellerNotification.userId, sellerNotification);
+        return sendJson(res, 200, {
+          id: result.rows[0].id,
+          status: result.rows[0].status,
+          updatedAt: result.rows[0].updated_at,
+        });
       } catch (error) {
         await client.query('ROLLBACK').catch(() => {});
         throw error;

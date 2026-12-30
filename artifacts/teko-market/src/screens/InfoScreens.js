@@ -762,6 +762,31 @@ export function ProfileScreen({ navigation }) {
       navigation.reset({ index: 0, routes: [{ name: 'Client' }] });
     },
   });
+  const actions = [
+    ...(!user ? [
+      { id: 'login', icon: 'log-in-outline', label: 'Se connecter', onPress: go('Login') },
+      { id: 'signup', icon: 'person-add-outline', label: 'Créer un compte', onPress: go('Role') },
+    ] : []),
+    ...(user?.role === 'Vendeur' ? [
+      { id: 'seller-space', icon: 'storefront-outline', label: 'Espace vendeur', onPress: go('Vendeur') },
+    ] : []),
+    ...(user?.role === 'Livreur' ? [
+      { id: 'driver-space', icon: 'bicycle-outline', label: 'Espace livreur', onPress: go('Livreur') },
+    ] : []),
+    ...(user?.role === 'Client' ? [
+      { id: 'delivery-addresses', icon: 'location-outline', label: 'Adresses de livraison', onPress: go('DeliveryAddresses') },
+      { id: 'loyalty', icon: 'gift-outline', label: 'Fidélité TEKO', onPress: go('LoyaltyWheel') },
+      { id: 'transactions', icon: 'card-outline', label: 'Historique des transactions', onPress: go('ClientTransactions') },
+    ] : []),
+    { id: 'discussions', icon: 'chatbubbles-outline', label: 'Mes discussions et négociation', onPress: go('NegotiationsInbox') },
+    { id: 'contact', icon: 'headset-outline', label: 'Contacter nous', onPress: go('Contact') },
+    { id: 'support', icon: 'help-circle-outline', label: 'Centre d’aide', onPress: go('Support') },
+    { id: 'settings', icon: 'settings-outline', label: 'Paramètres', onPress: go('Settings') },
+    { id: 'referrals', icon: 'share-social-outline', label: 'Inviter des amis', onPress: go('ReferralWallet') },
+    ...(user ? [
+      { id: 'logout', icon: 'log-out-outline', label: 'Déconnexion', onPress: signOut, danger: true },
+    ] : []),
+  ];
   return <Top t="Mon profil"><ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 132 }} onScroll={onScroll} scrollEventThrottle={16}>
     <View style={s.head}><View style={[s.av, { backgroundColor: user?.avatar?.color || colors.green }]}><Image source={clientAvatarImage} style={s.avImage} resizeMode="cover" accessibilityLabel="Avatar du compte" /></View>
       <View><Text style={{ color: colors.white, fontSize: 18, fontWeight: '800' }}>{user ? user.name : 'Invité'}</Text><Text style={{ color: colors.green }}>{user ? `${user.role} • ${user.phone || user.email}` : 'Non connecté'}</Text></View></View>
@@ -769,18 +794,27 @@ export function ProfileScreen({ navigation }) {
       {[['Commandes', orders.length, 'receipt-outline'], ['Favoris', favs.length, 'heart-outline']].map(([l, n, ic]) => (
         <View key={l} style={[s.card, { flex: 1, alignItems: 'center', marginBottom: 0 }]}><Ionicons name={ic} size={20} /><Text style={{ fontWeight: '800', fontSize: 18 }}>{n}</Text><Text style={{ color: colors.muted, fontSize: 12 }}>{l}</Text></View>))}
     </View>
-    {!user && <View style={{ gap: 10, marginVertical: 12 }}><Btn t="Se connecter" icon="log-in-outline" onPress={go('Login')} /><Btn light t="Créer un compte" icon="person-add-outline" onPress={go('Role')} /></View>}
-    {user?.role === 'Vendeur' && <Row icon="storefront-outline" t="Espace vendeur" onPress={go('Vendeur')} />}
-    {user?.role === 'Livreur' && <Row icon="bicycle-outline" t="Espace livreur" onPress={go('Livreur')} />}
-    {user?.role === 'Client' && <Row icon="location-outline" t="Adresses de livraison" onPress={go('DeliveryAddresses')} />}
-    {user?.role === 'Client' && <Row icon="gift-outline" t="Fidélité TEKO" onPress={go('LoyaltyWheel')} />}
-    {user?.role === 'Client' && <Row icon="card-outline" t="Historique des transactions" onPress={go('ClientTransactions')} />}
-    <Row icon="chatbubbles-outline" t="Mes discussions et négociation" onPress={go('NegotiationsInbox')} />
-    <Row icon="logo-whatsapp" t="Contacter nous" onPress={go('Contact')} />
-    <Row icon="help-circle-outline" t="Centre d’aide" onPress={go('Support')} />
-    <Row icon="settings-outline" t="Paramètres" onPress={go('Settings')} />
-    <Row icon="share-social-outline" t="Inviter des amis" onPress={go('ReferralWallet')} />
-    {user && <Row icon="log-out-outline" t="Déconnexion" onPress={signOut} />}
+    <View style={s.profileActionGroup}>
+      <View style={s.profileActionGrid}>
+        {actions.map((action) => (
+          <Pressable
+            key={action.id}
+            testID={`profile-action-${action.id}`}
+            accessibilityRole="button"
+            accessibilityLabel={action.label}
+            onPress={action.onPress}
+            style={s.profileActionTile}
+          >
+            <View style={[s.profileActionIcon, action.danger && s.profileActionIconDanger]}>
+              <Ionicons name={action.icon} size={21} color={action.danger ? settingsPalette.danger : colors.forest} />
+            </View>
+            <Text style={[s.profileActionLabel, action.danger && s.profileActionLabelDanger]} numberOfLines={2}>
+              {action.label}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+    </View>
   </ScrollView></Top>;
 }
 
@@ -1018,4 +1052,35 @@ const s = StyleSheet.create({
   legalCard: { backgroundColor: colors.white, borderRadius: 16, borderWidth: 1, borderColor: colors.line, padding: 15, gap: 7 },
   legalSectionTitle: { color: colors.forest, fontSize: 14, fontWeight: '900' },
   legalBody: { color: colors.black, fontSize: 13, lineHeight: 20 },
+  profileActionGroup: {
+    backgroundColor: colors.white,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: colors.line,
+    padding: 10,
+    marginTop: 14,
+  },
+  profileActionGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
+  profileActionTile: {
+    width: '48%',
+    minHeight: 100,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 8,
+    paddingVertical: 9,
+    gap: 8,
+  },
+  profileActionIcon: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: colors.softGreen,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  profileActionIconDanger: { backgroundColor: colors.surface },
+  profileActionLabel: { color: colors.black, fontSize: 14, lineHeight: 18, textAlign: 'center' },
+  profileActionLabelDanger: { color: settingsPalette.danger, fontWeight: '700' },
 });
