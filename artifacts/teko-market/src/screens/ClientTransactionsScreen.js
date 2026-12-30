@@ -11,6 +11,7 @@ import { useCart } from '../cart';
 import { EmptyStateIllustration } from '../ui';
 import { getBuyerIdentity } from '../productReviews.mjs';
 import { getOrderReference, getRefundReference } from '../orderReferences.mjs';
+import ActionFeedbackToast from '../ActionFeedbackToast';
 import {
   customerPaymentMatches,
   getCustomerPaymentAmount,
@@ -81,10 +82,11 @@ function PaymentRow({ label, value, prominent = false, numberOfLines }) {
 }
 
 export function ClientTransactionsScreen({ navigation }) {
-  const { user, orders, paymentAttempts, refreshOrders, showActionFeedback } = useCart();
+  const { user, orders, paymentAttempts, refreshOrders } = useCart();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('Tout');
   const [selectedPayment, setSelectedPayment] = useState(null);
+  const [copyToast, setCopyToast] = useState(null);
   const buyerId = getBuyerIdentity(user);
   useFocusEffect(useCallback(() => {
     void refreshOrders();
@@ -94,14 +96,28 @@ export function ClientTransactionsScreen({ navigation }) {
     [buyerId, orders, paymentAttempts],
   );
   const filteredPayments = payments.filter((order) => customerPaymentMatches(order, filter, query));
+  const closePaymentDetails = () => {
+    setSelectedPayment(null);
+    setCopyToast(null);
+  };
 
   const copyReference = async (order) => {
     const reference = getCustomerPaymentReference(order);
     try {
       await Clipboard.setStringAsync(reference);
-      showActionFeedback('Référence copiée', reference, 'copy-outline');
+      setCopyToast({
+        title: 'Référence copiée',
+        message: reference,
+        icon: 'copy-outline',
+        tone: 'success',
+      });
     } catch {
-      showActionFeedback('Copie impossible', 'La référence du paiement n’a pas pu être copiée.', 'alert-circle-outline', 'error');
+      setCopyToast({
+        title: 'Copie impossible',
+        message: 'La référence du paiement n’a pas pu être copiée.',
+        icon: 'alert-circle-outline',
+        tone: 'error',
+      });
     }
   };
 
@@ -149,7 +165,10 @@ export function ClientTransactionsScreen({ navigation }) {
         {filteredPayments.length ? filteredPayments.map((order) => {
           const status = getCustomerPaymentStatus(order);
           return (
-            <Pressable key={`payment-${order.id}`} style={styles.card} onPress={() => setSelectedPayment(order)} accessibilityRole="button">
+            <Pressable key={`payment-${order.id}`} style={styles.card} onPress={() => {
+              setCopyToast(null);
+              setSelectedPayment(order);
+            }} accessibilityRole="button">
               <View style={styles.cardTop}>
                 <View style={styles.paymentIcon}><Ionicons name="card-outline" size={20} color={colors.forest} /></View>
                 <View style={styles.cardCopy}>
@@ -182,15 +201,15 @@ export function ClientTransactionsScreen({ navigation }) {
         )}
       </ScrollView>
 
-      <Modal visible={Boolean(selectedPayment)} transparent animationType="slide" onRequestClose={() => setSelectedPayment(null)}>
+      <Modal visible={Boolean(selectedPayment)} transparent animationType="slide" onRequestClose={closePaymentDetails}>
         <View style={styles.detailOverlay}>
-          <Pressable style={StyleSheet.absoluteFillObject} onPress={() => setSelectedPayment(null)} accessibilityRole="button" accessibilityLabel="Fermer les détails du paiement" />
+          <Pressable style={StyleSheet.absoluteFillObject} onPress={closePaymentDetails} accessibilityRole="button" accessibilityLabel="Fermer les détails du paiement" />
           <View style={styles.detailSheet}>
             <View style={styles.sheetHandle} />
             <View style={styles.detailHeader}>
               <View style={styles.detailIcon}><Ionicons name="card-outline" size={22} color={colors.forest} /></View>
               <Text style={styles.detailTitle}>Détails du paiement</Text>
-              <Pressable onPress={() => setSelectedPayment(null)} style={styles.closeButton} accessibilityRole="button" accessibilityLabel="Fermer">
+              <Pressable onPress={closePaymentDetails} style={styles.closeButton} accessibilityRole="button" accessibilityLabel="Fermer">
                 <Ionicons name="close" size={21} color={colors.forest} />
               </Pressable>
             </View>
@@ -231,6 +250,7 @@ export function ClientTransactionsScreen({ navigation }) {
               )}
             </ScrollView>
           </View>
+          <ActionFeedbackToast toast={copyToast} onDismiss={() => setCopyToast(null)} />
         </View>
       </Modal>
     </SafeAreaView>

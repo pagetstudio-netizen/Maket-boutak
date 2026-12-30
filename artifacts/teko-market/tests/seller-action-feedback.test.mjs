@@ -21,9 +21,10 @@ test('success, error, warning, and info feedback use fixed, dismissible dialogs'
   assert.match(cartSource, /showActionFeedback\('Quantité mise à jour'/);
   assert.match(cartSource, /showActionFeedback\(adding \? 'Ajouté aux favoris'/);
   assert.match(modalSource, /dialog\.icon/);
-  assert.match(toastSource, /<Modal[\s\S]*?transparent[\s\S]*?onRequestClose=\{onDismiss\}/);
+  assert.doesNotMatch(toastSource, /<Modal/);
+  assert.match(toastSource, /StyleSheet\.absoluteFillObject/);
+  assert.match(toastSource, /pointerEvents="auto"/);
   assert.match(toastSource, /accessibilityViewIsModal/);
-  assert.match(toastSource, /nativeModal = true/);
   assert.match(toastSource, /success: \{ label: 'Succès'/);
   assert.match(toastSource, /error: \{ label: 'Erreur'/);
   assert.match(toastSource, /warning: \{ label: 'Attention'/);

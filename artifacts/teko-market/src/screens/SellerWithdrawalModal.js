@@ -263,7 +263,6 @@ export function SellerWithdrawalModal({ navigation, visible, onClose }) {
           <ActionFeedbackToast
             toast={modalToast}
             onDismiss={() => setModalToast(null)}
-            nativeModal={false}
           />
         </View>
       </Modal>

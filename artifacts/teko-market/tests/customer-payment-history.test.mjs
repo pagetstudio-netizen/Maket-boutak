@@ -116,6 +116,8 @@ test('client account links to a registered payment history screen', async () => 
   assert.match(screen, /Statut du paiement/);
   assert.match(screen, /Montant total/);
   assert.match(screen, /Copier la référence/);
+  assert.match(screen, /<ActionFeedbackToast toast=\{copyToast\}/);
+  assert.doesNotMatch(screen, /showActionFeedback\('Référence copiée'/);
   assert.match(screen, /getCustomerPaymentEntries\(orders, buyerId, paymentAttempts\)/);
   assert.doesNotMatch(await readFile(new URL('../src/screens/CheckoutResultScreen.js', import.meta.url), 'utf8'), /Voir l’historique des transactions/);
   const checkoutResult = await readFile(new URL('../src/screens/CheckoutResultScreen.js', import.meta.url), 'utf8');

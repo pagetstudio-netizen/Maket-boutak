@@ -1,5 +1,5 @@
 import React from 'react';
-import { Modal, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Pressable } from './TekoPressable';
 import { accent, colors, settingsPalette } from './theme';
@@ -11,7 +11,7 @@ const statusStyles = {
   info: { label: 'Information', icon: 'information-circle-outline', color: accent.blue },
 };
 
-export default function ActionFeedbackToast({ toast, onDismiss, nativeModal = true }) {
+export default function ActionFeedbackToast({ toast, onDismiss }) {
   if (!toast) return null;
 
   const status = statusStyles[toast.tone] || statusStyles.success;
@@ -35,24 +35,15 @@ export default function ActionFeedbackToast({ toast, onDismiss, nativeModal = tr
     </View>
   );
 
-  if (!nativeModal) {
-    return <View style={StyleSheet.absoluteFillObject}>{content}</View>;
-  }
-
   return (
-    <Modal
-      visible
-      transparent
-      animationType="fade"
-      statusBarTranslucent
-      onRequestClose={onDismiss}
-    >
+    <View pointerEvents="auto" style={s.position}>
       {content}
-    </Modal>
+    </View>
   );
 }
 
 const s = StyleSheet.create({
+  position: { ...StyleSheet.absoluteFillObject, zIndex: 1000, elevation: 1000 },
   overlay: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 20, backgroundColor: 'rgba(12, 20, 36, 0.48)' },
   card: { width: '100%', maxWidth: 430, alignItems: 'center', paddingHorizontal: 26, paddingTop: 30, paddingBottom: 25, borderRadius: 18, backgroundColor: colors.white, elevation: 16, shadowColor: '#101828', shadowOpacity: 0.22, shadowRadius: 24, shadowOffset: { width: 0, height: 12 } },
   iconBox: { width: 58, height: 58, borderWidth: 2, borderRadius: 29, alignItems: 'center', justifyContent: 'center', marginBottom: 19 },
