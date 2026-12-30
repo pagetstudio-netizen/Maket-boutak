@@ -12,6 +12,7 @@ import { getShopProducts } from './sellerShops.mjs';
 import { canPublishSellerProduct, canPublishSellerShop } from './sellerKyc.mjs';
 import { getSellerWalletSummary } from './sellerLedger.mjs';
 import { getCustomerRefundStatusMessage } from './customerPaymentHistory.mjs';
+import { hidePaymentProviderNames } from './notificationPrivacy.mjs';
 import { getShopVisibilityFailureMessage } from './shopVisibilityErrors.mjs';
 import { calculateSellerWithdrawalAmounts, prepareWithdrawalAccount, validateSellerWithdrawal } from './sellerWithdrawal.mjs';
 import { addRemotePushReceivedListener, getExpoPushToken, presentDevicePushNotification } from './remotePushNotifications';
@@ -50,15 +51,21 @@ const DEFAULT_PLATFORM_CONTROLS = {
     referrals: { enabled: true, reason: '' },
   },
 };
-const mapBackendNotifications = (items) => (Array.isArray(items) ? items : []).map((item) => ({
-  ...item,
-  t: item.title,
-  m: item.body,
-  icon: item.data?.icon || 'notifications-outline',
-  read: Boolean(item.read_at),
-  createdAt: item.created_at || item.createdAt,
-  source: 'server',
-}));
+const mapBackendNotifications = (items) => (Array.isArray(items) ? items : []).map((item) => {
+  const title = hidePaymentProviderNames(item.title);
+  const body = hidePaymentProviderNames(item.body);
+  return {
+    ...item,
+    title,
+    body,
+    t: title,
+    m: body,
+    icon: item.data?.icon || 'notifications-outline',
+    read: Boolean(item.read_at),
+    createdAt: item.created_at || item.createdAt,
+    source: 'server',
+  };
+});
 const normalizeOrdersForAccount = (orders, accountId) => (
   Array.isArray(orders)
     ? orders.map((order) => ({

@@ -35,6 +35,8 @@ const statusTone = (status: string) => {
   if (['pending', 'pending_review', 'processing', 'unknown'].includes(normalized)) return 'status-warn';
   return 'status-neutral';
 };
+const providerBrandPattern = /\bfeexpay\b|\bgombo(?:\s*(?:\+|plus))|\bgumbo(?:\s*(?:\+|plus))/gi;
+const hideProviderBrand = (value: string) => value.replace(providerBrandPattern, 'la plateforme de paiement');
 const label = (value: string | null | undefined) => (value || 'Non renseigné').replaceAll('_', ' ').replace(/^\w/, (c) => c.toLocaleUpperCase('fr-FR'));
 const money = (amount: number) => `${new Intl.NumberFormat('fr-FR').format(amount)} F CFA`;
 const formatDate = (value: string | null | undefined) => {
@@ -46,7 +48,7 @@ const safeError = (error: unknown) => {
   const value = error as { message?: string; status?: number; data?: { message?: string; error?: string }; response?: { status?: number; data?: { message?: string; error?: string } } };
   const status = value?.status ?? value?.response?.status;
   if (status === 401 || status === 403) return 'Accès refusé. Vérifiez votre session et vos habilitations.';
-  return value?.data?.message ?? value?.data?.error ?? value?.response?.data?.message ?? value?.response?.data?.error ?? value?.message ?? 'Le service est momentanément indisponible.';
+  return hideProviderBrand(value?.data?.message ?? value?.data?.error ?? value?.response?.data?.message ?? value?.response?.data?.error ?? value?.message ?? 'Le service est momentanément indisponible.');
 };
 const asRecord = (value: unknown): Record<string, unknown> => value && typeof value === 'object' ? value as Record<string, unknown> : {};
 const safeItems = <T,>(value: unknown): SafePage<T> => {
@@ -79,6 +81,14 @@ export default function PaymentProvidersPage({ canManage }: PaymentProvidersPage
   const config = (configResponse as unknown as { config?: AdminPaymentProviderConfig } | undefined)?.config;
   const providers = config?.providers ?? [];
   const targets = config?.targets ?? [];
+  const providerLabels = useMemo<Map<string, string>>(() => new Map(
+    providers
+      .filter((provider) => provider.id !== 'manual')
+      .map((provider, index) => [provider.id, `Passerelle ${index + 1}`]),
+  ), [providers]);
+  const providerLabel = (id: string | null | undefined) => id === 'manual'
+    ? 'Traitement manuel'
+    : providerLabels.get(id || '') || 'Passerelle de paiement';
 
   const [routeDraft, setRouteDraft] = useState<AdminPaymentProviderRoute[] | null>(null);
   const [search, setSearch] = useState('');
@@ -108,8 +118,6 @@ export default function PaymentProvidersPage({ canManage }: PaymentProvidersPage
   const transactionPage = safeItems<AdminProviderTransaction>(transactionQuery.data as AdminProviderTransactionPage | undefined);
   const transactions = transactionPage.items;
   const total = transactionPage.total ?? transactions.length;
-  const providerMap = useMemo(() => new Map(providers.map((provider) => [provider.id, provider])), [providers]);
-
   function currentProvider(target: AdminPaymentProviderTarget, flow: Flow) {
     return routes.find((route) => route.countryCode === target.countryCode && route.operatorId === target.operatorId && route.flow === flow)?.providerId ?? 'manual';
   }
@@ -142,14 +150,14 @@ export default function PaymentProvidersPage({ canManage }: PaymentProvidersPage
     verify.mutate({ id: transaction.id }, {
       onSuccess: (result) => {
         setCheckingId(null);
-        setVerifyNotice({ id: transaction.id, text: result.message || 'Vérification terminée. Les statuts ont été actualisés.', error: false });
+        setVerifyNotice({ id: transaction.id, text: hideProviderBrand(result.message || 'Vérification terminée. Les statuts ont été actualisés.'), error: false });
         void queryClient.invalidateQueries({
           predicate: (query) => query.queryKey[0] === getListAdminProviderTransactionsQueryKey(transactionParams)[0],
         });
       },
       onError: (error) => {
         setCheckingId(null);
-        setVerifyNotice({ id: transaction.id, text: safeError(error), error: true });
+        setVerifyNotice({ id: transaction.id, text: hideProviderBrand(safeError(error)), error: true });
       },
     });
   }
@@ -182,11 +190,11 @@ export default function PaymentProvidersPage({ canManage }: PaymentProvidersPage
 
     <section className="surface section-card" aria-labelledby="provider-readiness-heading" data-testid="section-provider-readiness">
       <div className="section-title"><div><h2 id="provider-readiness-heading"><WalletCards size={16} /> État des prestataires</h2><p>Les secrets et identifiants d’accès ne sont jamais exposés dans cette console.</p></div><span className="status-pill status-neutral">v{config.configurationVersion}</span></div>
-      {providers.length ? <div className="provider-readiness-list">{providers.map((provider) => <article className="provider-readiness" key={provider.id} data-testid={`card-provider-readiness-${provider.id}`}>
-         <div className="provider-brand"><span className={`provider-mark ${provider.id}`}><Smartphone size={16} /></span><div><strong>{provider.name}</strong><small className="mono">{provider.id}</small>{provider.mode && <small>{provider.mode === 'sandbox' ? 'Bac à sable' : provider.mode === 'live' ? 'Production' : 'Mode à configurer'}</small>}</div><span className={`status-pill ${provider.configured ? 'status-good' : 'status-warn'}`} data-testid={`status-provider-configured-${provider.id}`}>{provider.configured ? 'Configuré' : 'Non configuré'}</span></div>
+      {providers.length ? <div className="provider-readiness-list">{providers.map((provider) => <article className="provider-readiness" key={provider.id} data-testid={`card-provider-readiness-${providerLabels.get(provider.id) || 'manual'}`}>
+         <div className="provider-brand"><span className="provider-mark"><Smartphone size={16} /></span><div><strong>{providerLabel(provider.id)}</strong>{provider.mode && <small>{provider.mode === 'sandbox' ? 'Bac à sable' : provider.mode === 'live' ? 'Production' : 'Mode à configurer'}</small>}</div><span className={`status-pill ${provider.configured ? 'status-good' : 'status-warn'}`}>{provider.configured ? 'Configuré' : 'Non configuré'}</span></div>
         <div className="provider-checks">
-          <span className={provider.webhookReady ? 'is-ready' : ''} data-testid={`status-provider-webhook-${provider.id}`}><i />Webhook {provider.webhookReady ? 'prêt' : 'à vérifier'}</span>
-          <span className={provider.callbackReady ? 'is-ready' : ''} data-testid={`status-provider-callback-${provider.id}`}><i />Callback {provider.callbackReady ? 'prêt' : 'à vérifier'}</span>
+           <span className={provider.webhookReady ? 'is-ready' : ''}><i />Webhook {provider.webhookReady ? 'prêt' : 'à vérifier'}</span>
+           <span className={provider.callbackReady ? 'is-ready' : ''}><i />Callback {provider.callbackReady ? 'prêt' : 'à vérifier'}</span>
           <span className={provider.supportsPayment ? 'is-ready' : ''}><i />Encaissement {provider.supportsPayment ? 'pris en charge' : 'indisponible'}</span>
           <span className={provider.supportsWithdrawal ? 'is-ready' : ''}><i />Retrait {provider.supportsWithdrawal ? 'pris en charge' : 'indisponible'}</span>
         </div>
@@ -203,9 +211,8 @@ export default function PaymentProvidersPage({ canManage }: PaymentProvidersPage
             {(['payment', 'withdrawal'] as Flow[]).map((flow) => {
               const accepts = flow === 'payment' ? target.acceptsPayment : target.acceptsWithdrawal;
               const selected = currentProvider(target, flow);
-              const currentProviderDetails = providerMap.get(selected);
               return <label className="provider-flow" key={flow} htmlFor={`route-${targetKey}-${flow}`} data-testid={`row-provider-route-${targetKey}-${flow}`}>
-                <span><strong>{flowLabel[flow]}</strong><small>{accepts ? `Actuellement : ${currentProviderDetails?.name ?? selected}` : 'Non accepté par cet opérateur'}</small></span>
+                <span><strong>{flowLabel[flow]}</strong><small>{accepts ? `Actuellement : ${providerLabel(selected)}` : 'Non accepté par cet opérateur'}</small></span>
                 <select id={`route-${targetKey}-${flow}`} className="select" value={selected} disabled={!canManage || !accepts || update.isPending} onChange={(event) => setRoute(target, flow, event.target.value as AdminPaymentProviderRoute['providerId'])} data-testid={`select-provider-route-${targetKey}-${flow}`}>
                   <option value="manual">Traitement manuel</option>
                   {providers.filter((provider) => provider.id !== 'manual').map((provider) => {
@@ -213,7 +220,7 @@ export default function PaymentProvidersPage({ canManage }: PaymentProvidersPage
                     const operatorSupported = provider.id !== 'feexpay'
                       || (target.countryCode === 'TG' && ['mixx', 'moov'].includes(target.operatorId));
                     const flowSupported = flow === 'payment' ? provider.supportsPayment : provider.supportsWithdrawal;
-                    return <option key={provider.id} value={provider.id} disabled={!ready || !flowSupported || !operatorSupported}>{provider.name}{!ready ? ' · configuration incomplète' : !operatorSupported ? ' · indisponible pour cet opérateur' : ''}</option>;
+                    return <option key={provider.id} value={provider.id} disabled={!ready || !flowSupported || !operatorSupported}>{providerLabel(provider.id)}{!ready ? ' · configuration incomplète' : !operatorSupported ? ' · indisponible pour cet opérateur' : ''}</option>;
                   })}
                 </select>
               </label>;
@@ -238,10 +245,10 @@ export default function PaymentProvidersPage({ canManage }: PaymentProvidersPage
             : <div className="table-wrap provider-table-wrap"><table className="provider-table"><thead><tr><th>Référence / date</th><th>Flux & canal</th><th>Montant / téléphone</th><th>Statut local</th><th>Statut prestataire</th><th>Référence prestataire</th><th>Contrôle</th></tr></thead><tbody>
               {transactions.map((tx) => <tr key={tx.id} data-testid={`row-provider-transaction-${tx.id}`}>
                 <td data-label="Référence / date"><div className="provider-cell-value"><strong className="cell-title mono">{tx.localReference || '—'}</strong><div className="cell-sub">{formatDate(tx.createdAt)}</div>{tx.relatedReference && <div className="cell-sub">Liée à {tx.relatedReference}</div>}</div></td>
-                <td data-label="Flux & canal"><div className="provider-cell-value"><span className="status-pill status-neutral">{flowLabel[tx.type]}</span><div className="cell-sub">{tx.countryCode} · {tx.operatorId} · {tx.providerId}</div></div></td>
+                 <td data-label="Flux & canal"><div className="provider-cell-value"><span className="status-pill status-neutral">{flowLabel[tx.type]}</span><div className="cell-sub">{tx.countryCode} · {tx.operatorId} · {providerLabel(tx.providerId)}</div></div></td>
                 <td data-label="Montant / téléphone"><div className="provider-cell-value"><strong className="cell-title">{money(tx.amountXof)}</strong><div className="cell-sub">{tx.maskedPhone || 'Téléphone non renseigné'}</div></div></td>
                 <td data-label="Statut local"><div className="provider-cell-value"><span className={`status-pill ${statusTone(tx.localStatus)}`} data-testid={`status-provider-local-${tx.id}`}>{label(tx.localStatus)}</span><div className="cell-sub">Mis à jour {formatDate(tx.updatedAt)}</div></div></td>
-                <td data-label="Statut prestataire"><div className="provider-cell-value"><span className={`status-pill ${statusTone(tx.providerStatus || 'unknown')}`} data-testid={`status-provider-external-${tx.id}`}>{label(tx.providerStatus)}</span>{tx.lastError && <div className="provider-last-error" title={tx.lastError} data-testid={`text-provider-error-${tx.id}`}>{tx.lastError}</div>}</div></td>
+                 <td data-label="Statut prestataire"><div className="provider-cell-value"><span className={`status-pill ${statusTone(tx.providerStatus || 'unknown')}`}>{label(tx.providerStatus)}</span>{tx.lastError && <div className="provider-last-error" title={hideProviderBrand(tx.lastError)}>{hideProviderBrand(tx.lastError)}</div>}</div></td>
                 <td data-label="Référence prestataire"><div className="provider-cell-value"><span className="mono provider-reference">{tx.providerReference || '—'}</span><div className="cell-sub">{tx.providerTransactionId || 'ID prestataire non renseigné'}</div></div></td>
                 <td data-label="Contrôle"><div className="provider-cell-value"><button className="btn btn-small" type="button" onClick={() => checkStatus(tx)} disabled={verify.isPending || checkingId === tx.id || tx.providerId === 'manual'} title={tx.providerId === 'manual' ? 'Aucun contrôle automatique pour un traitement manuel' : 'Interroger le statut actuel auprès du prestataire'} data-testid={`button-check-provider-status-${tx.id}`}><RefreshCw size={12} className={checkingId === tx.id ? 'provider-spin' : ''} />{checkingId === tx.id ? 'Vérification…' : 'Vérifier le statut'}</button>{tx.providerId === 'manual' && <div className="cell-sub">Revue manuelle uniquement</div>}{verifyNotice?.id === tx.id && <div className={`provider-check-result ${verifyNotice.error ? 'is-error' : ''}`} role={verifyNotice.error ? 'alert' : 'status'} data-testid={`status-provider-check-result-${tx.id}`}>{verifyNotice.text}</div>}</div></td>
               </tr>)}

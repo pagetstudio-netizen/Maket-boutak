@@ -78,6 +78,7 @@ const {
   verifyTurnstile,
 } = require('./teko-turnstile');
 const { claimNextNotificationPopup, markNotificationRead } = require('./teko-notifications');
+const { hidePaymentProviderNames, sanitizeUserNotification } = require('./teko-notification-privacy');
 const {
   grantLoyaltySpinForOrder,
   pickWeightedSegment,
@@ -255,7 +256,12 @@ async function reportKycOperationalFailure(error, { userId, operation }) {
 
 function dispatchPushNotification(userId, { title, body, data = {}, channelId = 'teko-notifications' } = {}) {
   if (!userId || !title) return;
-  void sendPushToUser(pool, userId, { title, body, data, channelId })
+  void sendPushToUser(pool, userId, {
+    title: hidePaymentProviderNames(title),
+    body: hidePaymentProviderNames(body),
+    data,
+    channelId,
+  })
     .then((delivery) => {
       if (delivery.errors?.length) {
         console.warn(`Push notification had ${delivery.errors.length} rejected token(s).`);
@@ -268,7 +274,12 @@ function dispatchPushNotification(userId, { title, body, data = {}, channelId = 
 
 function dispatchPushNotificationToUsers(userIds, { title, body, data = {}, channelId = 'teko-notifications' } = {}) {
   if (!userIds?.length || !title) return;
-  void sendPushToUsers(pool, userIds, { title, body, data, channelId })
+  void sendPushToUsers(pool, userIds, {
+    title: hidePaymentProviderNames(title),
+    body: hidePaymentProviderNames(body),
+    data,
+    channelId,
+  })
     .then((delivery) => {
       if (delivery.errors?.length) {
         console.warn(`Push notification had ${delivery.errors.length} rejected token(s).`);
@@ -9413,7 +9424,7 @@ async function handleRequest(req, res) {
       'SELECT id, category, title, body, data, read_at, created_at FROM teko_notifications WHERE user_id = $1 ORDER BY created_at DESC LIMIT 200',
       [user.id],
     );
-    return sendJson(res, 200, { notifications: result.rows });
+    return sendJson(res, 200, { notifications: result.rows.map(sanitizeUserNotification) });
   }
   if (route === '/v1/notifications/popups/claim' && req.method === 'POST') {
     ensureAuth(user);
@@ -9422,7 +9433,7 @@ async function handleRequest(req, res) {
       ? body.excludedIds.filter((id) => typeof id === 'string').slice(0, 50)
       : [];
     const notification = await claimNextNotificationPopup(pool, user.id, excludedIds);
-    return sendJson(res, 200, { notification });
+    return sendJson(res, 200, { notification: sanitizeUserNotification(notification) });
   }
   if (route === '/v1/me/push-token' && (req.method === 'POST' || req.method === 'DELETE')) {
     ensureAuth(user);
