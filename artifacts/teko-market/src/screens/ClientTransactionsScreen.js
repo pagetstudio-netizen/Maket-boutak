@@ -202,7 +202,7 @@ export function ClientTransactionsScreen({ navigation }) {
       </ScrollView>
 
       <Modal visible={Boolean(selectedPayment)} transparent animationType="slide" onRequestClose={closePaymentDetails}>
-        <View style={styles.detailOverlay}>
+        <View style={[styles.detailOverlay, StyleSheet.absoluteFillObject]} collapsable={false}>
           <Pressable style={StyleSheet.absoluteFillObject} onPress={closePaymentDetails} accessibilityRole="button" accessibilityLabel="Fermer les détails du paiement" />
           <View style={styles.detailSheet}>
             <View style={styles.sheetHandle} />

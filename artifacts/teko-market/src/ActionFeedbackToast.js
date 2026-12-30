@@ -36,14 +36,14 @@ export default function ActionFeedbackToast({ toast, onDismiss }) {
   );
 
   return (
-    <View pointerEvents="auto" style={s.position}>
+    <View pointerEvents="auto" collapsable={false} style={s.position}>
       {content}
     </View>
   );
 }
 
 const s = StyleSheet.create({
-  position: { ...StyleSheet.absoluteFillObject, zIndex: 1000, elevation: 1000 },
+  position: { ...StyleSheet.absoluteFillObject, width: '100%', height: '100%', zIndex: 1000, elevation: 1000 },
   overlay: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 20, backgroundColor: 'rgba(12, 20, 36, 0.48)' },
   card: { width: '100%', maxWidth: 430, alignItems: 'center', paddingHorizontal: 26, paddingTop: 30, paddingBottom: 25, borderRadius: 18, backgroundColor: colors.white, elevation: 16, shadowColor: '#101828', shadowOpacity: 0.22, shadowRadius: 24, shadowOffset: { width: 0, height: 12 } },
   iconBox: { width: 58, height: 58, borderWidth: 2, borderRadius: 29, alignItems: 'center', justifyContent: 'center', marginBottom: 19 },

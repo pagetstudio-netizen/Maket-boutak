@@ -23,6 +23,8 @@ test('success, error, warning, and info feedback use fixed, dismissible dialogs'
   assert.match(modalSource, /dialog\.icon/);
   assert.doesNotMatch(toastSource, /<Modal/);
   assert.match(toastSource, /StyleSheet\.absoluteFillObject/);
+  assert.match(toastSource, /width: '100%', height: '100%'/);
+  assert.match(toastSource, /collapsable=\{false\}/);
   assert.match(toastSource, /pointerEvents="auto"/);
   assert.match(toastSource, /accessibilityViewIsModal/);
   assert.match(toastSource, /success: \{ label: 'Succès'/);
