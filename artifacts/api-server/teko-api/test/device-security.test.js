@@ -3,7 +3,9 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
+  canManageOtherDevices,
   evaluateDeviceRisk,
+  legacyDeviceSessionReference,
   normalizeDevicePayload,
 } = require('../teko-device-security');
 
@@ -78,4 +80,21 @@ test('a reported simulator is only a low-weight review signal', () => {
   assert.equal(result.riskScore, 5);
   assert.equal(result.riskLevel, 'low');
   assert.equal(result.signals[0].code, 'virtual_device');
+});
+
+test('only a session at least five days old can manage other devices', () => {
+  const now = Date.parse('2026-12-30T12:00:00.000Z');
+  const threshold = 5 * 24 * 60 * 60 * 1000;
+  assert.equal(canManageOtherDevices(new Date(now - threshold + 1).toISOString(), now), false);
+  assert.equal(canManageOtherDevices(new Date(now - threshold).toISOString(), now), true);
+  assert.equal(canManageOtherDevices('not-a-date', now), false);
+  assert.equal(canManageOtherDevices(new Date(now + 1).toISOString(), now), false);
+});
+
+test('legacy session references are stable, opaque, and scoped to the account', () => {
+  const reference = legacyDeviceSessionReference('user-1', 'session-hash');
+  assert.match(reference, /^legacy-session-[a-f0-9]{24}$/);
+  assert.equal(legacyDeviceSessionReference('user-1', 'session-hash'), reference);
+  assert.notEqual(legacyDeviceSessionReference('user-2', 'session-hash'), reference);
+  assert.notEqual(reference, 'session-hash');
 });

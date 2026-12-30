@@ -1,10 +1,27 @@
 'use strict';
 
-const { randomUUID } = require('node:crypto');
+const { createHash, randomUUID } = require('node:crypto');
 const { createAdminNotification } = require('./teko-admin-utils');
 const { getClientContext, recordSecurityEvent } = require('./teko-security');
 
 const DEVICE_PLATFORMS = new Set(['android', 'ios']);
+const DEVICE_MANAGEMENT_MIN_SESSION_AGE_MS = 5 * 24 * 60 * 60 * 1000;
+
+function canManageOtherDevices(sessionCreatedAt, now = Date.now()) {
+  const createdAt = new Date(sessionCreatedAt).getTime();
+  const currentTime = now instanceof Date ? now.getTime() : Number(now);
+  return Number.isFinite(createdAt)
+    && Number.isFinite(currentTime)
+    && currentTime - createdAt >= DEVICE_MANAGEMENT_MIN_SESSION_AGE_MS;
+}
+
+function legacyDeviceSessionReference(userId, tokenHash) {
+  const digest = createHash('sha256')
+    .update(`teko-device-session\u0000${String(userId)}\u0000${String(tokenHash)}`)
+    .digest('hex')
+    .slice(0, 24);
+  return `legacy-session-${digest}`;
+}
 
 function safeText(value, maxLength = 120) {
   const text = String(value ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim();
@@ -290,9 +307,16 @@ async function touchSessionDevice(db, req, user) {
   await db.query(
     `WITH renewed_session AS (
        UPDATE teko_sessions
-          SET expires_at = now() + interval '30 days'
+          SET expires_at = CASE
+                WHEN expires_at <= now() + interval '7 days' THEN now() + interval '30 days'
+                ELSE expires_at
+              END,
+              last_seen_at = now()
         WHERE token_hash = $3
-          AND expires_at <= now() + interval '7 days'
+           AND (
+             expires_at <= now() + interval '7 days'
+             OR last_seen_at < now() - interval '5 minutes'
+           )
         RETURNING token_hash
      ), touched_device AS (
        UPDATE teko_device_installations
@@ -364,7 +388,9 @@ async function recordOrderRiskAssessment(client, req, {
 }
 
 module.exports = {
+  canManageOtherDevices,
   evaluateDeviceRisk,
+  legacyDeviceSessionReference,
   normalizeDevicePayload,
   recordDeviceActivity,
   recordOrderRiskAssessment,

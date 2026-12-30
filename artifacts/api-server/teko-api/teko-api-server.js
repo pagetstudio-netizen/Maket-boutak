@@ -187,6 +187,8 @@ const {
 const { assertRateLimit } = require('./teko-rate-limit');
 const { publicDeliveryAddresses, sanitizeSelfProfilePatch } = require('./teko-user-profile');
 const {
+  canManageOtherDevices,
+  legacyDeviceSessionReference,
   recordDeviceActivity,
   recordOrderRiskAssessment,
   touchSessionDevice,
@@ -662,7 +664,9 @@ async function authenticatedUser(req) {
   const userSessionQuery = `SELECT u.*, s.token_hash, 'user'::text AS session_scope,
                NULL::text AS admin_role, NULL::jsonb AS admin_custom_permissions,
                s.expires_at AS session_expires_at,
-               s.device_id AS session_device_id
+               s.device_id AS session_device_id,
+               s.created_at AS session_created_at,
+               s.last_seen_at AS session_last_seen_at
           FROM teko_sessions s
           JOIN teko_users u ON u.id = s.user_id
          WHERE s.token_hash = $1
@@ -716,6 +720,14 @@ function ensureAuth(user) {
 function ensureSeller(user) {
   ensureAuth(user);
   if (!['Vendeur', 'Admin'].includes(user.role)) throw fail(403, 'SELLER_REQUIRED', 'Seller access is required.');
+  return user;
+}
+
+function ensureDeviceManagementAccess(user) {
+  ensureAuth(user);
+  if (!['Client', 'Vendeur'].includes(user.role)) {
+    throw fail(403, 'DEVICE_MANAGEMENT_FORBIDDEN', 'Account device management is not available for this role.');
+  }
   return user;
 }
 
@@ -2924,6 +2936,76 @@ async function listPaymentAttempts(user) {
   return result.rows.map((row) => asPaymentAttempt(row));
 }
 
+async function listConnectedDevices(user) {
+  const [registeredDevices, unidentifiedSessions] = await Promise.all([
+    pool.query(
+      `SELECT d.id AS device_id,
+              d.platform,
+              d.manufacturer,
+              d.brand,
+              d.model_name,
+              d.os_version,
+              d.app_version,
+              l.first_seen_at,
+              MAX(GREATEST(s.last_seen_at, l.last_seen_at)) AS last_seen_at,
+              l.trusted_at,
+              BOOL_OR(s.token_hash = $2) AS is_current,
+              COUNT(s.token_hash)::int AS active_session_count
+         FROM teko_device_user_links l
+         JOIN teko_device_installations d ON d.id = l.device_id
+         JOIN teko_sessions s
+           ON s.user_id = l.user_id
+          AND s.device_id = l.device_id
+          AND s.expires_at > now()
+        WHERE l.user_id = $1
+        GROUP BY d.id, d.platform, d.manufacturer, d.brand, d.model_name,
+                 d.os_version, d.app_version, l.first_seen_at, l.last_seen_at, l.trusted_at
+        ORDER BY MAX(GREATEST(s.last_seen_at, l.last_seen_at)) DESC`,
+      [user.id, user.token_hash],
+    ),
+    pool.query(
+      `SELECT token_hash, created_at, last_seen_at
+         FROM teko_sessions
+        WHERE user_id = $1 AND device_id IS NULL AND expires_at > now()
+        ORDER BY last_seen_at DESC`,
+      [user.id],
+    ),
+  ]);
+  const devices = registeredDevices.rows.map((row) => ({
+    deviceId: row.device_id,
+    platform: row.platform,
+    manufacturer: row.manufacturer,
+    brand: row.brand,
+    modelName: row.model_name,
+    osVersion: row.os_version,
+    appVersion: row.app_version,
+    firstSeenAt: row.first_seen_at,
+    lastSeenAt: row.last_seen_at,
+    trusted: Boolean(row.trusted_at),
+    isCurrent: Boolean(row.is_current),
+    canTrust: true,
+    activeSessionCount: Number(row.active_session_count) || 0,
+  }));
+  for (const row of unidentifiedSessions.rows) {
+    devices.push({
+      deviceId: legacyDeviceSessionReference(user.id, row.token_hash),
+      platform: null,
+      manufacturer: null,
+      brand: null,
+      modelName: 'Appareil non identifié',
+      osVersion: null,
+      appVersion: null,
+      firstSeenAt: row.created_at,
+      lastSeenAt: row.last_seen_at,
+      trusted: false,
+      isCurrent: row.token_hash === user.token_hash,
+      canTrust: false,
+      activeSessionCount: 1,
+    });
+  }
+  return devices.sort((a, b) => new Date(b.lastSeenAt || 0).getTime() - new Date(a.lastSeenAt || 0).getTime());
+}
+
 async function createOrderFromPaymentAttempt(client, attempt) {
   const attemptData = attempt.data || {};
   const itemLines = Array.isArray(attemptData.items) ? attemptData.items : [];
@@ -4488,6 +4570,125 @@ async function handleRequest(req, res) {
       );
     }
     return sendJson(res, 200, { ok: true, registered: Boolean(deviceActivity.deviceId) });
+  }
+
+  if (req.method === 'GET' && route === '/v1/me/devices') {
+    ensureDeviceManagementAccess(user);
+    return sendJson(res, 200, { devices: await listConnectedDevices(user) });
+  }
+
+  const connectedDeviceTrustMatch = route.match(/^\/v1\/me\/devices\/([A-Za-z0-9_-]{1,180})\/trust$/);
+  if (connectedDeviceTrustMatch && req.method === 'PATCH') {
+    ensureDeviceManagementAccess(user);
+    const deviceId = connectedDeviceTrustMatch[1];
+    const body = await readJson(req);
+    if (typeof body.trusted !== 'boolean') {
+      throw fail(400, 'DEVICE_TRUST_VALUE_REQUIRED', 'Choose whether this device is trusted.');
+    }
+    if (deviceId.startsWith('legacy-session-')) {
+      throw fail(404, 'DEVICE_NOT_FOUND', 'This device is not available for trust settings.');
+    }
+    const updated = await pool.query(
+      `UPDATE teko_device_user_links
+          SET trusted_at = CASE
+            WHEN $3 THEN COALESCE(trusted_at, now())
+            ELSE NULL
+          END
+        WHERE user_id = $1
+          AND device_id = $2
+          AND EXISTS (
+            SELECT 1 FROM teko_sessions
+             WHERE user_id = $1
+               AND device_id = $2
+               AND expires_at > now()
+          )`,
+      [user.id, deviceId, body.trusted],
+    );
+    if (!updated.rowCount) throw fail(404, 'DEVICE_NOT_FOUND', 'This device is not connected to the account.');
+    return sendJson(res, 200, { ok: true, devices: await listConnectedDevices(user) });
+  }
+
+  const connectedDeviceDisconnectMatch = route.match(/^\/v1\/me\/devices\/([A-Za-z0-9_-]{1,180})$/);
+  if (connectedDeviceDisconnectMatch && req.method === 'DELETE') {
+    ensureDeviceManagementAccess(user);
+    if (!canManageOtherDevices(user.session_created_at)) {
+      throw fail(
+        403,
+        'DEVICE_MANAGEMENT_UNAVAILABLE',
+        'Pour des raisons de sécurité, cette action n’est pas disponible pour le moment.',
+      );
+    }
+    const deviceId = connectedDeviceDisconnectMatch[1];
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      let revokedCount = 0;
+      if (deviceId.startsWith('legacy-session-')) {
+        const legacySessions = await client.query(
+          `SELECT token_hash
+             FROM teko_sessions
+            WHERE user_id = $1 AND device_id IS NULL AND expires_at > now()`,
+          [user.id],
+        );
+        const session = legacySessions.rows.find(
+          (row) => legacyDeviceSessionReference(user.id, row.token_hash) === deviceId,
+        );
+        if (!session) throw fail(404, 'DEVICE_NOT_FOUND', 'This device is not connected to the account.');
+        if (session.token_hash === user.token_hash) {
+          throw fail(409, 'CURRENT_DEVICE_CANNOT_BE_DISCONNECTED', 'Déconnectez-vous de cet appareil depuis le compte.');
+        }
+        const deleted = await client.query(
+          'DELETE FROM teko_sessions WHERE user_id = $1 AND token_hash = $2 AND device_id IS NULL',
+          [user.id, session.token_hash],
+        );
+        revokedCount = deleted.rowCount;
+      } else {
+        const linkedDevice = await client.query(
+          `SELECT 1
+             FROM teko_device_user_links l
+            WHERE l.user_id = $1
+              AND l.device_id = $2
+              AND EXISTS (
+                SELECT 1 FROM teko_sessions
+                 WHERE user_id = $1
+                   AND device_id = $2
+                   AND expires_at > now()
+              )
+            LIMIT 1`,
+          [user.id, deviceId],
+        );
+        if (!linkedDevice.rowCount) throw fail(404, 'DEVICE_NOT_FOUND', 'This device is not connected to the account.');
+        const currentDevice = await client.query(
+          `SELECT 1
+             FROM teko_sessions
+            WHERE user_id = $1 AND device_id = $2
+              AND token_hash = $3 AND expires_at > now()
+            LIMIT 1`,
+          [user.id, deviceId, user.token_hash],
+        );
+        if (currentDevice.rowCount) {
+          throw fail(409, 'CURRENT_DEVICE_CANNOT_BE_DISCONNECTED', 'Déconnectez-vous de cet appareil depuis le compte.');
+        }
+        const deleted = await client.query(
+          `DELETE FROM teko_sessions
+            WHERE user_id = $1 AND device_id = $2 AND expires_at > now()`,
+          [user.id, deviceId],
+        );
+        revokedCount = deleted.rowCount;
+        await client.query(
+          'DELETE FROM teko_push_tokens WHERE user_id = $1 AND device_id = $2',
+          [user.id, deviceId],
+        );
+      }
+      if (!revokedCount) throw fail(404, 'DEVICE_NOT_FOUND', 'This device is not connected to the account.');
+      await client.query('COMMIT');
+      return sendJson(res, 200, { ok: true, revokedSessions: revokedCount });
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw error;
+    } finally {
+      client.release();
+    }
   }
 
   if (req.method === 'POST' && route === '/v1/seller/ai/product-content') {
@@ -9180,11 +9381,15 @@ async function handleRequest(req, res) {
       const platform = String(body.platform || '');
       if (!['ios', 'android'].includes(platform)) throw fail(400, 'INVALID_PUSH_PLATFORM', 'Unsupported push platform.');
       await pool.query(
-        `INSERT INTO teko_push_tokens (token, user_id, platform, enabled)
-         VALUES ($1, $2, $3, true)
+        `INSERT INTO teko_push_tokens (token, user_id, platform, enabled, device_id)
+         VALUES ($1, $2, $3, true, $4)
          ON CONFLICT (token) DO UPDATE
-           SET user_id = EXCLUDED.user_id, platform = EXCLUDED.platform, enabled = true, updated_at = now()`,
-        [token, user.id, platform],
+           SET user_id = EXCLUDED.user_id,
+               platform = EXCLUDED.platform,
+               enabled = true,
+               device_id = EXCLUDED.device_id,
+               updated_at = now()`,
+        [token, user.id, platform, user.session_device_id || null],
       );
       return sendJson(res, 200, { ok: true });
     }

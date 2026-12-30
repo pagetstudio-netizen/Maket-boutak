@@ -27,7 +27,8 @@ test('active user sessions slide their 30-day expiry without extending administr
   });
 
   assert.equal(calls.length, 1);
-  assert.match(calls[0].sql, /UPDATE teko_sessions[\s\S]*SET expires_at = now\(\) \+ interval '30 days'/);
+  assert.match(calls[0].sql, /UPDATE teko_sessions[\s\S]*SET expires_at = CASE[\s\S]*THEN now\(\) \+ interval '30 days'[\s\S]*last_seen_at = now\(\)/);
   assert.match(calls[0].sql, /expires_at <= now\(\) \+ interval '7 days'/);
+  assert.match(calls[0].sql, /last_seen_at < now\(\) - interval '5 minutes'/);
   assert.deepEqual(calls[0].values, [null, 'user-1', 'session-hash']);
 });
