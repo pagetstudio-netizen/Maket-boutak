@@ -30,6 +30,7 @@ import {
   formatRegistrationPhone,
   getTogoPhonePrefixError,
 } from '../phoneCountry.mjs';
+import { getGoogleNativeRedirectUri } from '../googleAuthConfig.mjs';
 import { ACCOUNT_EMAIL_MESSAGE, isAllowedAccountEmail } from '../emailPolicy.mjs';
 
 WebBrowser.maybeCompleteAuthSession();
@@ -271,12 +272,17 @@ function GoogleButton({ imageMode = false, style, navigation, role, returnTo, re
 function GoogleNativeButton({ imageMode, style, compact, onAuthorized, onFailure }) {
   const [loading, setLoading] = useState(false);
   const lastResponse = useRef(null);
+  const googleAuth = Constants.expoConfig?.extra?.googleAuth || {};
+  const googleClientId = Platform.OS === 'ios'
+    ? googleAuth.iosClientId
+    : googleAuth.androidClientId;
+  const googleRedirectUri = getGoogleNativeRedirectUri(googleClientId);
   const [request, response, promptAsync] = Google.useIdTokenAuthRequest({
-    iosClientId: Constants.expoConfig?.extra?.googleAuth?.iosClientId,
-    androidClientId: Constants.expoConfig?.extra?.googleAuth?.androidClientId,
+    iosClientId: googleAuth.iosClientId,
+    androidClientId: googleAuth.androidClientId,
     scopes: ['openid', 'profile', 'email'],
     selectAccount: true,
-  });
+  }, { native: googleRedirectUri || 'tg.teko.app:/oauthredirect' });
 
   useEffect(() => {
     if (!response || lastResponse.current === response) return;

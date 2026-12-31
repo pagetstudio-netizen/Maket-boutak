@@ -2,7 +2,12 @@
   "expo": {
     "name": "Teko Market",
     "slug": "teko",
-    "scheme": "teko",
+    "scheme": [
+      "teko",
+      "tg.teko.app",
+      "com.googleusercontent.apps.879879477284-311urf9j7mr7kn7hcptrcarn1e01j0de",
+      "com.googleusercontent.apps.879879477284-3pf1jkmed2o3io8df9o47fkvf9m36as2"
+    ],
     "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
@@ -16,7 +21,9 @@
         "CFBundleURLTypes": [
           {
             "CFBundleURLSchemes": [
-              "tg.teko.app"
+              "tg.teko.app",
+              "com.googleusercontent.apps.879879477284-311urf9j7mr7kn7hcptrcarn1e01j0de",
+              "com.googleusercontent.apps.879879477284-3pf1jkmed2o3io8df9o47fkvf9m36as2"
             ]
           }
         ]
@@ -46,6 +53,21 @@
           "data": [
             {
               "scheme": "tg.teko.app"
+            }
+          ],
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
+        },
+        {
+          "action": "VIEW",
+          "data": [
+            {
+              "scheme": "com.googleusercontent.apps.879879477284-311urf9j7mr7kn7hcptrcarn1e01j0de"
+            },
+            {
+              "scheme": "com.googleusercontent.apps.879879477284-3pf1jkmed2o3io8df9o47fkvf9m36as2"
             }
           ],
           "category": [
