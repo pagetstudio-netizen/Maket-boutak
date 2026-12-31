@@ -81,7 +81,7 @@ overrides:
   # plist 3.x has an unbounded binary parser; keep Expo's build tooling on the patched release.
   "plist": "5.0.1"
   # Patch vulnerable transitive Expo and SVG selector dependencies without changing the native packages.
-  "@expo/fingerprint>minimatch": "11.0.19"
+  "@expo/fingerprint>minimatch": "11.0.25"
   "react-native-svg>css-select": "7.0.0"
   "body-parser@^2": "^2.4.0"
   "undici@^7": "^7.30.1"
@@ -171,6 +171,10 @@ overrides:
   # drizzle-kit uses esbuild internally on an older version that's vulnerable, this overrides it
   "@esbuild-kit/esm-loader": "npm:tsx@^4.21.0"
   esbuild: "0.28.2"
-  # orval pins js-yaml to an exact version older than the CVE fix (>=4.3.2)
-  js-yaml: '4.3.2'
+  # Keep vulnerable transitive parsers and certificate helpers on patched releases.
+  js-yaml: '4.3.3'
+  node-forge: '1.5.0'
+  minimatch: '11.0.25'
+  "ws@^7": '7.5.16'
+  "ws@^8": '8.23.4'
   postcss-selector-parser: 6.1.6

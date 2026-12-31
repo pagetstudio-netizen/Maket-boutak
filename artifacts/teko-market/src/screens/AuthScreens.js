@@ -25,7 +25,11 @@ import { useCart } from '../cart';
 import { BackButton } from '../components/BackButton';
 import { CountryFlag, WestAfricaCountryPickerModal } from '../components/WestAfricaCountryPicker';
 import { goBackOrNavigate } from '../navigation.mjs';
-import { DEFAULT_PHONE_COUNTRY, formatRegistrationPhone } from '../phoneCountry.mjs';
+import {
+  DEFAULT_PHONE_COUNTRY,
+  formatRegistrationPhone,
+  getTogoPhonePrefixError,
+} from '../phoneCountry.mjs';
 import { ACCOUNT_EMAIL_MESSAGE, isAllowedAccountEmail } from '../emailPolicy.mjs';
 
 WebBrowser.maybeCompleteAuthSession();
@@ -597,6 +601,7 @@ export function RegisterScreen({ navigation, route }) {
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [phoneCountry, setPhoneCountry] = useState(DEFAULT_PHONE_COUNTRY);
+  const phonePrefixError = phoneCountry.iso2 === 'TG' ? getTogoPhonePrefixError(phone) : '';
   const [countryPickerVisible, setCountryPickerVisible] = useState(false);
   const [referralCode, setReferralCode] = useState('');
   const [pass, setPass] = useState('');
@@ -628,7 +633,12 @@ export function RegisterScreen({ navigation, route }) {
     }
     const internationalPhone = formatRegistrationPhone(phoneCountry, phone);
     if (step === 0 && !internationalPhone) {
-      showActionFeedback('Téléphone invalide', 'Saisissez au moins 7 chiffres pour le pays choisi.', 'alert-circle-outline', 'warning');
+      showActionFeedback(
+        'Téléphone invalide',
+        phonePrefixError || 'Saisissez au moins 7 chiffres pour le pays choisi.',
+        'alert-circle-outline',
+        'warning',
+      );
       return;
     }
     if (step === 1) {
@@ -740,6 +750,7 @@ export function RegisterScreen({ navigation, route }) {
               testID="registration-phone"
             />
           </View>
+          {!!phonePrefixError && <Text style={s.phonePrefixError} accessibilityRole="alert">{phonePrefixError}</Text>}
           <WestAfricaCountryPickerModal
             visible={countryPickerVisible}
             selectedCountry={phoneCountry}
@@ -830,6 +841,7 @@ export function GoogleCompleteScreen({ navigation, route }) {
   const compact = useCompactAuth();
   const [phone, setPhone] = useState('');
   const [phoneCountry, setPhoneCountry] = useState(DEFAULT_PHONE_COUNTRY);
+  const phonePrefixError = phoneCountry.iso2 === 'TG' ? getTogoPhonePrefixError(phone) : '';
   const [countryPickerVisible, setCountryPickerVisible] = useState(false);
   const [referralCode, setReferralCode] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -846,7 +858,12 @@ export function GoogleCompleteScreen({ navigation, route }) {
   const submit = async () => {
     const internationalPhone = formatRegistrationPhone(phoneCountry, phone);
     if (!internationalPhone) {
-      showActionFeedback('Téléphone requis', 'Choisis le pays et saisis un numéro valide pour continuer.', 'call-outline', 'warning');
+      showActionFeedback(
+        'Téléphone requis',
+        phonePrefixError || 'Choisis le pays et saisis un numéro valide pour continuer.',
+        'call-outline',
+        'warning',
+      );
       return;
     }
     setSubmitting(true);
@@ -931,6 +948,7 @@ export function GoogleCompleteScreen({ navigation, route }) {
           testID="google-registration-phone"
         />
       </View>
+      {!!phonePrefixError && <Text style={s.phonePrefixError} accessibilityRole="alert">{phonePrefixError}</Text>}
       <WestAfricaCountryPickerModal
         visible={countryPickerVisible}
         selectedCountry={phoneCountry}
@@ -1042,6 +1060,7 @@ const s = StyleSheet.create({
   phoneDialCode: { color: authBlack, fontSize: 14, fontWeight: '800' },
   phoneFieldDivider: { width: 1, height: 26, backgroundColor: '#D7DCDA' },
   phoneInput: { fontVariant: ['tabular-nums'] },
+  phonePrefixError: { marginTop: -5, paddingHorizontal: 4, color: '#9B3539', fontSize: 12, lineHeight: 17 },
   authButton: { minHeight: 66, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 16, borderRadius: 16, backgroundColor: authBlack },
   authButtonCompact: { minHeight: 58 },
   authButtonLight: { backgroundColor: authGreen },

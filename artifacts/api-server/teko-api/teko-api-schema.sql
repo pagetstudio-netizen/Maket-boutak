@@ -817,6 +817,7 @@ CREATE TABLE IF NOT EXISTS teko_share_stats_daily (
 );
 CREATE INDEX IF NOT EXISTS teko_share_stats_day_idx
   ON teko_share_stats_daily (day DESC);
+ALTER TABLE teko_share_stats_daily ENABLE ROW LEVEL SECURITY;
 
 CREATE TABLE IF NOT EXISTS teko_telegram_outbox (
   id text PRIMARY KEY,
@@ -1352,6 +1353,7 @@ CREATE TABLE IF NOT EXISTS teko_account_deletion_file_queue (
 );
 CREATE INDEX IF NOT EXISTS teko_account_deletion_file_queue_created_idx
   ON teko_account_deletion_file_queue (created_at);
+ALTER TABLE teko_account_deletion_file_queue ENABLE ROW LEVEL SECURITY;
 
 CREATE TABLE IF NOT EXISTS teko_payment_attempts (
   id text PRIMARY KEY,

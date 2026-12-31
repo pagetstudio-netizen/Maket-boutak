@@ -17,6 +17,7 @@ import { getCheckoutErrorMessage, getServiceUnavailableMessage } from '../paymen
 import { getCheckoutDeliverySummary, getProductDeliveryDisplayInfo } from '../sellerShopSetup.mjs';
 import { createSubmissionId } from '../submissionId.mjs';
 import { isSelectedPaymentOption, normalizePaymentOptionKey } from '../paymentSelection.mjs';
+import { getTogoPhonePrefixError } from '../phoneCountry.mjs';
 import { filterCartItemsByLineKeys } from '../cartSelection.mjs';
 import {
   formatDeliveryAddressForDisplay,
@@ -187,6 +188,9 @@ export default function CheckoutScreen({ navigation, route }) {
   const payableTotal = amountBeforeProtection + protectionFee;
   const selectedPaymentOption = paymentOptions.find((option) => isSelectedPaymentOption(pay, option.key)) || null;
   const selectedPaymentOperator = activeOperators.find((operator) => isSelectedPaymentOption(pay, operator.id));
+  const paymentPhonePrefixError = paymentCountryCode === 'TG' && selectedPaymentOperator
+    ? getTogoPhonePrefixError(num, selectedPaymentOperator.id)
+    : '';
   const selectPaymentOption = (option) => {
     const selectedKey = normalizePaymentOptionKey(option.key);
     if (!paymentOptions.some((availableOption) => isSelectedPaymentOption(selectedKey, availableOption.key))) return;
@@ -380,6 +384,7 @@ export default function CheckoutScreen({ navigation, route }) {
       setCheckoutStep('phone');
       return;
     }
+    if (pay !== 'cash' && paymentPhonePrefixError) return setErr(paymentPhonePrefixError);
     if (pay !== 'cash' && num.trim().replace(/\D/g, '').length < 8) return setErr('Indiquez un numéro Mobile Money valide.');
     if (pay !== 'cash' && selectedPaymentOperator) {
       const minimum = selectedPaymentOperator.minPaymentXof;
@@ -452,7 +457,12 @@ export default function CheckoutScreen({ navigation, route }) {
                   textContentType="telephoneNumber"
                   returnKeyType="done"
                   value={num}
-                  onChangeText={(value) => { setNum(value); setErr(''); }}
+                  onChangeText={(value) => {
+                    setNum(value);
+                    setErr(paymentCountryCode === 'TG' && selectedPaymentOperator
+                      ? getTogoPhonePrefixError(value, selectedPaymentOperator.id)
+                      : '');
+                  }}
                   onSubmitEditing={Keyboard.dismiss}
                   accessibilityLabel="Numéro Mobile Money"
                   testID="payment-phone-input"

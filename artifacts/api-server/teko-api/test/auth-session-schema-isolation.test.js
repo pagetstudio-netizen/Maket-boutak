@@ -28,5 +28,5 @@ test('mobile user authentication does not depend on the administrator custom-per
 test('the additive schema migration can repair a database that lacks custom permissions', () => {
   assert.match(schema, /ALTER TABLE teko_admin_accounts ADD COLUMN IF NOT EXISTS custom_permissions jsonb/);
   const migration = readFileSync(path.join(apiDir, 'teko-api-migrate.js'), 'utf8');
-  assert.match(migration, /const MIGRATION_VERSION = 33/);
+  assert.match(migration, /const MIGRATION_VERSION = 34/);
 });

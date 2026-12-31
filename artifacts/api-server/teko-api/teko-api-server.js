@@ -49,6 +49,7 @@ const {
   normalizeCustomAdminPermissions,
 } = require('./teko-admin-permissions');
 const { nextTekoReference } = require('./teko-reference-codes');
+const { getTogoPaymentPhonePrefixError } = require('./teko-phone-prefixes');
 const { assessRefundPayoutEligibility, refundStatusFromProvider } = require('./teko-refund-state');
 const { buildProviderDiagnostics } = require('./teko-provider-diagnostics');
 const { listSellerCodes } = require('./teko-seller-codes');
@@ -5995,6 +5996,10 @@ async function handleRequest(req, res) {
     if (selectedPaymentOperator) assertAmountLimits(total, selectedPaymentOperator, 'payment');
     const id = `TK${Date.now().toString(36).toUpperCase()}${randomBytes(3).toString('hex').toUpperCase()}`;
     const paymentPhone = paymentMethod === 'cash' ? null : String(body.paymentPhone || '').trim().slice(0, 40);
+    if (paymentCountryCode === 'TG' && selectedPaymentOperator) {
+      const phonePrefixError = getTogoPaymentPhonePrefixError(paymentPhone, selectedPaymentOperator.id);
+      if (phonePrefixError) throw fail(400, 'INVALID_PAYMENT_PHONE_PREFIX', phonePrefixError);
+    }
     const coordinates = body.deliveryCoordinates || null;
     const latitude = Number(coordinates?.latitude);
     const longitude = Number(coordinates?.longitude);

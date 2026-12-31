@@ -147,6 +147,8 @@ test('checkout points call-to-action opens the existing LoyaltyWheel route', () 
 
 test('Mobile Money number is collected only after first validation and cash skips the number step', () => {
   assert.match(checkout, /if \(pay !== 'cash' && !fromPhoneStep\)[\s\S]*setCheckoutStep\('phone'\)/);
+  assert.match(checkout, /getTogoPhonePrefixError\(num, selectedPaymentOperator\.id\)/);
+  assert.match(checkout, /if \(pay !== 'cash' && paymentPhonePrefixError\) return setErr\(paymentPhonePrefixError\)/);
   assert.match(checkout, /if \(pay !== 'cash' && num\.trim\(\)\.replace\(\/\\D\/g, ''\)\.length < 8\)/);
   assert.match(checkout, /paymentPhone: pay === 'cash' \? '' : num\.trim\(\)/);
   assert.doesNotMatch(checkout, /Carte de crédit|Numéro de carte|CVV|Apple Pay/i);

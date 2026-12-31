@@ -11,6 +11,7 @@ const CHECKOUT_MESSAGES = {
   CASH_ON_DELIVERY_UNAVAILABLE: 'Le paiement à la livraison n’est pas disponible dans ce pays.',
   DIGITAL_CASH_NOT_ALLOWED: 'Les produits numériques doivent être réglés par paiement électronique.',
   PAYMENT_PHONE_REQUIRED: 'Saisissez le numéro Mobile Money associé au moyen de paiement choisi.',
+  INVALID_PAYMENT_PHONE_PREFIX: 'Vérifiez le préfixe du numéro selon l’opérateur Mobile Money choisi.',
   PAYMENT_PROVIDER_NOT_READY: 'Ce moyen de paiement n’est pas disponible pour le moment. Choisissez-en un autre ou réessayez plus tard.',
   INVALID_DELIVERY_COORDINATES: 'La position de livraison n’est pas valide. Vérifiez-la puis réessayez.',
   DELIVERY_ADDRESS_REQUIRED: 'Ajoutez une adresse de livraison pour continuer.',
