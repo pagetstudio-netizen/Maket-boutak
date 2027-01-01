@@ -24,3 +24,4 @@
 - [Priorité des produits TEKO](teko-product-promotion-ranking.md) — classer les produits sponsorisés avant les boutiques certifiées, puis les produits ordinaires; afficher le badge certifié.
 - [Certification manuelle des boutiques](teko-shop-manual-certification.md) — distinguer la certification administrateur de l’abonnement payant et empêcher un vendeur de lever seul une mise en privé admin.
 - [Préfixes Mobile Money TEKO](teko-mobile-money-phone-prefixes.md) — Mixx by Yas utilise 70, 71, 73, 90, 93; Moov utilise 79, 96, 99.
+- [Démarrage hors ligne TEKO](teko-offline-startup.md) — conserver l’écran de chargement et l’écran hors ligne; une absence de réseau doit primer sur la vérification de version.

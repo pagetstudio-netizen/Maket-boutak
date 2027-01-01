@@ -8,13 +8,10 @@ export default function NetworkBoundary({ children, onConnectionAvailable }) {
   const [offline, setOffline] = useState(false);
   const [retrying, setRetrying] = useState(false);
   const offlineRef = useRef(false);
-  const offlineTimer = useRef(null);
 
   const updateFromNetworkState = useCallback((state) => {
     const nextOffline = isOfflineNetworkState(state);
     if (!nextOffline) {
-      clearTimeout(offlineTimer.current);
-      offlineTimer.current = null;
       const wasOffline = offlineRef.current;
       offlineRef.current = false;
       setOffline(false);
@@ -22,21 +19,10 @@ export default function NetworkBoundary({ children, onConnectionAvailable }) {
       return;
     }
 
-    if (state?.isConnected === false) {
-      clearTimeout(offlineTimer.current);
-      offlineTimer.current = null;
-      offlineRef.current = true;
-      setOffline(true);
-      return;
-    }
-
-    // A failed reachability probe can be momentary while Wi-Fi changes networks.
-    // Show the offline page only if the device still cannot reach the Internet shortly after.
-    clearTimeout(offlineTimer.current);
-    offlineTimer.current = setTimeout(() => {
-      offlineRef.current = true;
-      setOffline(true);
-    }, 1500);
+    // A known unreachable Internet connection must take priority over the
+    // version gate; otherwise its failed request can replace the offline page.
+    offlineRef.current = true;
+    setOffline(true);
   }, [onConnectionAvailable]);
 
   useEffect(() => {
@@ -55,7 +41,6 @@ export default function NetworkBoundary({ children, onConnectionAvailable }) {
 
     return () => {
       mounted = false;
-      clearTimeout(offlineTimer.current);
       subscription.remove();
     };
   }, [updateFromNetworkState]);

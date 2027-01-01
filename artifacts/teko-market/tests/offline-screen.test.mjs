@@ -15,6 +15,9 @@ test('network-level update check failures use the offline page, not HTTP service
   assert.equal(isNetworkRequestUnavailable(new TypeError('Network request failed')), true);
   assert.equal(isNetworkRequestUnavailable({ code: 'API_TIMEOUT' }), true);
   assert.equal(isNetworkRequestUnavailable({ code: 'NETWORK_ERROR' }), true);
+  assert.equal(isNetworkRequestUnavailable(new Error('fetch failed')), true);
+  assert.equal(isNetworkRequestUnavailable(new Error('Fetch request has been canceled')), true);
+  assert.equal(isNetworkRequestUnavailable({ cause: new Error('Network request failed') }), true);
   assert.equal(isNetworkRequestUnavailable({ code: 'DATABASE_UNAVAILABLE', status: 503 }), false);
 });
 
@@ -39,7 +42,8 @@ test('offline page shows the requested full-screen message and an actionable ret
   assert.match(boundary, /getNetworkStateAsync/);
   assert.match(boundary, /onConnectionAvailable\?\.\(\)/);
   assert.match(app, /<NetworkBoundary onConnectionAvailable=\{handleConnectionAvailable\}>[\s\S]*?<AppUpdateGate networkRetryCount=\{networkRetryCount\}>/);
-  assert.match(boundary, /1500/);
+  assert.match(boundary, /offlineRef\.current = true;\s+setOffline\(true\)/);
+  assert.doesNotMatch(boundary, /setTimeout|offlineTimer/);
   assert.match(updateGate, /networkRetryCount > 0 && \['checking', 'error', 'offline'\]\.includes\(currentPhase\.current\)/);
   assert.match(updateGate, /isNetworkRequestUnavailable\(error\)/);
   assert.match(updateGate, /phase === 'offline'/);
