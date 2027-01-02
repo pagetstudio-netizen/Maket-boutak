@@ -12,6 +12,7 @@
     "set-admin": "node teko-api-set-admin.js",
     "device-security:cleanup": "node teko-device-retention.js",
     "kyc:cleanup": "node teko-api-kyc-cleanup.js",
+    "media:r2-migrate": "node teko-api-migrate-media-to-r2.js",
     "certification:reminders": "node teko-api-certification-reminders.js",
     "seller:growth-reminders": "node teko-api-seller-growth-reminders.js",
     "telegram:setup": "node teko-telegram.js setup",
@@ -19,6 +20,7 @@
     "telegram:test": "node teko-telegram.js test"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1200.0",
     "google-auth-library": "^11.4.1",
     "pg": "^8.23.1"
   }

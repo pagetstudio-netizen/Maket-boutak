@@ -1,11 +1,19 @@
 const fs = require('node:fs/promises');
-const { createWriteStream } = require('node:fs');
+const { createReadStream, createWriteStream } = require('node:fs');
 const path = require('node:path');
+const os = require('node:os');
 const { Transform } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
 const { createHash, randomUUID } = require('node:crypto');
-const { resolveKycFilePath } = require('./teko-kyc');
-const { resolveKycStorageRoot } = require('./teko-kyc-storage');
+const { removeKycFiles, resolveKycFilePath } = require('./teko-kyc');
+const {
+  deleteR2Object,
+  getStorageProvider,
+  headR2Object,
+  putR2Object,
+  publicR2Url,
+  readR2ObjectBuffer,
+} = require('./teko-r2-storage');
 
 const MAX_PRODUCT_IMAGE_BYTES = 5 * 1024 * 1024;
 const MAX_SHOP_LOGO_BYTES = 1 * 1024 * 1024;
@@ -89,10 +97,6 @@ function publicStorageRoot() {
   return resolved;
 }
 
-function privateKycStorageRoot() {
-  return resolveKycStorageRoot();
-}
-
 function acquireUploadSlot(kind) {
   if (kind === 'kyc') {
     if (activeKycUploads >= MAX_KYC_UPLOADS) {
@@ -156,6 +160,83 @@ async function streamImageToFile(req, targetPath, mimeType, maxBytes, fileMode, 
   }
 }
 
+function localImagePath(kind, storageKey) {
+  if (kind === 'kyc') return resolveKycFilePath(storageKey);
+  if (!isSafeProductStorageKey(storageKey)) {
+    throw mediaError(400, 'INVALID_STORAGE_KEY', 'The image storage key is invalid.');
+  }
+  const root = publicStorageRoot();
+  const targetPath = path.resolve(root, ...storageKey.split('/'));
+  if (!targetPath.startsWith(`${root}${path.sep}`)) {
+    throw mediaError(400, 'INVALID_STORAGE_KEY', 'The image storage key is invalid.');
+  }
+  return targetPath;
+}
+
+async function receiveValidatedImage(req, {
+  kind,
+  storageKey,
+  mimeType,
+  maxBytes,
+  fileMode,
+  directoryMode,
+}) {
+  const storageProvider = getStorageProvider(kind);
+  const targetPath = storageProvider === 'local'
+    ? localImagePath(kind, storageKey)
+    : path.join(os.tmpdir(), 'teko-r2-staging', randomUUID(), `${randomUUID()}.upload`);
+  if (kind === 'kyc' && storageProvider === 'local') {
+    const root = resolveKycStorageRoot();
+    await fs.mkdir(root, { recursive: true, mode: 0o700 });
+    await fs.chmod(root, 0o700);
+  }
+
+  let objectUploaded = false;
+  try {
+    const stored = await streamImageToFile(
+      req,
+      targetPath,
+      mimeType,
+      maxBytes,
+      storageProvider === 'r2' ? 0o600 : fileMode,
+      storageProvider === 'r2' ? 0o700 : directoryMode,
+    );
+    if (storageProvider === 'r2') {
+      await putR2Object(kind, storageKey, {
+        body: createReadStream(targetPath),
+        contentType: mimeType,
+        contentLength: stored.byteSize,
+        checksumSha256: stored.checksumSha256,
+      });
+      objectUploaded = true;
+      await fs.rm(path.dirname(targetPath), { recursive: true, force: true });
+      return { storageProvider, stored, targetPath: null, objectUploaded };
+    }
+    return { storageProvider, stored, targetPath, objectUploaded: false };
+  } catch (error) {
+    if (objectUploaded) {
+      await deleteR2Object(kind, storageKey).catch(() => {});
+    }
+    if (storageProvider === 'r2') {
+      await fs.rm(path.dirname(targetPath), { recursive: true, force: true }).catch(() => {});
+    } else {
+      await fs.unlink(targetPath).catch(() => {});
+    }
+    throw error;
+  }
+}
+
+async function cleanupImageStorage(kind, storageKey, upload) {
+  if (!upload) return;
+  if (upload.objectUploaded) {
+    await deleteR2Object(kind, storageKey);
+  } else if (upload.targetPath) {
+    await fs.unlink(upload.targetPath).catch((error) => {
+      if (error.code !== 'ENOENT') throw error;
+    });
+  }
+}
+
 function assertImageMimeType(req) {
   const mimeType = normalizeImageMimeType(req.headers['content-type']);
   if (!MIME_EXTENSIONS[mimeType]) {
@@ -173,9 +254,13 @@ function isSafeProductStorageKey(storageKey) {
   return /^\d{4}\/(?:0[1-9]|1[0-2])\/[a-f0-9-]+\.(?:jpg|png|webp)$/i.test(String(storageKey || ''));
 }
 
-function publicMediaUrl(storageKey) {
+function publicMediaUrl(storageKey, storageProvider = getStorageProvider('public')) {
   if (!isSafeProductStorageKey(storageKey)) {
     throw mediaError(400, 'INVALID_STORAGE_KEY', 'The image storage key is invalid.');
+  }
+  if (storageProvider === 'r2') return publicR2Url(storageKey);
+  if (storageProvider !== 'local') {
+    throw mediaError(503, 'MEDIA_STORAGE_PROVIDER_INVALID', 'Public image storage is not configured.');
   }
   const encodedKey = String(storageKey).split('/').map(encodeURIComponent).join('/');
   return `${configuredPublicBaseUrl()}/media/${encodedKey}`;
@@ -199,7 +284,7 @@ function validateProductMediaIds(value, { required = true, min = required ? 1 : 
 async function readSellerProductImagesForAi(pool, { ownerId, shopId, assetIds }) {
   const ids = validateProductMediaIds(assetIds);
   const assets = await pool.query(
-    `SELECT id, storage_key, mime_type, byte_size
+    `SELECT id, storage_key, mime_type, byte_size, storage_provider
        FROM teko_media_assets
       WHERE id = ANY($1::text[])
         AND owner_id = $2
@@ -213,7 +298,6 @@ async function readSellerProductImagesForAi(pool, { ownerId, shopId, assetIds })
   }
 
   const byId = new Map(assets.rows.map((asset) => [asset.id, asset]));
-  const root = publicStorageRoot();
   let totalBytes = 0;
   const images = [];
   for (const id of ids) {
@@ -223,21 +307,37 @@ async function readSellerProductImagesForAi(pool, { ownerId, shopId, assetIds })
       throw mediaError(400, 'TEKO_AI_IMAGE_INVALID', 'Une photo n’est pas valide pour cette génération.');
     }
 
-    const targetPath = path.resolve(root, ...asset.storage_key.split('/'));
-    if (!targetPath.startsWith(`${root}${path.sep}`)) {
-      throw mediaError(400, 'TEKO_AI_IMAGE_INVALID', 'Une photo n’est pas valide pour cette génération.');
-    }
+    const storageProvider = asset.storage_provider || 'local';
     let file;
     try {
-      const stat = await fs.stat(targetPath);
-      if (!stat.isFile() || stat.size < 1 || stat.size > MAX_PRODUCT_IMAGE_BYTES) {
+      let byteSize;
+      if (storageProvider === 'r2') {
+        const stored = await headR2Object('public', asset.storage_key);
+        byteSize = Number(stored.ContentLength);
+      } else if (storageProvider === 'local') {
+        const targetPath = localImagePath('public', asset.storage_key);
+        const stat = await fs.stat(targetPath);
+        if (!stat.isFile()) {
+          throw mediaError(503, 'TEKO_AI_IMAGE_UNAVAILABLE', 'Une photo n’est plus disponible dans le stockage TEKO.');
+        }
+        byteSize = stat.size;
+        if (byteSize < 1 || byteSize > MAX_PRODUCT_IMAGE_BYTES) {
+          throw mediaError(413, 'TEKO_AI_IMAGE_TOO_LARGE', 'Une photo dépasse la taille maximale autorisée.');
+        }
+        file = await fs.readFile(targetPath);
+      } else {
+        throw mediaError(503, 'TEKO_AI_IMAGE_UNAVAILABLE', 'Une photo n’est plus disponible dans le stockage TEKO.');
+      }
+      if (!byteSize || byteSize < 1 || byteSize > MAX_PRODUCT_IMAGE_BYTES) {
         throw mediaError(413, 'TEKO_AI_IMAGE_TOO_LARGE', 'Une photo dépasse la taille maximale autorisée.');
       }
-      totalBytes += stat.size;
+      totalBytes += byteSize;
       if (totalBytes > MAX_TEKO_AI_IMAGE_BYTES) {
         throw mediaError(413, 'TEKO_AI_IMAGES_TOO_LARGE', 'La taille totale des photos est trop importante pour TEKO AI.');
       }
-      file = await fs.readFile(targetPath);
+      if (storageProvider === 'r2') {
+        file = await readR2ObjectBuffer('public', asset.storage_key, { maxBytes: MAX_PRODUCT_IMAGE_BYTES });
+      }
     } catch (error) {
       if (error.status) throw error;
       throw mediaError(503, 'TEKO_AI_IMAGE_UNAVAILABLE', 'Une photo n’est plus disponible dans le stockage TEKO.');
@@ -256,32 +356,38 @@ async function uploadSellerPublicImage(req, pool, { ownerId, shopId, purpose = '
     throw mediaError(400, 'INVALID_MEDIA_PURPOSE', 'Choose a supported image purpose.');
   }
   const releaseSlot = acquireUploadSlot('product');
-  let targetPath;
+  let upload;
+  let storageKey;
   try {
     const mimeType = assertImageMimeType(req);
     const extension = MIME_EXTENSIONS[mimeType];
     const now = new Date();
     const year = String(now.getUTCFullYear());
     const month = String(now.getUTCMonth() + 1).padStart(2, '0');
-    const storageKey = `${year}/${month}/${randomUUID()}.${extension}`;
-    const root = publicStorageRoot();
-    targetPath = path.join(root, ...storageKey.split('/'));
+    storageKey = `${year}/${month}/${randomUUID()}.${extension}`;
     const maxBytes = purpose === 'shop_logo'
       ? MAX_SHOP_LOGO_BYTES
       : purpose === 'shop_banner' ? MAX_SHOP_BANNER_BYTES : MAX_PRODUCT_IMAGE_BYTES;
-    const stored = await streamImageToFile(req, targetPath, mimeType, maxBytes, 0o644, 0o755);
+    upload = await receiveValidatedImage(req, {
+      kind: 'public',
+      storageKey,
+      mimeType,
+      maxBytes,
+      fileMode: 0o644,
+      directoryMode: 0o755,
+    });
     const id = `media-${randomUUID()}`;
-    const url = publicMediaUrl(storageKey);
+    const url = publicMediaUrl(storageKey, upload.storageProvider);
     await pool.query(
       `INSERT INTO teko_media_assets
-        (id, owner_id, shop_id, storage_key, public_url, mime_type, byte_size, is_private, data)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, false, $8::jsonb)`,
-      [id, ownerId, shopId, storageKey, url, mimeType, stored.byteSize,
-        JSON.stringify({ purpose, checksumSha256: stored.checksumSha256 })],
+        (id, owner_id, shop_id, storage_key, public_url, mime_type, byte_size, is_private, storage_provider, data)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, false, $8, $9::jsonb)`,
+      [id, ownerId, shopId, storageKey, url, mimeType, upload.stored.byteSize, upload.storageProvider,
+        JSON.stringify({ purpose, checksumSha256: upload.stored.checksumSha256 })],
     );
-    return { id, url, mimeType, byteSize: stored.byteSize };
+    return { id, url, mimeType, byteSize: upload.stored.byteSize };
   } catch (error) {
-    if (targetPath) await fs.unlink(targetPath).catch(() => {});
+    if (storageKey) await cleanupImageStorage('public', storageKey, upload).catch(() => {});
     throw error;
   } finally {
     releaseSlot();
@@ -351,28 +457,35 @@ async function uploadAppUpdateBanner(req, pool, { ownerId }) {
     throw mediaError(429, 'UPLOAD_BUSY', 'Too many update banners are uploading. Try again shortly.');
   }
   activeAppUpdateBannerUploads += 1;
-  let targetPath;
+  let upload;
+  let storageKey;
   try {
     const mimeType = assertImageMimeType(req);
     const extension = MIME_EXTENSIONS[mimeType];
     const now = new Date();
     const year = String(now.getUTCFullYear());
     const month = String(now.getUTCMonth() + 1).padStart(2, '0');
-    const storageKey = `${year}/${month}/${randomUUID()}.${extension}`;
-    targetPath = path.join(publicStorageRoot(), ...storageKey.split('/'));
-    const stored = await streamImageToFile(req, targetPath, mimeType, MAX_APP_UPDATE_BANNER_BYTES, 0o644, 0o755);
+    storageKey = `${year}/${month}/${randomUUID()}.${extension}`;
+    upload = await receiveValidatedImage(req, {
+      kind: 'public',
+      storageKey,
+      mimeType,
+      maxBytes: MAX_APP_UPDATE_BANNER_BYTES,
+      fileMode: 0o644,
+      directoryMode: 0o755,
+    });
     const id = `media-${randomUUID()}`;
-    const url = publicMediaUrl(storageKey);
+    const url = publicMediaUrl(storageKey, upload.storageProvider);
     await pool.query(
       `INSERT INTO teko_media_assets
-         (id, owner_id, storage_key, public_url, mime_type, byte_size, is_private, data)
-       VALUES ($1, $2, $3, $4, $5, $6, false, $7::jsonb)`,
-      [id, ownerId, storageKey, url, mimeType, stored.byteSize,
-        JSON.stringify({ purpose: 'app_update_banner', checksumSha256: stored.checksumSha256 })],
+         (id, owner_id, storage_key, public_url, mime_type, byte_size, is_private, storage_provider, data)
+       VALUES ($1, $2, $3, $4, $5, $6, false, $7, $8::jsonb)`,
+      [id, ownerId, storageKey, url, mimeType, upload.stored.byteSize, upload.storageProvider,
+        JSON.stringify({ purpose: 'app_update_banner', checksumSha256: upload.stored.checksumSha256 })],
     );
-    return { id, url, mimeType, byteSize: stored.byteSize };
+    return { id, url, mimeType, byteSize: upload.stored.byteSize };
   } catch (error) {
-    if (targetPath) await fs.unlink(targetPath).catch(() => {});
+    if (storageKey) await cleanupImageStorage('public', storageKey, upload).catch(() => {});
     throw error;
   } finally {
     activeAppUpdateBannerUploads -= 1;
@@ -384,28 +497,35 @@ async function uploadHomeBannerImage(req, pool, { ownerId }) {
     throw mediaError(429, 'UPLOAD_BUSY', 'Too many promotion images are uploading. Try again shortly.');
   }
   activeHomeBannerUploads += 1;
-  let targetPath;
+  let upload;
+  let storageKey;
   try {
     const mimeType = assertImageMimeType(req);
     const extension = MIME_EXTENSIONS[mimeType];
     const now = new Date();
     const year = String(now.getUTCFullYear());
     const month = String(now.getUTCMonth() + 1).padStart(2, '0');
-    const storageKey = `${year}/${month}/${randomUUID()}.${extension}`;
-    targetPath = path.join(publicStorageRoot(), ...storageKey.split('/'));
-    const stored = await streamImageToFile(req, targetPath, mimeType, MAX_HOME_BANNER_BYTES, 0o644, 0o755);
+    storageKey = `${year}/${month}/${randomUUID()}.${extension}`;
+    upload = await receiveValidatedImage(req, {
+      kind: 'public',
+      storageKey,
+      mimeType,
+      maxBytes: MAX_HOME_BANNER_BYTES,
+      fileMode: 0o644,
+      directoryMode: 0o755,
+    });
     const id = `media-${randomUUID()}`;
-    const url = publicMediaUrl(storageKey);
+    const url = publicMediaUrl(storageKey, upload.storageProvider);
     await pool.query(
       `INSERT INTO teko_media_assets
-         (id, owner_id, storage_key, public_url, mime_type, byte_size, is_private, data)
-       VALUES ($1, $2, $3, $4, $5, $6, false, $7::jsonb)`,
-      [id, ownerId, storageKey, url, mimeType, stored.byteSize,
-        JSON.stringify({ purpose: 'home_promotion_banner', checksumSha256: stored.checksumSha256 })],
+         (id, owner_id, storage_key, public_url, mime_type, byte_size, is_private, storage_provider, data)
+       VALUES ($1, $2, $3, $4, $5, $6, false, $7, $8::jsonb)`,
+      [id, ownerId, storageKey, url, mimeType, upload.stored.byteSize, upload.storageProvider,
+        JSON.stringify({ purpose: 'home_promotion_banner', checksumSha256: upload.stored.checksumSha256 })],
     );
-    return { id, url, mimeType, byteSize: stored.byteSize };
+    return { id, url, mimeType, byteSize: upload.stored.byteSize };
   } catch (error) {
-    if (targetPath) await fs.unlink(targetPath).catch(() => {});
+    if (storageKey) await cleanupImageStorage('public', storageKey, upload).catch(() => {});
     throw error;
   } finally {
     activeHomeBannerUploads -= 1;
@@ -420,28 +540,35 @@ async function uploadAppIconAsset(req, pool, { ownerId, iconId }) {
     throw mediaError(400, 'INVALID_ICON_ID', 'Choose a supported TEKO icon variant.');
   }
   activeAppIconUploads += 1;
-  let targetPath;
+  let upload;
+  let storageKey;
   try {
     const mimeType = assertImageMimeType(req);
     const extension = MIME_EXTENSIONS[mimeType];
     const now = new Date();
     const year = String(now.getUTCFullYear());
     const month = String(now.getUTCMonth() + 1).padStart(2, '0');
-    const storageKey = `${year}/${month}/${randomUUID()}.${extension}`;
-    targetPath = path.join(publicStorageRoot(), ...storageKey.split('/'));
-    const stored = await streamImageToFile(req, targetPath, mimeType, MAX_APP_ICON_BYTES, 0o644, 0o755);
+    storageKey = `${year}/${month}/${randomUUID()}.${extension}`;
+    upload = await receiveValidatedImage(req, {
+      kind: 'public',
+      storageKey,
+      mimeType,
+      maxBytes: MAX_APP_ICON_BYTES,
+      fileMode: 0o644,
+      directoryMode: 0o755,
+    });
     const id = `media-${randomUUID()}`;
-    const url = publicMediaUrl(storageKey);
+    const url = publicMediaUrl(storageKey, upload.storageProvider);
     await pool.query(
       `INSERT INTO teko_media_assets
-         (id, owner_id, storage_key, public_url, mime_type, byte_size, is_private, data)
-       VALUES ($1, $2, $3, $4, $5, $6, false, $7::jsonb)`,
-      [id, ownerId, storageKey, url, mimeType, stored.byteSize,
-        JSON.stringify({ purpose: 'app_icon_library', iconId, checksumSha256: stored.checksumSha256 })],
+         (id, owner_id, storage_key, public_url, mime_type, byte_size, is_private, storage_provider, data)
+       VALUES ($1, $2, $3, $4, $5, $6, false, $7, $8::jsonb)`,
+      [id, ownerId, storageKey, url, mimeType, upload.stored.byteSize, upload.storageProvider,
+        JSON.stringify({ purpose: 'app_icon_library', iconId, checksumSha256: upload.stored.checksumSha256 })],
     );
-    return { id, url, mimeType, byteSize: stored.byteSize };
+    return { id, url, mimeType, byteSize: upload.stored.byteSize };
   } catch (error) {
-    if (targetPath) await fs.unlink(targetPath).catch(() => {});
+    if (storageKey) await cleanupImageStorage('public', storageKey, upload).catch(() => {});
     throw error;
   } finally {
     activeAppIconUploads -= 1;
@@ -450,27 +577,31 @@ async function uploadAppIconAsset(req, pool, { ownerId, iconId }) {
 
 async function uploadKycImage(req, pool, { ownerId, fileKind }) {
   const releaseSlot = acquireUploadSlot('kyc');
-  let targetPath;
+  let upload;
+  let storageKey;
   try {
     const mimeType = assertImageMimeType(req);
     const extension = MIME_EXTENSIONS[mimeType];
-    const storageKey = `upload-${randomUUID()}/file-${randomUUID()}.${extension}`;
-    const root = privateKycStorageRoot();
-    await fs.mkdir(root, { recursive: true, mode: 0o700 });
-    await fs.chmod(root, 0o700);
-    targetPath = resolveKycFilePath(storageKey);
-    const stored = await streamImageToFile(req, targetPath, mimeType, MAX_KYC_UPLOAD_BYTES, 0o600, 0o700);
+    storageKey = `upload-${randomUUID()}/file-${randomUUID()}.${extension}`;
+    upload = await receiveValidatedImage(req, {
+      kind: 'kyc',
+      storageKey,
+      mimeType,
+      maxBytes: MAX_KYC_UPLOAD_BYTES,
+      fileMode: 0o600,
+      directoryMode: 0o700,
+    });
     const id = `media-${randomUUID()}`;
     await pool.query(
       `INSERT INTO teko_media_assets
-        (id, owner_id, storage_key, public_url, mime_type, byte_size, is_private, data)
-       VALUES ($1, $2, $3, NULL, $4, $5, true, $6::jsonb)`,
-      [id, ownerId, storageKey, mimeType, stored.byteSize,
-        JSON.stringify({ purpose: 'seller_kyc_upload', fileKind, checksumSha256: stored.checksumSha256 })],
+        (id, owner_id, storage_key, public_url, mime_type, byte_size, is_private, storage_provider, data)
+       VALUES ($1, $2, $3, NULL, $4, $5, true, $6, $7::jsonb)`,
+      [id, ownerId, storageKey, mimeType, upload.stored.byteSize, upload.storageProvider,
+        JSON.stringify({ purpose: 'seller_kyc_upload', fileKind, checksumSha256: upload.stored.checksumSha256 })],
     );
-    return { id, mimeType, byteSize: stored.byteSize };
+    return { id, mimeType, byteSize: upload.stored.byteSize };
   } catch (error) {
-    if (targetPath) await fs.unlink(targetPath).catch(() => {});
+    if (storageKey) await cleanupImageStorage('kyc', storageKey, upload).catch(() => {});
     throw error;
   } finally {
     releaseSlot();
@@ -480,7 +611,7 @@ async function uploadKycImage(req, pool, { ownerId, fileKind }) {
 async function attachProductMedia(client, { ownerId, shopId, productId, assetIds }) {
   const ids = validateProductMediaIds(assetIds);
   const result = await client.query(
-    `SELECT id, storage_key, public_url, mime_type
+    `SELECT id, storage_key, public_url, mime_type, storage_provider
        FROM teko_media_assets
       WHERE id = ANY($1::text[])
         AND owner_id = $2
@@ -502,7 +633,7 @@ async function attachProductMedia(client, { ownerId, shopId, productId, assetIds
         AND owner_id = $2
         AND data->>'purpose' = 'product_image'
         AND NOT (id = ANY($3::text[]))
-      RETURNING storage_key`,
+       RETURNING storage_key, storage_provider`,
     [productId, ownerId, ids],
   );
   await client.query(
@@ -519,7 +650,10 @@ async function attachProductMedia(client, { ownerId, shopId, productId, assetIds
     ids,
     urls,
     mimeTypes: ordered.map((row) => row.mime_type),
-    removedStorageKeys: removed.rows.map((row) => row.storage_key),
+    removedStorageKeys: removed.rows.map((row) => ({
+      storageKey: row.storage_key,
+      storageProvider: row.storage_provider || 'local',
+    })),
   };
 }
 
@@ -535,14 +669,22 @@ function productDataWithMedia(data, media) {
 }
 
 async function removeProductMediaFiles(storageKeys) {
-  const root = publicStorageRoot();
-  for (const storageKey of storageKeys || []) {
+  for (const item of storageKeys || []) {
+    const storageKey = typeof item === 'string' ? item : item.storageKey;
+    const storageProvider = typeof item === 'string' ? 'local' : item.storageProvider || 'local';
     if (!isSafeProductStorageKey(storageKey)) continue;
-    const targetPath = path.resolve(root, ...storageKey.split('/'));
-    if (!targetPath.startsWith(`${root}${path.sep}`)) continue;
-    await fs.unlink(targetPath).catch((error) => {
-      if (error.code !== 'ENOENT') throw error;
-    });
+    if (storageProvider === 'r2') {
+      await deleteR2Object('public', storageKey);
+      await fs.unlink(localImagePath('public', storageKey)).catch((error) => {
+        if (error.code !== 'ENOENT') throw error;
+      });
+    } else if (storageProvider === 'local') {
+      await fs.unlink(localImagePath('public', storageKey)).catch((error) => {
+        if (error.code !== 'ENOENT') throw error;
+      });
+    } else {
+      throw mediaError(503, 'MEDIA_STORAGE_PROVIDER_INVALID', 'Public image storage is not configured.');
+    }
   }
 }
 
@@ -585,7 +727,7 @@ async function purgeExpiredStagedMedia(pool) {
     const bannerCleanupFilter = `data->>'purpose' IN (${purposeList})
       AND ${mediaReferenceFilters.length ? mediaReferenceFilters.join(' AND ') : 'true'}`;
     const expired = await client.query(
-      `SELECT id, storage_key, is_private, data->>'purpose' AS purpose
+      `SELECT id, storage_key, is_private, storage_provider, data->>'purpose' AS purpose
          FROM teko_media_assets
         WHERE product_id IS NULL
           AND ${bannerCleanupFilter}
@@ -596,12 +738,17 @@ async function purgeExpiredStagedMedia(pool) {
     );
     for (const row of expired.rows) {
       try {
-        const targetPath = row.is_private
-          ? resolveKycFilePath(row.storage_key)
-          : path.join(publicStorageRoot(), ...String(row.storage_key).split('/'));
-        await fs.unlink(targetPath).catch((error) => {
-          if (error.code !== 'ENOENT') throw error;
-        });
+        if (row.is_private) {
+          await removeKycFiles([{
+            storageKey: row.storage_key,
+            storageProvider: row.storage_provider || 'local',
+          }]);
+        } else {
+          await removeProductMediaFiles([{
+            storageKey: row.storage_key,
+            storageProvider: row.storage_provider || 'local',
+          }]);
+        }
         await client.query('DELETE FROM teko_media_assets WHERE id = $1', [row.id]);
         removed.push(row.id);
       } catch (error) {
@@ -632,6 +779,7 @@ module.exports = {
   MAX_SHOP_BANNER_BYTES,
   attachProductMedia,
   imageSignatureMatches,
+  localImagePath,
   normalizeImageMimeType,
   productDataWithMedia,
   publicMediaUrl,

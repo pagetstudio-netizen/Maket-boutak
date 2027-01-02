@@ -1,4 +1,4 @@
--- TEKO API schema v33. Additive only; existing records and internal IDs are preserved.
+-- TEKO API schema v35. Additive only; existing records and internal IDs are preserved.
 
 CREATE TABLE IF NOT EXISTS teko_schema_migrations (
   version integer PRIMARY KEY,
@@ -481,9 +481,12 @@ CREATE TABLE IF NOT EXISTS teko_media_assets (
   mime_type text NOT NULL,
   byte_size bigint NOT NULL CHECK (byte_size >= 0),
   is_private boolean NOT NULL DEFAULT false,
+  storage_provider text NOT NULL DEFAULT 'local',
   data jsonb NOT NULL DEFAULT '{}'::jsonb,
   created_at timestamptz NOT NULL DEFAULT now()
 );
+ALTER TABLE teko_media_assets
+  ADD COLUMN IF NOT EXISTS storage_provider text NOT NULL DEFAULT 'local';
 CREATE INDEX IF NOT EXISTS teko_media_assets_owner_created_idx
   ON teko_media_assets (owner_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS teko_media_assets_product_idx
@@ -548,10 +551,16 @@ CREATE TABLE IF NOT EXISTS teko_seller_kyc_files (
   storage_key text NOT NULL UNIQUE,
   mime_type text NOT NULL CHECK (mime_type IN ('image/jpeg', 'image/png', 'image/webp')),
   byte_size bigint NOT NULL CHECK (byte_size > 0),
+  checksum_sha256 text,
+  storage_provider text NOT NULL DEFAULT 'local',
   deleted_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (submission_id, file_kind)
 );
+ALTER TABLE teko_seller_kyc_files
+  ADD COLUMN IF NOT EXISTS storage_provider text NOT NULL DEFAULT 'local';
+ALTER TABLE teko_seller_kyc_files
+  ADD COLUMN IF NOT EXISTS checksum_sha256 text;
 CREATE INDEX IF NOT EXISTS teko_seller_kyc_files_submission_idx
   ON teko_seller_kyc_files (submission_id, file_kind);
 ALTER TABLE teko_seller_kyc_files ADD COLUMN IF NOT EXISTS deleted_at timestamptz;
@@ -1348,9 +1357,12 @@ CREATE TABLE IF NOT EXISTS teko_account_deletion_file_queue (
   id text PRIMARY KEY,
   storage_kind text NOT NULL CHECK (storage_kind IN ('public', 'kyc')),
   storage_key text NOT NULL,
+  storage_provider text NOT NULL DEFAULT 'local',
   created_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (storage_kind, storage_key)
 );
+ALTER TABLE teko_account_deletion_file_queue
+  ADD COLUMN IF NOT EXISTS storage_provider text NOT NULL DEFAULT 'local';
 CREATE INDEX IF NOT EXISTS teko_account_deletion_file_queue_created_idx
   ON teko_account_deletion_file_queue (created_at);
 ALTER TABLE teko_account_deletion_file_queue ENABLE ROW LEVEL SECURITY;

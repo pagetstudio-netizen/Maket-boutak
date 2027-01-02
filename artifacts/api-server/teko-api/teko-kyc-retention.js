@@ -1,13 +1,13 @@
-const fs = require('node:fs/promises');
-const { resolveKycFilePath } = require('./teko-kyc');
+const { removeKycFiles } = require('./teko-kyc');
+const { getStorageProvider } = require('./teko-r2-storage');
 
 const REJECTED_PHOTO_RETENTION_DAYS = 5;
 const RETENTION_BATCH_SIZE = 100;
 
 async function purgeRejectedKycPhotos(pool) {
-  if (!String(process.env.KYC_STORAGE_DIR || '').trim()) return 0;
+  if (getStorageProvider('kyc') === 'local' && !String(process.env.KYC_STORAGE_DIR || '').trim()) return 0;
   const result = await pool.query(
-    `SELECT f.id, f.storage_key
+    `SELECT f.id, f.storage_key, f.storage_provider
        FROM teko_seller_kyc_files f
        JOIN teko_seller_kyc_submissions s ON s.id = f.submission_id
       WHERE s.status = 'rejected'
@@ -19,11 +19,7 @@ async function purgeRejectedKycPhotos(pool) {
   );
   let deleted = 0;
   for (const file of result.rows) {
-    try {
-      await fs.unlink(resolveKycFilePath(file.storage_key));
-    } catch (error) {
-      if (error.code !== 'ENOENT') throw error;
-    }
+    await removeKycFiles([{ storageKey: file.storage_key, storageProvider: file.storage_provider || 'local' }]);
     const marked = await pool.query(
       'UPDATE teko_seller_kyc_files SET deleted_at = now() WHERE id = $1 AND deleted_at IS NULL',
       [file.id],

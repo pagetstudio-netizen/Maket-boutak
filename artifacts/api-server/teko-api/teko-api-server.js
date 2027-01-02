@@ -16,6 +16,7 @@ const {
 } = require('./teko-idempotency');
 const { promisify } = require('node:util');
 const { createDatabasePool } = require('./teko-api-db');
+const { getR2ObjectStream } = require('./teko-r2-storage');
 const {
   ADMIN_ASSET_PREFIX,
   ADMIN_BUILD_DIR,
@@ -773,7 +774,7 @@ async function getStagedKycFiles(ownerId, documentType, submittedFiles) {
     throw fail(400, 'INVALID_KYC_FILE', 'One or more verification photos are invalid.');
   }
   const result = await pool.query(
-    `SELECT id, storage_key, mime_type, byte_size, data
+    `SELECT id, storage_key, mime_type, byte_size, storage_provider, data
        FROM teko_media_assets
       WHERE id = ANY($1::text[])
         AND owner_id = $2
@@ -798,6 +799,8 @@ async function getStagedKycFiles(ownerId, documentType, submittedFiles) {
       storageKey: file.storage_key,
       mimeType: file.mime_type,
       byteSize: Number(file.byte_size),
+      storageProvider: file.storage_provider || 'local',
+      checksumSha256: file.data?.checksumSha256 || null,
       uploadId: file.id,
     };
   });
@@ -5062,9 +5065,20 @@ async function handleRequest(req, res) {
       );
       for (const file of storedFiles) {
         await client.query(
-          `INSERT INTO teko_seller_kyc_files (id, submission_id, owner_id, file_kind, storage_key, mime_type, byte_size)
-           VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-          [`kyc-file-${randomUUID()}`, id, user.id, file.kind, file.storageKey, file.mimeType, file.byteSize],
+          `INSERT INTO teko_seller_kyc_files
+             (id, submission_id, owner_id, file_kind, storage_key, mime_type, byte_size, storage_provider, checksum_sha256)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+          [
+            `kyc-file-${randomUUID()}`,
+            id,
+            user.id,
+            file.kind,
+            file.storageKey,
+            file.mimeType,
+            file.byteSize,
+            file.storageProvider || 'local',
+            file.checksumSha256 || null,
+          ],
         );
       }
       if (stagedFiles) {
@@ -7242,7 +7256,7 @@ async function handleRequest(req, res) {
   if (adminKycFileMatch && req.method === 'GET') {
     ensureAdmin(user, 'kyc.manage');
     const result = await pool.query(
-      `SELECT id, storage_key, mime_type
+      `SELECT id, storage_key, mime_type, storage_provider
          FROM teko_seller_kyc_files
         WHERE submission_id = $1 AND file_kind = $2 AND deleted_at IS NULL
         LIMIT 1`,
@@ -7254,17 +7268,19 @@ async function handleRequest(req, res) {
        VALUES ($1, $2, 'seller_kyc_file_accessed', 'seller_kyc', $3, $4::jsonb)`,
       [`audit-${randomUUID()}`, user.id, adminKycFileMatch[1], JSON.stringify({ fileKind: adminKycFileMatch[2] })],
     );
-    const filePath = resolveKycFilePath(result.rows[0].storage_key);
+    const file = result.rows[0];
     const extension = result.rows[0].mime_type === 'image/png' ? 'png' : result.rows[0].mime_type === 'image/webp' ? 'webp' : 'jpg';
     res.writeHead(200, {
-      'Content-Type': result.rows[0].mime_type,
+      'Content-Type': file.mime_type,
       'Content-Disposition': `inline; filename="identity-document.${extension}"`,
       'Cache-Control': 'no-store, private',
       'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'no-referrer',
       'Content-Security-Policy': "default-src 'none'; sandbox",
     });
-    const stream = fs.createReadStream(filePath);
+    const stream = file.storage_provider === 'r2'
+      ? await getR2ObjectStream('kyc', file.storage_key)
+      : fs.createReadStream(resolveKycFilePath(file.storage_key));
     stream.on('error', (error) => {
       if (!res.headersSent) sendJson(res, error.code === 'ENOENT' ? 404 : 500, { error: 'KYC_FILE_NOT_FOUND' });
       else res.destroy();

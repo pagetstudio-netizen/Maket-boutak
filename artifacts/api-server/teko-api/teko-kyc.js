@@ -1,7 +1,8 @@
-const { createHmac, randomUUID } = require('node:crypto');
+const { createHash, createHmac, randomUUID } = require('node:crypto');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { resolveKycStorageRoot } = require('./teko-kyc-storage');
+const { deleteR2Object, getStorageProvider, putR2Object } = require('./teko-r2-storage');
 
 const MAX_KYC_IMAGE_BYTES = 3 * 1024 * 1024;
 const MIME_EXTENSIONS = {
@@ -110,19 +111,39 @@ function storageRoot() {
 }
 
 async function storeKycFiles(submissionId, files) {
-  const root = storageRoot();
-  const submissionDirectory = path.join(root, submissionId);
-  await fs.mkdir(submissionDirectory, { recursive: true, mode: 0o700 });
-  await fs.chmod(root, 0o700);
-  await fs.chmod(submissionDirectory, 0o700);
+  const storageProvider = getStorageProvider('kyc');
+  const root = storageProvider === 'local' ? storageRoot() : null;
+  const submissionDirectory = root ? path.join(root, submissionId) : null;
+  if (submissionDirectory) {
+    await fs.mkdir(submissionDirectory, { recursive: true, mode: 0o700 });
+    await fs.chmod(root, 0o700);
+    await fs.chmod(submissionDirectory, 0o700);
+  }
   const stored = [];
   try {
     for (const [kind, file] of Object.entries(files)) {
       const extension = MIME_EXTENSIONS[file.mimeType];
       const filename = `${kind}-${randomUUID()}.${extension}`;
       const storageKey = `${submissionId}/${filename}`;
-      await fs.writeFile(path.join(submissionDirectory, filename), file.buffer, { flag: 'wx', mode: 0o600 });
-      stored.push({ kind, storageKey, mimeType: file.mimeType, byteSize: file.buffer.length });
+      const checksumSha256 = createHash('sha256').update(file.buffer).digest('hex');
+      if (storageProvider === 'r2') {
+        await putR2Object('kyc', storageKey, {
+          body: file.buffer,
+          contentType: file.mimeType,
+          contentLength: file.buffer.length,
+          checksumSha256,
+        });
+      } else {
+        await fs.writeFile(path.join(submissionDirectory, filename), file.buffer, { flag: 'wx', mode: 0o600 });
+      }
+      stored.push({
+        kind,
+        storageKey,
+        mimeType: file.mimeType,
+        byteSize: file.buffer.length,
+        storageProvider,
+        checksumSha256,
+      });
     }
     return stored;
   } catch (error) {
@@ -146,9 +167,20 @@ function resolveKycFilePath(storageKey) {
 
 async function removeKycFiles(files) {
   for (const file of files || []) {
-    await fs.unlink(resolveKycFilePath(file.storageKey)).catch((error) => {
-      if (error.code !== 'ENOENT') throw error;
-    });
+    const storageKey = typeof file === 'string' ? file : file.storageKey;
+    const storageProvider = typeof file === 'string' ? 'local' : file.storageProvider || 'local';
+    if (storageProvider === 'r2') {
+      await deleteR2Object('kyc', storageKey);
+      await fs.unlink(resolveKycFilePath(storageKey)).catch((error) => {
+        if (error.code !== 'ENOENT') throw error;
+      });
+    } else if (storageProvider === 'local') {
+      await fs.unlink(resolveKycFilePath(storageKey)).catch((error) => {
+        if (error.code !== 'ENOENT') throw error;
+      });
+    } else {
+      throw kycError(503, 'KYC_STORAGE_PROVIDER_INVALID', 'Secure identity document storage is not configured.');
+    }
   }
 }
 
