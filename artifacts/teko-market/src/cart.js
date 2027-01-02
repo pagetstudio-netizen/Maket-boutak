@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { AppState, Platform, View } from 'react-native';
+import * as SecureStore from 'expo-secure-store';
 import { isRepeatedActionResult, registerActionFeedbackHandler } from './actionFeedback';
 import ActionFeedbackModal from './ActionFeedbackModal';
 import ActionFeedbackToast from './ActionFeedbackToast';
@@ -38,9 +39,26 @@ import { getRateLimitMessage } from './rateLimitMessage.mjs';
 import { getGoogleAuthErrorMessage } from './googleAuthErrors.mjs';
 import { cartLineKey } from './productVariants.mjs';
 import { filterCartItemsByLineKeys, removeOrderedCartQuantities } from './cartSelection.mjs';
+import {
+  createUnpaidOrderReminderMessage,
+  getUnpaidBuyerOrders,
+  getUnpaidOrderReminderStorageKey,
+  isUnpaidOrderReminderDue,
+} from './unpaidOrderReminders.mjs';
 import { createSubmissionId } from './submissionId.mjs';
 import { deliveryAddressListsMatch } from './deliveryAddresses.mjs';
 const Ctx = createContext(null);
+const unpaidOrderReminderStorage = Platform.OS === 'web'
+  ? {
+    getItem: async (key) => (typeof window === 'undefined' ? null : window.localStorage.getItem(key)),
+    setItem: async (key, value) => {
+      if (typeof window !== 'undefined') window.localStorage.setItem(key, value);
+    },
+  }
+  : {
+    getItem: SecureStore.getItemAsync,
+    setItem: SecureStore.setItemAsync,
+  };
 const DEFAULT_PLATFORM_CONTROLS = {
   services: {
     registrations: { enabled: true, reason: '' },
@@ -163,7 +181,7 @@ export function CartProvider({ children }) {
   const [settings, setSettings] = useState({ notifications: true, promotions: true });
   const [actionDialog, setActionDialog] = useState(null);
   const [actionToast, setActionToast] = useState(null);
-  const unpaidOrderReminderSentRef = useRef('');
+  const unpaidOrderReminderInFlightRef = useRef(false);
   const toastSequence = useRef(0);
   const referralActionLock = useRef(false);
   const loginPromiseRef = useRef(null);
@@ -321,38 +339,30 @@ export function CartProvider({ children }) {
       withdrawals: Array.isArray(data.withdrawals) ? data.withdrawals : [],
       withdrawalAccounts: Array.isArray(data.withdrawalAccounts) ? data.withdrawalAccounts : [],
     }));
-    const unpaidBuyerOrders = orders.filter((order) => {
-      const orderBuyerId = String(order.buyerId || order.buyer_id || order.userId || '');
-      if (orderBuyerId && accountId && orderBuyerId !== accountId) return false;
-      const orderStatus = String(order.status || '');
-      if (orderStatus === 'Annulée' || orderStatus === 'Livrée') return false;
-      const paymentStatus = String(order.paymentStatus || order.payment?.status || '').toLowerCase();
-      return ['pending', 'unpaid', 'created', 'initiated', 'awaiting_payment', 'failed'].includes(paymentStatus);
-    });
+    const unpaidBuyerOrders = getUnpaidBuyerOrders(orders, accountId);
     if (
       accountId
       && unpaidBuyerOrders.length > 0
       && data.settings?.notifications !== false
+      && !unpaidOrderReminderInFlightRef.current
     ) {
-      const reminderKey = `${accountId}:${unpaidBuyerOrders.map((item) => item.id).sort().join(',')}`;
-      if (unpaidOrderReminderSentRef.current !== reminderKey) {
-        unpaidOrderReminderSentRef.current = reminderKey;
-        const clientName = String(data.user?.name || '').trim() || 'client';
-        if (unpaidBuyerOrders.length === 1) {
-          const orderRef = unpaidBuyerOrders[0].reference || unpaidBuyerOrders[0].id || '';
-          void presentDevicePushNotification({
-            title: '⏳ Finalisez votre commande sur Teko Market',
-            body: `Bonjour ${clientName}, votre commande${orderRef ? ` ${orderRef}` : ''} est en attente de paiement. Finalisez votre règlement pour valider votre achat ! 💳`,
-            data: { route: 'Orders', orderId: unpaidBuyerOrders[0].id },
-          });
-        } else {
-          void presentDevicePushNotification({
-            title: `⏳ ${unpaidBuyerOrders.length} commandes en attente de paiement`,
-            body: `Bonjour ${clientName}, vous avez ${unpaidBuyerOrders.length} commandes non finalisées sur Teko Market. Finalisez votre paiement pour confirmer vos achats ! 💳`,
-            data: { route: 'Orders' },
-          });
+      unpaidOrderReminderInFlightRef.current = true;
+      void (async () => {
+        try {
+          const reminderStorageKey = getUnpaidOrderReminderStorageKey(accountId);
+          const lastSentAt = await unpaidOrderReminderStorage.getItem(reminderStorageKey);
+          if (!isUnpaidOrderReminderDue(lastSentAt)) return;
+          const reminder = createUnpaidOrderReminderMessage(unpaidBuyerOrders, data.user?.name);
+          const displayed = await presentDevicePushNotification(reminder);
+          if (displayed) {
+            await unpaidOrderReminderStorage.setItem(reminderStorageKey, String(Date.now()));
+          }
+        } catch {
+          // If persistent storage is unavailable, skip the reminder rather than repeating it on every launch.
+        } finally {
+          unpaidOrderReminderInFlightRef.current = false;
         }
-      }
+      })();
     }
   };
   const restoreSession = useCallback(async () => {
