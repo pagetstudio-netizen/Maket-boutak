@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "360874240860",
+    "project_id": "teko-market-780a5",
+    "storage_bucket": "teko-market-780a5.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:360874240860:android:4bdfad8b74e2dba5d22f99",
+        "android_client_info": {
+          "package_name": "tg.teko.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDJmZGFGnK5CQPxYCjDKxAwEgAnzS_xZLU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
