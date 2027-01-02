@@ -48,6 +48,7 @@ function getR2Config(kind) {
         url.protocol !== 'https:'
         || url.username
         || url.password
+        || url.hostname.endsWith('.r2.dev')
         || (url.pathname !== '/' && url.pathname !== '')
         || url.search
         || url.hash
@@ -82,10 +83,6 @@ function getClient(kind = 'public') {
     });
   }
   return client;
-}
-
-function bucketFor(kind) {
-  return getR2Config(kind).bucket;
 }
 
 function assertStorageKey(kind, storageKey) {

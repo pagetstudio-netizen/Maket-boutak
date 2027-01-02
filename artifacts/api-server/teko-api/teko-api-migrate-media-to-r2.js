@@ -6,6 +6,7 @@ const { createDatabasePool } = require('./teko-api-db');
 const { imageSignatureMatches, localImagePath } = require('./teko-media');
 const { resolveKycFilePath } = require('./teko-kyc');
 const {
+  deleteR2Object,
   getR2Config,
   headR2Object,
   putR2Object,
@@ -123,7 +124,37 @@ async function verifyR2File(record, checksumSha256 = record.checksumSha256) {
   return actualChecksum;
 }
 
-async function copyFiles(files) {
+async function markCopiedInDatabase(pool, record, checksumSha256) {
+  let updated;
+  if (record.table === 'teko_media_assets') {
+    updated = await pool.query(
+      `UPDATE teko_media_assets
+          SET storage_provider = 'local_r2',
+              data = jsonb_set(data, '{checksumSha256}', to_jsonb($2::text), true)
+        WHERE id = $1 AND storage_provider = 'local'
+        RETURNING id`,
+      [record.id, checksumSha256],
+    );
+  } else {
+    updated = await pool.query(
+      `UPDATE teko_seller_kyc_files
+          SET storage_provider = 'local_r2', checksum_sha256 = $2
+        WHERE id = $1 AND storage_provider = 'local' AND deleted_at IS NULL
+        RETURNING id`,
+      [record.id, checksumSha256],
+    );
+  }
+  if (!updated.rowCount) {
+    const table = record.table === 'teko_media_assets' ? 'teko_media_assets' : 'teko_seller_kyc_files';
+    const current = await pool.query(`SELECT storage_provider FROM ${table} WHERE id = $1`, [record.id]);
+    if (!current.rowCount) {
+      await deleteR2Object(record.kind, record.storageKey);
+    }
+    throw migrationError('A media record changed during copy; run the migration plan again.');
+  }
+}
+
+async function copyFiles(pool, files) {
   let copied = 0;
   let verified = 0;
   for (const record of files) {
@@ -132,18 +163,30 @@ async function copyFiles(files) {
       verified += 1;
       continue;
     }
-    if (record.storageProvider !== 'local') {
+    if (!['local', 'local_r2'].includes(record.storageProvider)) {
       throw migrationError(`An unsupported storage provider is recorded for database record ${record.id}.`);
     }
     const { buffer, checksumSha256 } = await readAndValidateLocalFile(record);
-    await putR2Object(record.kind, record.storageKey, {
-      body: buffer,
-      contentType: record.mimeType,
-      contentLength: buffer.length,
-      checksumSha256,
-    });
-    await verifyR2File(record, checksumSha256);
-    copied += 1;
+    let objectVerified = false;
+    try {
+      await verifyR2File(record, checksumSha256);
+      objectVerified = true;
+    } catch {
+      await putR2Object(record.kind, record.storageKey, {
+        body: buffer,
+        contentType: record.mimeType,
+        contentLength: buffer.length,
+        checksumSha256,
+      });
+      await verifyR2File(record, checksumSha256);
+      copied += 1;
+      objectVerified = true;
+    }
+    if (objectVerified && record.storageProvider === 'local') {
+      await markCopiedInDatabase(pool, record, checksumSha256);
+      record.storageProvider = 'local_r2';
+      record.checksumSha256 = checksumSha256;
+    }
     verified += 1;
   }
   return { copied, verified };
@@ -154,7 +197,7 @@ async function verifyFiles(files) {
   const checksums = new Map();
   for (const record of files) {
     let checksumSha256 = record.checksumSha256;
-    if (record.storageProvider === 'local') {
+    if (record.storageProvider === 'local' || record.storageProvider === 'local_r2') {
       ({ checksumSha256 } = await readAndValidateLocalFile(record));
     } else if (record.storageProvider !== 'r2') {
       throw migrationError(`An unsupported storage provider is recorded for database record ${record.id}.`);
@@ -290,7 +333,7 @@ async function run() {
     getR2Config('public');
     getR2Config('kyc');
     if (mode === 'copy') {
-      const result = await copyFiles(files);
+      const result = await copyFiles(pool, files);
       console.log(JSON.stringify({ ok: true, mode, ...result, files: files.length, summary }));
       return;
     }

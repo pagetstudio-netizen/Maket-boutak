@@ -38,7 +38,7 @@ async function queueAccountFilesForDeletion(client, userId) {
     const valid = storageKind === 'kyc'
       ? KYC_STORAGE_KEY.test(storageKey)
       : PUBLIC_STORAGE_KEY.test(storageKey);
-    if (!valid || !['local', 'r2'].includes(storageProvider)) {
+    if (!valid || !['local', 'local_r2', 'r2'].includes(storageProvider)) {
       throw deletionError(503, 'ACCOUNT_FILE_CLEANUP_UNSAFE', 'Account files cannot be safely removed.');
     }
     files.set(`${storageKind}:${storageKey}`, { storageKind, storageKey, storageProvider });
@@ -46,7 +46,7 @@ async function queueAccountFilesForDeletion(client, userId) {
   for (const row of kyc.rows) {
     const storageKey = String(row.storage_key || '');
     const storageProvider = row.storage_provider || 'local';
-    if (!KYC_STORAGE_KEY.test(storageKey) || !['local', 'r2'].includes(storageProvider)) {
+    if (!KYC_STORAGE_KEY.test(storageKey) || !['local', 'local_r2', 'r2'].includes(storageProvider)) {
       throw deletionError(503, 'ACCOUNT_FILE_CLEANUP_UNSAFE', 'Account files cannot be safely removed.');
     }
     files.set(`kyc:${storageKey}`, { storageKind: 'kyc', storageKey, storageProvider });
@@ -55,7 +55,9 @@ async function queueAccountFilesForDeletion(client, userId) {
   const queued = [...files.values()];
   const kycFiles = queued.filter((file) => file.storageKind === 'kyc');
   for (const file of queued) {
-    if (file.storageProvider === 'r2') getR2Config(file.storageKind === 'kyc' ? 'kyc' : 'public');
+    if (file.storageProvider === 'r2' || file.storageProvider === 'local_r2') {
+      getR2Config(file.storageKind === 'kyc' ? 'kyc' : 'public');
+    }
     else if (file.storageKind === 'kyc') resolveKycFilePath(file.storageKey);
   }
 

@@ -314,7 +314,7 @@ async function readSellerProductImagesForAi(pool, { ownerId, shopId, assetIds })
       if (storageProvider === 'r2') {
         const stored = await headR2Object('public', asset.storage_key);
         byteSize = Number(stored.ContentLength);
-      } else if (storageProvider === 'local') {
+      } else if (storageProvider === 'local' || storageProvider === 'local_r2') {
         const targetPath = localImagePath('public', asset.storage_key);
         const stat = await fs.stat(targetPath);
         if (!stat.isFile()) {
@@ -673,7 +673,7 @@ async function removeProductMediaFiles(storageKeys) {
     const storageKey = typeof item === 'string' ? item : item.storageKey;
     const storageProvider = typeof item === 'string' ? 'local' : item.storageProvider || 'local';
     if (!isSafeProductStorageKey(storageKey)) continue;
-    if (storageProvider === 'r2') {
+    if (storageProvider === 'r2' || storageProvider === 'local_r2') {
       await deleteR2Object('public', storageKey);
       await fs.unlink(localImagePath('public', storageKey)).catch((error) => {
         if (error.code !== 'ENOENT') throw error;

@@ -28,7 +28,7 @@ test('shop logo upload stores a public file and records its HTTPS URL and purpos
     }, { ownerId: 'seller-123', shopId: 'shop-456', purpose: 'shop_logo' });
 
     assert.equal(asset.url, `https://api.pagetstudio-back.top/media/${inserted[3]}`);
-    assert.equal(JSON.parse(inserted[7]).purpose, 'shop_logo');
+    assert.equal(JSON.parse(inserted[8]).purpose, 'shop_logo');
     assert.equal(inserted[1], 'seller-123');
     assert.equal(inserted[2], 'shop-456');
     assert.equal(await fsPromises.readFile(path.join(uploadRoot, ...inserted[3].split('/')), 'utf8'), 'RIFF0000WEBP');
@@ -60,7 +60,7 @@ test('shop banner upload stores a public image scoped to the selected shop', asy
       },
     }, { ownerId: 'seller-123', shopId: 'shop-456', purpose: 'shop_banner' });
 
-    assert.equal(JSON.parse(inserted[7]).purpose, 'shop_banner');
+    assert.equal(JSON.parse(inserted[8]).purpose, 'shop_banner');
     assert.equal(inserted[1], 'seller-123');
     assert.equal(inserted[2], 'shop-456');
     assert.match(asset.url, /^https:\/\/api\.pagetstudio-back\.top\/media\//);

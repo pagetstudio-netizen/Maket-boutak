@@ -169,11 +169,13 @@ async function removeKycFiles(files) {
   for (const file of files || []) {
     const storageKey = typeof file === 'string' ? file : file.storageKey;
     const storageProvider = typeof file === 'string' ? 'local' : file.storageProvider || 'local';
-    if (storageProvider === 'r2') {
+    if (storageProvider === 'r2' || storageProvider === 'local_r2') {
       await deleteR2Object('kyc', storageKey);
-      await fs.unlink(resolveKycFilePath(storageKey)).catch((error) => {
-        if (error.code !== 'ENOENT') throw error;
-      });
+      if (storageProvider === 'local_r2' || String(process.env.KYC_STORAGE_DIR || '').trim()) {
+        await fs.unlink(resolveKycFilePath(storageKey)).catch((error) => {
+          if (error.code !== 'ENOENT') throw error;
+        });
+      }
     } else if (storageProvider === 'local') {
       await fs.unlink(resolveKycFilePath(storageKey)).catch((error) => {
         if (error.code !== 'ENOENT') throw error;

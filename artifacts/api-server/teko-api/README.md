@@ -14,6 +14,10 @@ Set these values in the Plesk Node.js application environment:
 - `SUPABASE_DB_CA_CERT`: optional PEM contents. If unset, the API uses `certs/supabase-root-ca-2021.crt`.
 - `MEDIA_STORAGE_DIR`: optional absolute path for public product images. It must resolve inside the API document root's `media` directory; the default is `public/media`.
 - `MEDIA_PUBLIC_BASE_URL`: optional HTTPS origin used in product image URLs; defaults to `https://api.pagetstudio-back.top`.
+- `MEDIA_STORAGE_PROVIDER`: `local` (default) or `r2` for new public product, shop, banner, update and icon images.
+- `KYC_STORAGE_PROVIDER`: `local` (default) or `r2` for new private KYC uploads.
+- `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_PUBLIC_BUCKET`, and `R2_KYC_BUCKET`: R2 S3-compatible API settings, only in the Plesk Node.js environment. Use a token limited to object read/write on the two TEKO buckets.
+- `R2_PUBLIC_BASE_URL`: HTTPS custom domain connected to the public R2 bucket, with no path. Do not use the public `r2.dev` development URL. The KYC bucket must not have a public domain.
 - `RESPONSABLE_PANEL_URL`: HTTPS URL for the administrator panel on its Plesk subdomain, including its private path. This value must also be added to the Plesk Node.js environment; Replit Secrets are not shared with Plesk.
 - `RESPONSABLE_EMAIL` and `RESPONSABLE_PASSWORD`: server-only credentials allowed to sign in through the private panel route. Add them to the Plesk Node.js environment without putting them in files.
 - `CF_TURNSTILE_SITE_KEY` and `CF_TURNSTILE_SECRET_KEY`: Cloudflare Turnstile keys used by the private administrator login and referral-wallet balance adjustments. Set both in the Plesk Node.js environment. The site key is returned to the panel; the secret stays on the API server. If both are absent, Turnstile remains disabled; if only one is set, the affected flow fails closed with a configuration error.
@@ -53,13 +57,26 @@ Set the Replit API service's `TEKO_PLESK_API_BASE_URL` to `https://api.pagetstud
 
 ## Product and KYC images
 
-Product photos are uploaded one at a time as binary streams (up to 5 MB each), not as base64 inside the product record. The API validates the file signature, stores each photo under a random immutable path in `public/media`, and records its HTTPS URL, storage key, MIME type and size in `teko_media_assets`. Product rows keep only the uploaded URLs and asset IDs. Plesk serves those files directly as static assets; the API limits concurrent uploads and removes unattached uploads after 24 hours.
+Product photos are uploaded one at a time as binary streams (up to 5 MB each), not as base64 inside the product record. The API validates each file signature and stores the image either in `public/media` or in the public R2 bucket, depending on `MEDIA_STORAGE_PROVIDER`. PostgreSQL stores only the HTTPS URL, storage key, MIME type, size, checksum and provider reference in `teko_media_assets`; product rows keep URLs and asset IDs, never image bytes. Public R2 objects use immutable keys and the configured custom domain.
 
-Seller shop logos use the same authenticated API upload endpoint, with a 1 MB limit. The API checks the seller's ownership of the shop, validates the image type and signature, stores the file in `public/media`, and saves the canonical HTTPS URL and media asset ID in the shop record. Replacing a logo leaves the previous file available until the existing staged-media cleanup confirms it is no longer referenced.
+Seller shop logos use the same authenticated API upload endpoint, with a 1 MB limit. The API checks the seller's ownership of the shop, validates the image type and signature, stores the file according to `MEDIA_STORAGE_PROVIDER`, and saves the canonical HTTPS URL and media asset ID in the shop record. Replacing a logo leaves the previous file available until the existing staged-media cleanup confirms it is no longer referenced.
 
-Keep `public/media` on persistent Plesk storage and include it in backups. Do not commit image files. If the hosting domain changes, set `MEDIA_PUBLIC_BASE_URL` to the new HTTPS origin.
+Keep `public/media` on persistent Plesk storage and include it in backups while it contains legacy copies or `MEDIA_STORAGE_PROVIDER=local`. Do not commit image files. If the hosting domain changes while local storage is active, set `MEDIA_PUBLIC_BASE_URL` to the new HTTPS origin.
 
-KYC photos use a separate private directory outside the document root. The app uploads each photo as a stream to private staging, then submits only the upload IDs with the KYC form. PostgreSQL stores private storage keys and file metadata; it deliberately does not store public KYC URLs. Only the authenticated administrator file endpoint can read them. Keep `KYC_STORAGE_DIR` private and persistent. It accepts an absolute path or a path relative to the API application root; for the current Plesk layout use `../../../teko-kyc-private`.
+KYC photos use a separate private directory outside the document root or the private R2 bucket. The app uploads each photo as a stream to private staging, then submits only the upload IDs with the KYC form. PostgreSQL stores private storage keys, checksums and file metadata; it deliberately does not store public KYC URLs or image bytes. Only the authenticated administrator file endpoint can read them. Keep the R2 KYC bucket private with no public domain. Keep `KYC_STORAGE_DIR` private and persistent while local copies remain; it accepts an absolute path or a path relative to the API application root. For the current Plesk layout use `../../../teko-kyc-private`.
+
+### R2 migration and retained Plesk copies
+
+The schema migration adds storage-provider and checksum metadata without storing image bytes in Supabase. Apply it with `npm run migrate` before deploying API code that reads those columns. Set the R2 environment variables only in Plesk; Replit Secrets do not reach the production API.
+
+The migration command is deliberately staged and never deletes local files:
+
+1. `npm run media:r2-migrate -- plan` reports database counts and total bytes.
+2. `npm run media:r2-migrate -- copy` copies local public and KYC files to the matching R2 bucket, verifies object size and SHA-256, then marks each verified copy `local_r2`. Existing public URLs and reads remain on Plesk.
+3. `npm run media:r2-migrate -- verify` checks all local and R2 copies without changing records.
+4. `npm run media:r2-migrate -- activate` re-verifies the full set, updates storage references and public URLs in Supabase, and rewrites product/shop URL references. It does not delete Plesk files.
+
+Pause image and KYC uploads during the final verification and activation; if uploads continue, rerun `copy` and `verify` before activation. After activation, set `MEDIA_STORAGE_PROVIDER=r2` and `KYC_STORAGE_PROVIDER=r2` in Plesk and restart the API. Keep the Plesk media directory and private KYC directory as backups until TEKO confirms the live images and authenticated KYC review work correctly. Normal account deletion and expired-file cleanup continue removing the corresponding verified R2 object and any retained Plesk duplicate.
 
 The administrator can permanently delete Client and Vendeur accounts only after confirming the account email. The API rejects self-deletion and protects every account with the `Admin` role or an administrator record, even if the role fields disagree. Deletion removes account-owned data, seller/buyer orders and notifications, withdrawals, balance history, KYC records, device/security history, and referral rewards associated with the deleted account. Removing orders also removes them from other participants; removing referral rewards can lower the referrer's TEKO coin balance. Accounting entries needed by other accounts may remain without a direct link to the deleted account. A minimal administrative deletion event remains without the deleted account's email or ID. TEKO cannot erase records already held by external payment or messaging providers.
 
